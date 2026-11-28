@@ -5,7 +5,7 @@ import { decompressCodeWithKnownSize } from "../nds/codeCompression";
 import { NARC, replaceNarcMembers } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { boundlessBlackPatchRows, packedBoundlessBlackPersonalField, unpackBoundlessBlackPersonal } from "../pokeweb/boundlessBlack";
-import { setBoundlessBlackPatch } from "../pokeweb/boundlessBlackPatchModel";
+import { canUpdateBoundlessBlackParty, setBoundlessBlackPatch } from "../pokeweb/boundlessBlackPatchModel";
 import { getEncounterRecord, updateEncounterField } from "../pokeweb/encounterModel";
 import { exportModifiedRom } from "../pokeweb/exportRom";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
@@ -48,6 +48,26 @@ describe("Boundless Black", () => {
 
   const romPath = process.env.POKEWEB_BOUNDLESS_BLACK_ROM;
   const baseRomPath = process.env.POKEWEB_BOUNDLESS_BLACK_BASE_ROM;
+  const legacyPartyPath = process.env.POKEWEB_BOUNDLESS_BLACK_LEGACY_PARTY_ROM;
+
+  it.skipIf(!legacyPartyPath)("updates the original Party runtime without replacing C-Gear or adding a duplicate archive", async () => {
+    const original = new Uint8Array(await readFile(legacyPartyPath!));
+    const project = await loadProjectFromRomBytes(original, "Boundless Black.nds", { selectedNarcs: ["personal"] });
+    expect(canUpdateBoundlessBlackParty(boundlessBlackPatchRows(project.arm9)?.get("party")?.code)).toBe(true);
+    setBoundlessBlackPatch(project, "party", true);
+    const output = await exportModifiedRom(project);
+    const reopened = await loadProjectFromRomBytes(output, "Updated.nds", { selectedNarcs: ["personal"] });
+    const runtime = boundlessBlackPatchRows(reopened.arm9)!;
+    expect(canUpdateBoundlessBlackParty(runtime.get("party")?.code)).toBe(false);
+    expect(Buffer.compare(runtime.get("gear")!.code, boundlessBlackPatchRows(project.arm9)!.get("gear")!.code)).toBe(0);
+    const oldRom = new NintendoDSRom(original, { fileData: "view" });
+    const newRom = new NintendoDSRom(output, { fileData: "view" });
+    expect(newRom.fntData).toEqual(oldRom.fntData);
+    expect(newRom.files).toHaveLength(oldRom.files.length);
+    expect(newRom.files.flatMap((bytes, id) => Buffer.compare(bytes, oldRom.files[id]) ? [id] : [])).toEqual([12, 165]);
+    setBoundlessBlackPatch(reopened, "party", true);
+    expect(await exportModifiedRom(reopened)).toBe(output);
+  }, 30_000);
 
   it.skipIf(!baseRomPath)("installs either quick action on its own and adds the other after re-import", async () => {
     const original = new Uint8Array(await readFile(baseRomPath!));

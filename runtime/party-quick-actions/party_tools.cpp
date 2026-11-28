@@ -67,6 +67,17 @@ void* medicineOwner;
 u32 medicineStage,medicineMode;
 u16 medicineItem;
 #endif
+#ifdef BOUNDLESS_BLACK
+// Summary frees the original Party request. Follow its field owner until
+// the native move-learning request returns, preserving the original item.
+struct CandyMoveReturn {
+ void* request;
+ void* field;
+ u32 oldMode;
+ u16 oldItem;
+} candyMoveReturn;
+constexpr u32 LearnMoveResult=5, EvolutionResult=9, SummaryApp=7, ResumeCandyMode=8;
+#endif
 void* fallbackWork;
 void clear(void* p,u32 n){for(u32 i=0;i<n;i++)at<u8>(p,i)=0;}
 void* request(void* w){return at<void*>(w,Profile::Request);}
@@ -315,15 +326,42 @@ extern "C" void* PaRequest(void* field,u32 mode,u32 previous,const void* data){
 extern "C" void* PaRequest(void* game,u32 mode,void* party,u32 heap){void* r=api<void*(*)(void*,u32,void*,u32)>(0x2034c80)(game,mode,party,heap);flagRequest=r;flagWork=r?api<void*(*)(void*)>(0x2017394)(game):nullptr;return r;}
 #endif
 #endif
+#ifdef BOUNDLESS_BLACK
+extern "C" void* PaFieldRequest(void* field,u32 mode,u32 previous,const void* data){
+ void* req=ov<void*(*)(void*,u32,u32,const void*)>(0x215b818)(field,mode,previous,data);
+ if(candyMoveReturn.field==field){
+  candyMoveReturn.field=nullptr;
+  if(req&&previous==SummaryApp&&at<u32>(req,Profile::Mode)==ResumeCandyMode&&at<u16>(req,Profile::Item)==candyItemId())
+   candyMoveReturn.request=req;
+ }
+ return req;
+}
+extern "C" u32 PaSummaryReturn(void* field,void* data){
+ u32 result=ov<u32(*)(void*,void*)>(0x215bd30)(field,data);
+ if(candyMoveReturn.field==field&&result!=4)candyMoveReturn.field=nullptr;
+ return result;
+}
+#endif
 extern "C" u32 PaEnd(void* w){if(session.work==w){if(session.candy&&(at<u32>(request(w),Profile::Result)==5||at<u32>(request(w),Profile::Result)==9)){
 #if defined(GAME_B) || defined(GAME_W)
  medicineOwner=request(w);medicineStage=1;medicineMode=session.oldMode;medicineItem=session.oldItem;session.candy=0;
+#elif defined(BOUNDLESS_BLACK)
+ if(at<u32>(request(w),Profile::Result)==LearnMoveResult){
+  candyMoveReturn={request(w),nullptr,session.oldMode,session.oldItem};
+  session.candy=0;
+ }else evolutionOwner=request(w);
 #else
  evolutionOwner=request(w);
 #endif
  }restoreCandy();dispose();}
 #if defined(GAME_B) || defined(GAME_W)
  if(medicineOwner==request(w)&&medicineStage==1&&at<u32>(request(w),Profile::Result)!=5&&at<u32>(request(w),Profile::Result)!=9){medicineOwner=nullptr;medicineStage=0;}
+#elif defined(BOUNDLESS_BLACK)
+ if(candyMoveReturn.request==request(w)){
+  u32 result=at<u32>(request(w),Profile::Result);
+  if(result!=LearnMoveResult)candyMoveReturn.request=nullptr;
+  if(result==EvolutionResult)evolutionOwner=request(w);
+ }
 #endif
  if(flagRequest==request(w)){flagRequest=nullptr;flagWork=nullptr;}if(fallbackWork==w)fallbackWork=nullptr;return ov<u32(*)(void*)>(0x2199de8)(w);}
 extern "C" void PaPrompt(void* w,void* p,u32 message){
@@ -340,7 +378,9 @@ extern "C" void PaPrompt(void* w,void* p,u32 message){
 }
 #ifdef BOUNDLESS_BLACK
 bool toolbarCandy(void* w,u32 item){
- return session.work==w&&session.candy&&session.request==request(w)&&item==candyItemId();
+ if(item!=candyItemId())return false;
+ void* req=request(w);
+ return candyMoveReturn.request==req||(session.work==w&&session.candy&&session.request==req);
 }
 extern "C" u32 PaCandyRemaining(void* w,u32 item){
  // The item-result callback branches on zero, even when subtraction is skipped.
@@ -366,6 +406,21 @@ extern "C" u32 PaTick(void* w){
   medicineOwner=nullptr;medicineStage=0;attach(w);
   fallbackWork=session.work!=w?w:nullptr;
   if(fallbackWork)ov<void(*)(void*,void*,u32)>(0x219f880)(w,at<void*>(w,Profile::Prompt),9);
+ }
+#elif defined(BOUNDLESS_BLACK)
+ if(candyMoveReturn.request==request(w)&&at<u8>(w,12)==2){
+  void* req=candyMoveReturn.request;
+  at<u32>(req,Profile::Mode)=candyMoveReturn.oldMode;
+  at<u16>(req,Profile::Item)=candyMoveReturn.oldItem;
+  at<u32>(req,Profile::Result)=0;
+  candyMoveReturn.request=nullptr;
+  attach(w);
+  fallbackWork=session.work!=w?w:nullptr;
+  if(fallbackWork){
+   void* prompt=at<void*>(w,Profile::Prompt);
+   openPartyPrompt(w,prompt);
+   ov<void(*)(void*,void*,u32)>(0x219f880)(w,prompt,9);
+  }
  }
 #endif
  if(session.work==w){
@@ -512,6 +567,12 @@ extern "C" u32 PaPartyReturn(void* w,void* data){
  if(medicineOwner==data&&medicineStage==1){medicineOwner=w;medicineStage=2;}
 #else
  if(evolutionOwner==data)evolutionOwner=w;
+#ifdef BOUNDLESS_BLACK
+ if(candyMoveReturn.request==data){
+  candyMoveReturn.request=nullptr;
+  candyMoveReturn.field=w;
+ }
+#endif
 #endif
  return ov<u32(*)(void*,void*)>(0x215ba0c)(w,data);
 }

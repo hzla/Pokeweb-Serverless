@@ -91,21 +91,24 @@ export async function exportBoundlessBlack(
   let fntSize = readU32(source, 0x44);
   if (patches) {
     for (const [id, bytes] of patches.files) stageFile(id, bytes);
-    let filenames = rom.filenames;
-    let nextId = rom.files.length;
-    for (const [path, bytes] of patches.additions) {
-      filenames = addFilePath(filenames, path, nextId);
-      stageFile(nextId++, bytes);
+    if (patches.additions.size) {
+      let filenames = rom.filenames;
+      let nextId = rom.files.length;
+      for (const [path, bytes] of patches.additions) {
+        filenames = addFilePath(filenames, path, nextId);
+        stageFile(nextId++, bytes);
+      }
+      const names = saveFnt(filenames), fntAt = readU32(source, 0x40);
+      const fitsTable = (start: number, originalSize: number, length: number, limit: number) =>
+        start + length <= limit && source.subarray(start + originalSize, start + length).every((byte) => byte === 0xff);
+      if (!fitsTable(fntAt, fntSize, names.length, fatAt) ||
+          !fitsTable(fatAt, fatSize, fat.length, readU32(source, 0x68))) {
+        throw new Error("The Boundless Black patches exceed the available filesystem table padding.");
+      }
+      fntSize = names.length;
+      writes.push({ bytes: names, start: fntAt });
     }
-    const names = saveFnt(filenames), fntAt = readU32(source, 0x40);
-    const fitsTable = (start: number, originalSize: number, length: number, limit: number) =>
-      start + length <= limit && source.subarray(start + originalSize, start + length).every((byte) => byte === 0xff);
-    if (!fitsTable(fntAt, fntSize, names.length, fatAt) ||
-        !fitsTable(fatAt, fatSize, fat.length, readU32(source, 0x68))) {
-      throw new Error("The Boundless Black patches exceed the available filesystem table padding.");
-    }
-    fntSize = names.length;
-    writes.push({ bytes: names, start: fntAt }, { bytes: patches.overlayTable, start: readU32(source, 0x50) });
+    writes.push({ bytes: patches.overlayTable, start: readU32(source, 0x50) });
     patchedArm9At = append(patches.arm9);
   }
   if (!writes.length) return source;

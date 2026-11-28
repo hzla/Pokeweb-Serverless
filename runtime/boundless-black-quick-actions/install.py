@@ -160,6 +160,10 @@ def build_arm9(arm9, overlays, directory, compiler, recipes=None):
                    for name, module, site, target in party["CALLS"]]
     party_calls.append(("PaCandyRemaining", 165, 0x0219DE26, 0x0219E634))
     party_words = [(name, 12, site - 64, expected - 64) for name, site, expected in party["WORDS"]]
+    party_words.extend([
+        ("PaFieldRequest", 12, 0x0216CBA0, 0x0215B7D9),
+        ("PaSummaryReturn", 12, 0x0216CC4C, 0x0215BCF1),
+    ])
     gear_calls = [
         (name, module, site - 64, BOUNDLESS_REPEL_HOOK if name == "QaRepelDepleted" else
          target - (64 if target >= 0x2150000 else 44 if target >= 0x20191D8 else 0))

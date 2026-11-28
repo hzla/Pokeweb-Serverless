@@ -1,5 +1,5 @@
 import { boundlessBlackPatchRows, type BoundlessBlackPatch } from "../pokeweb/boundlessBlack";
-import { setBoundlessBlackPatch } from "../pokeweb/boundlessBlackPatchModel";
+import { canUpdateBoundlessBlackParty, setBoundlessBlackPatch } from "../pokeweb/boundlessBlackPatchModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 
 const cards: { id: BoundlessBlackPatch; title: string; description: string }[] = [
@@ -9,6 +9,7 @@ const cards: { id: BoundlessBlackPatch; title: string; description: string }[] =
 
 export function renderBoundlessBlackPatches(project: ProjectState, root: HTMLElement, onChange: () => void): void {
   const installed = boundlessBlackPatchRows(project.arm9);
+  const updateParty = canUpdateBoundlessBlackParty(installed?.get("party")?.code);
   const pending = project.session.pendingBoundlessBlackPatches ?? [];
   root.innerHTML = `
     <section class="patches-page">
@@ -20,13 +21,14 @@ export function renderBoundlessBlackPatches(project: ProjectState, root: HTMLEle
         ${cards.map(({ id, title, description }) => {
           const isInstalled = installed?.has(id);
           const isPending = pending.includes(id);
+          const update = id === "party" && updateParty;
           return `<article class="patch-card">
             <div class="patch-card__body">
               <div><h2>${title}</h2><p>${description}</p></div>
-              ${isInstalled || isPending ? `<span class="patch-card__meta">${isInstalled ? "Installed" : "Queued"}</span>` : ""}
+              ${isInstalled || isPending ? `<span class="patch-card__meta">${isPending ? "Queued" : "Installed"}</span>` : ""}
             </div>
-            ${isInstalled ? "" : `<div class="patch-card__actions">
-              <button type="button" class="btn ${isPending ? "" : "-default"}" data-boundless-patch="${id}" ${installed ? "" : "disabled"}>${isPending ? "Undo" : "Install"}</button>
+            ${isInstalled && !update ? "" : `<div class="patch-card__actions">
+              <button type="button" class="btn ${isPending ? "" : "-default"}" data-boundless-patch="${id}" ${installed ? "" : "disabled"}>${isPending ? "Undo" : update ? "Update" : "Install"}</button>
             </div>`}
           </article>`;
         }).join("")}
