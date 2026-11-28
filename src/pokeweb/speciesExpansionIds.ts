@@ -59,6 +59,7 @@ export function expansionSpriteOf(project: Pick<ProjectState, "codeInjection">, 
 
 /** The first personal record after the species and the regional Pokédex table: where added forms start. */
 export function firstAppendedFormRecord(project: Pick<ProjectState, "codeInjection" | "session">): number {
+  if (project.session.romProfile === "boundlessBlack") return 1086;
   const config = speciesExpansionConfig(project);
   if (config) return config.regionalDexFile + 1;
   return project.session.baseRom === "BW" ? 669 : 710;
@@ -68,12 +69,14 @@ export function firstAppendedFormRecord(project: Pick<ProjectState, "codeInjecti
  * A stored species number without the bits above it: trainer data written by White2Upgrade-era tools keeps species in
  * 10 bits (form above). The expansion's species reach 1062, so with it the species takes 11 bits.
  */
-export function storedSpeciesId(project: Pick<ProjectState, "codeInjection">, value: number): number {
+export function storedSpeciesId(project: Pick<ProjectState, "codeInjection"> & { session?: Pick<ProjectState["session"], "romProfile"> }, value: number): number {
+  if (project.session?.romProfile === "boundlessBlack") return value & 0x7ff;
   return value % (speciesExpansionConfig(project) ? 2048 : 1024);
 }
 
 /** The personal file of the regional Pokédex table. */
 export function regionalDexFile(project: Pick<ProjectState, "codeInjection" | "session">): number {
+  if (project.session.romProfile === "boundlessBlack") return 709;
   return firstAppendedFormRecord(project) - 1;
 }
 

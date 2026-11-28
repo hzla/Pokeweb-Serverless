@@ -404,8 +404,8 @@ function renderPokemonDetail(project: ProjectState, speciesId: number, showPwan:
         ${tab("egg-moves", "Egg moves")}
         ${tab("evos", "Evolutions")}
         ${hasPokemonTextBanks(project) ? tab("names", "Names") : ""}
-        ${project.session.generation === "gen5" ? tab("cry", "Cry") : ""}
-        <button class="uv-tab sprite-editor-action" type="button" title="Open the sprite editor">Sprites</button>
+        ${project.session.generation === "gen5" && project.session.romProfile !== "boundlessBlack" ? tab("cry", "Cry") : ""}
+        ${project.session.romProfile === "boundlessBlack" ? "" : `<button class="uv-tab sprite-editor-action" type="button" title="Open the sprite editor">Sprites</button>`}
         ${showPwan ? `<button class="uv-tab pwan-editor-action" type="button" title="Open the PWAN animation editor">Animation</button>` : ""}
       </div>
       <div class="md-panels pd-panels">${renderPokemonExpandedSections(project, speciesId)}</div>
@@ -536,7 +536,7 @@ function renderExpanded(project: ProjectState, record: PokemonEditorRecord): str
         project.narcs.message_texts,
     );
   const formOwner = findPokemonPersonalFormOwner(project, record.id);
-  const deletion = formOwner ? getPokemonFormDeletionAvailability(project, record.id) : undefined;
+  const deletion = formOwner && project.session.romProfile !== "boundlessBlack" ? getPokemonFormDeletionAvailability(project, record.id) : undefined;
   const deleteFormButton = deletion
     ? `<button class="btn sm -danger personal-delete-form${deletion.deletable ? "" : " invalid"}" data-delete-pokemon-form type="button" ${deletion.deletable ? "" : "disabled"} title="${escapeHtml(deletion.deletable ? "Delete this appended form and its data" : deletion.reason)}">Delete form</button>`
     : "";
@@ -553,12 +553,12 @@ function renderExpanded(project: ProjectState, record: PokemonEditorRecord): str
             ${personalRow(record, "form", "Form sprite offset")}
             ${personalRow(record, "num_forms", "Number of forms")}
           </div>
-          <div class="pd-form-actions">
+          ${project.session.romProfile === "boundlessBlack" ? "" : `<div class="pd-form-actions">
             <div class="personal-form-actions">
               <button class="btn sm personal-add-form" data-add-pokemon-form type="button" ${addFormReady ? "" : "disabled"} title="${addFormReady ? "Generate and append all files for a new form" : "Load Personal, Learnsets, Evolutions, Pokemon Sprites, Pokemon Icons, and Message Texts to add a form"}">Add form</button>
               ${deleteFormButton}
             </div>
-          </div>
+          </div>`}
         </div>
       </section>
     </div>

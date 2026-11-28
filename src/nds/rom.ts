@@ -1,4 +1,4 @@
-import { ByteLike, asUint8Array, readAscii, readU16, readU32, writeU16, writeU32 } from "./binary";
+import { ByteLike, align, asUint8Array, readAscii, readU16, readU32, writeU16, writeU32 } from "./binary";
 import { Folder, addFilePath, cloneFolder, loadFnt, saveFnt, shiftFileIdsAtOrAfter } from "./fnt";
 import { Overlay, loadOverlayTable } from "./code";
 import { planDsiDigest, readDsiDigestSource, writeDsiDigest, type DsiDigestSource } from "./dsiDigest";
@@ -621,13 +621,6 @@ class RomWriter {
     next.set(this.buffer);
     this.buffer = next;
   }
-}
-
-function align(value: number, alignment: number): number {
-  if (!Number.isSafeInteger(value) || value < 0 || !Number.isSafeInteger(alignment) || alignment <= 0) {
-    throw new Error(`Cannot align invalid ROM layout value ${value} to ${alignment}`);
-  }
-  return Math.ceil(value / alignment) * alignment;
 }
 
 function bannerLength(data: Uint8Array, offset: number): number {

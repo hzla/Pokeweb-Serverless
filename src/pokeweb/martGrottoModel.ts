@@ -2,6 +2,7 @@ import grottoLocationsText from "../assets/data/grotto_locations.txt?raw";
 import martLocationsText from "../assets/data/mart_locations.txt?raw";
 import { writeU8 } from "../nds/binary";
 import { recordFieldChange } from "./actionChangelog";
+import { BOUNDLESS_BLACK_STANDARD_MART_COUNT } from "./boundlessBlack";
 import {
   bw1MartCapacity, bw1MartCount, bw1MartLabel, isBw1BpMart, readBw1Marts, setBw1BpItems, setBw1MartItems, type Bw1MartData,
 } from "./bw1MartModel";
@@ -55,7 +56,8 @@ export const BW2_MART_SLOTS = 20;
 
 export function getMartCount(project: ProjectState): number {
   if (project.session.baseRom === "BW") return bw1MartCount();
-  return project.narcs.marts?.fileCount ?? 0;
+  const count = project.narcs.marts?.fileCount ?? 0;
+  return project.session.romProfile === "boundlessBlack" ? Math.min(count, BOUNDLESS_BLACK_STANDARD_MART_COUNT) : count;
 }
 
 /** Slots this mart can hold: 20 in BW2; BW1's retail list size, or 40 with expanded inventories. */
@@ -74,6 +76,9 @@ export function getGrottoCount(project: ProjectState): number {
 
 export function getMartRecord(project: ProjectState, martId: number): MartRecord {
   if (project.session.baseRom === "BW") return bw1MartRecord(project, readBw1Marts(project), martId);
+  if (project.session.romProfile === "boundlessBlack" && martId >= BOUNDLESS_BLACK_STANDARD_MART_COUNT) {
+    throw new Error("This Boundless Black shop uses a custom inventory format.");
+  }
   const record = decodeRecord(project, "marts", martId);
   if (!record.raw || !record.readable) throw new Error(`Unable to decode mart ${martId}`);
   syncMartReadable(project, martId, record.raw, record.readable);

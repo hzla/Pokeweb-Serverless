@@ -6,9 +6,11 @@
 #include "../pokenav/logic.h"
 #include "../nuzlocke-encounters/runtime.h"
 #include "pc.generated.h"
+#ifndef BOUNDLESS_BLACK
 #include "shop.generated.h"
 #include "shop_picker.generated.h"
 #include "dial.generated.h"
+#endif
 
 #if defined(CG_SPLIT_UI) || defined(CG_SPLIT_FIELD)
 namespace cgear_runtime {
@@ -23,7 +25,9 @@ namespace {
 #include "bw2/update.inc"
 #include "bw2/request_types.inc"
 #include "bw2/requests.inc"
+#ifndef BOUNDLESS_BLACK
 #include "bw2/shop.inc"
+#endif
 } // namespace
 
 #if defined(CG_SPLIT_UI) || defined(CG_SPLIT_FIELD)

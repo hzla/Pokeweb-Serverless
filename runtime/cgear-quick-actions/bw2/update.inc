@@ -96,6 +96,7 @@ void refresh(Subscreen* s, u32 active) {
         }
         if (session.saveControl)
             visible(at<void*>(s->work, 0x6c + 7 * 4), true);
+#ifndef BOUNDLESS_BLACK
         if (session.muteControl) {
             session.muteState = PokewebBgmMute(0);
             void* music = at<void*>(s->work, 0x6c + 8 * 4);
@@ -108,7 +109,9 @@ void refresh(Subscreen* s, u32 active) {
                 api<void (*)(void*, u16)>(CG_ACTOR_SET_FRAME)(music, 0);
             }
         }
+#endif
     }
+#ifndef BOUNDLESS_BLACK
     u32 keys = api<u32 (*)()>(CG_GET_HELD_KEYS)();
     if (edit && (keys & 0x300) == 0x300) {
         // The field subscreen update runs at 30 Hz in both retail profiles.
@@ -126,6 +129,7 @@ void refresh(Subscreen* s, u32 active) {
         session.resetFrames = 0;
         session.resetHeld = 0;
     }
+#endif
     for (u32 i = 0; i < session.count; i++) {
         bool on = (session.buttons[i].action == CG_ACTION_REPEL && repel(gameData)) ||
                   (session.buttons[i].action == CG_ACTION_BICYCLE && cycling(gameData));

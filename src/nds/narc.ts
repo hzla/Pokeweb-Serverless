@@ -1,4 +1,4 @@
-import { ByteLike, asUint8Array, concatBytes, pad4, readAscii, readU16, readU32, writeU16, writeU32 } from "./binary";
+import { ByteLike, align, asUint8Array, concatBytes, pad4, readAscii, readU16, readU32, writeU16, writeU32 } from "./binary";
 import { Folder, loadFnt, saveFnt } from "./fnt";
 
 export class NARC {
@@ -87,6 +87,49 @@ export class NARC {
     validateSavedNarc(out);
     return out;
   }
+}
+
+/** Update existing members while retaining the source FAT order, names and untouched payloads. */
+export function replaceNarcMembers(data: Uint8Array, members: ReadonlyMap<number, Uint8Array>): Uint8Array {
+  const fntAt = getFntbOffset(data), count = readU32(data, 0x18);
+  if (fntAt === undefined || count > Math.floor((fntAt - 0x1c) / 8)) throw new Error("Invalid NARC file table.");
+  const image = resolveFimgBlock(data, fntAt, readU32(data, fntAt + 4));
+  if (readAscii(data, image.magicOffset, 4) !== "GMIF" || image.rawOffset > data.length) throw new Error("Invalid NARC image.");
+
+  const ranges = Array.from({ length: count }, (_, id) => {
+    const fatAt = 0x1c + id * 8;
+    const start = image.rawOffset + readU32(data, fatAt);
+    const end = image.rawOffset + readU32(data, fatAt + 4);
+    if (start > end || end > data.length) throw new Error(`Invalid NARC member ${id}.`);
+    return { fatAt, start, end };
+  });
+  const edits = [];
+  let outLength = data.length;
+  for (const [id, bytes] of members) {
+    const range = ranges[id];
+    if (!range) throw new Error(`NARC member ${id} does not exist.`);
+    if (range.end - range.start === bytes.length && bytes.every((byte, i) => byte === data[range.start + i])) continue;
+    const aliases = ranges.some((other) => other !== range && other.end > other.start &&
+      range.start < other.end && other.start < range.start + bytes.length);
+    const move = bytes.length > range.end - range.start || aliases;
+    const start = move ? image.rawOffset + align(outLength - image.rawOffset, 4) : range.start;
+    if (move) outLength = image.rawOffset + align(start + bytes.length - image.rawOffset, 4);
+    edits.push({ bytes, start, fatAt: range.fatAt });
+  }
+  if (!edits.length) return data;
+  const out = new Uint8Array(outLength);
+  out.set(data);
+  out.fill(0xff, data.length);
+  if (outLength !== data.length) {
+    writeU32(out, 8, outLength);
+    writeU32(out, image.magicOffset + 4, outLength - image.magicOffset);
+  }
+  for (const { bytes, start, fatAt } of edits) {
+    out.set(bytes, start);
+    writeU32(out, fatAt, start - image.rawOffset);
+    writeU32(out, fatAt + 4, start + bytes.length - image.rawOffset);
+  }
+  return out;
 }
 
 function hasNamedEntries(folder: Folder): boolean {

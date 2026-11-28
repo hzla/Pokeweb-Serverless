@@ -36,7 +36,19 @@ export function isCodeCompressed(data: Uint8Array): boolean {
 export function decompressCode(data: Uint8Array): Uint8Array {
   const appendedAmount = detectAppendedData(data);
   if (appendedAmount === undefined) return data;
+  return decompressWithFooter(data, appendedAmount);
+}
 
+/** Some repackers fill the BLZ footer's padding with zeroes. The caller
+ * supplies the expected RAM size so padding alone cannot identify a stream. */
+export function decompressCodeWithKnownSize(data: Uint8Array, expectedLength: number): Uint8Array {
+  if (data.length < 8 || data.length >= expectedLength || data.length + readU32(data, data.length - 4) !== expectedLength) {
+    throw new Error("Code compression footer does not match the expected RAM size.");
+  }
+  return decompressWithFooter(data, 0, true);
+}
+
+function decompressWithFooter(data: Uint8Array, appendedAmount: number, allowZeroPadding = false): Uint8Array {
   const appendedData = appendedAmount === 0 ? new Uint8Array() : data.slice(data.length - appendedAmount);
   const input = appendedAmount === 0 ? data : data.subarray(0, data.length - appendedAmount);
 
@@ -50,9 +62,10 @@ export function decompressCode(data: Uint8Array): Uint8Array {
 
   if (input.length < headerLen) throw new Error(`File is too small for code compression header`);
   if (compressedLen > input.length) throw new Error(`Compressed length does not fit in input`);
+  if (headerLen < 8 || headerLen > compressedLen) throw new Error("Invalid code compression header size");
 
   for (let i = input.length - headerLen; i < input.length - 8; i += 1) {
-    if (input[i] !== 0xff) throw new Error(`Code compression header padding is invalid`);
+    if (input[i] !== 0xff && !(allowZeroPadding && input[i] === 0)) throw new Error(`Code compression header padding is invalid`);
   }
 
   if (compressedLen >= input.length) compressedLen = input.length;
@@ -69,7 +82,7 @@ export function decompressCode(data: Uint8Array): Uint8Array {
 
   while (currentOutSize < out.length) {
     if (mask === 1) {
-      if (readBytes >= compressedLen) throw new Error(`Not enough data to decompress`);
+      if (readBytes >= compData.length) throw new Error(`Not enough data to decompress`);
       flags = compData[compData.length - 1 - readBytes];
       readBytes += 1;
       mask = 0x80;

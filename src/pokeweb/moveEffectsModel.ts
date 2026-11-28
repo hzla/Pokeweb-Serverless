@@ -134,7 +134,8 @@ function same(a: Uint8Array, b: Uint8Array): boolean {
   return true;
 }
 const bytesHex = (bytes:Uint8Array) => Array.from(bytes,byte=>byte.toString(16).padStart(2,"0")).join("");
-export const supportsMoveRecipes = (project: ProjectState) => project.session.baseRom === "BW2" || project.session.baseRom === "BW";
+export const supportsMoveRecipes = (project: ProjectState) =>
+  project.session.romProfile !== "boundlessBlack" && (project.session.baseRom === "BW2" || project.session.baseRom === "BW");
 
 function moveEffectFiles(project: ProjectState, source: Source): Map<string, Uint8Array> {
   const files = new Map(source.files);

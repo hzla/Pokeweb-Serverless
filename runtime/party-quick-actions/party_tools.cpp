@@ -23,7 +23,9 @@ static_assert(__builtin_offsetof(Session,sectionFlags)==448);
 static_assert(__builtin_offsetof(Session,mask)==468);
 constexpr u32 BUTTONS=9,RESTORE=8;
 u16 candyItemId(){
-#if defined(GAME_B) || defined(GAME_W)
+#if defined(BOUNDLESS_BLACK)
+ return 50;
+#elif defined(GAME_B) || defined(GAME_W)
  return 622;
 #else
  return session.candyItem;
@@ -69,12 +71,29 @@ void* fallbackWork;
 void clear(void* p,u32 n){for(u32 i=0;i<n;i++)at<u8>(p,i)=0;}
 void* request(void* w){return at<void*>(w,Profile::Request);}
 bool eligible(void* w){return w&&at<u32>(request(w),Profile::Mode)==0;}
-bool ownsCandy(void* w){void* bag=at<void*>(request(w),4);return bag&&api<u32(*)(void*,u32,u32,u32)>(0x2008474)(bag,candyItemId(),1,at<u16>(w,0));}
+bool ownsCandy([[maybe_unused]] void* w){
+#ifdef BOUNDLESS_BLACK
+ return true;
+#else
+ void* bag=at<void*>(request(w),4);return bag&&api<u32(*)(void*,u32,u32,u32)>(0x2008474)(bag,candyItemId(),1,at<u16>(w,0));
+#endif
+}
 u32 get(void* p,u32 f){return api<u32(*)(void*,u32,void*)>(0x201cd24)(p,f,nullptr);}
 void* selected(void* w,u32 slot){void* p=at<void*>(request(w),0);if(slot>=6||slot>=api<u32(*)(void*)>(0x201fe24)(p))return nullptr;void* mon=api<void*(*)(void*,u32)>(0x201ff34)(p,slot);return get(mon,76)?nullptr:mon;}
 void hideCancel(void* w){for(u32 offset=Profile::CancelFirst;offset<=Profile::CancelLast;offset+=4){void* actor=at<void*>(w,offset);if(actor)api<void(*)(void*,u32)>(0x204c150)(actor,0);}}
 void sound(){api<void(*)(u32)>(0x2006254)(Profile::DecideSound);}
 void moveSound(){api<void(*)(u32)>(0x2006254)(Profile::MoveSound);}
+#ifdef BOUNDLESS_BLACK
+// The native close routine owns the bitmap and print queue. A closed message
+// keeps its old bitmap pointer, so use its state to decide whether to reopen.
+constexpr u32 PromptClosed=4;
+void closePartyPrompt(void* w,void* p){
+ if(p&&at<u32>(p,0)!=PromptClosed)ov<void(*)(void*,void*)>(0x219f83c)(w,p);
+}
+void openPartyPrompt(void* w,void* p){
+ if(at<u32>(p,0)==PromptClosed)ov<void(*)(void*,void*,u32)>(0x219f7ac)(w,p,0);
+}
+#else
 void promptHidden(void* w,bool hide){
  if(session.work!=w||hide==bool(session.frameHidden))return;
  void* prompt=at<void*>(w,Profile::Prompt);if(!prompt)return;
@@ -90,11 +109,19 @@ void promptHidden(void* w,bool hide){
  }
  session.frameSaved=1;session.frameHidden=hide;api<void(*)(u32)>(0x2045ba8)(0);
 }
+#endif
 void blank(void* w,void* prompt){if(!prompt||!at<void*>(prompt,4))return;api<void(*)(void*)>(0x2021c70)(at<void*>(prompt,40));at<u32>(prompt,36)=0;ov<void(*)(void*,void*)>(0x219fac4)(w,prompt);if(session.work==w){session.frameHidden=0;session.nativePrompt=0;}}
 void restoreCandy(){if(!session.candy||!session.request)return;at<u32>(session.request,Profile::Mode)=session.oldMode;at<u16>(session.request,Profile::Item)=session.oldItem;session.candy=0;}
 void dispose(){
+#ifdef BOUNDLESS_BLACK
+ if(session.confirmText){
+  if(session.work)closePartyPrompt(session.work,at<void*>(session.work,Profile::Prompt));
+  api<void(*)(void*)>(0x2048590)(session.confirmText);
+ }
+#else
  if(session.confirmText){if(session.work)api<void(*)(void*)>(0x2021c70)(at<void*>(at<void*>(session.work,Profile::Prompt),40));api<void(*)(void*)>(0x2048590)(session.confirmText);session.confirmText=nullptr;}
  if(session.work)promptHidden(session.work,false);
+#endif
  if(session.task)api<void(*)(void*)>(0x203a6d4)(session.task);
  session.task=nullptr;
  for(u32 i=0;i<BUTTONS;i++){if(actor(i))api<void(*)(void*)>(0x204c134)(actor(i));if(art(i))api<void(*)(void*)>(0x203a278)(art(i));if(character(i)!=INVALID)api<void(*)(u32)>(0x204b9b8)(character(i));}
@@ -226,7 +253,13 @@ void attach(void* w){
  }
  api<void(*)(void*)>(0x204ab38)(h);
  if(on){session.dirty=1;session.task=api<void*(*)(void*,void*,u32)>(0x20056fc)(reinterpret_cast<void*>(upload),nullptr,2);on=session.task;}
- if(!on){dispose();return;}session.error=0;blank(w,at<void*>(w,Profile::Prompt));promptHidden(w,true);hideCancel(w);
+ if(!on){dispose();return;}session.error=0;
+#ifdef BOUNDLESS_BLACK
+ closePartyPrompt(w,at<void*>(w,Profile::Prompt));
+#else
+ blank(w,at<void*>(w,Profile::Prompt));promptHidden(w,true);
+#endif
+ hideCancel(w);
 }
 void redraw(void* w,u32 slot){
  void* t=at<void*>(w,Profile::Plates+slot*4);void* mon=selected(w,slot);if(!t||!mon)return;
@@ -241,14 +274,29 @@ void redraw(void* w,u32 slot){
 }
 void candy(void* w,void* mon,u32 slot){
  if(!ownsCandy(w)||get(mon,158)>=100)return;
+#ifndef BOUNDLESS_BLACK
  promptHidden(w,false);
+#endif
  session.request=request(w);session.oldMode=at<u32>(session.request,Profile::Mode);session.oldItem=at<u16>(session.request,Profile::Item);session.candy=1;
  at<u32>(session.request,Profile::Mode)=5;at<u16>(session.request,Profile::Item)=candyItemId();at<u32>(session.request,Profile::Selected)=slot;at<void*>(w,Profile::Pokemon)=mon;
  // Enter the native medicine route after its selection check. It owns level
  // changes, stats, friendship, learned moves, messages and evolution checks.
  ov<void(*)(void*)>(0x219b30c)(w);
 }
-extern "C" u32 PaInit(void* w){u32 r=ov<u32(*)(void*)>(0x2199bc8)(w);if(r){attach(w);fallbackWork=eligible(w)&&session.work!=w?w:nullptr;if(fallbackWork)ov<void(*)(void*,void*,u32)>(0x219f880)(w,at<void*>(w,Profile::Prompt),9);}return r;}
+extern "C" u32 PaInit(void* w){
+ u32 r=ov<u32(*)(void*)>(0x2199bc8)(w);
+ if(r){
+  attach(w);fallbackWork=eligible(w)&&session.work!=w?w:nullptr;
+  if(fallbackWork){
+   void* prompt=at<void*>(w,Profile::Prompt);
+#ifdef BOUNDLESS_BLACK
+   openPartyPrompt(w,prompt);
+#endif
+   ov<void(*)(void*,void*,u32)>(0x219f880)(w,prompt,9);
+  }
+ }
+ return r;
+}
 #if defined(GAME_B) || defined(GAME_W)
 // BW1 builds the request in the field overlay. Capture its native GameData
 // owner after construction, including requests returning from move selection.
@@ -278,11 +326,38 @@ extern "C" u32 PaEnd(void* w){if(session.work==w){if(session.candy&&(at<u32>(req
  if(medicineOwner==request(w)&&medicineStage==1&&at<u32>(request(w),Profile::Result)!=5&&at<u32>(request(w),Profile::Result)!=9){medicineOwner=nullptr;medicineStage=0;}
 #endif
  if(flagRequest==request(w)){flagRequest=nullptr;flagWork=nullptr;}if(fallbackWork==w)fallbackWork=nullptr;return ov<u32(*)(void*)>(0x2199de8)(w);}
-extern "C" void PaPrompt(void* w,void* p,u32 message){if(fallbackWork!=w&&eligible(w)&&message==9&&enabledArchive(w))blank(w,p);else{if(session.work==w)session.nativePrompt=1;promptHidden(w,false);ov<void(*)(void*,void*,u32)>(0x219f880)(w,p,message);}}
+extern "C" void PaPrompt(void* w,void* p,u32 message){
+#ifdef BOUNDLESS_BLACK
+ if(message==9&&eligible(w)&&(session.work==w||(fallbackWork!=w&&enabledArchive(w)))){
+  closePartyPrompt(w,p);
+  return;
+ }
+ ov<void(*)(void*,void*,u32)>(0x219f880)(w,p,message);
+#else
+ if(fallbackWork!=w&&eligible(w)&&message==9&&enabledArchive(w))blank(w,p);
+ else{if(session.work==w)session.nativePrompt=1;promptHidden(w,false);ov<void(*)(void*,void*,u32)>(0x219f880)(w,p,message);}
+#endif
+}
+#ifdef BOUNDLESS_BLACK
+bool toolbarCandy(void* w,u32 item){
+ return session.work==w&&session.candy&&session.request==request(w)&&item==candyItemId();
+}
+extern "C" u32 PaCandyRemaining(void* w,u32 item){
+ // The item-result callback branches on zero, even when subtraction is skipped.
+ if(toolbarCandy(w,item))return 1;
+ return ov<u32(*)(void*,u32)>(0x219e674)(w,item);
+}
+extern "C" void PaSubtract(void* w,u32 item){
+ if(!toolbarCandy(w,item))ov<void(*)(void*,u32)>(0x219e688)(w,item);
+}
+#else
 extern "C" void PaSubtract(void* w,u32 item){if(session.work!=w||!session.candy)ov<void(*)(void*,u32)>(0x219e688)(w,item);}
+#endif
 extern "C" u32 PaTick(void* w){
  if(session.work==w){session.layoutChanged=0;u32 x=0,y=0;bool down=api<u32(*)(u32*,u32*)>(0x203dab0)(&x,&y);session.edge=down&&!session.held;session.held=down;if(eligible(w))refreshLayout(w);session.visible=eligible(w)&&at<u8>(w,12)==2&&at<u8>(w,14)==1&&!session.confirm;
+#ifndef BOUNDLESS_BLACK
   if(session.candy&&at<u8>(w,12)==2){restoreCandy();at<u32>(request(w),Profile::Result)=0;blank(w,at<void*>(w,Profile::Prompt));session.visible=1;}
+#endif
  }
  u32 r=ov<u32(*)(void*)>(0x2199ed0)(w);
 #if defined(GAME_B) || defined(GAME_W)
@@ -293,7 +368,22 @@ extern "C" u32 PaTick(void* w){
   if(fallbackWork)ov<void(*)(void*,void*,u32)>(0x219f880)(w,at<void*>(w,Profile::Prompt),9);
  }
 #endif
- if(session.work==w){session.visible=eligible(w)&&at<u8>(w,12)==2&&at<u8>(w,14)==1&&!session.confirm;promptHidden(w,eligible(w)&&!session.candy&&!session.confirm&&!session.nativePrompt&&Profile::hideSelectionFrame(at<u8>(w,12)));hideCancel(w);}return r;
+ if(session.work==w){
+#ifdef BOUNDLESS_BLACK
+  if(session.candy&&at<u8>(w,12)==2){
+   restoreCandy();at<u32>(request(w),Profile::Result)=0;
+   closePartyPrompt(w,at<void*>(w,Profile::Prompt));
+  }
+#endif
+  session.visible=eligible(w)&&at<u8>(w,12)==2&&at<u8>(w,14)==1&&!session.confirm;
+#ifdef BOUNDLESS_BLACK
+  if(session.visible)closePartyPrompt(w,at<void*>(w,Profile::Prompt));
+#else
+  promptHidden(w,eligible(w)&&!session.candy&&!session.confirm&&!session.nativePrompt&&Profile::hideSelectionFrame(at<u8>(w,12)));
+#endif
+  hideCancel(w);
+ }
+ return r;
 }
 void pixel(void* art,u32 x,u32 y,u32 value){u32 offset=((y/8)*4+x/8)*32+(y%8)*4+x%8/2;u8& p=at<u8>(art,offset);u32 shift=(x%2)*4;p=(p&~(15<<shift))|(value<<shift);}
 void navBorder(bool on){
@@ -324,15 +414,35 @@ void confirmClose(void* w,bool accept){
   const char* suffix="'s xp was edged!";for(u32 i=0;suffix[i];i++)chars[n++]=suffix[i];chars[n]=0xffff;
   session.confirm=2;printOwned(w,chars);sound();return;
  }}
- void* p=at<void*>(w,Profile::Prompt);blank(w,p);if(session.confirmText)api<void(*)(void*)>(0x2048590)(session.confirmText);session.confirmText=nullptr;session.confirm=0;session.visible=1;promptHidden(w,true);if(heal)fullRestore(w);else sound();
+ void* p=at<void*>(w,Profile::Prompt);
+#ifdef BOUNDLESS_BLACK
+ closePartyPrompt(w,p);
+#else
+ blank(w,p);
+#endif
+ if(session.confirmText)api<void(*)(void*)>(0x2048590)(session.confirmText);
+ session.confirmText=nullptr;session.confirm=0;session.visible=1;
+#ifndef BOUNDLESS_BLACK
+ promptHidden(w,true);
+#endif
+ if(heal)fullRestore(w);else sound();
 }
 bool openConfirm(void* w,u32 slot,const char* label,u32 state){
- void* p=at<void*>(w,Profile::Prompt);if(!p||!at<void*>(p,4))return false;
+ void* p=at<void*>(w,Profile::Prompt);if(!p)return false;
+#ifndef BOUNDLESS_BLACK
+ if(!at<void*>(p,4))return false;
+#endif
  // A native, owned string remains alive until the printer is reset on cancel,
  // confirmation or shutdown. Opening a question never changes party data.
  void* text=api<void*(*)(u32,u32)>(0x204855c)(32,at<u16>(w,0));if(!text)return false;
  u16 chars[32];u32 i=0;for(;label[i];i++)chars[i]=label[i];chars[i]=0xffff;
- session.slot=slot;session.confirmText=text;session.confirm=state;session.visible=0;navBorder(false);promptHidden(w,false);printOwned(w,chars);return true;
+ session.slot=slot;session.confirmText=text;session.confirm=state;session.visible=0;navBorder(false);
+#ifdef BOUNDLESS_BLACK
+ openPartyPrompt(w,p);
+#else
+ promptHidden(w,false);
+#endif
+ printOwned(w,chars);return true;
 }
 void xp(void* w,void* mon,u32 slot){
  if(nextExp(mon))openConfirm(w,slot,"Edge XP? A:YES B:NO",1);

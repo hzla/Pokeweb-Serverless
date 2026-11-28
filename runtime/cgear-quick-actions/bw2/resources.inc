@@ -133,6 +133,7 @@ void upload(void*, void*) {
         u32 format, mapping, character, size;
         void* data;
     };
+#ifndef BOUNDLESS_BLACK
     if (session.visible && session.skinOriginal && !session.skinCaptured) {
         // Snapshot the native picture after its scheduled initialization.
         // These are checked BG1 VRAM regions, not replacements of display control.
@@ -173,6 +174,7 @@ void upload(void*, void*) {
         session.skinUpload = 0;
         session.preparedSound = 0;
     }
+#endif
     // Native C-Gear initialization is asynchronous and first uploads a full
     // palette bank. Restore our unused slots after that upload, through the
     // same native scheduling system. The additional transfer is 256 bytes.
@@ -222,6 +224,7 @@ void upload(void*, void*) {
             }
             visible(session.actors[i], session.visible && session.shown[i]);
         }
+#ifndef BOUNDLESS_BLACK
     if (session.marker) {
         if (!session.markerUploaded) {
             auto* pixels = static_cast<u8*>(session.uploadBuffer) + 4096;
@@ -238,6 +241,7 @@ void upload(void*, void*) {
         }
         visible(session.marker, session.visible && session.dialCaptured);
     }
+#endif
 }
 void attach(Subscreen* subscreen) {
     dispose();
@@ -263,7 +267,9 @@ void attach(Subscreen* subscreen) {
     }
     session.error = 2;
     loadPositions(game(subscreen));
+#ifndef BOUNDLESS_BLACK
     savePositions(game(subscreen));
+#endif
     void* palette = read(archiveHandle, 1, subscreen->heap, 296);
     if (!palette) {
         closeArchive(archiveHandle);
@@ -356,6 +362,7 @@ void attach(Subscreen* subscreen) {
         session.uploaded[i] = 0xff;
         session.desired[i] = 0;
     }
+#ifndef BOUNDLESS_BLACK
     if (session.dialControl && session.skinCount) {
         session.markerChars =
             api<u32 (*)(u32, u32, u32)>(CG_CHARACTER_CREATE)(128, 1, subscreen->heap);
@@ -387,6 +394,7 @@ void attach(Subscreen* subscreen) {
         api<void (*)(void*, u32)>(CG_ACTOR_FREEZE_ANIMATION)(session.marker, 1);
         visible(session.marker, false);
     }
+#endif
     closeArchive(archiveHandle);
     if (session.skinCount) {
         session.skinOriginal = api<void* (*)(u32, u32, u32, const char*, u32)>(CG_HEAP_ALLOCATE)(

@@ -5,7 +5,7 @@ import { validateRomData } from "../src/pokeweb/romDataValidation";
 
 const usage = `Usage: npm run rom:validate -- ROM.nds [--json REPORT.json] [--strict] [--max-output 50] [--max-issues 10000]
 
-Read-only core data scan for Black, White, Black 2 and White 2.
+Read-only core data scan for Black, White, Black 2, White 2 and supported Boundless Black builds.
 Exit codes: 0 = no errors; 1 = errors (or warnings with --strict); 2 = usage/input failure.
 JSON reports are created exclusively; existing files and the input ROM are never overwritten.`;
 

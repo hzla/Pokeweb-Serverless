@@ -1,4 +1,5 @@
 import { hydrateSpeciesExpansion } from "./speciesExpansionIds";
+import { boundlessBlackTypeChart, readBoundlessBlackArm9 } from "./boundlessBlack";
 import { hydrateItemExpansionFromRom } from "./itemExpansionModel";
 import { hydrateMoveEffectsSource } from "./moveEffectsModel";
 import { hydrateAbilityEffectsSource } from "./abilityEffectsModel";
@@ -18,9 +19,10 @@ import { cacheBw2ScriptRuntimeContext } from "./bw2ScriptOverlayContext";
 import { hydrateCustomUi } from "./customUiModel";
 import { readU16 } from "../nds/binary";
 import { repairDecompressedArm9CompressionMetadata } from "../nds/arm9ModuleParams";
-import { decompressCode, isCodeCompressed } from "../nds/codeCompression";
+import { decompressCode, decompressCodeWithKnownSize, isCodeCompressed } from "../nds/codeCompression";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
+import { openNitroFsRom } from "../nds/romFileReader";
 import {
   BW2_MESSAGE_BANKS,
   BW2_NARCS,
@@ -28,12 +30,14 @@ import {
   BW_NARCS,
   GEN4_MESSAGE_BANKS,
   HEADER_NARCS,
+  VERSION_BY_ID_CODE_PREFIX,
   detectVersionInfo,
   gen4NarcDefinitions,
   isGen4BaseRom,
   isGen4Project,
   isGen5BaseRom,
   type BaseRom,
+  type BaseVersion,
   type Gen4Version,
   type NarcDefinition,
   type NarcName,
@@ -54,7 +58,7 @@ import { hydrateTrainerLocationTables } from "./trainerLocationModel";
 import { hydrateCascadePersonalSources } from "./cascadeWhitePersonalModel";
 import { hydrateBattleLogInstallMetadata } from "./battleLogModel";
 import { detectWhite2ExpandedRigAtlasPatchState } from "./expandedRigAtlasPatch";
-import { createFileStore, createNarcStore, type ProjectState } from "./projectStore";
+import { createFileStore, createNarcStore, type ProjectState, type TextState } from "./projectStore";
 import { refreshProjectSessionIndexes } from "./projectSession";
 import { getStarterOverlayIds } from "./starterModel";
 import { PROFESSOR_INTRO_OVERLAY_IDS } from "./professorIntroModel";
@@ -93,8 +97,9 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   const sourceSha256 = rom.idCode === "IREO" ? await sha256Hex(bytes) : undefined;
 
   await reportLoadProgress(onProgress, "Decompressing ARM9");
-  const arm9Compressed = isCodeCompressed(rom.arm9);
-  const arm9 = decompressCode(rom.arm9);
+  const boundlessArm9 = readBoundlessBlackArm9(rom);
+  const arm9Compressed = Boolean(boundlessArm9) || isCodeCompressed(rom.arm9);
+  const arm9 = boundlessArm9 ?? decompressCode(rom.arm9);
   const repairedArm9CompressionMetadata = !arm9Compressed && repairDecompressedArm9CompressionMetadata(arm9);
   const sample = readU16(arm9, 14);
   const version = detectVersionInfo(sample, rom.idCode);
@@ -104,10 +109,11 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
     originalRomBytes: bytes,
     session: {
       romName: fileName.replace(/\.nds$/iu, ""),
+      ...(boundlessArm9 ? { romProfile: "boundlessBlack" as const } : {}),
       generation: version.generation,
       baseVersion: version.baseVersion,
       baseRom: version.baseRom,
-      fairy: options.fairy ?? false,
+      fairy: Boolean(boundlessArm9) || (options.fairy ?? false),
       fileIds: {},
       blacklist: [],
     },
@@ -135,7 +141,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
       groundItemScriptMap: {},
     },
   };
-  if (isGen5BaseRom(version.baseRom)) {
+  if (isGen5BaseRom(version.baseRom) && !boundlessArm9) {
     project.codeInjection = detectPmcInstallFromRom(rom);
     hydrateItemExpansionFromRom(project, rom);
     hydrateSpeciesExpansion(project, rom);
@@ -202,7 +208,8 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
     editNarcs.push({ path: "a/0/0/4", name: "pokemon_sprites" }, { path: "a/0/0/7", name: "pokemon_icons" });
   }
   extractNarcSet(rom, project, editNarcs);
-  normalizeEncounterFormReferences(project);
+  if (boundlessArm9) project.narcs.type_chart = boundlessBlackTypeChart(arm9);
+  else normalizeEncounterFormReferences(project);
 
   if (selectedNarcs.size === 0 || selectedNarcs.has("grottos") || selectedNarcs.has("moves") || selectedNarcs.has("items") || selectedNarcs.has("personal") || selectedNarcs.has("starter_sprites") || (project.session.baseRom === "BW2" && (selectedNarcs.has("scripts") || selectedNarcs.has("tutor_moves")))) {
     await reportLoadProgress(onProgress, "Extracting overlays");
@@ -220,7 +227,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   await reportLoadProgress(onProgress, "Parsing TM table");
   project.tms = parseTms(project);
 
-  if (project.narcs.scripts) cacheBw2ScriptRuntimeContext(project, rom);
+  if (project.narcs.scripts && !boundlessArm9) cacheBw2ScriptRuntimeContext(project, rom);
   return project;
 }
 
@@ -285,6 +292,30 @@ export function refreshDecodedTextState(project: ProjectState): void {
   decodeTextNarcs(project);
 }
 
+export async function readCalcReferenceBanks(file: Blob, baseVersion: BaseVersion): Promise<TextState["banks"]> {
+  const rom = await openNitroFsRom(file);
+  const version = VERSION_BY_ID_CODE_PREFIX[rom.gameCode.slice(0, 3)];
+  if (!version || version.baseVersion !== baseVersion || !rom.gameCode.endsWith(version.generation === "gen4" ? "E" : "O")) {
+    throw new Error("Choose a US ROM for the same Pokémon game.");
+  }
+
+  const definitions = isGen4BaseRom(version.baseRom) ? gen4NarcDefinitions(version) : HEADER_NARCS;
+  const path = definitions.find(({ name }) => name === "message_texts")!.path;
+  const messageFiles = new NARC(await rom.readFile(path)).files;
+  const decodeBank = version.generation === "gen4" ? decodeGen4TextBank : decodeGen5TextBank;
+  const messageTexts: TextEntry[][] = [];
+  const banks: TextState["banks"] = {};
+  for (const [source, bankName] of messageBankMappings(version.baseRom, version.baseVersion)) {
+    for (const index of typeof source === "number" ? [source] : source) {
+      if (messageFiles[index]?.length && !messageTexts[index]) messageTexts[index] = decodeBank(messageFiles[index]);
+    }
+    const labels = messageBankLabels(messageTexts, source, bankName);
+    if (labels.length === 0) throw new Error(`The US ROM is missing its ${bankName} text bank.`);
+    banks[bankName] = labels;
+  }
+  return banks;
+}
+
 function decodeTextNarcs(project: ProjectState): void {
   const messageStore = project.narcs.message_texts;
   const storyStore = project.narcs.story_texts;
@@ -311,16 +342,23 @@ function decodeTextNarcs(project: ProjectState): void {
   const messageTexts = project.texts.messageTexts as TextEntry[][] | undefined;
   if (!messageTexts) return;
 
-  const banks = isGen4Project(project) ? GEN4_MESSAGE_BANKS[project.session.baseVersion as Gen4Version] : project.session.baseRom === "BW" ? BW_MESSAGE_BANKS : BW2_MESSAGE_BANKS;
-  for (const [source, bankName] of banks) {
-    const nameCase = bankName === "pokedex" || bankName === "moves";
+  for (const [source, bankName] of messageBankMappings(project.session.baseRom, project.session.baseVersion)) {
     if ((project.texts.banks[bankName]?.length ?? 0) > 0) continue;
-    const labels = labelsFromTextBankSource(messageTexts, source).map((entry, index) => {
-      const text = entry?.[1] ?? `Entry ${index}`;
-      return cleanDisplayText(text, nameCase);
-    });
+    const labels = messageBankLabels(messageTexts, source, bankName);
     if (labels.length > 0) project.texts.banks[bankName] = labels;
   }
+}
+
+function messageBankMappings(baseRom: BaseRom, baseVersion: BaseVersion): ReadonlyArray<readonly [TextBankSource, string]> {
+  if (isGen4BaseRom(baseRom)) return GEN4_MESSAGE_BANKS[baseVersion as Gen4Version];
+  return baseRom === "BW" ? BW_MESSAGE_BANKS : BW2_MESSAGE_BANKS;
+}
+
+function messageBankLabels(messageTexts: TextEntry[][], source: TextBankSource, bankName: string): string[] {
+  const nameCase = bankName === "pokedex" || bankName === "moves";
+  return labelsFromTextBankSource(messageTexts, source).map((entry, index) =>
+    cleanDisplayText(entry?.[1] ?? `Entry ${index}`, nameCase),
+  );
 }
 
 function labelsFromTextBankSource(messageTexts: TextEntry[][], source: TextBankSource): TextEntry[] {
@@ -357,7 +395,13 @@ function extractOverlays(rom: NintendoDSRom, project: ProjectState, selectedNarc
   ].filter((id): id is number => id !== undefined);
   if (ids.length === 0) return;
   const overlays = rom.loadArm9Overlays(ids);
-  for (const [id, overlay] of overlays) project.overlays[id] = overlay.data;
+  const boundless = project.session.romProfile === "boundlessBlack";
+  for (const [id, overlay] of overlays) {
+    project.overlays[id] = boundless && overlay.compressed && overlay.data.length !== overlay.ramSize
+      ? decompressCodeWithKnownSize(rom.files[overlay.fileId], overlay.ramSize)
+      : overlay.data;
+  }
+  if (boundless) return;
 
   if (includeMoves || selectedNarcs.has("personal")) {
     const romFsTypeChart = tryCreateRomFsTypeChartStore(rom);

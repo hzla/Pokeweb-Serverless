@@ -1,4 +1,6 @@
 import { materializeTrainerRosters } from "./trainerRosterModel";
+import { BOUNDLESS_BLACK_GAME_CODE, readBoundlessBlackArm9 } from "./boundlessBlack";
+import { exportBoundlessBlack } from "./boundlessBlackExport";
 import { loadTrainerClassBattleMusic } from "./trainerClassBattleMusic";
 import { materializeCGearButtonSource } from "./cgearButtonsModel";
 import { materializeSystemShopSource } from "./systemShopsModel";
@@ -73,6 +75,13 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   if (!originalRomBytes) throw new Error("This saved project does not include the original ROM bytes. Please load the ROM again before exporting.");
 
   const rom = new NintendoDSRom(originalRomBytes, { fileData: "view" });
+  if (rom.idCode === BOUNDLESS_BLACK_GAME_CODE || project.session.romProfile === "boundlessBlack") {
+    const arm9 = readBoundlessBlackArm9(rom);
+    if (project.session.romProfile !== "boundlessBlack" || !arm9) {
+      throw new Error("Reload the Boundless Black ROM before exporting with its compatibility profile.");
+    }
+    return exportBoundlessBlack(project, originalRomBytes, rom, arm9, options);
+  }
   const fiveBox = fiveBoxPmcEnabled(project);
   if (fiveBox && options.forDsi === true) throw Error("Five-Box Mode requires a DS-mode export.");
   const forDsi = fiveBox ? false : options.forDsi;

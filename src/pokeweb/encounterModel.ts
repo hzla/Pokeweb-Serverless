@@ -252,9 +252,11 @@ export function updateEncounterField(project: ProjectState, encounterId: number,
   if (formMatch) {
     if (isGen4Project(project)) throw new Error("Forms are not editable in the Gen 4 encounter editor.");
     const before = record.readable[field] ?? 0;
-    const value = parseInteger(trimmedValue, 0, 100, field);
+    const boundless = project.session.romProfile === "boundlessBlack";
+    const value = parseInteger(trimmedValue, 0, boundless ? 31 : 100, field);
     const baseField = field.replace(/_form$/u, "");
-    const speciesId = (record.raw[baseField] ?? 0) % 2048;
+    const storedSpecies = (record.raw[baseField] ?? 0) % 2048;
+    const speciesId = boundless ? findPokemonPersonalFormOwner(project, storedSpecies)?.speciesId ?? storedSpecies : storedSpecies;
     const rawValue = speciesId + value * 2048;
     record.raw[baseField] = rawValue;
     record.readable[field] = value;
@@ -580,6 +582,7 @@ function normalizeEncounterRecordFormReferences(project: ProjectState, raw: RawR
 }
 
 function normalizeEncounterRecordFormReferencesAndMark(project: ProjectState, encounterId: number, raw: RawRecord): number {
+  if (project.session.romProfile === "boundlessBlack") return 0;
   const normalized = normalizeEncounterRecordFormReferences(project, raw);
   if (normalized > 0) markDirty(project, "encounters", encounterId);
   return normalized;

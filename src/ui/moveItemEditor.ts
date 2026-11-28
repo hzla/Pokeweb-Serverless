@@ -297,7 +297,7 @@ function renderMoveDetail(project: ProjectState, moveId: number): string {
         <button class="uv-tab" type="button" role="tab" data-move-tab="data">Data</button>
         ${supportsMoveRecipes(project) ? `<button class="uv-tab" type="button" role="tab" data-move-tab="effects">Effects</button>` : ""}
         ${hasMoveTextBanks(project) ? `<button class="uv-tab" type="button" role="tab" data-move-tab="text">Text</button>` : ""}
-        <button class="uv-tab move-animation-row-toggle" type="button" title="Open the animation and particle editor">Animation</button>
+        ${project.session.romProfile === "boundlessBlack" ? "" : `<button class="uv-tab move-animation-row-toggle" type="button" title="Open the animation and particle editor">Animation</button>`}
       </div>
       <div class="md-panels"></div>
     </article>

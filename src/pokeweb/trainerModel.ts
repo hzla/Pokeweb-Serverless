@@ -1154,7 +1154,7 @@ function aiFlag(ai: number, name: string): number {
 
 function parseClassId(project: ProjectState, value: string): number {
   const match = value.match(/\((\d+)\)\s*$/u);
-  if (match) return parseInteger(match[1], 0, 255);
+  if (match) return parseInteger(match[1], 0, project.session.romProfile === "boundlessBlack" ? 511 : 255);
   return findValueIndex(project.texts.banks.tr_classes ?? [], value, "trainer class");
 }
 

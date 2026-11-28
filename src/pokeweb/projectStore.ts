@@ -1,4 +1,5 @@
 import { storedSpeciesId } from "./speciesExpansionIds";
+import { unpackBoundlessBlackPersonal, unpackBoundlessBlackTrainer, type BoundlessBlackPatch } from "./boundlessBlack";
 import { readU32 } from "../nds/binary";
 import { moveHandlerTableFormat } from "./formats";
 import type { Folder } from "../nds/fnt";
@@ -58,6 +59,8 @@ export type NarcStore = {
 /** ROM identity and project choices; these are durable, despite the old name. */
 export type ProjectSettings = {
   romName: string;
+  romProfile?: "boundlessBlack";
+  pendingBoundlessBlackPatches?: BoundlessBlackPatch[];
   generation?: "gen4" | "gen5";
   baseVersion: BaseVersion;
   baseRom: BaseRom;
@@ -544,7 +547,11 @@ function parseRawRecord(name: NarcName, bytes: Uint8Array, project: ProjectState
   if (!format) return { byteLength: bytes.length };
   const raw = readFormat(bytes, format, name);
   if (name === "personal" && isGen4Project(project)) enrichGen4PersonalRaw(raw);
-  if (name === "personal" && !isGen4Project(project)) unpackExpandedPersonalAbilities(raw);
+  if (name === "personal" && !isGen4Project(project)) {
+    if (project.session.romProfile === "boundlessBlack") unpackBoundlessBlackPersonal(raw);
+    else unpackExpandedPersonalAbilities(raw);
+  }
+  if (name === "trdata" && project.session.romProfile === "boundlessBlack") unpackBoundlessBlackTrainer(raw);
   return raw;
 }
 

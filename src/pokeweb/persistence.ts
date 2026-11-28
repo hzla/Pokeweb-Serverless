@@ -15,6 +15,7 @@ import { createProjectDocument, readProjectDocument, type ProjectDocument } from
 import { openProjectSession, refreshProjectSessionIndexes } from "./projectSession";
 import { cacheBw2ScriptRuntimeContext } from "./bw2ScriptOverlayContext";
 import { decompressCode } from "../nds/codeCompression";
+import { boundlessBlackTypeChart, readBoundlessBlackArm9 } from "./boundlessBlack";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { ensureMoveEffectHandlerStore, moveEffectHandlerOverlayId, moveEffectHandlerTableOffset, moveEffectHandlerTableLayout } from "./moveEffectHandlerModel";
@@ -345,7 +346,12 @@ async function hydratePersistedProject(project: ProjectState, availableSource?: 
   hydrateAbilityEffectsSource(project, rom);
   hydrateMoveEffectsSource(project, rom);
   hydrateMastersheetFromRom(project, rom);
-  if (project.arm9.length === 0) project.arm9 = decompressCode(rom.arm9);
+  if (project.session.romProfile === "boundlessBlack") {
+    const arm9 = readBoundlessBlackArm9(rom);
+    if (!arm9) throw new Error("Reconnect the supported Boundless Black ROM.");
+    if (project.arm9.length === 0) project.arm9 = arm9;
+    if (!project.narcs.type_chart?.rawFiles[0]?.length) project.narcs.type_chart = boundlessBlackTypeChart(arm9);
+  } else if (project.arm9.length === 0) project.arm9 = decompressCode(rom.arm9);
   hydrateNaturePalettes(project, rom);
   hydrateNaturePaletteRuntime(project, rom);
   hydrateBattleLogInstallMetadata(project, rom);

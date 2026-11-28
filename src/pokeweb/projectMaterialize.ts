@@ -12,6 +12,7 @@ import { materializeGen4MatrixFile } from "./gen4MatrixModel";
 import { materializeGen5MatrixFile } from "./gen5MatrixModel";
 import { materializeMapReplacementFile } from "./seasonalMatrixModel";
 import { packedPersonalFieldValue } from "./personalAbilityPacking";
+import { packedBoundlessBlackPersonalField, packedBoundlessBlackTrainerField } from "./boundlessBlack";
 
 export function materializeProjectEdits(project: ProjectState): void {
   materializeHeaders(project);
@@ -87,6 +88,10 @@ function materializeGrottoOdds(project: ProjectState): void {
 function materializeFormattedStore(project: ProjectState, store: NarcStore): void {
   const format = store.name === "move_effects_table" ? moveHandlerTableFormat((store.rawFiles[0]?.length ?? 0) / 8) : project.formats[store.name];
   if (!format) return;
+  const boundless = project.session.romProfile === "boundlessBlack";
+  const pack = store.name === "personal" && !isGen4Project(project)
+    ? boundless ? packedBoundlessBlackPersonalField : packedPersonalFieldValue
+    : store.name === "trdata" && boundless ? packedBoundlessBlackTrainerField : undefined;
   for (const id of store.dirty) {
     const record = store.records.get(id);
     if (!record?.raw) continue;
@@ -98,7 +103,7 @@ function materializeFormattedStore(project: ProjectState, store: NarcStore): voi
       0,
       format,
       record.raw,
-      store.name === "personal" && !isGen4Project(project) ? (raw, field) => packedPersonalFieldValue(raw, field) : undefined,
+      pack,
     );
     store.rawFiles[id] = out;
     updateRecordBytes(store, id, out, record);

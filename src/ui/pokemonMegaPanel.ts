@@ -29,6 +29,7 @@ const NEW_FORM = "new";
 const statusMessages = new WeakMap<ProjectState, { personalId: number; text: string }>();
 
 export function renderPokemonMegaSection(project: ProjectState, personalId: number): string {
+  if (project.session.romProfile === "boundlessBlack") return "";
   const state = getMegaEditorState(project, personalId);
   if (!state.available) return "";
   return `<section class="pd-mega" data-mega-section data-personal-id="${personalId}">${renderMegaSectionBody(project, personalId, state)}</section>`;

@@ -1,4 +1,5 @@
 import { isAbsentExpansionSlot, nationalNumberOf, speciesExpansionConfig } from "./speciesExpansionIds";
+import { boundlessBlackNationalNumber } from "./boundlessBlack";
 import { readU16, writeU16 } from "../nds/binary";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { cascadeWhitePersonalName } from "./cascadeWhiteModel";
@@ -6,7 +7,7 @@ import { CASCADE_AI_FIELDS, hasCascadePersonalData, preserveCascadePersonalMigra
 import { EGG_GROUPS, EVO_METHODS, GROWTHS, typeNamesForProject, type NarcName } from "./constants";
 import { usesExpandedBw2Data } from "./black2UpgradeModel";
 import { PERSONAL_ABILITY_MAX_ID } from "./personalAbilityPacking";
-import { pokemonSpeciesLabel, pokemonSpeciesLabelWithId } from "./pokemonLabels";
+import { findPokemonPersonalFormOwner, pokemonSpeciesLabel, pokemonSpeciesLabelWithId } from "./pokemonLabels";
 import { decodeRecord, markDirty, type ProjectState, type RawRecord, type ReadableRecord } from "./projectStore";
 import { getTmNames, machineCountsForProject } from "./tmModel";
 import { getTutorMoveCompatibilityGroups } from "./tutorMoveModel";
@@ -229,6 +230,7 @@ export function getPokemonPersonalIds(project: ProjectState): number[] {
 }
 
 export function usesWhite2UpgradePokemonData(project: ProjectState): boolean {
+  if (project.session.romProfile === "boundlessBlack") return false;
   if (project.session.baseRom !== "BW2") return false;
   // The species expansion's personal archive is as long, with retail's record layouts.
   if (!speciesExpansionConfig(project) && (project.narcs.personal?.fileCount ?? 0) >= WHITE2UPGRADE_MIN_PERSONAL_FILES) return true;
@@ -277,7 +279,7 @@ export function getPokemonSummaryRecord(project: ProjectState, id: number): Poke
 
   return {
     id,
-    gen: pokemonGeneration(nationalNumberOf(project, id)),
+    gen: pokemonGeneration(project.session.romProfile === "boundlessBlack" ? boundlessBlackNationalNumber(project.arm9, id) : nationalNumberOf(project, id)),
     personal: personalRecord.readable,
     rawPersonal: personalRecord.raw,
   };
@@ -639,9 +641,9 @@ export function updatePokemonField(
   }
 
   const isEvolutionTarget = field.startsWith("target_");
-  const before = isEvolutionTarget ? pokemonSpeciesLabelWithId(project, record.raw[field] ?? 0) : record.readable[field];
+  const before = isEvolutionTarget ? pokemonSpeciesLabelWithId(project, evolutionTargetPersonalId(project, record.raw[field] ?? 0)) : record.readable[field];
   const result = updateEvolutionField(project, record.raw, record.readable, field, inputValue);
-  const after = isEvolutionTarget ? pokemonSpeciesLabelWithId(project, result.rawValue) : result.value;
+  const after = isEvolutionTarget ? pokemonSpeciesLabelWithId(project, evolutionTargetPersonalId(project, result.rawValue)) : result.value;
   recordFieldChange(project, "evolutions", pokemonChangelogSubject(project, speciesId), pokemonFieldLabel(field), before, after, {
     key: `pokemon:${speciesId}:evolutions:${field}`,
   });
@@ -760,7 +762,7 @@ function getEvolutions(project: ProjectState, id: number): EvolutionSlot[] {
   return Array.from({ length: evolutionSlotCount(project) }, (_, index) => {
     const methodId = record.raw?.[`method_${index}`] ?? 0;
     const paramRaw = record.raw?.[`param_${index}`] ?? 0;
-    const targetId = record.raw?.[`target_${index}`] ?? 0;
+    const targetId = evolutionTargetPersonalId(project, record.raw?.[`target_${index}`] ?? 0);
     return {
       index,
       methodId,
@@ -772,6 +774,14 @@ function getEvolutions(project: ProjectState, id: number): EvolutionSlot[] {
       target: pokemonSpeciesLabel(project, targetId),
     };
   });
+}
+
+function evolutionTargetPersonalId(project: ProjectState, target: number): number {
+  if (project.session.romProfile !== "boundlessBlack" || target < 0x800) return target;
+  const baseId = target & 0x7ff, form = target >>> 11;
+  const personal = project.narcs.personal?.rawFiles[baseId];
+  const firstForm = personal ? readU16(personal, 28) : 0;
+  return firstForm && personal && form < personal[32] ? firstForm + form - 1 : baseId;
 }
 
 function tmBitLocation(project: ProjectState, kind: "tm" | "hm", index: number): { field: string; bit: number } {
@@ -1031,9 +1041,11 @@ function updateEvolutionField(project: ProjectState, raw: RawRecord, readable: R
   }
 
   if (field.startsWith("target_")) {
-    const rawValue = findPokemonEvolutionTargetId(project, inputValue);
+    const targetId = findPokemonEvolutionTargetId(project, inputValue);
+    const owner = project.session.romProfile === "boundlessBlack" ? findPokemonPersonalFormOwner(project, targetId) : undefined;
+    const rawValue = owner ? (owner.formIndex << 11) | owner.speciesId : targetId;
     raw[field] = rawValue;
-    readable[field] = pokemonSpeciesLabel(project, rawValue);
+    readable[field] = pokemonSpeciesLabel(project, targetId);
     return { value: readable[field], rawValue };
   }
 

@@ -5,6 +5,9 @@ void visible(void* actor, bool on) {
     if (actor)
         api<void (*)(void*, u32)>(CG_ACTOR_VISIBLE)(actor, on);
 }
+#ifdef BOUNDLESS_BLACK
+void cancelDial() {}
+#else
 void place(u32 i) {
     s16 xy[2] = {session.positions[i].x, session.positions[i].y};
     api<void (*)(void*, const s16*, u32)>(CG_ACTOR_POSITION)(session.actors[i], xy, 0);
@@ -79,3 +82,4 @@ void stepSkin(int direction) {
     session.skinRequest = 1;
     session.skinSound = 1;
 }
+#endif

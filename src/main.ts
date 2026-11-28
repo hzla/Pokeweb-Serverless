@@ -47,6 +47,7 @@ import "./styles/codeInjection.css";
 import "./styles/bw2Scripts.css";
 import "./styles/followingPokemon.css";
 import "./styles/legacyPatches.css";
+import { renderBoundlessBlackPatches } from "./ui/boundlessBlackPatches";
 import "./styles/pwanAnimation.css";
 import "./styles/moveBackgrounds.css";
 import "./styles/battleBackgrounds.css";
@@ -234,6 +235,10 @@ type AppHistoryState = {
   pwtView?: string;
   subwayView?: string;
 };
+
+const BOUNDLESS_BLACK_ROUTES: ReadonlySet<Exclude<AppRoute, "upload" | "debugNarcs" | "grottoOdds">> = new Set([
+  "pokemon", "trainers", "encounters", "moves", "items", "marts", "storyText", "infoText", "changelog", "patches",
+]);
 type SaveFileHandleLike = {
   createWritable: () => Promise<{
     write: (data: Blob) => Promise<void>;
@@ -976,8 +981,17 @@ function renderApp(): void {
   }
 
   if (route === "patches") {
-    // The Patches page was folded into Code Injection; keep old links working.
-    navigate("codeInjection");
+    if (project.session.romProfile === "boundlessBlack") {
+      const currentProject = project;
+      renderBoundlessBlackPatches(currentProject, content, () => {
+        dirty = true;
+        scheduleSave(currentProject);
+        renderDirtyIndicator();
+      });
+    } else {
+      // Keep legacy links working for projects that use the Code Injection page.
+      navigate("codeInjection");
+    }
     return;
   }
 
@@ -1183,6 +1197,7 @@ function renderApp(): void {
   }
 
   if (route === "trainers") {
+    const boundless = project.session.romProfile === "boundlessBlack";
     renderTrainerEditor(
       project,
       content,
@@ -1191,9 +1206,9 @@ function renderApp(): void {
         scheduleSave(project!);
         renderDirtyIndicator();
       },
-      (trainerId, showdownText, rosterSource) => launchTestBattle(trainerId, showdownText, rosterSource),
-      openTrainerSprites,
-      () => navigate("playerBackSprite"),
+      boundless ? undefined : (trainerId, showdownText, rosterSource) => launchTestBattle(trainerId, showdownText, rosterSource),
+      boundless ? undefined : openTrainerSprites,
+      boundless ? undefined : () => navigate("playerBackSprite"),
     );
     return;
   }
@@ -1286,11 +1301,12 @@ function renderApp(): void {
   }
 
   if (route === "moves") {
+    const boundless = project.session.romProfile === "boundlessBlack";
     renderMoveEditor(project, content, () => {
       dirty = true;
       scheduleSave(project!);
       renderDirtyIndicator();
-    }, (moveId, scriptText) => launchMoveTestBattle(moveId, scriptText), openMoveAnimation);
+    }, boundless ? undefined : (moveId, scriptText) => launchMoveTestBattle(moveId, scriptText), boundless ? undefined : openMoveAnimation);
     return;
   }
 
@@ -1554,22 +1570,22 @@ function renderMap3dEditorLoadError(root: HTMLElement, error: unknown): void {
 
 function renderNav(): string {
   if (!project) return `<div id="header"></div>`;
+  const boundless = project.session.romProfile === "boundlessBlack";
   return `
     <div id="header" class="app-chrome">
       <div class="topbar">
         <span class="brand">Pokeweb</span>
         <span class="rom-chip" title="${escapeHtml(project.session.romName ?? "")}">${escapeHtml(romVersionLabel())}</span>
         <nav class="header-left" aria-label="Sections">
-          ${renderHeadersMenu()}
-          ${renderMapsMenu()}
+          ${boundless ? "" : renderHeadersMenu() + renderMapsMenu()}
           ${renderPokemonMenu()}
           ${renderTrainersMenu()}
           ${renderEncountersMenu()}
           ${renderMovesMenu()}
           ${renderItemsMenu()}
           ${renderTextsMenu()}
-          ${navItem("codeInjection", "Code injection")}
-          ${renderMoreMenu()}
+          ${boundless ? navItem("patches", "Patches") : navItem("codeInjection", "Code injection")}
+          ${boundless ? "" : renderMoreMenu()}
         </nav>
         <div class="header-status" id="header-status"></div>
         <div class="header-right">
@@ -1586,12 +1602,14 @@ function renderNav(): string {
 }
 
 function romVersionLabel(): string {
+  if (project?.session.romProfile === "boundlessBlack") return "Boundless Black";
   const labels: Partial<Record<BaseVersion, string>> = { B: "Black", W: "White", B2: "Black 2", W2: "White 2", D: "Diamond", P: "Pearl", Pt: "Platinum", HG: "HeartGold", SS: "SoulSilver" };
   return (project && labels[project.session.baseVersion]) ?? "ROM";
 }
 
 /** Project-level actions live in one menu so the section bar never wraps. */
 function renderProjectMenu(): string {
+  const boundless = project?.session.romProfile === "boundlessBlack";
   return `
     <div class="project-menu ${dirty ? "-dirty" : ""}">
       <button class="btn sm project-menu-trigger" type="button" aria-haspopup="true" aria-expanded="false"><span class="dot" aria-hidden="true"></span>Project</button>
@@ -1602,9 +1620,9 @@ function renderProjectMenu(): string {
         <hr>
         ${renderRefreshRomButton()}
         <a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-rom="true"
-          title="Export the edited ROM, automatically preserving DS and DSi mode support when the source includes DSi data.">Export ROM</a>
-        <a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-frost-rom="true"
-          title="Export Pokeweb's Gen V PMC layout for Frost. Third-party code using hard-coded file IDs is not supported.">Export for Frost</a>
+          title="${boundless ? "Export Boundless Black for DS mode" : "Export the edited ROM, automatically preserving DS and DSi mode support when the source includes DSi data."}">Export ROM</a>
+        ${boundless ? "" : `<a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-frost-rom="true"
+          title="Export Pokeweb's Gen V PMC layout for Frost. Third-party code using hard-coded file IDs is not supported.">Export for Frost</a>`}
         <hr>
         <a class="header-item" href="#" data-route="upload">New project</a>
       </div>
@@ -1736,6 +1754,7 @@ function renderEncountersMenu(): string {
 }
 
 function renderPokemonMenu(): string {
+  if (project?.session.romProfile === "boundlessBlack") return navItem("pokemon", "Pokémon");
   const abilities = Boolean(project && supportsAbilityEditor(project));
   const sprites = Boolean(project && isGen5Project(project) && project.narcs.personal);
   if (!abilities && !sprites) return navItem("pokemon", "Pokémon");
@@ -2886,6 +2905,7 @@ function loadedNarcNames(currentProject: ProjectState): NarcName[] {
 }
 
 function hasAnyRomChanges(currentProject: ProjectState): boolean {
+  if (currentProject.session.pendingBoundlessBlackPatches?.length) return true;
   if (currentProject.uiScreens && JSON.stringify(currentProject.uiScreens.draft) !== JSON.stringify(currentProject.uiScreens.applied)) return true;
   if(currentProject.systemShops&&JSON.stringify(currentProject.systemShops.document)!==JSON.stringify(currentProject.systemShops.applied))return true;
   if (currentProject.cgearButtons && JSON.stringify(currentProject.cgearButtons.document) !== JSON.stringify(currentProject.cgearButtons.applied ?? defaultCGearButtons(currentProject.session.baseRom === "BW" ? "BW" : "BW2"))) return true;
@@ -2901,6 +2921,7 @@ function hasAnyRomChanges(currentProject: ProjectState): boolean {
 }
 
 function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grottoOdds">): boolean {
+  if (project?.session.romProfile === "boundlessBlack" && !BOUNDLESS_BLACK_ROUTES.has(nextRoute)) return false;
   if (nextRoute === "mapStudio") return canOpenMapStudio();
   if (!project) return false;
   if (nextRoute === "bw2Scripts") return canUseAiFeatures() && hasExportBase && project.session.baseRom === "BW2" && !isGen4Project(project) && Boolean(project.narcs.scripts);
@@ -2981,6 +3002,7 @@ function mastersheetRequirements(): NarcName[] {
 }
 
 function navItem(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grottoOdds" | "pokemonSprites">, label: string, overworldId?: number): string {
+  if (project?.session.romProfile === "boundlessBlack" && !BOUNDLESS_BLACK_ROUTES.has(nextRoute)) return "";
   const enabled = canVisit(nextRoute);
   const requirements =
     nextRoute === "docGenerators"
@@ -3048,18 +3070,23 @@ function navItem(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grottoO
 }
 
 function safeRoute(nextRoute: AppRoute): AppRoute {
-  if (nextRoute === "mapStudio") return canOpenMapStudio() ? nextRoute : "upload";
+  if (nextRoute === "mapStudio") return canVisit("mapStudio") ? nextRoute : "upload";
   if (!project || nextRoute === "upload" || nextRoute === "debugNarcs") return nextRoute;
   if (nextRoute === "grottoOdds") return canVisit("grottos") ? nextRoute : safeRoute("grottos");
   if (nextRoute === "overworlds" && activeOverworldId === undefined) return safeRoute("headers");
   if (nextRoute === "pokemonSprites" && activePokemonSpriteSpeciesId === undefined) return safeRoute("pokemon");
   if (nextRoute === "trainerSprites" && activeTrainerSpriteClassId === undefined) return safeRoute("trainers");
   if (canVisit(nextRoute)) return nextRoute;
+  if (project.session.romProfile === "boundlessBlack") return defaultLoadedRoute();
   return canVisit("headers") ? "headers" : "debugNarcs";
 }
 
 function defaultLoadedRoute(): AppRoute {
   if (project?.narcs.personal && canVisit("pokemon")) return "pokemon";
+  if (project?.session.romProfile === "boundlessBlack") {
+    for (const candidate of BOUNDLESS_BLACK_ROUTES) if (canVisit(candidate)) return candidate;
+    return "debugNarcs";
+  }
   return canVisit("headers") ? "headers" : "debugNarcs";
 }
 

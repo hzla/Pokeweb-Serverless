@@ -24,7 +24,7 @@ void* read(void* archiveHandle, u32 member, u16 heap, u32 size) {
         return nullptr;
     return api<void* (*)(void*, u32, u32)>(CG_ARCHIVE_READ_MEMBER)(archiveHandle, member, heap);
 }
-u16 crc(const u8* p, u32 n) {
+[[maybe_unused]] u16 crc(const u8* p, u32 n) {
     u16 c = 0xffff;
     for (u32 i = 0; i < n; i++) {
         c ^= p[i];
@@ -53,6 +53,14 @@ bool config(void* archiveHandle, u16 heap) {
     if (hash != at<u32>(m, 28))
         ok = false;
     if (ok) {
+#ifdef BOUNDLESS_BLACK
+        session.hideCommunication = 1;
+        ok = at<u8>(m, 20) == 6;
+        constexpr u8 actions[] = {CG_ACTION_REPEL, CG_ACTION_PC, CG_ACTION_BICYCLE,
+                                  CG_ACTION_MAP_OR_FLY, CG_ACTION_PARTY, CG_ACTION_BAG};
+        for (u32 i = 0; i < sizeof(actions); i++)
+            ok &= at<u8>(m, 34 + i * 16) == actions[i] && at<u8>(m, 35 + i * 16) == 0;
+#else
         session.saveControl = at<u16>(m, 4) == 7;
         session.hideCommunication = session.saveControl ? at<u8>(m, 45) : 0;
         session.dialControl = session.saveControl && at<u8>(m, 47) == 1;
@@ -90,6 +98,7 @@ bool config(void* archiveHandle, u16 heap) {
                 ok = false;
             api<void (*)(void*)>(CG_HEAP_FREE)(catalog);
         }
+#endif
         session.count = at<u8>(m, 20);
         for (u32 i = 0; i < 8; i++) {
             for (u32 n = 0; n < 16; n++)
@@ -118,7 +127,11 @@ bool config(void* archiveHandle, u16 heap) {
     }
     return ok;
 }
-void loadPositions(void* gameData) {
+void loadPositions([[maybe_unused]] void* gameData) {
+#ifdef BOUNDLESS_BLACK
+    for (u32 i = 0; i < session.count; i++)
+        session.positions[i] = {session.buttons[i].x, session.buttons[i].y};
+#else
     const u8* p = static_cast<u8*>(cgearSave(gameData)) + 16;
     u16 marker = at<u16>(const_cast<u8*>(p), 0);
     bool current = (marker == 0x3251 || (marker & 0xf000) == 0xa000) &&
@@ -151,7 +164,9 @@ void loadPositions(void* gameData) {
         session.positions[i] =
             (v.x >= 16 && v.x <= 240 && v.y >= 16 && v.y <= 176) ? v : Point{b.x, b.y};
     }
+#endif
 }
+#ifndef BOUNDLESS_BLACK
 void savePositions(void* gameData) {
     // The checked save block is 52 bytes: retain native bytes 0..15 and use
     // only its 36-byte reserved tail. Stable IDs detach positions from order.
@@ -165,3 +180,4 @@ void savePositions(void* gameData) {
     }
     at<u16>(p, 34) = crc(p, 34);
 }
+#endif

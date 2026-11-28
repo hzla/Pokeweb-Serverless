@@ -1,3 +1,4 @@
+#ifndef BOUNDLESS_BLACK
 extern "C" void* QaShopUnit(u32 count,u32 engine,u32 heap) { return shopUnit(count,engine,heap); }
 extern "C" void QaShopGraphics(void* request) { shopGraphics(request); }
 extern "C" void QaShopGraphicsEnd(void* request) { shopGraphicsEnd(request); }
@@ -20,9 +21,10 @@ extern "C" u32 QaShopMoney(void* trainer) { return shopMoney(trainer); }
 extern "C" void QaShopPay(void* request, u32 cost) { shopPay(request, cost); }
 extern "C" u32 QaShopAdd(void* bag, u32 item, u32 quantity, u32 heap) { return shopAdd(bag, item, quantity, heap); }
 extern "C" int QaShopTick(void* sys, void* request, u32 shop, u32 mode) { return shopTick(sys, request, shop, mode); }
+#endif
 
 // Lifecycle: read our archive, then run native C-Gear initialization unchanged.
-extern "C" void QaCGearInit(Subscreen* subscreen) {
+static void prepareGear(Subscreen* subscreen) {
     dispose();
     session.sub = subscreen;
     session.attempted = 0;
@@ -34,9 +36,20 @@ extern "C" void QaCGearInit(Subscreen* subscreen) {
     void* archiveHandle = archive(subscreen->heap);
     enabled = archiveHandle && config(archiveHandle, subscreen->heap);
     closeArchive(archiveHandle);
+#ifndef BOUNDLESS_BLACK
     pokenavEnabled = enabled && navConfigured(subscreen->heap);
+#endif
+}
+extern "C" void QaCGearInit(Subscreen* subscreen) {
+    prepareGear(subscreen);
     ov<void (*)(Subscreen*)>(CG_CGEAR_INIT)(subscreen);
 }
+#ifdef BOUNDLESS_BLACK
+extern "C" void QaCGearResumeInit(Subscreen* subscreen) {
+    prepareGear(subscreen);
+    ov<void (*)(Subscreen*)>(CG_CGEAR_RESUME_INIT)(subscreen);
+}
+#endif
 extern "C" void* QaGearUnit(u32 count, u32 priority, u32 heap) {
     return api<void* (*)(u32, u32, u32)>(CG_SPRITE_UNIT_CREATE)(
         count + (enabled ? session.count + (session.dialControl && session.skinCount ? 1 : 0) : 0),
@@ -58,10 +71,12 @@ extern "C" void QaCGearExit(Subscreen* subscreen) {
     ov<void (*)(Subscreen*)>(CG_CGEAR_EXIT)(subscreen);
 }
 extern "C" void QaNoGearInit(Subscreen* subscreen) {
+#ifndef BOUNDLESS_BLACK
     void* archiveHandle = archive(subscreen->heap);
     enabled = archiveHandle && config(archiveHandle, subscreen->heap);
     closeArchive(archiveHandle);
     pokenavEnabled = enabled && navConfigured(subscreen->heap);
+#endif
     ov<void (*)(Subscreen*)>(CG_NO_CGEAR_INIT)(subscreen);
 }
 extern "C" void QaCGearUpdate(Subscreen* subscreen, u32 active) {
@@ -75,12 +90,14 @@ extern "C" void QaCGearUpdate(Subscreen* subscreen, u32 active) {
         attach(subscreen);
     }
     refresh(subscreen, active);
+#ifndef BOUNDLESS_BLACK
     if (session.appliedSound) {
         session.appliedSound = 0;
         api<void (*)(u32)>(CG_PLAY_SOUND)(CG_SOUND_MENU);
     }
     if (active && safe(subscreen))
         prepareSkin();
+#endif
 }
 // Input: capture one press, update drags, and record a pending slot. Launching
 // a native menu belongs to QaCGearEvent below, not to the touch callback.
@@ -94,6 +111,7 @@ extern "C" void QaInput(void* gearWork) {
     }
     u32 x = 0, y = 0;
     bool down = api<u32 (*)(u32*, u32*)>(CG_GET_STYLUS_POSITION)(&x, &y);
+#ifndef BOUNDLESS_BLACK
     if (session.dialCaptured) {
         if (!down) {
             session.dialCaptured = session.held = 0;
@@ -139,6 +157,7 @@ extern "C" void QaInput(void* gearWork) {
         }
         return;
     }
+#endif
     if (session.held) {
         if (!down) {
             session.held = 0;
@@ -147,12 +166,14 @@ extern "C" void QaInput(void* gearWork) {
         return;
     }
     if (api<u32 (*)()>(CG_STYLUS_JUST_PRESSED)()) {
+#ifndef BOUNDLESS_BLACK
         int mx = static_cast<int>(x) - 215, my = static_cast<int>(y) - 163;
         if (session.muteControl && mx * mx + my * my <= 100) {
             session.held = 1;
             session.pending = at<u8>(gearWork, 0x2fe) ? 0 : 254;
             return;
         }
+#endif
         int px = static_cast<int>(x) - 200, py = static_cast<int>(y) - 180;
         if (session.saveControl && px * px + py * py <= 100) {
             session.held = 1;
@@ -184,12 +205,15 @@ extern "C" void QaInput(void* gearWork) {
         if (i >= 0) {
             session.held = 1;
             session.pressed = i;
-            if (at<u8>(gearWork, 0x2fe))
+            if (at<u8>(gearWork, 0x2fe)) {
+#ifndef BOUNDLESS_BLACK
                 session.drag = i;
-            else if (session.available[i])
+#endif
+            } else if (session.available[i])
                 session.pending = i + 1;
             return; // Disabled buttons also own their circular touch.
         }
+#ifndef BOUNDLESS_BLACK
         int mx0 = int(x) - 215, my0 = int(y) - 163, px0 = int(x) - 200, py0 = int(y) - 180;
         bool reserved = dx * dx + dy * dy <= 100 || (x >= 104 && x <= 152 && y <= 24) ||
                         (!session.dialControl && x >= 31 && x <= 65 && y <= 35) ||
@@ -209,6 +233,7 @@ extern "C" void QaInput(void* gearWork) {
             visible(session.marker, true);
             return;
         }
+#endif
     }
     ov<void (*)(void*)>(CG_CGEAR_INPUT)(gearWork);
 }
@@ -246,6 +271,7 @@ extern "C" void* QaCGearEvent(Subscreen* subscreen, u32 available) {
     session.pending = 0;
     if (native || !available || !action || !safe(subscreen) || at<u8>(subscreen->work, 0x2fe))
         return native;
+#ifndef BOUNDLESS_BLACK
     if (action == 254 && session.muteControl) {
         session.muteState = PokewebBgmMute(1);
         api<void (*)(u32)>(CG_PLAY_SOUND)(CG_SOUND_MENU);
@@ -267,6 +293,7 @@ extern "C" void* QaCGearEvent(Subscreen* subscreen, u32 available) {
         }
         return event;
     }
+#endif
     if (action > session.count || !show(action - 1, subscreen))
         return nullptr;
     void* gameData = game(subscreen);
@@ -276,7 +303,10 @@ extern "C" void* QaCGearEvent(Subscreen* subscreen, u32 available) {
     if (!canUse(static_cast<u32>(&button - session.buttons), subscreen))
         return nullptr;
     if (action == CG_ACTION_REPEL) {
-#ifdef CGEAR_REDUX
+#if defined(BOUNDLESS_BLACK)
+        quickRepel = !quickRepel;
+        if (quickRepel)
+#elif defined(CGEAR_REDUX)
         if (toggleRepel(gameData))
 #else
         u16* p = options(gameData);
@@ -286,10 +316,11 @@ extern "C" void* QaCGearEvent(Subscreen* subscreen, u32 available) {
             api<void (*)(u32)>(CG_PLAY_SOUND)(CG_SOUND_REPEL);
         return nullptr;
     }
-    if (action == CG_ACTION_POKENAV)
-        return navLaunch(subscreen);
     if (action == CG_ACTION_PC)
         return storageEvent(sys, subscreen->heap);
+#ifndef BOUNDLESS_BLACK
+    if (action == CG_ACTION_POKENAV)
+        return navLaunch(subscreen);
     if (action == CG_ACTION_SYSTEM_SHOP)
         return shopLaunch(subscreen);
     if (action == CG_ACTION_POKERADAR) {
@@ -297,6 +328,7 @@ extern "C" void* QaCGearEvent(Subscreen* subscreen, u32 available) {
         pokeradar(subscreen);
         return nullptr;
     }
+#endif
     if (action == CG_ACTION_BICYCLE || action == CG_ACTION_DOWSING || action == CG_ACTION_SUPER_ROD)
         return ov<void* (*)(u32, void*, void*)>(CG_CREATE_KEY_ITEM_EVENT)(
             action == CG_ACTION_BICYCLE   ? 0
@@ -336,7 +368,11 @@ extern "C" u32 QaRepelStep(void* encounter, void* gameData) {
 extern "C" u32 QaRepelDepleted(void* encounter, void* gameData) {
     if (repel(gameData) && count(gameData))
         return 0;
+#ifdef BOUNDLESS_BLACK
+    return reinterpret_cast<u32 (*)(void*)>(0x01fffcc5)(encounter);
+#else
     return api<u32 (*)(void*)>(CG_REPEL_DEPLETED)(encounter);
+#endif
 }
 extern "C" u32 QaPhenomenonInterval(void* state, void* effect) {
     if (radarWork && radarWork == effect)

@@ -2,6 +2,7 @@ import { readAscii, readU16, readU32 } from "../nds/binary";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { validateDsRomSections } from "../nds/romValidation";
+import { BOUNDLESS_BLACK_STANDARD_MART_COUNT, boundlessBlackAbilityId, boundlessBlackTrainerClass, readBoundlessBlackArm9 } from "./boundlessBlack";
 import { BW_NARCS, BW2_NARCS, EFFECT_CATEGORIES, STATS, STATUSES, TARGETS, VERSION_BY_ID_CODE_PREFIX, type NarcName } from "./constants";
 import { getNarcFormats, type FieldSpec } from "./formats";
 import { decodeGen5TextBank } from "./text";
@@ -59,7 +60,8 @@ export function validateRomData(bytes: Uint8Array, options: { maxIssues?: number
   if (!Number.isSafeInteger(maxIssues) || maxIssues < 1 || maxIssues > 100000) throw new Error("maxIssues must be an integer in 1..100000.");
   validateDsRomSections(bytes);
   const rom = new NintendoDSRom(bytes, { fileData: "view" });
-  const version = VERSION_BY_ID_CODE_PREFIX[rom.idCode.slice(0, 3)];
+  const boundless = Boolean(readBoundlessBlackArm9(rom));
+  const version = VERSION_BY_ID_CODE_PREFIX[boundless ? "IRE" : rom.idCode.slice(0, 3)];
   if (!version || version.generation !== "gen5") throw new Error("Core data validation currently supports Black, White, Black 2 and White 2 ROMs.");
   const bw2 = version.baseRom === "BW2", formats = getNarcFormats(version.baseRom);
   const report: RomDataValidationReport = {
@@ -201,8 +203,11 @@ export function validateRomData(bytes: Uint8Array, options: { maxIssues?: number
     const evs = readU16(file, 10), yieldSum = Array.from({ length: 6 }, (_, n) => evs >>> (n * 2) & 3).reduce((a, b) => a + b, 0);
     if (yieldSum > 3) issue(personal, id, "evs", yieldSum, "a typical total EV yield of 0..3", "personal.ev-yield", "warning", 10);
     for (let slot = 1; slot <= 3; slot++) {
-      const at = 10 + slot * 2, word = readU16(file, at), ability = file[23 + slot] | (word & 0xc000) >>> 6;
-      ref(personal, id, `item_${slot}`, word & 0x3fff, "items", true, "error", at);
+      const at = 10 + slot * 2, word = readU16(file, at);
+      const ability = boundless
+        ? boundlessBlackAbilityId(file[23 + slot], readU32(file, 52), readU32(file, 56) >>> 8, slot - 1)
+        : file[23 + slot] | (word & 0xc000) >>> 6;
+      ref(personal, id, `item_${slot}`, boundless ? word : word & 0x3fff, "items", true, "error", at);
       if (report.limits.abilityNames && ability >= report.limits.abilityNames) issue(personal, id, `ability_${slot}`, ability, `0..${report.limits.abilityNames - 1} (ability-name bank)`, "reference.ability", "error", 23 + slot);
     }
     const start = readU16(file, 28), count = Math.max(0, file[32] - 1);
@@ -275,7 +280,9 @@ export function validateRomData(bytes: Uint8Array, options: { maxIssues?: number
     for (let at = 0; at < file.length; at += 6) {
       const method = readU16(file, at), param = readU16(file, at + 2), target = readU16(file, at + 4), field = `slot_${at / 6}`;
       if (!method) { if (target || param) issue(evolutions, id, field, target, "zero parameters/target in an unused slot", "evolution.inactive", "warning", at); continue; }
-      ref(evolutions, id, `${field}.target`, target, "species", false, "error", at + 4);
+      const species = boundless ? target & 0x7ff : target;
+      ref(evolutions, id, `${field}.target`, species, "species", false, "error", at + 4);
+      if (boundless) form(evolutions, id, `${field}.target_form`, species, target >>> 11, at + 4);
       if (target === id) issue(evolutions, id, `${field}.target`, target, "an evolution target distinct from itself", "evolution.self", "warning", at + 4);
       if ([6, 8, 17, 18, 19, 20].includes(method)) ref(evolutions, id, `${field}.item`, param, "items", false, "error", at + 2);
       else if ([7, 22].includes(method)) ref(evolutions, id, `${field}.species`, param, "species", method === 7, "error", at + 2); // Karrablast/Shelmet uses 0.
@@ -314,7 +321,8 @@ export function validateRomData(bytes: Uint8Array, options: { maxIssues?: number
     const r = row(trainers, id, formats.trdata!, 16); if (!r) return;
     if (file.length > 20) issue(trainers, id, "record length", file.length, "16..20 bytes, or a reviewed custom layout", "record.extended", "warning");
     range(r, "num_pokemon", 0, 6); range(r, "battle_type_1", 0, 3, "warning");
-    if (names.classes?.length) range(r, "class", 0, names.classes.length - 1);
+    if (names.classes?.length) range(r, "class", 0, names.classes.length - 1, "error",
+      boundless ? (low) => boundlessBlackTrainerClass(low, file[16]) : undefined);
     for (let slot = 1; slot <= 4; slot++) ref(trainers, id, `item_${slot}`, readU16(file, 2 + slot * 2), "items", true, "error", 2 + slot * 2);
     if (file.length >= 20) ref(trainers, id, "reward_item", readU16(file, 18), "items", true, "error", 18);
     if (!parties) return;
@@ -328,7 +336,11 @@ export function validateRomData(bytes: Uint8Array, options: { maxIssues?: number
     for (let n = 0; n < count; n++) {
       const at = n * stride, species = readU16(party, at + 4), formId = readU16(party, at + 6), level = party[at + 2], ability = party[at + 1] >>> 4, gender = party[at + 1] & 15;
       ref(parties, id, `slot_${n}.species`, species, "species", false, "error", at + 4);
-      if (level < 1 || level > 100) issue(parties, id, `slot_${n}.level`, level, "1..100", "value.range", "error", at + 2);
+      if (level < 1 || level > 100) {
+        const extended = boundless && level > 100;
+        issue(parties, id, `slot_${n}.level`, level, extended ? "a level above the retail range" : "1..100",
+          extended ? "enum.custom" : "value.range", extended ? "warning" : "error", at + 2);
+      }
       if (ability > 3 || gender > 2) issue(parties, id, `slot_${n}.gender_ability`, party[at + 1], "known gender/ability slot nibbles, or an engine extension", "enum.custom", "warning", at + 1);
       form(parties, id, `slot_${n}.form`, species, formId, at + 6);
       let next = at + 8;
@@ -338,7 +350,10 @@ export function validateRomData(bytes: Uint8Array, options: { maxIssues?: number
       // at+3 can carry explicit nature data in existing trainer-nature patches.
     }
   });
-  if (parties && trainers && parties.files.length !== trainers.files.length) issue(parties, undefined, "member count", parties.files.length, `${trainers.files.length} trainer-party members`, "archive.count");
+  if (parties && trainers && parties.files.length !== trainers.files.length) {
+    if (boundless && parties.files.length > trainers.files.length) parties.summary.skipped += parties.files.length - trainers.files.length;
+    else issue(parties, undefined, "member count", parties.files.length, `${trainers.files.length} trainer-party members`, "archive.count");
+  }
   if (parties && !trainers) parties.summary.skipped = parties.files.length;
   const babies = archives.get("baby_species");
   babies?.files.forEach((file, id) => {
@@ -350,6 +365,10 @@ export function validateRomData(bytes: Uint8Array, options: { maxIssues?: number
 
   const marts = archives.get("marts"), counts = archives.get("mart_counts");
   marts?.files.forEach((file, id) => {
+    if (boundless && id >= BOUNDLESS_BLACK_STANDARD_MART_COUNT) {
+      marts.summary.skipped++;
+      return;
+    }
     marts.summary.checked++;
     if (file.length % 2) { issue(marts, id, "record length", file.length, "a sequence of item words", "record.length"); return; }
     const count = counts?.files[0]?.[id] ?? file.length / 2;
