@@ -69,6 +69,13 @@ export function concatBytes(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
+export function align(value: number, alignment: number): number {
+  if (!Number.isSafeInteger(value) || value < 0 || !Number.isSafeInteger(alignment) || alignment <= 0) {
+    throw new Error(`Cannot align invalid ROM layout value ${value} to ${alignment}`);
+  }
+  return Math.ceil(value / alignment) * alignment;
+}
+
 export function pad4(bytes: Uint8Array, padByte = 0): Uint8Array {
   if (bytes.length % 4 === 0) return bytes;
   const out = new Uint8Array(bytes.length + (4 - (bytes.length % 4)));

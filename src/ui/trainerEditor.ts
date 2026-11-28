@@ -60,7 +60,6 @@ export function renderTrainerEditor(
   onOpenTrainerSprite?: (trainerClassId: number) => void,
   onOpenPlayerBackSprite?: () => void,
 ): void {
-  const trainerFieldStatus = getTrainerFieldConditionsStatus(project);
   const trainerNaturePatchStatus = detectSpecifyTrainerNaturesPatch(project);
   const customizationStatus = getTrainerCustomizationStatus(project);
   const savedTestBattleTeamText = getTrainerTestBattleTeamText(project);
@@ -78,7 +77,7 @@ export function renderTrainerEditor(
   const usedClasses = [...new Set(records.map((trainer) => Number(trainer.readable.class_id ?? trainer.raw.class ?? 0)))]
     .sort((a, b) => String(classNames[a] ?? a).localeCompare(String(classNames[b] ?? b)) || a - b);
   const tools = [
-    project.session.baseRom === "BW2" ? `<div class="td-tool"><div class="filter-title">Field conditions</div>${renderTrainerFieldInstaller(trainerFieldStatus, true)}</div>` : "",
+    project.session.baseRom === "BW2" ? `<div class="td-tool"><div class="filter-title">Field conditions</div>${renderTrainerFieldInstaller(getTrainerFieldConditionsStatus(project), true)}</div>` : "",
     renderTrainerNaturePatchPanel(project, customizationStatus),
     renderTrainerScriptArchivePanel(project),
   ].filter(Boolean).join("");

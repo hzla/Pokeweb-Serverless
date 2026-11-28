@@ -13,13 +13,25 @@ import {
   type DownloadFile,
 } from "../pokeweb/docGeneratorModel";
 import type { NarcName } from "../pokeweb/constants";
-import type { ProjectState } from "../pokeweb/projectStore";
+import { readCalcReferenceBanks } from "../pokeweb/loader";
+import type { ProjectState, TextState } from "../pokeweb/projectStore";
 import type { CalcItemValidation } from "../pokeweb/calcItemNames";
 import { escapeHtml } from "./dom";
 
 type RenderOptions = {
   onDirty?: () => void;
 };
+
+type CalcReferenceSelection = {
+  fileName: string;
+  banks?: TextState["banks"];
+  error?: string;
+};
+
+const calcReferences = new WeakMap<ProjectState, {
+  selection?: CalcReferenceSelection;
+  refresh?: () => void;
+}>();
 
 const CALC_READY_MESSAGE_TYPE = "ddex:calc-ready";
 const CALC_SYNC_STARTED_MESSAGE_TYPE = "ddex:calc-sync-started";
@@ -46,6 +58,8 @@ let activeBridgeStatus: HTMLElement | null = null;
 export function renderDocGenerators(project: ProjectState, root: HTMLElement, options: RenderOptions = {}): void {
   const docs = ensureDocs(project);
   const calcDisabled = docs.romTitle.trim().length === 0 || missing(project, calcRequirements()).length > 0;
+  const referenceState = calcReferences.get(project) ?? {};
+  calcReferences.set(project, referenceState);
   root.innerHTML = `
     <div class="doc-generators">
       <section class="doc-panel">
@@ -59,6 +73,16 @@ export function renderDocGenerators(project: ProjectState, root: HTMLElement, op
             <span>Rom Title</span>
             <input id="rom-title-input" type="text" value="${escapeHtml(docs.romTitle)}" required />
           </label>
+          <label class="doc-title-field">
+            <span>US ROM for calc names (optional)</span>
+            <input id="calc-reference-rom" type="file" accept=".nds" />
+          </label>
+          <div id="calc-reference-details" hidden>
+            <div class="doc-action-row">
+              <span id="calc-reference-status" role="status"></span>
+              <button class="btn -default" id="calc-reference-remove" type="button">Remove US ROM</button>
+            </div>
+          </div>
           <div class="doc-action-row">
             <button class="btn -default doc-action" id="generate-calc-btn" type="button" ${calcDisabled ? "disabled" : ""}>
               Generate Calc
@@ -109,6 +133,10 @@ export function renderDocGenerators(project: ProjectState, root: HTMLElement, op
   `;
 
   const titleInput = root.querySelector<HTMLInputElement>("#rom-title-input");
+  const referenceInput = root.querySelector<HTMLInputElement>("#calc-reference-rom");
+  const referenceDetails = root.querySelector<HTMLElement>("#calc-reference-details");
+  const referenceStatus = root.querySelector<HTMLElement>("#calc-reference-status");
+  const referenceRemove = root.querySelector<HTMLButtonElement>("#calc-reference-remove");
   const calcButton = root.querySelector<HTMLButtonElement>("#generate-calc-btn");
   const openCalcButton = root.querySelector<HTMLButtonElement>("#open-calc-btn");
   const syncCalcButton = root.querySelector<HTMLButtonElement>("#sync-calc-btn");
@@ -124,23 +152,56 @@ export function renderDocGenerators(project: ProjectState, root: HTMLElement, op
     const title = titleInput?.value.trim() ?? "";
     setDocRomTitle(project, title);
     const disabled = title.length === 0 || missing(project, calcRequirements()).length > 0;
-    if (calcButton) calcButton.disabled = disabled;
+    const selection = referenceState.selection;
+    const exportDisabled = disabled || Boolean(selection && !selection.banks);
+    if (calcButton) calcButton.disabled = exportDisabled;
     if (openCalcButton) openCalcButton.disabled = disabled;
-    if (syncCalcButton) syncCalcButton.disabled = disabled;
+    if (syncCalcButton) syncCalcButton.disabled = exportDisabled;
     return title;
   };
+
+  referenceState.refresh = () => {
+    if (!referenceInput || !root.contains(referenceInput)) return;
+    const selection = referenceState.selection;
+    if (referenceDetails) referenceDetails.hidden = !selection;
+    if (referenceStatus) {
+      referenceStatus.textContent = !selection ? "" : selection.error ?? (selection.banks
+        ? `Using English names from ${selection.fileName}`
+        : `Reading ${selection.fileName}…`);
+    }
+    syncTitle();
+  };
+
+  referenceInput?.addEventListener("change", async () => {
+    const file = referenceInput.files?.[0];
+    if (!file) return;
+    referenceInput.value = "";
+    const selection: CalcReferenceSelection = { fileName: file.name };
+    referenceState.selection = selection;
+    referenceState.refresh?.();
+    try {
+      selection.banks = await readCalcReferenceBanks(file, project.session.baseVersion);
+    } catch (error) {
+      selection.error = error instanceof Error ? error.message : String(error);
+    }
+    if (referenceState.selection === selection) referenceState.refresh?.();
+  });
+  referenceRemove?.addEventListener("click", () => {
+    referenceState.selection = undefined;
+    referenceState.refresh?.();
+  });
 
   titleInput?.addEventListener("input", () => {
     syncTitle();
     options.onDirty?.();
   });
-  syncTitle();
+  referenceState.refresh();
 
   calcButton?.addEventListener("click", () => {
     runAction(status, "Generating calc data", () => {
       const title = syncTitle();
       if (!title) throw new Error("Rom Title is required.");
-      const file = generateCalcDownload(project, title);
+      const file = generateCalcDownload(project, title, referenceState.selection?.banks);
       downloadFile(file);
       if (file.itemValidation) showCalcItemValidation(root, file.itemValidation);
       return "Downloaded calc data.";
@@ -152,7 +213,7 @@ export function renderDocGenerators(project: ProjectState, root: HTMLElement, op
   });
 
   syncCalcButton?.addEventListener("click", () => {
-    syncCalc(project, status, syncTitle, root);
+    syncCalc(project, status, syncTitle, root, referenceState.selection?.banks);
   });
 
   dexButton?.addEventListener("click", () => {
@@ -246,7 +307,7 @@ function openCalc(config: CalcBridgeConfig, status: HTMLElement | null): boolean
   return true;
 }
 
-function syncCalc(project: ProjectState, status: HTMLElement | null, syncTitle: () => string, root: HTMLElement): boolean {
+function syncCalc(project: ProjectState, status: HTMLElement | null, syncTitle: () => string, root: HTMLElement, referenceBanks?: TextState["banks"]): boolean {
   const title = syncTitle();
   if (!title) {
     setCalcBridgeStatus("Rom Title is required.", status);
@@ -263,7 +324,7 @@ function syncCalc(project: ProjectState, status: HTMLElement | null, syncTitle: 
 
   const send = () => {
     try {
-      const payload = generateCalcBridgePayload(project, title, calcBridgeState.abilityCatalogFingerprint);
+      const payload = generateCalcBridgePayload(project, title, calcBridgeState.abilityCatalogFingerprint, referenceBanks);
       showCalcItemValidation(root, payload.itemValidation);
       if (postCalcBridgePayload(payload)) {
         setCalcBridgeStatus("Syncing calc data...", status);

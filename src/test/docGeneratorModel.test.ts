@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
+import { addFilePath, Folder, saveFnt } from "../nds/fnt";
 import { NARC } from "../nds/narc";
-import { BW2_MESSAGE_BANKS, type NarcName } from "../pokeweb/constants";
+import { BW2_MESSAGE_BANKS, GEN4_MESSAGE_BANKS, GEN4_TYPES, type NarcName } from "../pokeweb/constants";
 import {
   generateCalcDownload,
   generateCalcBridgePayload,
@@ -15,12 +16,13 @@ import {
   trainerPokemonExportName,
 } from "../pokeweb/docGeneratorModel";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
-import { refreshDecodedTextState } from "../pokeweb/loader";
+import { readCalcReferenceBanks, refreshDecodedTextState } from "../pokeweb/loader";
 import { OVERWORLD_GROUP_FORMATS, OVERWORLD_HEADER_FORMAT } from "../pokeweb/overworldModel";
 import { updatePokemonField } from "../pokeweb/pokemonModel";
 import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
-import { decodeRecord, markDirty, type NarcStore, type ProjectState } from "../pokeweb/projectStore";
-import { encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
+import { decodeRecord, markDirty, type NarcStore, type ProjectState, type TextState } from "../pokeweb/projectStore";
+import { encodeGen4TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
+import { parseTms } from "../pokeweb/tmModel";
 import { TYPE_CHART_OFFSET, TYPE_CHART_TYPES, updateTypeChartValue } from "../pokeweb/typeChartModel";
 import { createTrainerFieldTable, writeTrainerFieldTable, TRAINER_FIELD_CONDITIONS_PATH } from "../pokeweb/trainerFieldConditionsModel";
 
@@ -902,6 +904,43 @@ describe("docGeneratorModel", () => {
     expect(trainerPokemonExportName(project, trainerSlot(479, 5))).toBe("Rotom-Mow");
   });
 
+  it("uses a same-game US reference for both calc exports while preserving active edits and name caches", async () => {
+    const project = makeGen4TrainerFormProject();
+    const usRom = makePlatinumNameReference({
+      ...project.texts.banks, types: [...GEN4_TYPES], items: ["None", "Leftovers"], locations: ["Twinleaf Town"],
+    });
+    await expect(readCalcReferenceBanks(usRom, "HG")).rejects.toThrow("same Pokémon game");
+    const reference = await readCalcReferenceBanks(usRom, "Pt");
+    project.texts.banks.types = [...GEN4_TYPES];
+    project.texts.banks.types[6] = "Coleott.";
+    project.texts.banks.types[12] = "Erba";
+    project.texts.banks.moves = ["Nessuno", "Ronzio"];
+    project.texts.banks.abilities = ["Nessuno", "Mantelneve", "Custom Ability"];
+    project.texts.banks.items = ["Nessuno", "Avanzi"];
+    project.texts.banks.tr_classes = ["Nessuno", "Galassia"];
+    project.texts.banks.tr_names = ["Marte"];
+    project.tms = parseTms(project);
+    const species = decodeRecord(project, "personal", 413);
+    species.raw!["tm_1-32"] = 1;
+    species.raw!.ability_2 = 2;
+    const move = decodeRecord(project, "moves", 1);
+    move.raw!.power = 95;
+    const party = decodeRecord(project, "trpok", 0);
+    party.raw!.item_id_0 = 1;
+
+    const data = JSON.parse(generateCalcDownload(project, "Platinum", reference).contents.slice(14, -2));
+    const sync = generateCalcBridgePayload(project, "Platinum", undefined, reference);
+    expect(JSON.parse(sync.scriptText.slice(18, -1))).toEqual(data);
+    expect(data.moves["Bug Buzz"]).toMatchObject({ basePower: 95 });
+    expect(data.poks.Wormadam).toMatchObject({
+      types: ["Bug", "Grass"], abs: ["Snow Cloak", "Custom Ability", "None"], learnset_info: { tms: ["Bug Buzz"] },
+    });
+    expect(data.formatted_sets.Wormadam["Lvl 40 Galactic Dia"]).toMatchObject({ item: "Leftovers" });
+    expect(project.tms.readable.tm_1).toBe("Ronzio");
+    expect(species.readable?.type_1).toBe("Coleott.");
+    expect(generateCalcDownload(project, "Platinum").contents).toContain('"Ronzio"');
+  });
+
   it("exports Cascade White custom AI abilities to calc data", () => {
     const project = makeProject();
     project.codeInjection = {
@@ -1505,6 +1544,25 @@ function makeGen4TmArm9(): Uint8Array {
     writeInt(arm9, offset + (92 + index) * 2, 2, moveId);
   });
   return arm9;
+}
+
+function makePlatinumNameReference(banks: TextState["banks"]): Blob {
+  const archive = new NARC();
+  archive.files = Array.from({ length: 717 }, () => new Uint8Array());
+  for (const [source, name] of GEN4_MESSAGE_BANKS.Pt) {
+    const index = typeof source === "number" ? source : source[0];
+    archive.files[index] = encodeGen4TextBank(banks[name]!.map((label, id) => [`0_${id}`, label, 0]));
+  }
+  const data = archive.save();
+  const fnt = saveFnt(addFilePath(new Folder(), "msgdata/pl_msg.narc", 0));
+  const rom = new Uint8Array(0x400 + data.length);
+  rom.set(new TextEncoder().encode("CPUE"), 0x0c);
+  for (const [offset, value] of [[0x40, 0x200], [0x44, fnt.length], [0x48, 0x300], [0x4c, 8], [0x300, 0x400], [0x304, rom.length]]) {
+    writeInt(rom, offset, 4, value);
+  }
+  rom.set(fnt, 0x200);
+  rom.set(data, 0x400);
+  return new Blob([rom]);
 }
 
 function namedRows(length: number, names: Record<number, string>): string[] {

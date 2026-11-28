@@ -56,10 +56,11 @@ const CURES: Array<[label: string, part: string]> = [
 
 export function renderItemEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void): void {
   const count = getItemCount(project);
+  const hasNativeTools = supportsItemNativeTools(project);
   const state = editorStates.get(project) ?? { itemId: 1, tab: "data" as ItemTab, search: "", pocket: "" };
   editorStates.set(project, state);
   if (state.itemId >= count || state.itemId < 1) state.itemId = count > 1 ? 1 : 0;
-  if (state.tab !== "data" && !["BW","BW2"].includes(project.session.baseRom)) state.tab = "data";
+  if (!hasNativeTools) state.tab = "data";
   const pageActions = document.getElementById("page-actions");
   if (pageActions) pageActions.innerHTML = "";
   // Item 0 is the game's "None" placeholder.
@@ -111,6 +112,7 @@ export function renderItemEditor(project: ProjectState, root: HTMLElement, onDir
   const html = () => renderItemDetail(project, state.itemId, state.tab);
   const install = (scope: HTMLElement) => {
     installDetailFields(scope, { autofills: {}, commit });
+    if (!hasNativeTools) return;
     installItemSpriteEditor(scope, project, state.itemId, () => { onDirty?.(); refreshRow(state.itemId); marks(); });
     installItemEffects(scope, project, () => {
       onDirty?.();
@@ -226,12 +228,16 @@ function renderItemRow(project: ProjectState, id: number): string {
 
 // ---------- Detail ----------
 
+function supportsItemNativeTools(project: ProjectState): boolean {
+  return ["BW", "BW2"].includes(project.session.baseRom);
+}
+
 function renderItemDetail(project: ProjectState, id: number, tab: ItemTab): string {
   const item = getItemRecord(project, id);
   const name = itemName(item);
   const price = itemPrice(item);
   const pocket = FIELD_POCKETS[part(item, 7, 4)] ?? `Pocket ${part(item, 7, 4)}`;
-  const hasEffects = ["BW","BW2"].includes(project.session.baseRom);
+  const hasEffects = supportsItemNativeTools(project);
   const tabButton = (key: ItemTab, label: string) => `<button class="uv-tab" type="button" role="tab" data-item-tab="${key}" aria-selected="${tab === key}">${label}</button>`;
   return `
     <article class="item-card it-card" data-index="${id}">

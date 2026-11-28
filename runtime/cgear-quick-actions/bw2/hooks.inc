@@ -22,7 +22,7 @@ extern "C" u32 QaShopAdd(void* bag, u32 item, u32 quantity, u32 heap) { return s
 extern "C" int QaShopTick(void* sys, void* request, u32 shop, u32 mode) { return shopTick(sys, request, shop, mode); }
 
 // Lifecycle: read our archive, then run native C-Gear initialization unchanged.
-extern "C" void QaCGearInit(Subscreen* subscreen) {
+static void prepareGear(Subscreen* subscreen) {
     dispose();
     session.sub = subscreen;
     session.attempted = 0;
@@ -35,6 +35,9 @@ extern "C" void QaCGearInit(Subscreen* subscreen) {
     enabled = archiveHandle && config(archiveHandle, subscreen->heap);
     closeArchive(archiveHandle);
     pokenavEnabled = enabled && navConfigured(subscreen->heap);
+}
+extern "C" void QaCGearInit(Subscreen* subscreen) {
+    prepareGear(subscreen);
     ov<void (*)(Subscreen*)>(CG_CGEAR_INIT)(subscreen);
 }
 extern "C" void* QaGearUnit(u32 count, u32 priority, u32 heap) {
@@ -184,9 +187,9 @@ extern "C" void QaInput(void* gearWork) {
         if (i >= 0) {
             session.held = 1;
             session.pressed = i;
-            if (at<u8>(gearWork, 0x2fe))
+            if (at<u8>(gearWork, 0x2fe)) {
                 session.drag = i;
-            else if (session.available[i])
+            } else if (session.available[i])
                 session.pending = i + 1;
             return; // Disabled buttons also own their circular touch.
         }
@@ -276,7 +279,7 @@ extern "C" void* QaCGearEvent(Subscreen* subscreen, u32 available) {
     if (!canUse(static_cast<u32>(&button - session.buttons), subscreen))
         return nullptr;
     if (action == CG_ACTION_REPEL) {
-#ifdef CGEAR_REDUX
+#if   defined(CGEAR_REDUX)
         if (toggleRepel(gameData))
 #else
         u16* p = options(gameData);
@@ -286,10 +289,10 @@ extern "C" void* QaCGearEvent(Subscreen* subscreen, u32 available) {
             api<void (*)(u32)>(CG_PLAY_SOUND)(CG_SOUND_REPEL);
         return nullptr;
     }
-    if (action == CG_ACTION_POKENAV)
-        return navLaunch(subscreen);
     if (action == CG_ACTION_PC)
         return storageEvent(sys, subscreen->heap);
+    if (action == CG_ACTION_POKENAV)
+        return navLaunch(subscreen);
     if (action == CG_ACTION_SYSTEM_SHOP)
         return shopLaunch(subscreen);
     if (action == CG_ACTION_POKERADAR) {

@@ -20,7 +20,7 @@ void* save(void* gameData) {
 [[maybe_unused]] u16* options(void* gameData) {
     return api<u16* (*)(void*)>(CG_GET_OPTIONS)(save(gameData));
 }
-void* cgearSave(void* gameData) {
+[[maybe_unused]] void* cgearSave(void* gameData) {
     return api<void* (*)(void*)>(CG_GET_CGEAR_SAVE)(save(gameData));
 }
 void* party(void* gameData) {
@@ -29,8 +29,8 @@ void* party(void* gameData) {
 u32 count(void* gameData) {
     return api<u32 (*)(void*)>(CG_PARTY_COUNT)(party(gameData));
 }
-bool repel(void* gameData) {
-#ifdef CGEAR_REDUX
+bool repel([[maybe_unused]] void* gameData) {
+#if   defined(CGEAR_REDUX)
     // Redux's PC/script toggle owns this flag and its encounter hook. Reflect
     // that same state rather than introducing a second saved preference.
     return api<u32 (*)(void*, u16)>(CG_GET_SAVE_FLAG)(

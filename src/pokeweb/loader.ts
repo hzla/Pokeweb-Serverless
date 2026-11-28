@@ -21,6 +21,7 @@ import { repairDecompressedArm9CompressionMetadata } from "../nds/arm9ModulePara
 import { decompressCode, isCodeCompressed } from "../nds/codeCompression";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
+import { openNitroFsRom } from "../nds/romFileReader";
 import {
   BW2_MESSAGE_BANKS,
   BW2_NARCS,
@@ -28,12 +29,14 @@ import {
   BW_NARCS,
   GEN4_MESSAGE_BANKS,
   HEADER_NARCS,
+  VERSION_BY_ID_CODE_PREFIX,
   detectVersionInfo,
   gen4NarcDefinitions,
   isGen4BaseRom,
   isGen4Project,
   isGen5BaseRom,
   type BaseRom,
+  type BaseVersion,
   type Gen4Version,
   type NarcDefinition,
   type NarcName,
@@ -54,7 +57,7 @@ import { hydrateTrainerLocationTables } from "./trainerLocationModel";
 import { hydrateCascadePersonalSources } from "./cascadeWhitePersonalModel";
 import { hydrateBattleLogInstallMetadata } from "./battleLogModel";
 import { detectWhite2ExpandedRigAtlasPatchState } from "./expandedRigAtlasPatch";
-import { createFileStore, createNarcStore, type ProjectState } from "./projectStore";
+import { createFileStore, createNarcStore, type ProjectState, type TextState } from "./projectStore";
 import { refreshProjectSessionIndexes } from "./projectSession";
 import { getStarterOverlayIds } from "./starterModel";
 import { PROFESSOR_INTRO_OVERLAY_IDS } from "./professorIntroModel";
@@ -285,6 +288,30 @@ export function refreshDecodedTextState(project: ProjectState): void {
   decodeTextNarcs(project);
 }
 
+export async function readCalcReferenceBanks(file: Blob, baseVersion: BaseVersion): Promise<TextState["banks"]> {
+  const rom = await openNitroFsRom(file);
+  const version = VERSION_BY_ID_CODE_PREFIX[rom.gameCode.slice(0, 3)];
+  if (!version || version.baseVersion !== baseVersion || !rom.gameCode.endsWith(version.generation === "gen4" ? "E" : "O")) {
+    throw new Error("Choose a US ROM for the same Pokémon game.");
+  }
+
+  const definitions = isGen4BaseRom(version.baseRom) ? gen4NarcDefinitions(version) : HEADER_NARCS;
+  const path = definitions.find(({ name }) => name === "message_texts")!.path;
+  const messageFiles = new NARC(await rom.readFile(path)).files;
+  const decodeBank = version.generation === "gen4" ? decodeGen4TextBank : decodeGen5TextBank;
+  const messageTexts: TextEntry[][] = [];
+  const banks: TextState["banks"] = {};
+  for (const [source, bankName] of messageBankMappings(version.baseRom, version.baseVersion)) {
+    for (const index of typeof source === "number" ? [source] : source) {
+      if (messageFiles[index]?.length && !messageTexts[index]) messageTexts[index] = decodeBank(messageFiles[index]);
+    }
+    const labels = messageBankLabels(messageTexts, source, bankName);
+    if (labels.length === 0) throw new Error(`The US ROM is missing its ${bankName} text bank.`);
+    banks[bankName] = labels;
+  }
+  return banks;
+}
+
 function decodeTextNarcs(project: ProjectState): void {
   const messageStore = project.narcs.message_texts;
   const storyStore = project.narcs.story_texts;
@@ -311,16 +338,23 @@ function decodeTextNarcs(project: ProjectState): void {
   const messageTexts = project.texts.messageTexts as TextEntry[][] | undefined;
   if (!messageTexts) return;
 
-  const banks = isGen4Project(project) ? GEN4_MESSAGE_BANKS[project.session.baseVersion as Gen4Version] : project.session.baseRom === "BW" ? BW_MESSAGE_BANKS : BW2_MESSAGE_BANKS;
-  for (const [source, bankName] of banks) {
-    const nameCase = bankName === "pokedex" || bankName === "moves";
+  for (const [source, bankName] of messageBankMappings(project.session.baseRom, project.session.baseVersion)) {
     if ((project.texts.banks[bankName]?.length ?? 0) > 0) continue;
-    const labels = labelsFromTextBankSource(messageTexts, source).map((entry, index) => {
-      const text = entry?.[1] ?? `Entry ${index}`;
-      return cleanDisplayText(text, nameCase);
-    });
+    const labels = messageBankLabels(messageTexts, source, bankName);
     if (labels.length > 0) project.texts.banks[bankName] = labels;
   }
+}
+
+function messageBankMappings(baseRom: BaseRom, baseVersion: BaseVersion): ReadonlyArray<readonly [TextBankSource, string]> {
+  if (isGen4BaseRom(baseRom)) return GEN4_MESSAGE_BANKS[baseVersion as Gen4Version];
+  return baseRom === "BW" ? BW_MESSAGE_BANKS : BW2_MESSAGE_BANKS;
+}
+
+function messageBankLabels(messageTexts: TextEntry[][], source: TextBankSource, bankName: string): string[] {
+  const nameCase = bankName === "pokedex" || bankName === "moves";
+  return labelsFromTextBankSource(messageTexts, source).map((entry, index) =>
+    cleanDisplayText(entry?.[1] ?? `Entry ${index}`, nameCase),
+  );
 }
 
 function labelsFromTextBankSource(messageTexts: TextEntry[][], source: TextBankSource): TextEntry[] {

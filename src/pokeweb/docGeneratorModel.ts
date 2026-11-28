@@ -4,6 +4,7 @@ import vanillaItemsText from "../assets/data/vanilla_items.txt?raw";
 import vanillaMovesText from "../assets/data/vanilla_moves.txt?raw";
 import vanillaPokedexText from "../assets/data/vanilla_pokedex.txt?raw";
 import { createCalcItemValidator, resolveCalcItemName, type CalcItemValidation } from "./calcItemNames";
+import { calcProjectWithReferenceNames } from "./calcReferenceNames";
 import { readU16, readU32 } from "../nds/binary";
 import {
   BATTLE_TYPES,
@@ -32,7 +33,7 @@ import { getMartCount, getMartRecord } from "./martGrottoModel";
 import { getItemCount, getItemRecord, getMoveCount, getMoveRecord } from "./moveItemModel";
 import { pokemonFormLabel, pokemonFormSpeciesLabel, pokemonFormSuffix } from "./pokemonFormLabels";
 import { getPokemonCount, getPokemonExportRecord, getPokemonSummaryRecord, isPokemonPersonalRecord, type PokemonSummaryRecord } from "./pokemonModel";
-import { decodeRecord, type DocGeneratorState, type ProjectState, type RawRecord, type ReadableRecord } from "./projectStore";
+import { decodeRecord, type DocGeneratorState, type ProjectState, type RawRecord, type ReadableRecord, type TextState } from "./projectStore";
 import { getTextBank } from "./textModel";
 import { getTutorMoveCompatibilityGroups, type TutorCompatibilityGroupDefinition } from "./tutorMoveModel";
 import {
@@ -417,8 +418,9 @@ export function setDocRomTitle(project: ProjectState, title: string): void {
   ensureDocs(project).romTitle = title;
 }
 
-export function generateCalcDownload(project: ProjectState, title: string): TextDownloadFile {
-  const { payload, itemValidation } = buildCalcPayload(project, title.trim());
+export function generateCalcDownload(project: ProjectState, title: string, referenceBanks?: TextState["banks"]): TextDownloadFile {
+  const source = referenceBanks ? calcProjectWithReferenceNames(project, referenceBanks) : project;
+  const { payload, itemValidation } = buildCalcPayload(source, title.trim());
   return {
     filename: `${safeFilename(title)}-calc.js`,
     contents: `backup_data = ${JSON.stringify(payload, null, 2)};\n`,
@@ -427,9 +429,10 @@ export function generateCalcDownload(project: ProjectState, title: string): Text
   };
 }
 
-export function generateCalcBridgePayload(project: ProjectState, title: string, abilityCatalogFingerprint?: string): CalcBridgePayload {
+export function generateCalcBridgePayload(project: ProjectState, title: string, abilityCatalogFingerprint?: string, referenceBanks?: TextState["banks"]): CalcBridgePayload {
   const exportTitle = title.trim();
-  const { payload, itemValidation } = buildCalcPayload(project, exportTitle, abilityCatalogFingerprint);
+  const source = referenceBanks ? calcProjectWithReferenceNames(project, referenceBanks) : project;
+  const { payload, itemValidation } = buildCalcPayload(source, exportTitle, abilityCatalogFingerprint);
   return {
     type: "ddex:calc-sync",
     config: getCalcBridgeConfig(project.session.baseRom),

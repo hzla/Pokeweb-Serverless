@@ -36,7 +36,6 @@ export function isCodeCompressed(data: Uint8Array): boolean {
 export function decompressCode(data: Uint8Array): Uint8Array {
   const appendedAmount = detectAppendedData(data);
   if (appendedAmount === undefined) return data;
-
   const appendedData = appendedAmount === 0 ? new Uint8Array() : data.slice(data.length - appendedAmount);
   const input = appendedAmount === 0 ? data : data.subarray(0, data.length - appendedAmount);
 
@@ -50,6 +49,7 @@ export function decompressCode(data: Uint8Array): Uint8Array {
 
   if (input.length < headerLen) throw new Error(`File is too small for code compression header`);
   if (compressedLen > input.length) throw new Error(`Compressed length does not fit in input`);
+  if (headerLen < 8 || headerLen > compressedLen) throw new Error("Invalid code compression header size");
 
   for (let i = input.length - headerLen; i < input.length - 8; i += 1) {
     if (input[i] !== 0xff) throw new Error(`Code compression header padding is invalid`);
@@ -69,7 +69,7 @@ export function decompressCode(data: Uint8Array): Uint8Array {
 
   while (currentOutSize < out.length) {
     if (mask === 1) {
-      if (readBytes >= compressedLen) throw new Error(`Not enough data to decompress`);
+      if (readBytes >= compData.length) throw new Error(`Not enough data to decompress`);
       flags = compData[compData.length - 1 - readBytes];
       readBytes += 1;
       mask = 0x80;

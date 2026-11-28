@@ -24,7 +24,7 @@ void* read(void* archiveHandle, u32 member, u16 heap, u32 size) {
         return nullptr;
     return api<void* (*)(void*, u32, u32)>(CG_ARCHIVE_READ_MEMBER)(archiveHandle, member, heap);
 }
-u16 crc(const u8* p, u32 n) {
+[[maybe_unused]] u16 crc(const u8* p, u32 n) {
     u16 c = 0xffff;
     for (u32 i = 0; i < n; i++) {
         c ^= p[i];
@@ -118,7 +118,7 @@ bool config(void* archiveHandle, u16 heap) {
     }
     return ok;
 }
-void loadPositions(void* gameData) {
+void loadPositions([[maybe_unused]] void* gameData) {
     const u8* p = static_cast<u8*>(cgearSave(gameData)) + 16;
     u16 marker = at<u16>(const_cast<u8*>(p), 0);
     bool current = (marker == 0x3251 || (marker & 0xf000) == 0xa000) &&
