@@ -26,9 +26,47 @@
   display: none;
 }
 
-#pokedex-data .dex-roster-tools select {
-  width: 100%;
+#pokedex-data .dex-add-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px;
+  align-items: end;
+  gap: 6px;
+}
+
+#pokedex-data .dex-add-position {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+
+#pokedex-data .dex-add-picker {
+  position: relative;
   min-width: 0;
+}
+
+#pokedex-data .dex-add-options {
+  position: absolute;
+  inset: calc(100% + 4px) 0 auto;
+  z-index: 40;
+  max-height: min(256px, 40vh);
+  overflow-y: auto;
+  border: 2px solid var(--g5-black);
+  background: var(--g5-panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+
+#pokedex-data .dex-add-options > div {
+  padding: 8px 10px;
+}
+
+#pokedex-data .dex-add-options [role="option"] {
+  cursor: pointer;
+}
+
+#pokedex-data .dex-add-options [role="option"]:hover,
+#pokedex-data .dex-add-options [aria-selected="true"] {
+  background: var(--g5-menu-on);
+  color: var(--g5-text);
 }
 
 #pokedex-data .dex-empty {

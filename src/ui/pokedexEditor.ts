@@ -16,6 +16,7 @@ import { decodeRecord, type ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
 import { observeNearViewport } from "./nearViewport";
 import { installPokemonCryPanel, renderPokemonCryPanel } from "./pokemonCryEditor";
+import { installSearchablePicker } from "./searchablePicker";
 import "../styles/pokedex.css";
 
 type View = "regional" | "national";
@@ -48,8 +49,12 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
   let rosterEditable = false;
   try { rosterEditable = Boolean(game && regionalDexResources(project)); } catch { /* Show available entries. */ }
   const state = states.get(project) ?? { view: "regional", species: saved[1] ?? rows[0]?.species ?? 1, form: 0, search: "" };
+  if (state.view === "regional" && saved.length && !saved.includes(state.species)) {
+    state.species = saved[1] ?? VICTINI;
+    state.form = 0;
+  }
   states.set(project, state);
-  let draft: number[] | undefined;
+  let draft = rosterEditable ? saved.slice() : undefined;
   let dragging: number | undefined;
   let busy = false;
   const art: DexScreenAssets | undefined = loaded?.assets;
@@ -65,7 +70,21 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
             <button class="uv-tab" type="button" role="tab" aria-controls="dex-rows" data-dex-view="national">National</button>
           </div>
           <input class="md-search" data-dex-search type="search" value="${escapeHtml(state.search)}" placeholder="Search Pokémon or number" autocomplete="off" spellcheck="false" aria-label="Search Pokémon or number">
-          <div class="dex-roster-tools"></div>
+          <div class="dex-roster-tools" ${rosterEditable ? "" : "hidden"}>
+            <div class="dex-add-controls">
+              <div class="dex-add-picker">
+                <input class="md-search" data-dex-add type="search" placeholder="Add a Pokémon…" autocomplete="off" spellcheck="false" aria-label="Add a Pokémon to the regional Pokédex">
+                <div class="dex-add-options" id="dex-add-options" role="listbox" aria-label="Pokémon available to add" hidden></div>
+              </div>
+              <label class="dex-add-position">Insert at
+                <input class="md-search" data-dex-add-position type="number" min="1" step="1" aria-label="Insert at regional number">
+              </label>
+            </div>
+            <div class="dex-tool-actions">
+              <button class="btn sm -primary" type="button" data-dex-apply disabled>Apply roster</button>
+              <button class="btn sm" type="button" data-dex-discard disabled>Discard changes</button>
+            </div>
+          </div>
         </div>
         <div class="md-rows dex-rows" id="dex-rows" role="listbox" aria-label="Pokémon" tabindex="0"></div>
       </aside>
@@ -88,8 +107,13 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
   }
   const list = page.querySelector<HTMLElement>(".dex-rows")!;
   const detail = page.querySelector<HTMLElement>(".dex-detail")!;
-  const tools = page.querySelector<HTMLElement>(".dex-roster-tools")!;
   const search = page.querySelector<HTMLInputElement>("[data-dex-search]")!;
+  const addSearch = page.querySelector<HTMLInputElement>("[data-dex-add]")!;
+  const addPosition = page.querySelector<HTMLInputElement>("[data-dex-add-position]")!;
+  const addOptions = page.querySelector<HTMLElement>("#dex-add-options")!;
+  const applyButton = page.querySelector<HTMLButtonElement>("[data-dex-apply]")!;
+  const discardButton = page.querySelector<HTMLButtonElement>("[data-dex-discard]")!;
+  const addChoices: { species: number; label: string; search: string }[] = [];
   const viewButtons = [...page.querySelectorAll<HTMLButtonElement>("[data-dex-view]")];
   let status: HTMLElement | undefined;
 
@@ -121,6 +145,14 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
   const digits = (number: number | undefined) => number === undefined ? "—" : String(number).padStart(3, "0");
   const optionsFor = (choices: DexRow[], placeholder: string) => `<option value="">${placeholder}</option>` +
     choices.map(({ species, national }) => `<option value="${species}">${dexNumber(national)} ${escapeHtml(name(species))}</option>`).join("");
+  const normalizeSearch = (value: string) => value.toLocaleLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
+
+  installSearchablePicker(addSearch, addOptions, addChoices, {
+    matches: (choice, query) => choice.search.includes(normalizeSearch(query)),
+    select: ({ species }) => addToRoster(species),
+    selectSingleMatch: true,
+    emptyMessage: "No matching Pokémon to add.",
+  });
 
   function select(species: number): void {
     state.species = species;
@@ -152,19 +184,22 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
 
   function renderTools(): void {
     for (const button of viewButtons) button.setAttribute("aria-selected", String(button.dataset.dexView === state.view));
-    if (!draft) {
-      tools.innerHTML = state.view === "regional" && rosterEditable ? '<button class="btn sm" type="button" data-dex-edit>Edit regional roster</button>' : "";
-      tools.hidden = !tools.innerHTML;
-      return;
-    }
+    if (!draft) return;
+    const changed = draft.length !== saved.length || draft.some((species, index) => species !== saved[index]);
+    addSearch.disabled = busy;
+    addPosition.disabled = busy;
+    addPosition.max = String(draft.length);
+    addPosition.placeholder = digits(draft.length);
+    applyButton.disabled = busy;
+    discardButton.disabled = busy || !changed;
+    applyButton.textContent = busy ? "Applying…" : "Apply roster";
+    addChoices.length = 0;
     const members = new Set(draft);
-    tools.hidden = false;
-    tools.innerHTML = `
-      <select data-dex-add aria-label="Add a Pokémon to the regional Pokédex" ${busy ? "disabled" : ""}>${optionsFor(rows.filter((row) => !members.has(row.species)), "Add a Pokémon…")}</select>
-      <div class="dex-tool-actions">
-        <button class="btn sm -primary" type="button" data-dex-apply ${busy ? "disabled" : ""}>${busy ? "Applying…" : "Apply roster"}</button>
-        <button class="btn sm" type="button" data-dex-cancel ${busy ? "disabled" : ""}>Cancel</button>
-      </div>`;
+    for (const { species, national } of rows) {
+      if (members.has(species)) continue;
+      const label = `${name(species)} · ${dexNumber(national)}`;
+      addChoices.push({ species, label, search: normalizeSearch(label) });
+    }
   }
 
   function repaint(): void { renderTools(); renderList(); renderDetail(); }
@@ -399,6 +434,7 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
           if (form.form && !confirmShared(true)) { input.value = name(species); paintScreen?.(); return; }
           setDexName(project, form, value);
           renderList();
+          renderTools();
           input.value = name(species);
         } else if (dataset.dexDimension === "height" || dataset.dexDimension === "weight") {
           if (form.sharedPersonal && !confirmShared(true)) { renderDetail(); return; }
@@ -444,17 +480,33 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
     repaint();
   }
 
-  function changeRoster(species: number, add: boolean): void {
-    if (!draft || busy || species === VICTINI || !byId.has(species)) return;
-    if (add && !draft.includes(species)) draft.push(species);
-    if (!add && draft.length <= 2) { showStatus("Keep at least one numbered Pokémon in the regional roster.", true); return; }
-    if (!add) {
-      const position = draft.indexOf(species);
-      draft = draft.filter((id) => id !== species);
-      if (state.view === "regional" && state.species === species) {
-        state.species = draft[Math.min(position, draft.length - 1)];
-        state.form = 0;
-      }
+  function addToRoster(species: number): void {
+    if (!draft || busy || !byId.has(species) || draft.includes(species) || !addPosition.reportValidity()) return;
+    const position = addPosition.value === "" ? draft.length : addPosition.valueAsNumber;
+    draft.splice(position, 0, species);
+    addSearch.value = "";
+    if (state.species !== species) { state.species = species; state.form = 0; }
+    repaint();
+    const selector = `[data-dex-select="${species}"]`;
+    let item = list.querySelector(selector);
+    if (!item && state.search) {
+      search.value = state.search = "";
+      renderList();
+      item = list.querySelector(selector);
+    }
+    item?.scrollIntoView({ block: "nearest" });
+    showStatus(`${name(species)} added at ${dexNumber(position)}.`);
+  }
+
+  function removeFromRoster(species: number): void {
+    if (!draft || busy) return;
+    const position = draft.indexOf(species);
+    if (position < 1) return;
+    if (draft.length <= 2) { showStatus("Keep at least one numbered Pokémon in the regional roster.", true); return; }
+    draft.splice(position, 1);
+    if (state.view === "regional" && state.species === species) {
+      state.species = draft[Math.min(position, draft.length - 1)];
+      state.form = 0;
     }
     repaint();
   }
@@ -477,9 +529,10 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
       }
       repaint();
     } else if (data.dexArea !== undefined) options.openArea?.(state.species);
-    else if (data.dexEdit !== undefined) { draft = saved.slice(); repaint(); }
-    else if (data.dexCancel !== undefined) {
-      draft = undefined;
+    else if (data.dexDiscard !== undefined) {
+      draft = saved.slice();
+      addSearch.value = "";
+      addPosition.value = "";
       if (state.view === "regional" && !saved.includes(state.species)) { state.species = saved[1]; state.form = 0; }
       repaint();
     }
@@ -493,19 +546,18 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
       showStatus("");
       move(state.species, position);
     }
-    else if (data.dexRemove !== undefined) changeRoster(state.species, false);
-    else if (data.dexAddCurrent !== undefined) changeRoster(state.species, true);
+    else if (data.dexRemove !== undefined) removeFromRoster(state.species);
+    else if (data.dexAddCurrent !== undefined) addToRoster(state.species);
     else if (data.dexApply !== undefined && draft && !busy) {
+      const next = draft.slice();
       busy = true;
-      renderTools();
-      renderDetail();
+      repaint();
       detail.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement | HTMLTextAreaElement>("input, button, select, textarea").forEach((input) => { input.disabled = true; });
-      void saveRegionalDex(project, draft.slice(), bytes).then((changed) => {
-        saved = draft!;
+      void saveRegionalDex(project, next, bytes).then((changed) => {
+        saved = next;
         saved.forEach((id, index) => { byId.get(id)!.regional = index; });
         const updated = new Set(saved);
         for (const row of rows) if (!updated.has(row.species)) row.regional = undefined;
-        draft = undefined;
         if (changed) options.onDirty();
         busy = false;
         if (root.isConnected) repaint();
@@ -515,12 +567,6 @@ export async function renderPokedexEditor(project: ProjectState, root: HTMLEleme
         if (root.isConnected) repaint();
         showStatus(errorText(error), true);
       });
-    }
-  });
-  tools.addEventListener("change", (event) => {
-    const input = event.target as HTMLSelectElement;
-    if (input.dataset.dexAdd !== undefined && input.value) {
-      changeRoster(Number(input.value), true);
     }
   });
   search.addEventListener("input", () => { state.search = search.value; renderList(); });

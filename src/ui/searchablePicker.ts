@@ -4,6 +4,7 @@ type PickerOptions<T> = {
   matches: (choice: T, query: string) => boolean;
   select: (choice: T) => void;
   emptyMessage: string;
+  selectSingleMatch?: boolean;
   onDismiss?: () => void;
 };
 
@@ -77,9 +78,12 @@ export function installSearchablePicker<T extends { label: string }>(
       event.stopPropagation();
     }
     if (event.key === "Tab") dismiss();
-    if (event.key === "Enter" && !list.hidden && active >= 0) {
-      event.preventDefault();
-      select(active);
+    if (event.key === "Enter" && !list.hidden) {
+      const index = active < 0 && options.selectSingleMatch && input.value.trim() && matches.length === 1 ? 0 : active;
+      if (index >= 0) {
+        event.preventDefault();
+        select(index);
+      }
     }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     event.preventDefault();
