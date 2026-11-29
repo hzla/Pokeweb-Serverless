@@ -1,11 +1,13 @@
 import { readU16, readU32 } from "../nds/binary";
 import type { BaseRom } from "./constants";
+import { FIELD_PORTRAIT_OPCODE } from "./dialoguePortraitArt";
 import { BW2_OVERLAY_COMMAND_BYTES } from "./gen5ScriptOverlayCommands";
 
 export type ScriptWalkOptions = { overlayId?: number; entryIndices?: readonly number[] };
 export type ResolvedScriptOperand = { offset: number; command: number; operandOffset: number; values: number[] };
 
 export function gen5ScriptCommandSize(command: number, baseRom: BaseRom, overlayId?: number): number {
+  if (baseRom === "BW2" && command === FIELD_PORTRAIT_OPCODE) return 4;
   if (baseRom === "BW2" && command >= 1000) return BW2_OVERLAY_COMMAND_BYTES[overlayId ?? -1]?.[command - 1000] ?? 0;
   return (baseRom === "BW" ? BW_COMMAND_BYTES : baseRom === "BW2" ? BW2_COMMAND_BYTES : [])[command] ?? 0;
 }

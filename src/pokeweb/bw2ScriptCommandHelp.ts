@@ -1,3 +1,4 @@
+import { FIELD_PORTRAIT_OPCODE } from "./dialoguePortraitArt";
 import { bw2CommandFactByName, bw2CommandFactByOpcode } from "./bw2ScriptCompiler/commandFacts";
 import { bw2CommandByName } from "./bw2ScriptCompiler/commands";
 import { bw2MovementByName } from "./bw2ScriptCompiler/movementCommands";
@@ -21,6 +22,11 @@ const actor = "Local actor/object ID from this map's event data. It is separate 
 const direction = "Facing direction: 0 = up, 1 = down, 2 = left, 3 = right. Work/literal operands can also read a work variable.";
 const stackComparison = "0 <, 1 ==, 2 >, 3 <=, 4 >=, 5 !=, 6 OR, 7 AND. Binary operations pop right then left and push a boolean result.";
 const HELP: Readonly<Record<number, Semantics>> = {
+  [FIELD_PORTRAIT_OPCODE]: {
+    description: "Show a trainer cutout above the native dialogue box.",
+    parameters: [["portrait", "Portrait ID from this project's dialogue portrait picker. Use zero to clear."]],
+    note: "The native actor message close also clears the portrait.",
+  },
   0: { description: "Do nothing and continue to the next command.", parameters: [] },
   1: { description: "Alternate VM no-op; continue to the next command.", parameters: [] },
   2: { description: "Halt this script's VM. This is the explicit public-entry terminator in imported source.", parameters: [] },

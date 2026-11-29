@@ -140,3 +140,72 @@
   .bw2-script-split { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
   .bw2-script-workspace { height: 1100px; }
 }
+
+#bw2-portraits {
+  display: grid;
+  gap: .5rem;
+}
+
+.bw2-portrait-preview {
+  max-width: 100%;
+  image-rendering: pixelated;
+  border: 1px solid currentColor;
+  background: rgb(127 127 127 / 14%);
+}
+
+#bw2-portraits p:empty {
+  display: none;
+}
+
+.bw2-portrait-import {
+  width: min(820px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  box-sizing: border-box;
+  overflow: auto;
+  padding: clamp(14px, 3vw, 26px);
+  color: #edf1f5;
+  background: #1b222b;
+  border: 1px solid #52616e;
+  border-radius: 12px;
+}
+
+.bw2-portrait-import::backdrop { background: #080d16bb; }
+.bw2-portrait-import h2 { margin: 0 0 16px; font-size: 20px; }
+.bw2-portrait-name { display: grid; gap: 6px; margin-bottom: 18px; }
+.bw2-portrait-name input, .bw2-portrait-crop-fields input {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 6px 8px;
+  background: #121922;
+  color: inherit;
+  border: 1px solid #596879;
+  border-radius: 5px;
+  font: inherit;
+}
+
+.bw2-portrait-import-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.bw2-portrait-import-panes figure { margin: 0; min-width: 0; }
+.bw2-portrait-import-panes figcaption { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.bw2-portrait-import-panes figcaption span { color: #b0bfcb; font-size: 12px; }
+.bw2-portrait-source {
+  min-height: 100px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: repeating-conic-gradient(#2a3542 0% 25%, #222c37 0% 50%) 0 / 16px 16px;
+  border: 1px solid #495666;
+  border-radius: 6px;
+}
+
+.bw2-portrait-source canvas { display: block; max-width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+.bw2-portrait-dialogue { display: block; width: 100%; height: auto; border: 1px solid #495666; border-radius: 6px; image-rendering: pixelated; box-sizing: border-box; }
+.bw2-portrait-crop-fields { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; margin: 10px 0; }
+.bw2-portrait-outline { display: flex; gap: 6px; align-items: center; margin-top: 12px; }
+.bw2-portrait-import-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.bw2-portrait-import-actions [value="import"] { order: 1; }
+.bw2-portrait-report { color: #ffb7ab; margin-bottom: 0; }
+.bw2-portrait-report:empty, .bw2-portrait-preview[hidden] { display: none; }
+
+@media (max-width: 620px) {
+  .bw2-portrait-import-panes { grid-template-columns: minmax(0, 1fr); }
+}

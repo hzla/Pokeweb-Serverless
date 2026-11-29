@@ -15,6 +15,8 @@ import { installBw2ScriptMapPreview, type Bw2ScriptMapPreview } from "./bw2Scrip
 import { bw2ScriptMessageReference, bw2ScriptWordLimits } from "../pokeweb/bw2ScriptTextModel";
 import { installBw2ScriptTexts, type Bw2ScriptTexts } from "./bw2ScriptTexts";
 import { addBw2ScriptEntry, removeBw2ScriptEntry, clearBw2ScriptEntry, addBw2ScriptMovement, removeBw2ScriptMovement, type Bw2ScriptStructureEdit } from "../pokeweb/bw2ScriptStructure";
+import { supportsDialoguePortraits } from "../pokeweb/dialoguePortraitsModel";
+import { insertPortraitBeforeDialogue, installBw2ScriptPortraits, isPortraitDialogue } from "./bw2ScriptPortraits";
 import { prepareBw2ScriptEntryResources } from "../pokeweb/bw2ScriptEntryReferences";
 
 type Options = {
@@ -50,6 +52,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   let settingSource = false;
   let mapPreview: Bw2ScriptMapPreview | undefined;
   let texts: Bw2ScriptTexts | undefined;
+  let portraits: ReturnType<typeof installBw2ScriptPortraits> | undefined;
   let sourceContext = buildBw2ScriptSourceContext("");
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -75,6 +78,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
           <button type="button" class="btn -default" id="bw2-remove-entry" disabled>Remove entry</button>
           <div class="bw2-structure-buttons"><button type="button" class="btn -default" id="bw2-add-movement" disabled>Add movement</button><button type="button" class="btn -default" id="bw2-remove-movement" disabled>Remove movement</button></div>
         </section>
+        ${supportsDialoguePortraits(project) ? '<section id="bw2-portraits" class="bw2-script-message" aria-label="Dialogue portraits"></section>' : ""}
         <section id="bw2-message-sidebar" class="bw2-script-message" aria-label="Referenced dialogue editor" hidden></section>
         <section class="bw2-command-help" aria-labelledby="bw2-command-help-title"><h2 id="bw2-command-help-title">Command &amp; work help</h2><div id="bw2-command-help">Click a command or work name in the source to see its meaning.</div></section>
       </aside>
@@ -142,6 +146,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
       tab?.setAttribute("aria-selected", String(name === part));
       tab?.setAttribute("tabindex", name === part ? "0" : "-1");
     }
+    portraits?.refresh();
     if (part === "texts") return;
     partEditors[part]?.refreshLayout?.();
     const cursor = partEditors[part]?.getCursor();
@@ -213,6 +218,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     const mapFocus = focus && previewEntryMapping ? { ...focus, entries: previewEntryMapping.flatMap((entry, index) => focus.entries.includes(entry) ? [index + 1] : []) } : focus;
     mapPreview?.setFocus(mapFocus, cursor.text, overlayId, sourceContext.constantBindings);
     const call = sourceContext.callAt(cursor.line);
+    portraits?.refresh();
     const message = bw2ScriptMessageReference(call, sourceContext.constantBindings, overlayId);
     if (message && !message.reason) {
       const variables = bw2ScriptWordLimits(project, sourceContext.callsBefore(cursor.line), sourceContext.constantBindings);
@@ -411,6 +417,30 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     } catch (error) { showError(error); }
   });
   errorButton.addEventListener("click", () => { if (lastError) editor?.focusError(lastError); });
-  dispose = () => { rememberCursor(); stopped = true; clearTimer(); editor?.destroy(); mapPreview?.destroy(); texts?.destroy(); editor = undefined; mapPreview = undefined; texts = undefined; };
+  const portraitHost = root.querySelector<HTMLElement>("#bw2-portraits");
+  if (portraitHost) portraits = installBw2ScriptPortraits(project, portraitHost, {
+    getTarget: () => {
+      if (!editor || activePart !== "script" || applyButton.disabled) return;
+      const line = editor.getCursor().line;
+      const overlayId = state.drafts[fileId]?.imported?.overlayId ?? overlayContext?.overlayId;
+      const call = sourceContext.callAt(line);
+      if (!call || !isPortraitDialogue(call, overlayId)) return;
+      return { source: editor.getValue(), line: call.line, fileId };
+    },
+    apply: (target, member) => {
+      if (!editor || fileId !== target.fileId || editor.getValue() !== target.source)
+        throw new Error("The script changed while preparing the portrait. Select the dialogue again.");
+      const next = insertPortraitBeforeDialogue(target.source, target.line, member);
+      compileBw2ProjectScript(project, fileId, next);
+      editor.setValue(next);
+      editor.focusError({ line: target.line, column: 1 });
+      saveBw2ScriptDraft(project, fileId, next);
+      options.onDraftChange();
+      validate();
+    },
+    onInstall: options.onApply,
+    onReady: () => { if (state.drafts[fileId]) validate(); },
+  });
+  dispose = () => { rememberCursor(); stopped = true; clearTimer(); editor?.destroy(); mapPreview?.destroy(); texts?.destroy(); portraits?.destroy(); editor = undefined; mapPreview = undefined; texts = undefined; };
   openFile();
 }

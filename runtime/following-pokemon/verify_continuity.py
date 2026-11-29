@@ -42,7 +42,8 @@ for script in (False,True):
  h.half(s.ENTITY+28,10);h.half(s.ENTITY+30,9)
  uc.mem_write(s.NPC,bytes(256));h.put(s.NPC,1);h.put(s.NPC+136,h.SYS)
  h.call(0x02166b7c,[s.NPC,s.ENTITY])
- assert not h.u32(h.F+24) and h.u32(s.debug+16)==4
+ assert not h.u32(h.F+24)
+ if s.debug is not None:assert h.u32(s.debug+16)==4
  assert h.call('fws_poll')==(2 if script else 4)
  assert bytes(uc.mem_read(s.NPC+68,12))==snap[2] # original write still commits
 # Native9 treats long repositioning as a destination check. Ordinary walking
@@ -56,7 +57,8 @@ if h.NATIVE_BEHAVIOR:
  uc.mem_write(s.NPC+68,struct.pack('<iii',9*65536+32768,0,8*65536+32768))
  uc.mem_write(s.VEC,struct.pack('<iii',11*65536+32768,0,10*65536+32768))
  h.call(0x02167348,[s.NPC,s.VEC])
-assert not h.u32(h.F+24) and h.u32(s.debug+16)==4
+assert not h.u32(h.F+24)
+if s.debug is not None:assert h.u32(s.debug+16)==4
 # Native 0x1D9 target only edits spawn data: direction/x/y/z, not live actors.
 # The handler's operand resolver is verified separately by policy signatures;
 # execute its exact final helper including bounds and rail exclusions.

@@ -26,6 +26,11 @@ const TONE = ["grass", "dark-grass", "shaking-grass", "surf", "ripple", "fish", 
 const states = new WeakMap<ProjectState, State>();
 let generation = 0;
 
+export function selectDexAreaSpecies(project: ProjectState, species: number): void {
+  const before = states.get(project);
+  states.set(project, { species, search: "", filter: "all", onlyFound: before?.onlyFound ?? true, split: before?.split ?? false });
+}
+
 export function renderDexAreaEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void): void {
   const run = ++generation;
   root.innerHTML = `<section class="md-detail"><p class="td-empty" role="status">Loading Pokédex areas…</p></section>`;

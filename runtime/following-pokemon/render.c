@@ -1,4 +1,5 @@
 #include "render.h"
+#include "diagnostics.h"
 #include "render_math.h"
 #include <limits.h>
 #ifdef FW_NATIVE_BEHAVIOR
@@ -26,10 +27,12 @@ void fwr_anchor(Actor *a,unsigned face){
  int z=(int8_t)a->descriptor[15]+(face==0?-FWR_NORTH_ANCHOR_Z:face==1?6:0);
  if(z>=INT8_MIN&&z<=INT8_MAX)a->dimensions[4]=(uint8_t)(int8_t)z;
 }
+#ifdef FW_DIAGNOSTICS
 __attribute__((visibility("default"))) volatile struct {
  uint32_t magic,version,frames,actor,size,applied;int32_t policy,before,after;
  FwPoint axis,native,submitted;int32_t nativeSX,submittedSX;
 } FollowingRenderDebug={.magic=0x44525746,.version=1};
+#endif
 static struct {
  Actor *actor; Vec world,native; uint16_t resource;
  FwrEffectPose submitted;
@@ -242,8 +245,8 @@ static int32_t prop_advance_limit(Actor *owner,const FwrPose *body,const FwrCame
 void fwr_draw(void *system,void *camera,void *light,Actor *a,Actor *player,int sprite_y){
  Billboard *b=0,*p=0;FwrPose original={0},adjusted,playerOriginal={0};FwrResult result={0};int applied=0,changed=0,playerChanged=0,lightingChanged=0;uint16_t originalFlags=0;
  effectPose.actor=effectPose.player=0;
- FollowingRenderDebug.frames++;FollowingRenderDebug.applied=0;FollowingRenderDebug.actor=(uint32_t)a;
- FollowingRenderDebug.policy=FollowingRenderDebug.before=FollowingRenderDebug.after=0;
+ FW_DIAG(FollowingRenderDebug.frames++);FW_DIAG(FollowingRenderDebug.applied=0);FW_DIAG(FollowingRenderDebug.actor=(uint32_t)a);
+ FW_DIAG(FollowingRenderDebug.policy=FollowingRenderDebug.before=FollowingRenderDebug.after=0);
  if(system&&camera&&a&&player&&a!=player&&a->system==player->system){
   b=billboard(system,a);p=billboard(system,player);
   if(b){
@@ -277,10 +280,10 @@ void fwr_draw(void *system,void *camera,void *light,Actor *a,Actor *player,int s
     unsigned flags=(a->descriptor[7]==2?FWR_LARGE:0)|(a->face==0?FWR_NORTH:0);
     applied=fwr_correct(&world,&pw,&adjusted,&p->position,&cam,flags,&corrected,&result);
     if(applied){adjusted=corrected;changed=1;}
-    FollowingRenderDebug.size=a->descriptor[7];FollowingRenderDebug.applied=applied;
-    FollowingRenderDebug.policy=result.policy;FollowingRenderDebug.before=result.before;FollowingRenderDebug.after=result.after;
-    FollowingRenderDebug.axis=result.axis;FollowingRenderDebug.native=original.position;
-    FollowingRenderDebug.nativeSX=original.sx;
+    FW_DIAG(FollowingRenderDebug.size=a->descriptor[7]);FW_DIAG(FollowingRenderDebug.applied=applied);
+    FW_DIAG(FollowingRenderDebug.policy=result.policy);FW_DIAG(FollowingRenderDebug.before=result.before);FW_DIAG(FollowingRenderDebug.after=result.after);
+    FW_DIAG(FollowingRenderDebug.axis=result.axis);FW_DIAG(FollowingRenderDebug.native=original.position);
+    FW_DIAG(FollowingRenderDebug.nativeSX=original.sx);
    }
    if((a->moveflags&0x4000u)&&!(a->moveflags&0x8000u)){
     /* The native shadow is submitted in the later effect pass. Some lowered
@@ -316,10 +319,10 @@ void fwr_draw(void *system,void *camera,void *light,Actor *a,Actor *player,int s
      p->position=corrected.position;p->sx=(int16_t)corrected.sx;p->sy=(int16_t)corrected.sy;
      playerChanged=1;
     }
-    FollowingRenderDebug.after=finalDepth;
+    FW_DIAG(FollowingRenderDebug.after=finalDepth);
    }
-   FollowingRenderDebug.submitted=adjusted.position;
-   FollowingRenderDebug.submittedSX=adjusted.sx;
+   FW_DIAG(FollowingRenderDebug.submitted=adjusted.position);
+   FW_DIAG(FollowingRenderDebug.submittedSX=adjusted.sx);
    effectPose.world=a->world;
    effectPose.native=(Vec){original.position.x,original.position.y,original.position.z};
    effectPose.resource=*(uint16_t*)(a->descriptor+16);

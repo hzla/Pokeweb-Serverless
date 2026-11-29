@@ -53,33 +53,35 @@ const profiles = {
 type Profile = (typeof profiles)[keyof typeof profiles];
 type PatchSite = {
   overlayId: number;
-  offset: number;
+  address: number;
   expected: readonly number[];
   edits: readonly (readonly [halfword: number, instruction: number])[];
 };
+type OverlayImage = { data: Uint8Array; ramAddress: number };
 type Inspection =
   | { state: "unsupported" | "unavailable"; message: string }
   | { state: "installed" }
-  | { state: "ready"; sites: PatchSite[]; images: Map<number, Uint8Array> };
+  | { state: "ready"; sites: PatchSite[]; images: Map<number, OverlayImage> };
 
 function patchSites(profile: Profile): PatchSite[] {
   const layout = layouts[profile.family];
   const [battle, effects, ai] = layout.overlays;
+  const [battleBase, effectsBase, aiBase] = profile.bases;
   const literal = [profile.cachePointer & 0xffff, profile.cachePointer >>> 16];
   return [
     // GetMonID documents the BattleMon field read directly by GuessAbility.
-    { overlayId: battle, offset: layout.getMonId, expected: [0x7e40, 0x4770], edits: NO_EDITS },
+    { overlayId: battle, address: battleBase + layout.getMonId, expected: [0x7e40, 0x4770], edits: NO_EDITS },
     // StartShow already has the revealed Pokémon's ID in r4.
-    { overlayId: battle, offset: layout.show, expected: [0x9800, 0x1c31, ...layout.showCall, 0xbdf8], edits: [[0, 0x1c20]] },
+    { overlayId: battle, address: battleBase + layout.show, expected: [0x9800, 0x1c31, ...layout.showCall, 0xbdf8], edits: [[0, 0x1c20]] },
     // StartChange has recorded the ID in the popup state at [r5, #0xc].
-    { overlayId: battle, offset: layout.change, expected: [0x1c30, 0x1c21, ...layout.changeCall, 0xbdf8], edits: [[0, 0x7b28]] },
+    { overlayId: battle, address: battleBase + layout.change, expected: [0x1c30, 0x1c21, ...layout.changeCall, 0xbdf8], edits: [[0, 0x7b28]] },
     // Fainting still starts its animation. The old position-based clear would erase another Pokémon's entry.
-    { overlayId: effects, offset: layout.faint, expected: [0x1c20, 0x2100, ...layout.faintCall, 0xbd10], edits: [[0, NOP], [1, NOP], [2, NOP], [3, NOP]] },
+    { overlayId: effects, address: effectsBase + layout.faint, expected: [0x1c20, 0x2100, ...layout.faintCall, 0xbd10], edits: [[0, NOP], [1, NOP], [2, NOP], [3, NOP]] },
     // Reuse the eight words as a byte array. BattleMon IDs are 0–23 and the AI already consumes one byte.
-    { overlayId: effects, offset: layout.cache, expected: [0x4a03, 0x0080, 0x6812, 0x1812, ...layout.cacheField, 0x5011, 0x4770, ...literal], edits: [[1, NOP], [6, 0x5411]] },
-    { overlayId: effects, offset: layout.cache + 0x14, expected: [0x4903, 0x0080, 0x6809, 0x1809, ...layout.cacheField, 0x5808, 0x4770, ...literal], edits: [[1, NOP], [6, 0x5c08]] },
+    { overlayId: effects, address: effectsBase + layout.cache, expected: [0x4a03, 0x0080, 0x6812, 0x1812, ...layout.cacheField, 0x5011, 0x4770, ...literal], edits: [[1, NOP], [6, 0x5411]] },
+    { overlayId: effects, address: effectsBase + layout.cache + 0x14, expected: [0x4903, 0x0080, 0x6809, 0x1809, ...layout.cacheField, 0x5808, 0x4770, ...literal], edits: [[1, NOP], [6, 0x5c08]] },
     // Pass BattleMon.monId in r0 and keep the retail fallback for unrevealed abilities.
-    { overlayId: ai, offset: 0x234a, expected: [0x357c, 0x1c38, ...layout.getCall, 0x55e8, 0x5de8, 0x2800, 0xd14e], edits: [[1, 0x7e70]] },
+    { overlayId: ai, address: aiBase + 0x234a, expected: [0x357c, 0x1c38, ...layout.getCall, 0x55e8, 0x5de8, 0x2800, 0xd14e], edits: [[1, 0x7e70]] },
   ];
 }
 
@@ -98,31 +100,36 @@ function inspect(project: ProjectState): Inspection {
     const overlayIds = layouts[profile.family].overlays;
     const overlays = loadOverlayTable(projectOverlayTable(project, rom),
       (_id, fileId) => getRomFileBytes(project, rom, fileId), new Set(overlayIds));
-    const images = new Map<number, Uint8Array>();
-    for (const [index, id] of overlayIds.entries()) {
+    const images = new Map<number, OverlayImage>();
+    for (const id of overlayIds) {
       const overlay = overlays.get(id);
-      const image = isOverlayStaged(project, id) ? project.overlays[id] : overlay?.data;
-      if (!overlay || overlay.ramAddress !== profile.bases[index] || !image || image.length !== overlay.ramSize) {
+      const data = isOverlayStaged(project, id) ? project.overlays[id] : overlay?.data;
+      if (!overlay || !data || data.length !== overlay.ramSize) {
         throw new Error(`Overlay ${id} has an incompatible layout.`);
       }
-      images.set(id, image);
+      images.set(id, { data, ramAddress: overlay.ramAddress });
     }
 
     const sites = patchSites(profile);
-    const states = sites.map(({ overlayId, offset, expected, edits }) => {
-      const image = images.get(overlayId)!;
-      const matches = (patched: boolean) => offset + expected.length * 2 <= image.length &&
-        expected.every((stock, index) => readU16(image, offset + index * 2)
+    const states = sites.map(({ overlayId, address, expected, edits }) => {
+      const { data, ramAddress } = images.get(overlayId)!;
+      // Expanded overlays can start earlier in RAM while leaving their native routines in place.
+      const offset = address - ramAddress;
+      if (offset < 0 || offset + expected.length * 2 > data.length) {
+        throw new Error(`Overlay ${overlayId} does not contain the battle code at 0x${address.toString(16)}.`);
+      }
+      const matches = (patched: boolean) =>
+        expected.every((stock, index) => readU16(data, offset + index * 2)
           === (patched ? edits.find(([part]) => part === index)?.[1] ?? stock : stock));
       if (matches(false)) return "stock";
       if (edits.length > 0 && matches(true)) return "patched";
-      throw new Error(`Battle code differs in overlay ${overlayId} at 0x${(overlays.get(overlayId)!.ramAddress + offset).toString(16)}.`);
+      throw new Error(`Battle code differs in overlay ${overlayId} at 0x${address.toString(16)}.`);
     });
     const patched = states.filter(state => state === "patched").length;
     if (patched > 0 && patched !== sites.filter(site => site.edits.length > 0).length) {
       throw new Error("The ROM contains only part of the Ability Storage Fix.");
     }
-    checkModuleConflicts(project, rom, sites, overlays);
+    checkModuleConflicts(project, rom, sites);
     return patched > 0 ? { state: "installed" } : { state: "ready", sites, images };
   } catch (error) {
     return { state: "unavailable", message: error instanceof Error ? error.message : String(error) };
@@ -133,7 +140,6 @@ function checkModuleConflicts(
   project: ProjectState,
   rom: NintendoDSRom,
   sites: PatchSite[],
-  overlays: ReadonlyMap<number, { ramAddress: number }>,
 ): void {
   for (const { path } of listCodeInjectionDlls(project)) {
     const id = rom.filenames.idOf(path);
@@ -145,11 +151,8 @@ function checkModuleConflicts(
       const size = target.type === "FULL_COPY" ? rpm.symbols[sourceSymbolIndex]?.size ?? 0
         : target.type === "THUMB_BRANCH_SAFESTACK" ? 16 : target.type === "THUMB_BRANCH" ? 12
         : target.type === "ARM_BRANCH" ? 8 : 4;
-      return sites.some(({ overlayId, offset, expected }) => {
-        if (target.module !== String(overlayId)) return false;
-        const start = overlays.get(overlayId)!.ramAddress + offset;
-        return address < start + expected.length * 2 && address + size > start;
-      });
+      return sites.some(({ overlayId, address: start, expected }) => target.module === String(overlayId)
+        && address < start + expected.length * 2 && address + size > start);
     })) throw new Error(`${TITLE} overlaps ${path}.`);
   }
 }
@@ -167,9 +170,11 @@ export function applyAbilityStorageFix(project: ProjectState): Promise<RomPatchA
     if (result.state !== "ready") throw new Error(result.message);
 
     const updated = new Map<number, Uint8Array>();
-    for (const { overlayId, offset, edits } of result.sites) {
+    for (const { overlayId, address, edits } of result.sites) {
       if (edits.length === 0) continue;
-      const image = updated.get(overlayId) ?? result.images.get(overlayId)!.slice();
+      const { data, ramAddress } = result.images.get(overlayId)!;
+      const offset = address - ramAddress;
+      const image = updated.get(overlayId) ?? new Uint8Array(data);
       for (const [index, instruction] of edits) writeU16(image, offset + index * 2, instruction);
       updated.set(overlayId, image);
     }

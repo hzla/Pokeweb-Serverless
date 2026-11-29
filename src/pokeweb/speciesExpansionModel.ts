@@ -416,10 +416,24 @@ function patchFieldSpeciesGuard(project: ProjectState, rom: NintendoDSRom, last:
   if (!project.patches.dirtyOverlayIds.includes(FIELD_OVERLAY)) project.patches.dirtyOverlayIds.push(FIELD_OVERLAY);
 }
 
+/** Upgrade the search module on projects that installed an older Species Expansion. */
+export async function stageSpeciesExpansionDexSearch(project: ProjectState): Promise<void> {
+  const game = project.session.baseVersion;
+  if (game !== "B2" && game !== "W2") throw new Error("Species Expansion requires Black 2 or White 2.");
+  const entry = MANIFEST.games[game].dexSearch;
+  const response = await fetch(DLL_URLS[game].dexSearch);
+  if (!response.ok) throw new Error(`Could not load bundled ${entry.fileName} (${response.status})`);
+  stageCodeInjectionDll(project, entry.fileName, new Uint8Array(await response.arrayBuffer()), "patches");
+}
+
 /** Stages the runtime DLLs, the core one with its table ("PWSX"). */
 async function stageRuntime(project: ProjectState, config: NonNullable<NonNullable<ProjectState["codeInjection"]>["speciesExpansion"]>): Promise<void> {
   const game = project.session.baseVersion as "W2" | "B2";
   for (const part of RUNTIME_PARTS) {
+    if (part === "dexSearch") {
+      await stageSpeciesExpansionDexSearch(project);
+      continue;
+    }
     const entry = MANIFEST.games[game][part];
     const response = await fetch(DLL_URLS[game][part]);
     if (!response.ok) throw new Error(`Could not load bundled ${entry.fileName} (${response.status})`);

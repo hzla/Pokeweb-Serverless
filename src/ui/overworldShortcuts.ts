@@ -1,6 +1,7 @@
 import { publicAsset } from "../assetUrl";
 import { BATTLE_TYPES } from "../pokeweb/constants";
 import { overworldSpriteIds, spriteDirectionOffset, spriteSlugForOverworldSprite } from "../pokeweb/overworldModel";
+import { pokemonOverworldSpriteLabels, pokemonOverworldSpritePreview } from "../pokeweb/pokemonOverworldSprites";
 import {
   addItemBallNpc,
   addTrainerNpcs,
@@ -138,7 +139,9 @@ function openDialog(host: HTMLElement, className: string, title: string, body: s
 // ---------- Sprites ----------
 
 /** An overworld sprite's down-facing frame, cut from its sheet once the image loads. */
-export function spriteFrameHtml(spriteId: number, className = ""): string {
+export function spriteFrameHtml(spriteId: number, className = "", project?: ProjectState): string {
+  const preview = project && pokemonOverworldSpritePreview(project, spriteId, 1);
+  if (preview) return `<span class="ow-sprite-frame ${className}"><img src="${preview}" alt=""></span>`;
   const src = publicAsset(`images/overworlds/${spriteSlugForOverworldSprite(spriteId)}.png`);
   return `<span class="ow-sprite-frame ${className}"><img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" data-sprite-frame onerror="this.hidden=true;this.parentElement?.classList.add('-missing')"></span>`;
 }
@@ -165,15 +168,16 @@ export type SpritePickerOptions = {
 };
 
 /** A grid of every overworld sprite, facing down; clicking one picks it. */
-export function openSpritePicker(host: HTMLElement, options: SpritePickerOptions): void {
-  const ids = overworldSpriteIds();
-  const label = (id: number) => options.labels?.get(id);
+export function openSpritePicker(host: HTMLElement, project: ProjectState, options: SpritePickerOptions): void {
+  const pokemon = pokemonOverworldSpriteLabels(project);
+  const ids = [...overworldSpriteIds(), ...pokemon.keys()];
+  const label = (id: number) => pokemon.get(id) ?? options.labels?.get(id);
   const dialog = openDialog(
     host,
     "-sprites",
     "Choose a sprite",
     `<div class="ow-dialog-tools">
-      <input class="ow-input" type="search" data-sprite-search placeholder="Search by id or trainer class" aria-label="Search sprites" autocomplete="off" spellcheck="false">
+      <input class="ow-input" type="search" data-sprite-search placeholder="Search by name or ID" aria-label="Search sprites" autocomplete="off" spellcheck="false">
       <span class="ow-muted" data-sprite-count></span>
     </div>
     <div class="ow-sprite-grid" role="listbox" aria-label="Sprites">
@@ -181,12 +185,32 @@ export function openSpritePicker(host: HTMLElement, options: SpritePickerOptions
         .map((id) => {
           const name = label(id);
           const title = name ? `${id}: ${name}` : String(id);
-          return `<button class="ow-sprite-cell${id === options.current ? " is-current" : ""}" type="button" role="option" aria-selected="${id === options.current}" data-sprite-id="${id}" data-search="${escapeHtml(`${id} ${name ?? ""}`.toLowerCase())}" title="${escapeHtml(title)}">${spriteFrameHtml(id)}<span class="ow-sprite-id">${id}</span></button>`;
+          const preview = pokemon.has(id) ? `<span class="ow-sprite-frame" data-pokemon-sprite="${id}"></span>` : spriteFrameHtml(id);
+          const caption = pokemon.get(id)?.split(" (")[0] ?? String(id);
+          return `<button class="ow-sprite-cell${id === options.current ? " is-current" : ""}" type="button" role="option" aria-label="${escapeHtml(title)}" aria-selected="${id === options.current}" data-sprite-id="${id}" data-search="${escapeHtml(`${id} ${name ?? ""}`.toLowerCase())}" title="${escapeHtml(title)}">${preview}<span class="ow-sprite-id">${escapeHtml(caption)}</span></button>`;
         })
         .join("")}
     </div>`,
   );
   fitSpriteFrames(dialog);
+  if (pokemon.size) {
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const holder = entry.target as HTMLElement;
+        const src = pokemonOverworldSpritePreview(project, Number(holder.dataset.pokemonSprite), 1);
+        if (src) {
+          const image = new Image();
+          image.src = src;
+          image.alt = "";
+          holder.append(image);
+        }
+        observer.unobserve(holder);
+      }
+    }, { root: dialog.querySelector(".ow-sprite-grid") });
+    dialog.querySelectorAll("[data-pokemon-sprite]").forEach(holder => observer.observe(holder));
+    dialog.addEventListener("close", () => observer.disconnect(), { once: true });
+  }
   const search = dialog.querySelector<HTMLInputElement>("[data-sprite-search]")!;
   const count = dialog.querySelector<HTMLElement>("[data-sprite-count]")!;
   const cells = [...dialog.querySelectorAll<HTMLButtonElement>(".ow-sprite-cell")];
@@ -307,7 +331,7 @@ export function openTrainerShortcut(host: HTMLElement, project: ProjectState, op
   const labels = spriteClassLabels(project, index);
 
   const pickSprite = (which: "trainer" | "partner") =>
-    openSpritePicker(host, {
+    openSpritePicker(host, project, {
       current: which === "trainer" ? state.sprite : state.partnerSprite,
       labels,
       onPick: (spriteId) => {
@@ -329,7 +353,7 @@ export function openTrainerShortcut(host: HTMLElement, project: ProjectState, op
     pairBox.hidden = !doubles;
     if (!doubles) state.pair = false;
     partner.hidden = !state.pair;
-    partnerButton.innerHTML = spriteFrameHtml(state.partnerSprite);
+    partnerButton.innerHTML = spriteFrameHtml(state.partnerSprite, "", project);
     if (!trainer) {
       note.textContent = "Type a trainer's name, class or id.";
       return;
@@ -340,7 +364,7 @@ export function openTrainerShortcut(host: HTMLElement, project: ProjectState, op
       ? `Already on ${[...new Set(placed.map((placement) => options.overworldLabel(placement.overworldId)))].slice(0, 3).join(", ")}${placed.length > 3 ? "…" : ""}.`
       : "";
     card.innerHTML = `
-      <button class="ow-sprite-button -large" type="button" data-pick-sprite="trainer" title="Choose a sprite" aria-label="Choose a sprite">${spriteFrameHtml(state.sprite)}</button>
+      <button class="ow-sprite-button -large" type="button" data-pick-sprite="trainer" title="Choose a sprite" aria-label="Choose a sprite">${spriteFrameHtml(state.sprite, "", project)}</button>
       <div class="ow-trainer-main">
         <div class="ow-trainer-name">${escapeHtml(optionLabel(trainer))} <span class="ow-muted">#${trainer.id}</span></div>
         <div class="ow-muted">${escapeHtml(battle)} · sprite ${state.sprite}</div>
@@ -506,7 +530,7 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
 
   const render = () => {
     if (spriteButton) {
-      spriteButton.innerHTML = spriteFrameHtml(state.sprite);
+      spriteButton.innerHTML = spriteFrameHtml(state.sprite, "", project);
       fitSpriteFrames(spriteButton);
     }
     const item = state.item;
@@ -567,7 +591,7 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
     render();
   });
   spriteButton?.addEventListener("click", () =>
-    openSpritePicker(host, {
+    openSpritePicker(host, project, {
       current: state.sprite,
       onPick: (spriteId) => {
         state.sprite = spriteId;

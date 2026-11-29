@@ -7,7 +7,7 @@ import { NintendoDSRom } from "../src/nds/rom";
 import { decodeFollowerPositioningNarc, FOLLOWER_POSITIONING_PATH } from "../src/pokeweb/followingPokemonPositioning";
 import { followerKey } from "../src/pokeweb/followingPokemonModel";
 import { installFollowerAlpha, readFollowerAlphaInstall, removeFollowerAlpha, setFollowerAlphaEnabled,
-  prepareFollowerWorkspace, updateFollowerPositioning, followerRom, readFollowingFile, readFollowerDialogueRules, writeFollowerDialogueRules, readFollowerItemRules, writeFollowerItemRules, FOLLOWER_DIALOGUE_NARC_PATH, FOLLOWER_ITEM_NARC_PATH,
+  prepareFollowerWorkspace, updateFollowerPositioning, followerRom, followerPositioningGapLimit, readFollowingFile, readFollowerDialogueRules, writeFollowerDialogueRules, readFollowerItemRules, writeFollowerItemRules, FOLLOWER_DIALOGUE_NARC_PATH, FOLLOWER_ITEM_NARC_PATH,
   FOLLOWER_LAND_ANCHORS_PATH, FOLLOWER_LAND_RIDER_PATH, FOLLOWER_RUNTIME_REGISTRY_PATH,
   FOLLOWER_SURF_REGISTRY_PATH, FOLLOWER_SURF_RESOURCE_PATH } from "../src/pokeweb/followingPokemonProject";
 import { parseRpm } from "../src/pokeweb/rpm";
@@ -99,7 +99,7 @@ if (!(await readFollowerAlphaInstall(reopened))?.enabled) throw new Error("Enabl
 await checkRules(reopened);
 const positionRom = await followerRom(reopened);
 const rows = decodeFollowerPositioningNarc(readFollowingFile(reopened, positionRom, FOLLOWER_POSITIONING_PATH)!,
-  readFollowingFile(reopened, positionRom, FOLLOWER_RUNTIME_REGISTRY_PATH)!);
+  readFollowingFile(reopened, positionRom, FOLLOWER_RUNTIME_REGISTRY_PATH)!, undefined, followerPositioningGapLimit(reopened, positionRom));
 if (rows.surf.length || rows.land[(entry.descriptorRow - 1008) * 12] !== 1) throw new Error("Base walking gaps were not saved.");
 await removeFollowerAlpha(reopened);
 await checkRules(reopened);
@@ -134,7 +134,7 @@ if ((await readFollowerAlphaInstall(reopened))?.variant !== "base") throw new Er
 await checkRules(reopened);
 const convertedRom = await followerRom(reopened);
 const convertedRows = decodeFollowerPositioningNarc(readFollowingFile(reopened, convertedRom, FOLLOWER_POSITIONING_PATH)!,
-  readFollowingFile(reopened, convertedRom, FOLLOWER_RUNTIME_REGISTRY_PATH)!);
+  readFollowingFile(reopened, convertedRom, FOLLOWER_RUNTIME_REGISTRY_PATH)!, undefined, followerPositioningGapLimit(reopened, convertedRom));
 if (convertedRows.land[(entry.descriptorRow - 1008) * 12] !== 1) throw new Error("Converted walking gaps changed.");
 const modulePath = "patches/PokewebFollowingField" + (rom.idCode === "IREO" ? "B2" : rom.idCode === "IRDI" ? "W2I" : "W2") + ".dll";
 const module = parseRpm(rom.files[rom.filenames.idOf(modulePath)!], { allowedMagics: ["DLXF"] });

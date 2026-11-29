@@ -1,4 +1,5 @@
 #include "land.h"
+#include "diagnostics.h"
 #include "positioning.h"
 #include "render.h"
 #include "render_math.h"
@@ -32,9 +33,11 @@ static struct {
  uint32_t releaseTick;
  uint8_t releasePending;
 } land;
+#ifdef FW_DIAGNOSTICS
 __attribute__((visibility("default"))) volatile struct {
  uint32_t magic,version,active,starts,stops,draws,steps,speed,frames,reason;
 } FollowingLandDebug={.magic=0x444c5746,.version=1};
+#endif
 static unsigned rd16(const uint8_t *p){return p[0]|(unsigned)p[1]<<8;}
 static uint32_t rd32(const uint8_t *p){return rd16(p)|(uint32_t)rd16(p+2)<<16;}
 static int same_party_mon(void *mon,const FwPokemon *selected){
@@ -56,7 +59,7 @@ int fwland_validate(void){
  unsigned count=party?CALL(0x0201fe25,unsigned(*)(void*))(party):0;
  void *mon=count<=6 && (unsigned)land.slot<count?CALL(0x0201ff35,void*(*)(void*,unsigned))(party,(unsigned)land.slot):0;
  if(same_party_mon(mon,&land.selected))return 1;
- land.invalid=1;FollowingLandDebug.reason=4;return 0;
+ land.invalid=1;FW_DIAG(FollowingLandDebug.reason=4);return 0;
 }
 static void release_resources(void){
  for(unsigned i=0;i<12;++i)if(land.resources[i]){
@@ -67,10 +70,10 @@ static void release_resources(void){
  land.releasePending=0;
 }
 static void deactivate(void){
- if(land.active)++FollowingLandDebug.stops;
+ if(land.active)FW_DIAG(++FollowingLandDebug.stops);
  land.active=0;land.invalid=0;land.owner=0;land.follower=land.player=0;land.error=0;
  land.runAnimating=land.hasDrawWorld=0;
- FollowingLandDebug.active=0;
+ FW_DIAG(FollowingLandDebug.active=0);
 }
 void fwland_end(void){release_resources();deactivate();}
 void fwland_handoff(unsigned tick){
@@ -125,9 +128,9 @@ int fwland_begin(ActorSystem *owner,Actor *follower,Actor *player,void *field,
  if(slot<0)return 0;
  void *fp=PTR(field,0x94);
  unsigned sex=fp?CALL(0x0219a71d,unsigned(*)(void*))(fp):2u;
- if(sex>1u || CALL(0x0203a2d5,uint32_t(*)(uint32_t))(owner->resourceHeap)<32768u){FollowingLandDebug.reason=1;return 0;}
+ if(sex>1u || CALL(0x0203a2d5,uint32_t(*)(uint32_t))(owner->resourceHeap)<32768u){FW_DIAG(FollowingLandDebug.reason=1);return 0;}
  int8_t positions[8];
- if(!anchors(code,registryCrc,descriptorCount,positions)){FollowingLandDebug.reason=2;return 0;}
+ if(!anchors(code,registryCrc,descriptorCount,positions)){FW_DIAG(FollowingLandDebug.reason=2);return 0;}
  land.owner=owner;land.follower=follower;land.player=player;land.selected=*selected;land.slot=slot;
  land.sex=(uint8_t)sex;
  /* The form-aware Personal record supplies the species' base Speed. A
@@ -146,10 +149,10 @@ int fwland_begin(ActorSystem *owner,Actor *follower,Actor *player,void *field,
   if(!land.materials[i].texKey||!land.materials[i].plttKey)goto fail;
  }
  land.active=1;land.invalid=0;land.error=0;land.runAnimating=land.hasDrawWorld=0;
- ++FollowingLandDebug.starts;FollowingLandDebug.active=1;FollowingLandDebug.reason=0;
+ FW_DIAG(++FollowingLandDebug.starts);FW_DIAG(FollowingLandDebug.active=1);FW_DIAG(FollowingLandDebug.reason=0);
  return 1;
 fail:
- FollowingLandDebug.reason=3;fwland_end();return 0;
+ FW_DIAG(FollowingLandDebug.reason=3);fwland_end();return 0;
 }
 void fwland_follow_player(Actor *follower,Actor *player){
  if(!land.active||follower!=land.follower||player!=land.player)return;
@@ -170,9 +173,9 @@ __attribute__((visibility("default"))) void FollowingLandStep(void *model,unsign
   if(mon){
    if(same_party_mon(mon,&land.selected)){
     code=fwl_step_code(land.baseSpeed,code,&land.error);
-    ++FollowingLandDebug.steps;FollowingLandDebug.speed=land.baseSpeed;FollowingLandDebug.frames=fwl_step_frames(code);
-   }else {land.invalid=1;FollowingLandDebug.reason=4;}
-  }else {land.invalid=1;FollowingLandDebug.reason=4;}
+    FW_DIAG(++FollowingLandDebug.steps);FW_DIAG(FollowingLandDebug.speed=land.baseSpeed);FW_DIAG(FollowingLandDebug.frames=fwl_step_frames(code));
+   }else {land.invalid=1;FW_DIAG(FollowingLandDebug.reason=4);}
+  }else {land.invalid=1;FW_DIAG(FollowingLandDebug.reason=4);}
  }
  CALL(0x02166ec9,void(*)(void*,unsigned))(model,code);
 }
@@ -213,7 +216,7 @@ static void draw_rider(void *system,void *camera,void *light,LandBillboard *moun
  land.scene=*native;land.scene.actors=&land.rider;land.scene.materials=land.materials;
  land.scene.actorCount=1;land.scene.materialCount=12;
  CALL(0x0204ebdd,void(*)(void*,void*,void*))(&land.scene,camera,light);
- ++FollowingLandDebug.draws;
+ FW_DIAG(++FollowingLandDebug.draws);
 }
 void fwland_draw(void *system,void *camera,void *light,Actor *follower,Actor *player,int spriteY,uint32_t tick){
  if(!land.active||follower!=land.follower||player!=land.player||!system||!camera||!light){

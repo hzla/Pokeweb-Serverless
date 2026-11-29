@@ -7,6 +7,7 @@ import { escapeHtml } from "./dom";
 
 type CryEditorOptions = {
   onDirty?: () => void;
+  readOnly?: boolean;
 };
 
 type AudioContextConstructor = new () => AudioContext;
@@ -64,8 +65,8 @@ export async function installPokemonCryPanel(
     info = next;
     playButton.disabled = false;
     exportButton.disabled = false;
-    importInput.disabled = false;
-    importLabel.classList.remove("-disabled");
+    importInput.disabled = Boolean(options.readOnly);
+    importLabel.classList.toggle("-disabled", Boolean(options.readOnly));
     metadata.innerHTML = `
       <span><strong>Cry ID</strong>${next.cryId}</span>
       <span><strong>Encoding</strong>${escapeHtml(next.format)}</span>
@@ -73,6 +74,7 @@ export async function installPokemonCryPanel(
       <span><strong>Duration</strong>${formatDuration(next.duration)}</span>
       <span><strong>Archive size</strong>${formatBytes(next.bytes.length)}</span>
       <span><strong>Source</strong>${escapeHtml(next.sdatPath)}</span>
+      ${next.sharedCry ? "<span><strong>Shared cry</strong>Used by other Pokémon or forms</span>" : ""}
     `;
   };
   const stopPlayback = (): void => {
@@ -144,7 +146,8 @@ export async function installPokemonCryPanel(
   importInput.addEventListener("change", () => {
     const file = importInput.files?.[0];
     importInput.value = "";
-    if (!file) return;
+    if (!file || options.readOnly) return;
+    if (info?.sharedCry && !window.confirm("Replace the cry for every Pokémon or form that uses this archive?")) return;
     stopPlayback();
     playButton.disabled = true;
     exportButton.disabled = true;

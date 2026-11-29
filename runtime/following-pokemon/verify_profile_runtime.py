@@ -25,8 +25,7 @@ call('fwt_unload');bag_adds.clear();setup(0,151,427);fail='bag-full';assert begi
 wanted=tuple(map(ord,'La Borsa è piena!'))+(0xffff,)
 seen=False
 for frame in range(2000):
- if stage()==6:held=pressed=1 if frame%3==0 else 0
- else:held=pressed=0
+ held=pressed=continue_input(frame)
  done=tick()
  if struct.unpack('<18H',uc.mem_read(STRING,36))==wanted:seen=True
  if done:break
@@ -77,6 +76,8 @@ def verify(profile: str, rom: Path, only: tuple[str, ...] = ()) -> None:
                    "PYTHONPATH": os.pathsep.join((str(build), str(HERE)))}
     output = []
     for name in (only or RUN_CASES):
+        if name == "verify_render" and not only and os.environ.get("FOLLOWING_DIAGNOSTICS") != "1":
+            continue
         result = subprocess.run([sys.executable, str(build / f"{name}_{tag}.py"),
                                  str(rom.resolve())], cwd=HERE.parents[1],
                                 env=environment, text=True, stdout=subprocess.PIPE,

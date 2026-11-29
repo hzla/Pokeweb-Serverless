@@ -106,7 +106,7 @@ def native(u,pc,size,user):
  elif pc==0x021b0a14:uc.mem_write(reg(1),bytes(uc.mem_read(reg(0)+56,12)));ret()
  elif pc==0x0215e908:h.put(reg(2),h.u32(reg(0)+72));ret(1)
 uc.hook_add(UC_HOOK_CODE,native)
-debug=h.addr('FollowingSceneDebug')
+debug=h.exports.get(symbol_hash('FollowingSceneDebug'))
 def setup():
  global callback_result,rail_curve,rail_broken,finisher_wait
  callback_result=0;rail_curve=rail_broken=finisher_wait=False;r.setup();h.call('fws_detach');h.put(0x0216e680,0)
@@ -132,8 +132,9 @@ def kept(snapshot):
  assert h.u32(h.F+24)==h.A and h.u32(h.A)&1 and not h.u32(h.A)&4
  assert (bytes(uc.mem_read(h.F+52,64*28+8)),bytes(uc.mem_read(h.A+24,2)),bytes(uc.mem_read(h.A+68,12)))==snapshot
 def recalled(reason):
- assert h.u32(h.F+24)==0 and not h.u32(h.A)&1,(reason,h.u32(debug+16))
- assert h.u32(debug+16)==reason,(reason,h.u32(debug+16))
+ assert h.u32(h.F+24)==0 and not h.u32(h.A)&1,reason
+ if debug is not None:
+  assert h.u32(debug+16)==reason,(reason,h.u32(debug+16))
  assert h.call('fws_poll')==2
 def finish():
  h.call(0x02016d08,[h.EVENT]);h.put(h.GAME+0x18,0)
@@ -602,8 +603,10 @@ assert [item for item in observed[before:] if item[0]=='unknown-child']==[('unkn
 h.put(h.addr('fwfx')+40,0) # Return the shared harness to its unloaded-effect baseline.
 
 # Unbind before unload. Resident hooks must be transparent without a field.
-setup();event();h.call('fws_detach');snap=bytes(uc.mem_read(debug,44))
-opcode(0xffff);assert bytes(uc.mem_read(debug,44))==snap
+setup();event();h.call('fws_detach')
+snap=bytes(uc.mem_read(debug,44)) if debug is not None else None
+opcode(0xffff)
+if snap is not None:assert bytes(uc.mem_read(debug,44))==snap
 callback_result=37;assert h.call(0x02016cf8,[h.EVENT])==37
 assert not h.call('fws_poll')
 for generation in range(2,12):

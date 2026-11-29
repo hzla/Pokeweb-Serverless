@@ -29,8 +29,8 @@ export async function withProjectMutationLock<T>(project: ProjectState, action: 
 }
 
 /** Stage a page installation and its dependencies together; publish only success. */
-export function installCodeInjectionPatch<T>(project: ProjectState, install: (staged: ProjectState) => T | Promise<T>): Promise<T> {
-  return stageCodeInjectionChange(project, install, true);
+export function installCodeInjectionPatch<T>(project: ProjectState, install: (staged: ProjectState) => T | Promise<T>, romBytes?: Uint8Array): Promise<T> {
+  return stageCodeInjectionChange(project, install, true, romBytes);
 }
 
 /** Stage a removal transaction without adding or upgrading the shared loader. */
@@ -38,14 +38,14 @@ export function uninstallCodeInjectionPatch<T>(project: ProjectState, uninstall:
   return stageCodeInjectionChange(project, uninstall, false);
 }
 
-function stageCodeInjectionChange<T>(project: ProjectState, change: (staged: ProjectState) => T | Promise<T>, ensurePmc: boolean): Promise<T> {
+function stageCodeInjectionChange<T>(project: ProjectState, change: (staged: ProjectState) => T | Promise<T>, ensurePmc: boolean, romBytes?: Uint8Array): Promise<T> {
   return withProjectMutationLock(project, async () => {
     const keys = ["arm9", "overlays", "narcs", "texts", "fileSystem", "codeInjection", "patches", "actionChangelog",
       "koMoveLearnsetSource", "pwanAnimations", "trainerPwanAnimations", "overworldWeather", "cgearButtons", "customUi", "flyDestinations"] as const;
     // Keep the immutable source ROM shared: cloning it would copy hundreds of MiB.
     const staged: ProjectState = { ...project };
     for (const key of keys) Object.assign(staged, { [key]: structuredClone(project[key]) });
-    staged.originalRomBytes ??= await loadActiveRomBytes();
+    staged.originalRomBytes ??= romBytes ?? await loadActiveRomBytes();
     if (!staged.originalRomBytes) throw new Error("Reload the ROM before changing code injection patches.");
     if (ensurePmc && !getPmcInstallStatus(staged).installed) {
       adoptExistingPmcInstall(staged, staged.originalRomBytes);

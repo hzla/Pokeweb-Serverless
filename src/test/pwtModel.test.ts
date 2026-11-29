@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { writeU16 } from "../nds/binary";
+import { readU16, writeU16 } from "../nds/binary";
 import { getNarcFormats } from "../pokeweb/formats";
 import type { NarcName } from "../pokeweb/constants";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
-import { getFacilitySetRecord, getPwtSetAbilityOptions, updateFacilitySetField } from "../pokeweb/battleFacilityModel";
+import { getFacilitySetRecord, getPwtSetAbilityOptions, getPwtSetFormOptions, updateFacilitySetField } from "../pokeweb/battleFacilityModel";
 import {
   battleClassForObjCode,
   copyPwtSetForTrainer,
@@ -12,6 +12,7 @@ import {
   getPwtTeam,
   getPwtTrainer,
   getTournamentTrainers,
+  missingPwtArchives,
   setPwtTeamLead,
   setPwtTeamSets,
   updatePwtTrainerField,
@@ -20,6 +21,36 @@ import {
 } from "../pokeweb/pwtModel";
 
 describe("pwtModel", () => {
+  it("offers named Rotom forms and stores the selected form in the unpatched set", () => {
+    const project = makeProject();
+    expect(missingPwtArchives(project)).toContain("personal");
+    const species = 479;
+    const bytes = new Uint8Array(76);
+    const rawFiles: Uint8Array[] = [];
+    rawFiles[species] = bytes;
+    project.texts.banks.pokedex![species] = "Rotom";
+    project.texts.banks.pokedex![696] = "Rotom-Custom";
+    project.narcs.personal = {
+      name: "personal", fileId: 2, sourcePath: "test", fileCount: 697, rawFiles, dirty: new Set(),
+      records: new Map([[species, { id: species, bytes, raw: { form_id: 692, num_forms: 6 } }]]),
+    };
+    expect(getPwtSetFormOptions(project, species, 0)).toEqual([
+      { form: 0, label: "Rotom" },
+      { form: 1, label: "Rotom-Heat" },
+      { form: 2, label: "Rotom-Wash" },
+      { form: 3, label: "Rotom-Frost" },
+      { form: 4, label: "Rotom-Fan" },
+      { form: 5, label: "Rotom-Custom" },
+    ]);
+    expect(getPwtSetFormOptions(project, species, 65535).at(-1)).toEqual({ form: 65535, label: "Form 65535" });
+
+    updateFacilitySetField(project, "pwt_sets_3", 1, "species", "Rotom");
+    const updated = updateFacilitySetField(project, "pwt_sets_3", 1, "form", 1);
+    expect(updated).toMatchObject({ speciesId: species, form: 1 });
+    expect(updated.abilitySlot).toBeUndefined();
+    expect(readU16(project.narcs.pwt_sets_3!.rawFiles[1], 14)).toBe(1);
+  });
+
   it("preserves ability slots across EV edits and copies, and resets unavailable form slots", () => {
     const project = makeProject();
     project.romInfo.idCode = "IRDO";

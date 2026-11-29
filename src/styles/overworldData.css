@@ -977,6 +977,14 @@
   display: none;
 }
 
+#overworld-editor .ow-sprite-id {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #overworld-editor .ow-sprite-cell:hover,
 #overworld-editor .ow-sprite-cell:focus-visible {
   border-color: var(--field-line-hover);

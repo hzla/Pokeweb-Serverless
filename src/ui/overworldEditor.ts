@@ -20,6 +20,7 @@ import {
   type OverworldTrigger,
   type OverworldWarp,
 } from "../pokeweb/overworldModel";
+import { pokemonOverworldSpritePreview } from "../pokeweb/pokemonOverworldSprites";
 import { isGen4Project } from "../pokeweb/constants";
 import { ensureGen4OverworldSpriteResources, gen4SpecialOverworldIconName, getGen4OverworldSpriteDataUrl } from "../pokeweb/gen4OverworldSpriteModel";
 import type { ProjectState } from "../pokeweb/projectStore";
@@ -1199,7 +1200,7 @@ export function renderOverworldEditor(
       const selection = selectedEntity;
       const entity = visibleEntityBySelection(selection);
       if (!selection || entity?.kind !== "npc") return;
-      openSpritePicker(root, {
+      openSpritePicker(root, project, {
         current: entity.spriteId,
         labels: spriteClassLabels(project, buildTrainerOverworldIndex(project)),
         onPick: (spriteId) => {
@@ -1851,10 +1852,11 @@ function renderNpcScriptShortcut(project: ProjectState, scriptId: number): strin
 
 function renderSpritePreview(project: ProjectState, npc: OverworldNpc): string {
   const isGen4 = isGen4Project(project);
-  const romSprite = isGen4 ? getGen4OverworldSpriteDataUrl(project, npc.spriteId, npc.direction) : undefined;
-  const src = isGen4 ? romSprite : publicAsset(`images/overworlds/${npc.spriteSlug}.png`);
+  const romSprite = isGen4 ? getGen4OverworldSpriteDataUrl(project, npc.spriteId, npc.direction)
+    : pokemonOverworldSpritePreview(project, npc.spriteId, npc.direction);
+  const src = romSprite ?? (!isGen4 ? publicAsset(`images/overworlds/${npc.spriteSlug}.png`) : undefined);
   if (!src) return `<span class="ow-sprite-preview -missing" aria-hidden="true"></span>`;
-  const attrs = isGen4 ? `data-rom-sprite="true"` : `onerror="this.hidden=true;this.parentElement?.classList.add('-missing')"`;
+  const attrs = romSprite ? `data-rom-sprite="true"` : `onerror="this.hidden=true;this.parentElement?.classList.add('-missing')"`;
   if (!isGen4 && supportsOverworldShortcuts(project)) {
     return `<button class="ow-sprite-preview -pick" type="button" data-sprite-picker data-dir="${npc.direction}" title="Choose a sprite" aria-label="Choose a sprite"><img class="overworld-sprite" src="${escapeHtml(src)}" alt="" ${attrs}></button>`;
   }
@@ -2288,9 +2290,10 @@ export function renderNpc(
   const size = Math.max(position.tileSize, MIN_NPC_SCREEN_SIZE);
   const offset = (size - position.tileSize) / 2;
   const isGen4 = isGen4Project(project);
-  const romSprite = isGen4 ? getGen4OverworldSpriteDataUrl(project, npc.spriteId, npc.direction) : undefined;
+  const romSprite = isGen4 ? getGen4OverworldSpriteDataUrl(project, npc.spriteId, npc.direction)
+    : pokemonOverworldSpritePreview(project, npc.spriteId, npc.direction);
   const specialIcon = isGen4 && !romSprite ? gen4SpecialOverworldIconName(npc.spriteId) : undefined;
-  const spriteSrc = isGen4 ? (romSprite ?? (specialIcon ? publicAsset(`images/overworlds/gen4-special/${specialIcon}.png`) : undefined)) : publicAsset(`images/overworlds/${npc.spriteSlug}.png`);
+  const spriteSrc = romSprite ?? (isGen4 ? (specialIcon ? publicAsset(`images/overworlds/gen4-special/${specialIcon}.png`) : undefined) : publicAsset(`images/overworlds/${npc.spriteSlug}.png`));
   if (!spriteSrc) {
     return `
       <div class="overworld-item overworld-npc missing-sprite ${selected ? "selected" : ""}" data-kind="npc" data-index="${npc.index}" data-dir="${npc.direction}" title="npc-${npc.index}"
@@ -2299,7 +2302,7 @@ export function renderNpc(
       </div>
     `;
   }
-  const spriteAttrs = isGen4 ? `data-rom-sprite="true"` : `onerror="this.hidden=true;this.parentElement?.classList.add('missing-sprite')"`;
+  const spriteAttrs = isGen4 || romSprite ? `data-rom-sprite="true"` : `onerror="this.hidden=true;this.parentElement?.classList.add('missing-sprite')"`;
   return `
     <div class="overworld-item overworld-npc ${selected ? "selected" : ""}" data-kind="npc" data-index="${npc.index}" data-dir="${npc.direction}" title="npc-${npc.index}"
       style="left:${position.x - offset}px;top:${position.y - offset}px;width:${size}px;height:${size}px">

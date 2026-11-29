@@ -1,25 +1,48 @@
 {
-  "version": "0.6.48-alpha",
-  "fieldSha256": "07945da057165da1359b600afe3449f063ec1399dc02445460e8ea85d2b964a0",
-  "eventsSha256": "df7b1d512bb9466f38101ad29714bce91206ec2cab32e9f0cb49981909cc2862",
+  "version": "0.6.49-alpha",
+  "dialogueAnimations": true,
+  "tileBounds": true,
+  "fieldSha256": "f520480e5beebab6fc7be90309745f7a39d8addd0a2a7032c4d8f653dcbcdcfb",
+  "eventsSha256": "cff1bb0ddefeaa1ebf6f3b62cca80fd8cc5c2feb71e045e174c1a06e2b2af9b8",
   "eventsAbi": 6,
   "variants": {
     "base": {
-      "fieldSha256": "5d5cee5d2353a7c106c3cc5c155868f5a1a2ecac4d19605ae52f7537292029d6",
-      "eventsSha256": "84471089eb4b44df025db545a02a692ad122335d25cca1744753724e80241864",
+      "fieldSha256": "c3a6805e34d42f3a44e412a9b8c80529d89b9df2c60d73b28d98305e042c73ae",
+      "eventsSha256": "b0eabec64f0caf588affab3930d2eb1987a5ad3cebe664abf1143cb7f7f337c8",
       "eventsAbi": 4
     },
     "full": {
-      "fieldSha256": "07945da057165da1359b600afe3449f063ec1399dc02445460e8ea85d2b964a0",
-      "eventsSha256": "df7b1d512bb9466f38101ad29714bce91206ec2cab32e9f0cb49981909cc2862",
+      "fieldSha256": "f520480e5beebab6fc7be90309745f7a39d8addd0a2a7032c4d8f653dcbcdcfb",
+      "eventsSha256": "cff1bb0ddefeaa1ebf6f3b62cca80fd8cc5c2feb71e045e174c1a06e2b2af9b8",
       "eventsAbi": 6
     }
   },
-  "coreSha256": "ae4801c70c00459b61714db134a84c91ea64f55473bfa3b1b0c46dd4ae93cf8c",
+  "coreSha256": "d2381b2928ce23efd3921aed7f94f945bc2e9d06afe50f06ec03e09f293f7f10",
   "coreAbi": 3,
-  "battleModuleSha256": "3330d243a03fdfa22d10bd0da3a1f0885facf9376507ad0e6c634953e3c11c42",
-  "optionsModuleSha256": "80f4597a23c8f0edc7bf1ddaedab24d61143ddee4446c8659ba4751f657ed267",
+  "battleModuleSha256": "3e226a2f5cba4da91325d34b95e92d15fafd55f82476a680ec8306554e5bbddd",
+  "optionsModuleSha256": "2133fe394ed820ed8508a62eeb88950d21e0f526894ea9326f6e915d35091607",
   "previousVersions": [
+    {
+      "version": "0.6.48-alpha",
+      "fieldSha256": "5d5cee5d2353a7c106c3cc5c155868f5a1a2ecac4d19605ae52f7537292029d6",
+      "eventsSha256": "84471089eb4b44df025db545a02a692ad122335d25cca1744753724e80241864",
+      "eventsAbi": 4,
+      "coreSha256": "ae4801c70c00459b61714db134a84c91ea64f55473bfa3b1b0c46dd4ae93cf8c",
+      "coreAbi": 3,
+      "optionsModuleSha256": "80f4597a23c8f0edc7bf1ddaedab24d61143ddee4446c8659ba4751f657ed267",
+      "battleModuleSha256": "3330d243a03fdfa22d10bd0da3a1f0885facf9376507ad0e6c634953e3c11c42",
+      "variant": "base"
+    },
+    {
+      "version": "0.6.48-alpha",
+      "fieldSha256": "07945da057165da1359b600afe3449f063ec1399dc02445460e8ea85d2b964a0",
+      "eventsSha256": "df7b1d512bb9466f38101ad29714bce91206ec2cab32e9f0cb49981909cc2862",
+      "eventsAbi": 6,
+      "coreSha256": "ae4801c70c00459b61714db134a84c91ea64f55473bfa3b1b0c46dd4ae93cf8c",
+      "coreAbi": 3,
+      "optionsModuleSha256": "80f4597a23c8f0edc7bf1ddaedab24d61143ddee4446c8659ba4751f657ed267",
+      "battleModuleSha256": "3330d243a03fdfa22d10bd0da3a1f0885facf9376507ad0e6c634953e3c11c42"
+    },
     {
       "version": "0.6.47-alpha",
       "fieldSha256": "6c9229e0c5a944deadd5b1c85a0f54a91f91bde96ef8d6995d2427f97d81a3bc",

@@ -4016,87 +4016,87 @@
       "artifacts": [
         {
           "name": "following/PokewebFollowingCoreW2.dll",
-          "sha256": "3f2ef8f0b59bd6df98e41bd7afa6923cbb53c1a43ba9961deef6838f8d85c7e7"
+          "sha256": "e377a85330945c3acd17bc3f9dadc4f5d61565c122cc1e4d5623fd0f2364d2f5"
         },
         {
           "name": "following/PokewebFollowingEventsW2.dll",
-          "sha256": "4317b8aa9515bde45d5abd7f7acefda229faa2d23f19e4d44202df866b19cdbe"
+          "sha256": "e68698c11f127bdba3cc4720773ad7cf95c345aba322d47c4513127c7b450035"
         },
         {
           "name": "following/PokewebFollowingFieldW2.dll",
-          "sha256": "84154f0805dc840293ec525a3d713fad0f81526ed43725344fe07c1f8d739aa3"
+          "sha256": "d3ba92b12dad1e93c25a6e86e0d5023147d8d94d9e835166d07d3eeb8b53bcec"
         },
         {
           "name": "following/PokewebFollowingOptionsW2.dll",
-          "sha256": "8090c923b9850e995e73d30ad0d7a53723bc773d3bb0578abc776bfdb530ead5"
+          "sha256": "aff7ad00be7b480be5d1386f04ff2306edf8568d8f016d209467e8eece06ce07"
         },
         {
           "name": "following/PokewebFollowingBattleW2.dll",
-          "sha256": "be4e10297d8252f9e7085b93e0df6e3bc7fa7bec54053c59e0a6d351c5d377e5"
+          "sha256": "9f6df4bbe1c7393fc7118bd34bb8a503762f34ce01cbfe08668fc474e9489c06"
         },
         {
           "name": "following/PokewebFollowingEventsW2Base.dll",
-          "sha256": "5555c96704e649fc2d2ec7d820d8557a3eb52cfff6f8a6f5e5d532511197ecb6"
+          "sha256": "702798e40c7772eada91e54f85643f88079be00bd80cea7210b3554c8346f3a9"
         },
         {
           "name": "following/PokewebFollowingFieldW2Base.dll",
-          "sha256": "d40da7263b8865794753ad3128c0c0124b9bae42b522af42b8874650183d5555"
+          "sha256": "dbbf780cf06568b3d230f2bebeefda6e4d9fbe33a6d87b50511d649a7c39c56d"
         },
         {
           "name": "following/black2/PokewebFollowingCoreB2.dll",
-          "sha256": "ae4801c70c00459b61714db134a84c91ea64f55473bfa3b1b0c46dd4ae93cf8c"
+          "sha256": "d2381b2928ce23efd3921aed7f94f945bc2e9d06afe50f06ec03e09f293f7f10"
         },
         {
           "name": "following/black2/PokewebFollowingEventsB2.dll",
-          "sha256": "df7b1d512bb9466f38101ad29714bce91206ec2cab32e9f0cb49981909cc2862"
+          "sha256": "cff1bb0ddefeaa1ebf6f3b62cca80fd8cc5c2feb71e045e174c1a06e2b2af9b8"
         },
         {
           "name": "following/black2/PokewebFollowingFieldB2.dll",
-          "sha256": "07945da057165da1359b600afe3449f063ec1399dc02445460e8ea85d2b964a0"
+          "sha256": "f520480e5beebab6fc7be90309745f7a39d8addd0a2a7032c4d8f653dcbcdcfb"
         },
         {
           "name": "following/black2/PokewebFollowingOptionsB2.dll",
-          "sha256": "80f4597a23c8f0edc7bf1ddaedab24d61143ddee4446c8659ba4751f657ed267"
+          "sha256": "2133fe394ed820ed8508a62eeb88950d21e0f526894ea9326f6e915d35091607"
         },
         {
           "name": "following/black2/PokewebFollowingBattleB2.dll",
-          "sha256": "3330d243a03fdfa22d10bd0da3a1f0885facf9376507ad0e6c634953e3c11c42"
+          "sha256": "3e226a2f5cba4da91325d34b95e92d15fafd55f82476a680ec8306554e5bbddd"
         },
         {
           "name": "following/black2/PokewebFollowingEventsB2Base.dll",
-          "sha256": "84471089eb4b44df025db545a02a692ad122335d25cca1744753724e80241864"
+          "sha256": "b0eabec64f0caf588affab3930d2eb1987a5ad3cebe664abf1143cb7f7f337c8"
         },
         {
           "name": "following/black2/PokewebFollowingFieldB2Base.dll",
-          "sha256": "5d5cee5d2353a7c106c3cc5c155868f5a1a2ecac4d19605ae52f7537292029d6"
+          "sha256": "c3a6805e34d42f3a44e412a9b8c80529d89b9df2c60d73b28d98305e042c73ae"
         },
         {
           "name": "following/white2upgrade/PokewebFollowingCoreW2.dll",
-          "sha256": "549201cf001cf0a9674d09911a1d38889408e6702b625b7931f66a18a9933935"
+          "sha256": "ff073b2bb26231ea4aab2a7415b6ce313ada42057c04032c7d89d4663f20f82d"
         },
         {
           "name": "following/white2upgrade/PokewebFollowingEventsW2.dll",
-          "sha256": "770361ebda830a8d7ddede084ca3cc5a5d2d4c853b0dfce2173728aaa11316f9"
+          "sha256": "c4d96354ea5ea60d1505e15d716ea535d8b02bdcc35ad48cc0cf2269eedaf042"
         },
         {
           "name": "following/white2upgrade/PokewebFollowingFieldW2.dll",
-          "sha256": "ea596734d7298c56078d0f0d8288639cbda0b6e451ef3d04d007f5616314a231"
+          "sha256": "79ee2c4bdcc578d47f4c14d60dbb6d34a2116731372e601a21911e34e134e788"
         },
         {
           "name": "following/white2upgrade/PokewebFollowingOptionsW2.dll",
-          "sha256": "40c271c8c102d7e183122018669465f059eafa4812d2428103b72455da0b6cd6"
+          "sha256": "65eeb7427c3cb339c36863ea8de65ae288131573c05a3ec027dfb30aed8ca834"
         },
         {
           "name": "following/white2upgrade/PokewebFollowingBattleW2.dll",
-          "sha256": "7ca99fd85a265f0ba014538c4ea2580e1f181deef703230fb37b154e963851c4"
+          "sha256": "e9e8e3bb16e8117d0c90e6159c0920edc1d29f60355c6a366c7991596b98a40a"
         },
         {
           "name": "following/white2upgrade/PokewebFollowingEventsW2Base.dll",
-          "sha256": "5e858d254f46c86d85945882f718b92abc5a5bdac2f138c1d19a5bef0f079123"
+          "sha256": "996867a1df4be2a5bc8bb3dce6d679f2931c47307fbd611d47d9e5246e928a16"
         },
         {
           "name": "following/white2upgrade/PokewebFollowingFieldW2Base.dll",
-          "sha256": "998d3644fd08ed0f5a9beda12eab9ba0f6ae8d613f42fb3fcc79b0083bfa8fde"
+          "sha256": "6bd92f019151637328ca63d014b0776e28e222a573d49c1777e2f592e0f63fbd"
         },
         {
           "name": "following/white2italy/PokewebFollowingCoreW2I.dll",
@@ -4127,9 +4127,19 @@
           "sha256": "bab63e1021f664d7c4cca570a2dd17c2289c984a9b9a9a9a2536f35ae69c4f2f"
         }
       ],
-      "note": "Stock US White 2 0.6.88-alpha, stock US Black 2 0.6.48-alpha, White2Upgrade 0.7.43-alpha, and Italian White 2 0.6.49-alpha bundled runtime variants. Sources, generators, profile metadata, integration, and focused tests are recorded. ROMs, sprite archives, save files, binary payloads, and emulator captures are excluded from source exports. Artifact hashes identify the exact bundled modules; no binary rebuild is implied.",
+      "note": "Stock US White 2 0.6.96-alpha-native9, stock US Black 2 0.6.49-alpha, White2Upgrade 0.7.44-alpha, and Italian White 2 0.6.49-alpha bundled runtime variants. Sources, generators, profile metadata, integration, and focused tests are recorded. ROMs, sprite archives, save files, binary payloads, and emulator captures are excluded from source exports. Artifact hashes identify the exact bundled modules; no binary rebuild is implied.",
       "status": "source-available",
       "files": [
+        {
+          "path": "following-pokemon/audio-event-policy.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/audio-event-policy.json"
+          },
+          "kind": "metadata",
+          "sha256": "eb72fd624c615d3c209835ad0b428894954f5fecd01d252e47a5c6131403aacc",
+          "normalized": false
+        },
         {
           "path": "following-pokemon/audit_italy_memory.py",
           "origin": {
@@ -4147,7 +4157,17 @@
             "path": "runtime/following-pokemon/audit_memory.py"
           },
           "kind": "build-tool",
-          "sha256": "658bdc20d29d069b95d984b83862b9c1e8c3dcb5e1080883452fa104e97ceace",
+          "sha256": "d08c082cd39d5570a035089077468f5ff42efc7b517e24290685b39b26515b71",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/audit_upgrade_install.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/audit_upgrade_install.ts"
+          },
+          "kind": "build-tool",
+          "sha256": "8681e269efded3d2ea2f992b59e887349e836fcead218e74ab966712f2c8b867",
           "normalized": false
         },
         {
@@ -4237,7 +4257,7 @@
             "path": "runtime/following-pokemon/build.py"
           },
           "kind": "build-tool",
-          "sha256": "830550442e1b1d729de4d87ed7c2a04b0df55a3c58b33c7c1bf078b58d44f0f6",
+          "sha256": "b86a21556513f8ce1acaef0a7e82597635d5e9e048e1956a1eee50ccfc3dad2a",
           "normalized": false
         },
         {
@@ -4267,7 +4287,7 @@
             "path": "runtime/following-pokemon/contract.json"
           },
           "kind": "metadata",
-          "sha256": "9a10ff483260f41ace50f02cc9a6b5499e5a322b95745738ad510f2f9d630a12",
+          "sha256": "ffeff99db7b85237ac3b88b83b1f2834d854e9b08ee14bb438c773354c787f41",
           "normalized": false
         },
         {
@@ -4311,6 +4331,16 @@
           "normalized": false
         },
         {
+          "path": "following-pokemon/diagnostics.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/diagnostics.h"
+          },
+          "kind": "source",
+          "sha256": "6bb2dbe674aaef94b80f336e32a77abb7f550978b20cd118196383512ce4e115",
+          "normalized": false
+        },
+        {
           "path": "following-pokemon/effects_assets.h",
           "origin": {
             "repository": "pokeweb",
@@ -4347,7 +4377,7 @@
             "path": "runtime/following-pokemon/event-policy.json"
           },
           "kind": "metadata",
-          "sha256": "6ae80322f0719c483ef4e1c98a0180c0d7077eb575448f8dcbd311bf3587ac60",
+          "sha256": "3e886794ddd1c0b1aa4e7618227e84d44d1acb59342af44d1f44eed1fd4312d0",
           "normalized": false
         },
         {
@@ -4437,7 +4467,7 @@
             "path": "runtime/following-pokemon/field.c"
           },
           "kind": "source",
-          "sha256": "b1eed5db29eca4b4b6613f72d4a9154d28888a4eb5c693fd55891bec573826c9",
+          "sha256": "1cbf870548c1659199228449c059e5a78ef975eed3b17322473793bf802b08ac",
           "normalized": false
         },
         {
@@ -4457,7 +4487,7 @@
             "path": "runtime/following-pokemon/following.c"
           },
           "kind": "source",
-          "sha256": "c92390bfe713c4d07955aba61b39b3180ec69080f47ef50cdc4a0e2511c9e0f8",
+          "sha256": "55d1cfe3109f5764c5f2aaa0cb30643a1db3ed71c5a0a69a001b491e0a0613ff",
           "normalized": false
         },
         {
@@ -4467,7 +4497,7 @@
             "path": "runtime/following-pokemon/following.h"
           },
           "kind": "source",
-          "sha256": "eb1771bcdea32efcdaaf04e2d147a3de1d608af4119533d3d38667be3ebdcf1f",
+          "sha256": "6dce5f9463c55c2fbb0ce7c919c1c02998a048d6244c3cfe5b6e85f02b123b92",
           "normalized": false
         },
         {
@@ -4497,7 +4527,7 @@
             "path": "runtime/following-pokemon/generate_scene_policy.py"
           },
           "kind": "build-tool",
-          "sha256": "500cef08eb71ad4682b8550b8c6b3e8c42d19f4ca79c99e6b20cd6af7f2dfa17",
+          "sha256": "7b993605bfc6f73b692c42f93b891ce27997cc0bc8a1ac180d416925a3b2cfcf",
           "normalized": false
         },
         {
@@ -4507,7 +4537,7 @@
             "path": "runtime/following-pokemon/generate_upgrade_contract.py"
           },
           "kind": "build-tool",
-          "sha256": "55e2a905932d1f545930c0107141504aca93fb790bea6f6897c64251f4a2cd22",
+          "sha256": "60ecad760c27a0178eca893e7dbdcc0aaaa0915ca31964942e88116c101e84ca",
           "normalized": false
         },
         {
@@ -4597,7 +4627,7 @@
             "path": "runtime/following-pokemon/import_upgrade_assets.py"
           },
           "kind": "build-tool",
-          "sha256": "40c7b91ef5b4999911cfe0949207c1fd54a65d109232fd2db1a18730023dbaaa",
+          "sha256": "955f7fc5aed7344b9d2df7da720b8024c497d35b09311ad691fb07f0a8cb1528",
           "normalized": false
         },
         {
@@ -4617,7 +4647,7 @@
             "path": "runtime/following-pokemon/interaction.c"
           },
           "kind": "source",
-          "sha256": "0d2d838bf06be8edbe6a4f02964069ea74aa38f24986f408f81420470804ef54",
+          "sha256": "63c497f0485c92318d6fde7e4fdc905d5e76329dd067ad85b74a57048a69588e",
           "normalized": false
         },
         {
@@ -4717,7 +4747,7 @@
             "path": "runtime/following-pokemon/land.c"
           },
           "kind": "source",
-          "sha256": "c3eec942266670bc6a4dfb2cfd47c6c72eb6e5851f6322b7f15689badfa34515",
+          "sha256": "e63e9a053b554c74cb943bf542790f989d60bdb68f998f28b237598d8e2456c0",
           "normalized": false
         },
         {
@@ -4757,7 +4787,7 @@
             "path": "runtime/following-pokemon/MEMORY-AUDIT.json"
           },
           "kind": "metadata",
-          "sha256": "456f4213142807487128b0e7755dce3e12adeb863ea297445cdfd19d817e653e",
+          "sha256": "0912e3b0e0f4142b9cc4c656dd977d957241e02e9ea3e9633cb994a6eb467df5",
           "normalized": false
         },
         {
@@ -4771,6 +4801,76 @@
           "normalized": false
         },
         {
+          "path": "following-pokemon/native_follow.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native_follow.c"
+          },
+          "kind": "test",
+          "sha256": "04f866a19442a907068b6adec4cde8bc31330d230c26b448b9300b4c6504688c",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/native_follow.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native_follow.h"
+          },
+          "kind": "test",
+          "sha256": "080c802e12204f17d517c6dbcaf540e83c55b49a1b1690b9efad4535bb5ffe3c",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/native_route.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native_route.c"
+          },
+          "kind": "test",
+          "sha256": "1a4e11484a341ed4c8b1b1fee5163277c05c4299e23bddcb644798235bb6fa77",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/native_route.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native_route.h"
+          },
+          "kind": "test",
+          "sha256": "ad3291f9c696c0c94dc889509dc6c3b2f6e6b0fb1a1435198c2f3e0bfaa885eb",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/native_shadow_shape.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native_shadow_shape.h"
+          },
+          "kind": "test",
+          "sha256": "ff14a6114dca0191a0920b2cb512f81cee46d8fa4f7056f436765d75c52f39fe",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/native_shadow.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native_shadow.c"
+          },
+          "kind": "test",
+          "sha256": "051cf28055b59fe62b73971a136e4d96cfd9fbd1fa023e0e8345ecdf37a37c3a",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/native_shadow.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native_shadow.h"
+          },
+          "kind": "test",
+          "sha256": "8124c81b2f6a645a0d9406270de62241af235403fd64d7fb367d0f04c753270c",
+          "normalized": false
+        },
+        {
           "path": "following-pokemon/native.h",
           "origin": {
             "repository": "pokeweb",
@@ -4778,6 +4878,16 @@
           },
           "kind": "test",
           "sha256": "a309761351dd296e8beb676afb14dfd6f51a05ac483db65d41fc5c5f7f2039f6",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/native9-contract.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/native9-contract.json"
+          },
+          "kind": "metadata",
+          "sha256": "aaa00549ef50a4939fa7deb0aa0b9236d6aefc9eebb2e26585d606888bc74b5b",
           "normalized": false
         },
         {
@@ -4847,7 +4957,7 @@
             "path": "runtime/following-pokemon/reactions.c"
           },
           "kind": "source",
-          "sha256": "0f33ddd56be87a2d6043a05c5a843195e2a45ed418b74ca618a2356dc1027b7f",
+          "sha256": "d96c6af830205751b2335d1e0761ec2d485e9eea5a93aac7ca63e4267590b92f",
           "normalized": false
         },
         {
@@ -4857,7 +4967,7 @@
             "path": "runtime/following-pokemon/reactions.h"
           },
           "kind": "source",
-          "sha256": "0423553fed9295bd28eb1602d41e6338003d263aa0e4229b7f0376d04264a3de",
+          "sha256": "2213918fb88553b526b78c5e1b6edfb9351bbc4bc969fbf71e4a768d2cbacc04",
           "normalized": false
         },
         {
@@ -4867,7 +4977,7 @@
             "path": "runtime/following-pokemon/README.md"
           },
           "kind": "documentation",
-          "sha256": "fdea2343b8b45ef18384e23df7cc320297b1ba10f4940c1e2c7f9cdc873ecaab",
+          "sha256": "3d97c51f61acd6ecc45f4e76d01d6131d2c62554730fc57c5a841d125d80ca4f",
           "normalized": false
         },
         {
@@ -4897,7 +5007,7 @@
             "path": "runtime/following-pokemon/render_math.c"
           },
           "kind": "source",
-          "sha256": "ccb84fbd2fd9e0d759bf787d1aae68688ec397b1889af0e8296fbc67757a2176",
+          "sha256": "c0a2e31a9b86f1485170c4ff6376b8f7019b2bba26873b2e4890d309dedec1e8",
           "normalized": false
         },
         {
@@ -4907,7 +5017,7 @@
             "path": "runtime/following-pokemon/render_math.h"
           },
           "kind": "source",
-          "sha256": "8d80bc819c83e7434b711e5deab38cdd0592c00643796f39201f4e5702fc4c6f",
+          "sha256": "3e099faa417264b7a3defd7586ce24e0643e659d8c97b1eedcc1cff54e7577a9",
           "normalized": false
         },
         {
@@ -4917,7 +5027,7 @@
             "path": "runtime/following-pokemon/render.c"
           },
           "kind": "source",
-          "sha256": "68c653e0203480d6ef5cd1e26e1fda5e88bac49b344d42fd2a71d825c7e4cfdf",
+          "sha256": "b1f416f2069eeea9c088da21ef34f7eacc3c47a72cbf2dba646c3e64d5f228b2",
           "normalized": false
         },
         {
@@ -4967,7 +5077,7 @@
             "path": "runtime/following-pokemon/scene-policy.h"
           },
           "kind": "source",
-          "sha256": "a18514f02c974046be2e41872ddee4b9a5db7bfd81e62ceda7b27981a3736a9e",
+          "sha256": "1ac706e22ba1080b0e97ef9b79e2c2e3988268df9e8faa4b75b6a27e64045305",
           "normalized": false
         },
         {
@@ -4977,7 +5087,7 @@
             "path": "runtime/following-pokemon/scene.c"
           },
           "kind": "source",
-          "sha256": "4b38feb58b325215ed0f6b511085603c5a57ff7e8d38d113e4f0e4b46dbab9f9",
+          "sha256": "37e1dcec1bec224660e897569691925ab54369f88230239e3c491cef0a4b0d0b",
           "normalized": false
         },
         {
@@ -4988,6 +5098,26 @@
           },
           "kind": "source",
           "sha256": "b5345a9cf38402631a89c65541798b3cf164f11e3b2594e20fbe05236d863040",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/shadow_metrics.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/shadow_metrics.c"
+          },
+          "kind": "source",
+          "sha256": "71e50839f73b9996ea118bbcb1d2fbc62d3939d2f1321581703629a86b92acdb",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/shadow_metrics.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/shadow_metrics.h"
+          },
+          "kind": "source",
+          "sha256": "dbcd378e623a2085ff2e3d47e01da8bdb866f72df9340dfde16aa34755eaf93c",
           "normalized": false
         },
         {
@@ -5097,7 +5227,7 @@
             "path": "runtime/following-pokemon/surf.c"
           },
           "kind": "source",
-          "sha256": "8e3cd12c977e546d444666207c6c414def41b55743a3f50933c71f7e485ead15",
+          "sha256": "259db47ad389c37abd7bbfde061e1de33bded08c303629fe4604d5e7862f0276",
           "normalized": false
         },
         {
@@ -5107,7 +5237,7 @@
             "path": "runtime/following-pokemon/surf.h"
           },
           "kind": "source",
-          "sha256": "0d07568697d764f4d7042a226e586df01e7c4f9f7efb7c2cde7fef85fa2188d1",
+          "sha256": "3b3ec5dc4af455b8e36d69c67d8987363d9f0b41525eee7f798dc98f1c4b70ec",
           "normalized": false
         },
         {
@@ -5137,7 +5267,7 @@
             "path": "runtime/following-pokemon/test.py"
           },
           "kind": "test",
-          "sha256": "badc4cf8b98f571191955a85d736be6d2459eceebf23de2df5768e1600d9acf2",
+          "sha256": "e05a4aa73a48776ef1a62a614b6ef46770d98963222d2ebc7bbb56ce9ab1c207",
           "normalized": false
         },
         {
@@ -5247,7 +5377,7 @@
             "path": "runtime/following-pokemon/UPGRADE-ASSET-COVERAGE.json"
           },
           "kind": "metadata",
-          "sha256": "6f6a33300dca9e6e3536e8e60807cc296009e44cb4252b185b6062e2ee2c6c4b",
+          "sha256": "ff7a9f71b7de725f6e1de5cc0fa199d7212774a83f3fcf8ce695a0bec8dc9607",
           "normalized": false
         },
         {
@@ -5257,7 +5387,17 @@
             "path": "runtime/following-pokemon/upgrade-contract.json"
           },
           "kind": "metadata",
-          "sha256": "c7aa045392dda31000d6d9fa4846ee8e83f250830d27df11fc0cfd3284e53a89",
+          "sha256": "ec2dcfebea5949ba300c5ca548c8a15af9cfce42f94110a637c1658b7c813b14",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/upgrade-profile-audit.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/upgrade-profile-audit.json"
+          },
+          "kind": "metadata",
+          "sha256": "d6f63a177255960abdbc0300213e8dbbbcfb89e9b443dbf2c2ea4ca7564a8056",
           "normalized": false
         },
         {
@@ -5267,7 +5407,7 @@
             "path": "runtime/following-pokemon/verify_ambient.py"
           },
           "kind": "test",
-          "sha256": "3880c25c3245d982e9ae9223db470ff19821984a8b5b887180558b0ba8c472c6",
+          "sha256": "a618e3ce179eb791df782bba8f0a6ffa8e2414aa739a26e7dfe74cea316c9ede",
           "normalized": false
         },
         {
@@ -5277,7 +5417,27 @@
             "path": "runtime/following-pokemon/verify_anchor.py"
           },
           "kind": "test",
-          "sha256": "e157f233e1455fb954c460e250fa4072c4b762005b50e3d6d733b38b1f23722d",
+          "sha256": "568ed49984180ef1866b287b763a4b301ad4cb5e61afa9ff3e78537fca38fe2a",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/verify_artwork_billboards.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_artwork_billboards.py"
+          },
+          "kind": "test",
+          "sha256": "f803129043ba75945c040b829caacacb2c3e5e047bf12b0ba1fe70cc0df0b589",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/verify_artwork_state.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_artwork_state.py"
+          },
+          "kind": "test",
+          "sha256": "952450cd8c3b8de5e5aaf630f536f8146106cb1f565507edb8d49028e7a8d859",
           "normalized": false
         },
         {
@@ -5311,13 +5471,23 @@
           "normalized": false
         },
         {
+          "path": "following-pokemon/verify_context_bounds_state.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_context_bounds_state.py"
+          },
+          "kind": "test",
+          "sha256": "722e70d734a1638372145b125f2b124d067c2013a5bac9e8219509981ddc12f9",
+          "normalized": false
+        },
+        {
           "path": "following-pokemon/verify_continuity.py",
           "origin": {
             "repository": "pokeweb",
             "path": "runtime/following-pokemon/verify_continuity.py"
           },
           "kind": "test",
-          "sha256": "26904c1e3b3e3a8544e4bf71b7ad59e943e006600e69122c537567ca7a2c8b7c",
+          "sha256": "ecfb6e17eebfe96dd4c3de293cdab4ed8700e629cbea0a1873e9380ac3ce2a85",
           "normalized": false
         },
         {
@@ -5327,7 +5497,7 @@
             "path": "runtime/following-pokemon/verify_conversation_return.py"
           },
           "kind": "test",
-          "sha256": "f4e45b967ffb4b03a8bdf88fc1a36985671b8da08b00bbbef6ea7afd50667577",
+          "sha256": "3600ff236c23265544fe4e4569c01d5c40fb33e28298f4e4e4d48db0739073c4",
           "normalized": false
         },
         {
@@ -5337,7 +5507,27 @@
             "path": "runtime/following-pokemon/verify_cycle.py"
           },
           "kind": "test",
-          "sha256": "a25b555779ae18aa9aad6489dde76fba4ee23056b8e77c6c0bcac3e10209b360",
+          "sha256": "cfd0e8821cd71c60520ba8ee5e9d06951d63070788df1e574a6a49175339e3ad",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/verify_dialogue_assets.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_dialogue_assets.py"
+          },
+          "kind": "test",
+          "sha256": "e6330a27275c9f27d3b455d9c837bb53105b4590e6cc2525044b3e178b7493fa",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/verify_dialogue_state.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_dialogue_state.py"
+          },
+          "kind": "test",
+          "sha256": "a9322d4f0d72a8479827e03bf1f69a2db4c0bad6e32a27533a570cbc5c92c895",
           "normalized": false
         },
         {
@@ -5371,13 +5561,33 @@
           "normalized": false
         },
         {
+          "path": "following-pokemon/verify_furniture_activity.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_furniture_activity.py"
+          },
+          "kind": "test",
+          "sha256": "7bcd394c4986e976136e539d9b3dae3b4063d4df5ca9ff15df45323d07dfb7b3",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/verify_furniture_state.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_furniture_state.py"
+          },
+          "kind": "test",
+          "sha256": "80f1a9a445208c62c3f3173354f6165b8de9f864c5fd45c0ca3f5d487fc335c3",
+          "normalized": false
+        },
+        {
           "path": "following-pokemon/verify_interactions.py",
           "origin": {
             "repository": "pokeweb",
             "path": "runtime/following-pokemon/verify_interactions.py"
           },
           "kind": "test",
-          "sha256": "167e7fd00413447850ad37ad997bc4b75459a252a35f73656f9b01abc626bb10",
+          "sha256": "2a673c73c634fe11a63f17800b1cb47a5c1e49833768eb437a8490038ee58db9",
           "normalized": false
         },
         {
@@ -5397,7 +5607,7 @@
             "path": "runtime/following-pokemon/verify_land_draw.py"
           },
           "kind": "test",
-          "sha256": "99986731724d913d7e116f54b5e0ea3867ec01fc62def69db01f3129e94553ac",
+          "sha256": "d120346aece063c4044d2dd27545f3f23959d7c04842c84012627cc9b285c5b3",
           "normalized": false
         },
         {
@@ -5421,6 +5631,16 @@
           "normalized": false
         },
         {
+          "path": "following-pokemon/verify_native.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/verify_native.py"
+          },
+          "kind": "test",
+          "sha256": "48555d46fc97dd54b0e52070af7e30565927bc277bccd803575a4838ccef8d3b",
+          "normalized": false
+        },
+        {
           "path": "following-pokemon/verify_options.py",
           "origin": {
             "repository": "pokeweb",
@@ -5437,7 +5657,7 @@
             "path": "runtime/following-pokemon/verify_packaged.py"
           },
           "kind": "test",
-          "sha256": "841739d3a768a9069e24e102732ef502ee92d50dcf4ebcf4c96f962b09b9c2a9",
+          "sha256": "294ac8f774a72ed471ab82866fe6647b3fb507566448536dc4fd56dff1485a70",
           "normalized": false
         },
         {
@@ -5447,7 +5667,7 @@
             "path": "runtime/following-pokemon/verify_positioning.py"
           },
           "kind": "test",
-          "sha256": "63f6f246b531e64d4bcba4946025181ac0f5b01c436677df653814578259cf14",
+          "sha256": "075c2e0c7104ebbff220b8c9615615cbbba27e45afff03a4ebb416f99ac50098",
           "normalized": false
         },
         {
@@ -5457,7 +5677,7 @@
             "path": "runtime/following-pokemon/verify_profile_runtime.py"
           },
           "kind": "test",
-          "sha256": "aeb5f29deea35d173535c2dc18c1d2ded2bb98fecf4146cc077f56d489f27504",
+          "sha256": "629ccd549f3bc30eaf2766c8e0dd5eae1dd7084a0c0965959ca5983c62db8581",
           "normalized": false
         },
         {
@@ -5507,7 +5727,7 @@
             "path": "runtime/following-pokemon/verify_scenes.py"
           },
           "kind": "test",
-          "sha256": "b3110298338303deb32eb7a3ed1117a1ab9d1c748a90543ee9b5745050bdec2f",
+          "sha256": "42b31c07333bbcd0b3ca80f48848eb214ef7fa21bb6eea1db907b14b9c3f145f",
           "normalized": false
         },
         {
@@ -5527,7 +5747,7 @@
             "path": "runtime/following-pokemon/verify_surf.py"
           },
           "kind": "test",
-          "sha256": "d74f9d07783282e526fac2a62216d000e92ee20ea7fa32d329edfc1c5c0c87e1",
+          "sha256": "896cc12dfdd157461f5310f762d9c42f59318731d365cf3c4f9df10f6a8c6df7",
           "normalized": false
         },
         {
@@ -5577,7 +5797,7 @@
             "path": "runtime/following-pokemon/verify.py"
           },
           "kind": "test",
-          "sha256": "2bcfa43499dfd8c250760e033e5be609c7a9367242097073d7d87965090d9862",
+          "sha256": "26c282e4ba837e8d7f85f6873f3b0e418e1b4e0102925e4a847fc1242220a7d3",
           "normalized": false
         },
         {
@@ -5587,7 +5807,7 @@
             "path": "src/assets/following/runtime.json"
           },
           "kind": "metadata",
-          "sha256": "54414a5d54753e912246170f8bb3b65c6ef00b54f8706177e1c6ac83f58ade8d",
+          "sha256": "cdd8c0300239cbd8bb690a1edea33fd461ad034216c1434406b262ab6537d800",
           "normalized": false
         },
         {
@@ -5597,7 +5817,7 @@
             "path": "src/assets/following/black2/runtime.json"
           },
           "kind": "metadata",
-          "sha256": "a918567fcc1507fcc6d11db3e56b85a201b3741fa971fa07e01276d7239d67b1",
+          "sha256": "b65c79a72ac7c415f13f3c32951f05b4cbdd237d290b603cf37a94961607799d",
           "normalized": false
         },
         {
@@ -5607,7 +5827,7 @@
             "path": "src/assets/following/white2upgrade/runtime.json"
           },
           "kind": "metadata",
-          "sha256": "caa8f2e124f6b558bc1c64d49378cc5ee9d6fda038437cc129d17714910fd355",
+          "sha256": "32bf991442fb3fb02010a4e3d72ef9ba638112801045ec5d534e67fbfaf531be",
           "normalized": false
         },
         {
@@ -5641,13 +5861,43 @@
           "normalized": false
         },
         {
+          "path": "following-pokemon/tests/runtime/native_anchor.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/tests/native_anchor.c"
+          },
+          "kind": "test",
+          "sha256": "152a597a48f5a93c88edba97a797f2735d11fc0cc4ffba4bf049b866b9b831cd",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/tests/runtime/native_animation.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/tests/native_animation.c"
+          },
+          "kind": "test",
+          "sha256": "7d8317c4f319704aa60cf931bc2ef677be04ab7304a21761d063595da56417d3",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/tests/runtime/native_route.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/tests/native_route.c"
+          },
+          "kind": "test",
+          "sha256": "d75968abed76499823157de2f89d052363aef73007d0b3ccc2636ffc7dbf2646",
+          "normalized": false
+        },
+        {
           "path": "following-pokemon/tests/runtime/reactions.c",
           "origin": {
             "repository": "pokeweb",
             "path": "runtime/following-pokemon/tests/reactions.c"
           },
           "kind": "test",
-          "sha256": "8af2f388d588b4aa0e10787e8ccf04a2d4ea746b066d5cad2a55c896c7940523",
+          "sha256": "4859d5d55964a6f919f5915ab3d29253f0c0e468481b1446cb9c53c4396be900",
           "normalized": false
         },
         {
@@ -5658,6 +5908,16 @@
           },
           "kind": "test",
           "sha256": "5a4b4c21f42bcd7a3466df4f1f7da0404c54dfe7f4fc0ef7869c23c5ef12dd88",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/tests/runtime/shadow_metrics.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/tests/shadow_metrics.c"
+          },
+          "kind": "test",
+          "sha256": "1e3b777f0d7fcb0eab221a4fc833f995ea818482e730d887f53c5de7f8c80aed",
           "normalized": false
         },
         {
@@ -5677,7 +5937,27 @@
             "path": "runtime/following-pokemon/tests/test_render_math.py"
           },
           "kind": "test",
-          "sha256": "32648cc2c1de21d0951c88d79dff22c10409e04522a4156a12b797b49a301100",
+          "sha256": "c561fa751bc83b6df28593f77db799fc17f0577540c6a4b3bd49d69604f39498",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/tests/runtime/test_upgrade_contract.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/tests/test_upgrade_contract.py"
+          },
+          "kind": "test",
+          "sha256": "5d62342dc425f2950fd9c5d4396985cd3e6ba16f5c1860baa1d37d0bdd4bc6f7",
+          "normalized": false
+        },
+        {
+          "path": "following-pokemon/tests/runtime/test_upgrade_forms.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/following-pokemon/tests/test_upgrade_forms.py"
+          },
+          "kind": "test",
+          "sha256": "3864d8e835addc721281ebe85bd77d5634df4957ac7913affb62df8a1d94c43e",
           "normalized": false
         },
         {
@@ -5687,7 +5967,7 @@
             "path": "src/pokeweb/followingPokemonProject.ts"
           },
           "kind": "support-only",
-          "sha256": "8d3a3868e9add2c82c0deac36bb5a1df0bceea352cbb9c53f30bdd3ddb9acc08",
+          "sha256": "80d1076bd8932d8c39ec0234636b51af71c6cb3bd04006d58b7f2eb614dc5c06",
           "normalized": false
         },
         {
@@ -5707,7 +5987,7 @@
             "path": "src/test/followingPokemonProject.test.ts"
           },
           "kind": "test",
-          "sha256": "a50ca2ccb12bc1a584f8133a2083ec7d55bc8b060842e82a06df6179d93e2675",
+          "sha256": "48820a04a7bdc3080bd05201caf665570405bd2db1e9ba706245a9b7771b688a",
           "normalized": false
         },
         {
@@ -5727,7 +6007,7 @@
             "path": "src/test/followingPokemonMemory.test.ts"
           },
           "kind": "test",
-          "sha256": "1ea308435705a41991d2e1102498132ec7d45586e60488e2f137972ad83b8cce",
+          "sha256": "205532017f6dfe97794839e912cb502c0dab1ef1a263dcd1956281c587c2cb6c",
           "normalized": false
         },
         {
@@ -5737,7 +6017,7 @@
             "path": "src/test/followingPokemonEditor.test.ts"
           },
           "kind": "test",
-          "sha256": "a0ff8fb7e09c287d9e318ea1353e8fa0444d9106c2c8c6b4b683d4b0a87026e9",
+          "sha256": "ff45591512541ad1560a1a9e0a7cf0f556441783475491eb6d2313e5c65993d9",
           "normalized": false
         },
         {
@@ -5747,7 +6027,7 @@
             "path": "scripts/verify-following-install.ts"
           },
           "kind": "test",
-          "sha256": "ffbcf333a6f235c014b175916090c80b48637ec7a3cee8f1e6c867a0c2e54ad5",
+          "sha256": "610a465121c5c1e56606a16052c84ab96c07b4babee3e18303cda94bc829e05e",
           "normalized": false
         },
         {
