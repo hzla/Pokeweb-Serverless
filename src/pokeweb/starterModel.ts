@@ -4,7 +4,7 @@ import { TYPES, isGen5BaseRom, type BaseRom, type Gen5BaseRom } from "./constant
 import { scanGen5ScriptPokemonCommands } from "./gen5ScriptPokemonScanner";
 import { encodeBattleSpriteIndexedImage, getPokemonSpriteIndexedImage, type IndexedImageData } from "./pokemonSpriteModel";
 import { decodeRecord, markDirty, type ProjectState } from "./projectStore";
-import { getTextBank, commitTextBank } from "./textModel";
+import { getTextBank, getTextBanks, commitTextBank } from "./textModel";
 
 const VANILLA_STARTERS = [495, 498, 501] as const;
 const SPRITE_FILES_PER_ENTRY = 20;
@@ -498,7 +498,7 @@ function updateStarterTypeText(project: ProjectState, previousSpeciesIds: number
 function findStarterTextEntries(project: ProjectState, previousSpeciesIds: number[]): Array<{ slot: number; bankId: number; entryIndex: number; text: string }> {
   const refs: Array<{ slot: number; bankId: number; entryIndex: number; text: string }> = [];
   const config = starterConfig(project.session.baseRom);
-  const banks = project.texts.storyTexts ?? [];
+  const banks = project.narcs.story_texts ? getTextBanks(project, "story_texts") : project.texts.storyTexts ?? [];
   const previousTypeBySlot = previousSpeciesIds.map((speciesId) => pokemonTypeName(project, speciesId));
 
   if (config.textBankHint !== undefined) {

@@ -7,13 +7,15 @@ import { attachTmInteractions } from "./tmInteractions";
 import { publicAsset } from "../assetUrl";
 
 export function renderTmEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void): void {
+  const editAssignments = project.session.romProfile !== "boundlessBlack";
+  const renderRow = (entry: TmEntry) => renderTmRow(entry, editAssignments);
   root.innerHTML = `
     <div class="pokemon-filter move-filter tm-filter">
       <div class="filter-title">Search Text</div>
       <input class="filter-input" id="search-text"/>
       <button class="btn -default" id="search-text-btn" type="button">Search</button>
-      <button class="btn -default" id="sync-tm-icons-btn" type="button">Sync Icons</button>
-      <div class="tm-sync-status" id="tm-sync-status"></div>
+      ${editAssignments ? `<button class="btn -default" id="sync-tm-icons-btn" type="button">Sync Icons</button>
+      <div class="tm-sync-status" id="tm-sync-status"></div>` : ""}
       <div class="small-filters cat-filters">
         ${["physical", "special", "status"].map((cat) => `<button class="btn -default btn-3" data-mcat="${cat}" type="button" aria-pressed="false"><img src="${publicAsset(`images/move-${cat}.png`)}" alt="${cat}"></button>`).join("")}
       </div>
@@ -33,18 +35,18 @@ export function renderTmEditor(project: ProjectState, root: HTMLElement, onDirty
           <div class="tm-compatibility-column">Compatibility</div>
         </div>
       </div>
-      ${renderTmRows(project)}
+      ${getTmEntries(project).map(renderRow).join("")}
     </div>
   `;
 
   attachTmInteractions(root, project, {
     onDirty,
     autofills: { ...getMoveAutofills(project), move_names: project.texts.banks.moves ?? [] },
-    renderRow: (entry) => renderTmRow(entry),
+    renderRow,
   });
 }
 
-export function renderTmRow(entry: TmEntry): string {
+export function renderTmRow(entry: TmEntry, editAssignment = true): string {
   const move = entry.move;
   const readable = move?.readable;
   const type = String(readable?.type ?? "");
@@ -52,7 +54,7 @@ export function renderTmRow(entry: TmEntry): string {
   return `
     <div class="expanded-field filterable tm-card" data-index="tms" data-tm-field="${entry.field}" data-move-index="${entry.moveId}">
       <div class="expanded-field-main">
-        <div class="move-name" data-autofill="move_names" data-narc="tm" contenteditable="true" data-autocomplete-spy data-field-name="${entry.field}">
+        <div class="move-name"${editAssignment ? ` data-autofill="move_names" data-narc="tm" contenteditable="true" data-autocomplete-spy data-field-name="${entry.field}"` : ""}>
           ${escapeHtml(entry.moveName)}
         </div>
         <div class="move-type">
@@ -79,10 +81,6 @@ export function renderTmRow(entry: TmEntry): string {
       <div class="tm-pokemon-compatibility-host" id="tm-compatibility-${entry.field}" hidden></div>
     </div>
   `;
-}
-
-function renderTmRows(project: ProjectState): string {
-  return getTmEntries(project).map((entry) => renderTmRow(entry)).join("");
 }
 
 function typeClass(type: string): string {

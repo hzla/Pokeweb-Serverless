@@ -37,7 +37,7 @@ type Version = "B2" | "W2";
 const FILE_SIZES: Record<number, number> = { 345: TOWN_MAP_STOCK_COUNT, 517: 128 };
 
 export function supportsDexAreas(project: ProjectState): boolean {
-  return project.session.baseVersion === "B2" || project.session.baseVersion === "W2";
+  return project.session.romProfile !== "boundlessBlack" && (project.session.baseVersion === "B2" || project.session.baseVersion === "W2");
 }
 
 /** Loads the Area archive and the Town Map records that name its slots. */

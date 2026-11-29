@@ -3,7 +3,7 @@ import { readU16, readU32 } from "../nds/binary";
 import type { NarcName } from "../pokeweb/constants";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 import { cleanDisplayText, decodeGen5TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
-import { addTextEntries, deleteLastTextEntries, getTextBank, updateTextEntry } from "../pokeweb/textModel";
+import { addTextEntries, deleteLastTextEntries, getTextBank, getTextBankCount, getTextBanks, updateTextEntry } from "../pokeweb/textModel";
 
 describe("Gen V text backend", () => {
   it("encodes and decodes escaped Gen V text entries including flags and compressed text", () => {
@@ -76,6 +76,23 @@ describe("Gen V text backend", () => {
 
     deleteLastTextEntries(project, "message_texts", 0, 1);
     expect(getTextBank(project, "message_texts", 0).map((entry) => entry[0])).toEqual(["0_0", "0_1", "0_2"]);
+  });
+
+  it("decodes only the requested bank until the full archive is read", () => {
+    const first = encodeGen5TextBank([["0_0", "First", 0]]);
+    const second = encodeGen5TextBank([["0_0", "Second", 0]]);
+    const project = makeProject(first);
+    project.narcs.message_texts!.rawFiles.push(second);
+    delete project.texts.messageTexts;
+
+    expect(getTextBankCount(project, "message_texts")).toBe(2);
+    expect(project.texts.messageTexts).toBeUndefined();
+    const bank = getTextBank(project, "message_texts", 1);
+    expect(bank[0][1]).toBe("Second");
+    expect(project.texts.messageTexts?.[0]).toBeUndefined();
+    const banks = getTextBanks(project, "message_texts");
+    expect(banks[0][0][1]).toBe("First");
+    expect(banks[1]).toBe(bank);
   });
 });
 

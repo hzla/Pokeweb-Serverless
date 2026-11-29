@@ -1,19 +1,25 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { readU16, readU32 } from "../nds/binary";
+import { readU16, readU32, writeU16 } from "../nds/binary";
 import { decompressCodeWithKnownSize } from "../nds/codeCompression";
 import { NARC, replaceNarcMembers } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { boundlessBlackPatchRows, packedBoundlessBlackPersonalField, unpackBoundlessBlackPersonal } from "../pokeweb/boundlessBlack";
 import { canUpdateBoundlessBlackParty, setBoundlessBlackPatch } from "../pokeweb/boundlessBlackPatchModel";
-import { getEncounterRecord, updateEncounterField } from "../pokeweb/encounterModel";
+import { supportsDexAreas } from "../pokeweb/dexAreaModel";
+import { getEncounterRecord, syncEncountersToDexHabitats, updateEncounterField } from "../pokeweb/encounterModel";
 import { exportModifiedRom } from "../pokeweb/exportRom";
+import { updateHeaderField } from "../pokeweb/headerModel";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
-import { getMartCount, getMartRecord, updateMartField } from "../pokeweb/martGrottoModel";
+import { getGrottoRecord, getMartCount, getMartRecord, updateGrottoField, updateMartField } from "../pokeweb/martGrottoModel";
 import { getItemRecord, getMoveRecord, updateItemField, updateMoveField } from "../pokeweb/moveItemModel";
-import { getPokemonRecord, getPokemonSummaryRecord, updatePokemonField } from "../pokeweb/pokemonModel";
+import {
+  getPokemonRecord, getPokemonSummaryRecord, getPokemonTmCompatibility, getPokemonTutorCompatibility,
+  updatePokemonField, updatePokemonTmCompatibility, updatePokemonTutorCompatibility,
+} from "../pokeweb/pokemonModel";
 import { getTextBank, updateTextEntry } from "../pokeweb/textModel";
 import { getTrainerRecord, updateTrainerField, updateTrainerPokemonField } from "../pokeweb/trainerModel";
+import { getTrainerTextLines, updateTrainerText } from "../pokeweb/trainerTextModel";
 
 describe("Boundless Black", () => {
   it("uses the ROM's expected RAM size to decode a zero-padded BLZ footer", () => {
@@ -114,6 +120,8 @@ describe("Boundless Black", () => {
     expect(project.narcs.type_chart?.rawFiles[0]).toHaveLength(324);
     expect(project.overlays[167]).toHaveLength(268096);
     expect(project.tms?.readable.tm_1).toBe("Hone Claws");
+    expect(supportsDexAreas(project)).toBe(false);
+    await expect(syncEncountersToDexHabitats(project)).rejects.toThrow(/unavailable for Boundless Black/);
     expect(getPokemonSummaryRecord(project, 809).gen).toBe(6);
     expect(getPokemonSummaryRecord(project, 1085).rawPersonal.ability_1).toBe(307);
     expect(getEncounterRecord(project, 27).raw.winter_grass_slot_8).toBe(1028);
@@ -129,6 +137,28 @@ describe("Boundless Black", () => {
     project.tms!.dirty = false;
 
     const species = 1085;
+    const tm = getPokemonTmCompatibility(project, species)[0];
+    const tutor = getPokemonTutorCompatibility(project, species).find((group) => group.group === "humilau")!.slots[0];
+    expect(tutor.moveName).toBe("Bind");
+    updatePokemonTmCompatibility(project, species, tm.kind, tm.index, !tm.enabled);
+    updatePokemonTutorCompatibility(project, species, tutor.field, tutor.index, !tutor.enabled);
+    const headerId = 617;
+    const musicId = project.headers!.rows[headerId].music_spring_id === 1000 ? 1001 : 1000;
+    const expectedHeaders = project.narcs.headers!.rawFiles[0].slice();
+    writeU16(expectedHeaders, (headerId - 1) * 48 + 12, musicId);
+    updateHeaderField(project, headerId, "music_spring_id", String(musicId));
+    const expectedGrotto = project.narcs.grottos!.rawFiles[0].slice();
+    writeU16(expectedGrotto, 156, 814);
+    updateGrottoField(project, 0, "normal_superrare_item_0", "Heavy-Duty Boots");
+    const dialogueTrainer = 20;
+    const dialogue = getTrainerTextLines(project, dialogueTrainer);
+    const line = dialogue.find((value) => value.exists)!;
+    const unused = dialogue.find((value) => !value.exists)!;
+    expect(() => updateTrainerText(project, dialogueTrainer, line.typeId, "")).toThrow(/existing trainer dialogue/);
+    expect(() => updateTrainerText(project, dialogueTrainer, unused.typeId, "New line")).toThrow(/existing trainer dialogue/);
+    const editedLine = `${line.value} A test line.`;
+    updateTrainerText(project, dialogueTrainer, line.typeId, editedLine);
+
     const originalHp = getPokemonSummaryRecord(project, species).rawPersonal.base_hp;
     updatePokemonField(project, species, "personal", "base_hp", String(originalHp + 1));
     updatePokemonField(project, species, "personal", "ability_2", "Quark Drive");
@@ -156,11 +186,18 @@ describe("Boundless Black", () => {
     expect(edited.arm7).toEqual(original.arm7);
     expect(edited.arm9OverlayTable).toEqual(original.arm9OverlayTable);
     expect(edited.fntData).toEqual(original.fntData);
-    const allowed = new Set(["personal", "moves", "items", "encounters", "trdata", "trpok", "marts", "mart_counts", "story_texts"]
+    const allowed = new Set(["personal", "moves", "items", "encounters", "trdata", "trpok", "marts", "mart_counts", "story_texts", "message_texts", "headers", "grottos"]
       .map((name) => Object.values(project.narcs).find((store) => store.name === name)!.fileId));
     const changed = edited.files.flatMap((file, id) => Buffer.compare(file, original.files[id]) ? [id] : []);
     expect(changed.every((id) => allowed.has(id))).toBe(true);
     const reopened = await loadProjectFromRomBytes(exported, "Edited.nds");
+    expect(getPokemonTmCompatibility(reopened, species)[0].enabled).toBe(!tm.enabled);
+    expect(getPokemonTutorCompatibility(reopened, species).find((group) => group.group === "humilau")!.slots[0].enabled).toBe(!tutor.enabled);
+    expect(reopened.narcs.headers!.rawFiles[0]).toEqual(expectedHeaders);
+    expect(reopened.headers!.rows[headerId].music_spring_id).toBe(musicId);
+    expect(reopened.narcs.grottos!.rawFiles[0]).toEqual(expectedGrotto);
+    expect(getGrottoRecord(reopened, 0).raw.normal_superrare_item_0).toBe(814);
+    expect(getTrainerTextLines(reopened, dialogueTrainer).find((value) => value.typeId === line.typeId)?.value).toBe(editedLine);
     expect(getPokemonSummaryRecord(reopened, species).rawPersonal).toMatchObject({ ability_1: 307, ability_2: 282, base_hp: originalHp + 1 });
     expect(getMoveRecord(reopened, 584).raw.power).toBe(41);
     expect(getItemRecord(reopened, 814).raw.market_value).toBe(price);

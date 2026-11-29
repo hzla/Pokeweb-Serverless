@@ -231,7 +231,7 @@ export function renderTrainerDetail(project: ProjectState, trainerId: number, se
       ${fieldSettings ? `<section class="td-wide"><div class="section-bar md-gap">Field conditions</div>${fieldSettings}</section>` : ""}
       ${trainer.texts.length ? `
         <section class="td-wide td-dialogue">
-          <div data-trainer-dialogue>${renderTrainerDialogue(trainer.texts)}</div>
+          <div data-trainer-dialogue>${renderTrainerDialogue(project, trainer.texts)}</div>
           <aside class="td-dialogue-preview" aria-label="In-game preview">
             <div class="tx-preview-head"><span class="tx-block-title">In-game preview</span><span class="tx-preview-entry" data-dialogue-preview-label></span></div>
             ${project.session.baseRom === "BW2" ? `<div data-dialogue-preview></div>` : `<p class="td-empty">The in-game preview needs a Black 2 / White 2 project.</p>`}
@@ -253,7 +253,7 @@ export function renderEmptyParty(view?: RosterView): string {
   return `<p class="td-empty">This trainer has no Pokémon. Add one to start building the party.</p>`;
 }
 
-function renderTrainerLocation(project: ProjectState, trainerId: number): string {
+export function renderTrainerLocation(project: ProjectState, trainerId: number): string {
   const source = project.docs?.trainerLocationSources?.[String(trainerId)]?.[0];
   const location = source?.location ?? project.docs?.trainerLocations[String(trainerId)]?.[0];
   if (!location) return "";
@@ -655,20 +655,21 @@ function renderTrainerSettings(project: ProjectState, trainer: TrainerRecord): s
   `;
 }
 
-export function renderTrainerDialogue(texts: TrainerTextLine[]): string {
+export function renderTrainerDialogue(project: ProjectState, texts: TrainerTextLine[]): string {
+  const editLineList = project.session.romProfile !== "boundlessBlack";
   const row = (line: TrainerTextLine) => `
     <div class="td-line" data-mark-fields="text:${line.typeId}">
       <span class="md-label" title="${escapeHtml(`${line.label}${line.bankIndex === undefined ? "" : ` · text ${line.bankIndex}`}`)}">${escapeHtml(TRAINER_TEXT_LABELS[line.typeId] ?? line.label)}</span>
       ${renderGameTextEditor(line.value, `data-trainer-text="${line.typeId}" aria-label="${escapeHtml(TRAINER_TEXT_LABELS[line.typeId] ?? line.label)}"`, line.exists ? "" : "Not used")}
-      ${line.exists ? `<button class="btn sm -ghost td-line-delete" type="button" data-text-delete="${line.typeId}" title="Remove this dialogue line" aria-label="Remove this dialogue line">×</button>` : "<span></span>"}
+      ${editLineList && line.exists ? `<button class="btn sm -ghost td-line-delete" type="button" data-text-delete="${line.typeId}" title="Remove this dialogue line" aria-label="Remove this dialogue line">×</button>` : "<span></span>"}
     </div>
   `;
   const used = texts.filter((line) => line.exists);
   const unused = texts.filter((line) => !line.exists);
   return `
     <div class="section-bar md-gap">Dialogue<span class="td-bar-note">${used.length} line${used.length === 1 ? "" : "s"}</span></div>
-    <div class="td-lines">${used.map(row).join("") || `<p class="td-empty">No dialogue yet. Add a line below.</p>`}</div>
-    ${unused.length ? `<details class="td-unused"><summary>${unused.length} unused line${unused.length === 1 ? "" : "s"}</summary><div class="td-lines">${unused.map(row).join("")}</div></details>` : ""}
+    <div class="td-lines">${used.map(row).join("") || `<p class="td-empty">${editLineList ? "No dialogue yet. Add a line below." : "No dialogue."}</p>`}</div>
+    ${editLineList && unused.length ? `<details class="td-unused"><summary>${unused.length} unused line${unused.length === 1 ? "" : "s"}</summary><div class="td-lines">${unused.map(row).join("")}</div></details>` : ""}
   `;
 }
 

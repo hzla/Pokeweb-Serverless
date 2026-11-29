@@ -89,6 +89,9 @@ export function updateTrainerText(project: ProjectState, trainerId: number, type
   if (!context) throw new Error("Trainer text data is not loaded");
   const existingIndex = context.entryIndexes.find((entryIndex) => context.rows[entryIndex]?.typeId === typeId);
   const nextValue = value.trim();
+  if (project.session.romProfile === "boundlessBlack" && (existingIndex === undefined || nextValue === "")) {
+    throw new Error("Boundless Black supports editing existing trainer dialogue lines.");
+  }
 
   if (existingIndex !== undefined) {
     const before = context.bank[existingIndex]?.[1] ?? "";

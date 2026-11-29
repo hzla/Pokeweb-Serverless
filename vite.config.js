@@ -1,11 +1,38 @@
 import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { promisify } from "node:util";
+import { deflate } from "node:zlib";
 import { createW2uLocalBridgePlugin } from "./scripts/w2u-local-bridge.js";
 import { runtimeReleaseDates } from "./scripts/runtime-release-dates.js";
 import { QUICK_TEST_FILES } from "./scripts/quick-test-files.js";
 import { gen5TypeScale } from "./src/styles/gen5/typeScale.js";
 import { gen5AccentText } from "./src/styles/gen5/accentText.js";
+
+const compressTemplate = promisify(deflate);
+
+function abilityRuntimeTemplatePlugin() {
+  return {
+    name: "pokeweb-ability-runtime-templates",
+    enforce: "pre",
+    resolveId(id) {
+      if (id === "virtual:pokeweb-ability-templates") return "\0" + id;
+    },
+    async load(id, options) {
+      if (id === "\0virtual:pokeweb-ability-templates") {
+        // Node scripts and tests use the synchronous runtime builder directly.
+        return options?.ssr
+          ? 'export { packedTemplates as initialTemplates } from "/src/pokeweb/abilityRuntimePacks.ts";'
+          : "export const initialTemplates = undefined;";
+      }
+      const path = /^(.*\/src\/assets\/data\/abilityRuleRuntime\w*\.json)\?raw&packed$/u.exec(id)?.[1];
+      if (!path) return;
+      const packed = await compressTemplate(await readFile(path));
+      return { code: `export default "${packed.toString("base64")}";`, map: { mappings: "" } };
+    },
+  };
+}
 
 export default defineConfig(({ mode }) => {
   const isCodexDev = mode === "codex-dev";
@@ -27,10 +54,23 @@ export default defineConfig(({ mode }) => {
     // Gen 5 theme: larger type across the editor, and accent-coloured text in a readable blue.
     css: { postcss: { plugins: [gen5TypeScale(), gen5AccentText()] } },
     plugins: [
+      abilityRuntimeTemplatePlugin(),
+      {
+        name: "pokeweb-generated-json-sourcemaps",
+        apply: "serve",
+        transform(code, id) {
+          // Vite's dev fallback map embeds the entire generated JSON module
+          // and maps every token. These data files have no source to debug.
+          if (code.length >= 128 * 1024 && /\/src\/assets\/.*\.json(?:\?raw)?$/u.test(id)) {
+            return { code: `// Generated data module\n${code}`, map: { mappings: "" } };
+          }
+        },
+      },
       createW2uLocalBridgePlugin({
         devRomPath: isCodexDev ? process.env.POKEWEB_DEV_ROM || "../cleanwhite2.nds" : undefined,
       }),
     ],
+    worker: { plugins: () => [abilityRuntimeTemplatePlugin()] },
     build: {
       assetsInlineLimit: (filePath) => {
         // Keep the release-specific Learnset pair with the installer so

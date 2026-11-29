@@ -39,6 +39,7 @@ const ABILITY_FIELDS = ["ability_1", "ability_2", "ability_3"] as const;
 export const BOUNDLESS_BLACK_EDITABLE_ARCHIVES: ReadonlySet<NarcName> = new Set([
   "personal", "learnsets", "evolutions", "egg_moves", "moves", "items",
   "encounters", "trdata", "trpok", "marts", "mart_counts", "message_texts", "story_texts",
+  "headers", "grottos",
 ]);
 
 export function readBoundlessBlackArm9(rom: NintendoDSRom): Uint8Array | undefined {

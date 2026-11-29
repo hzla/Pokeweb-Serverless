@@ -1,3 +1,4 @@
+import { prepareAbilityRuntimeTemplates } from "./abilityRuntimeTemplates";
 import { recordFieldChange } from "./actionChangelog";
 import { ensureAbilityBlockMessages, ensureAbilityPresentationMessages } from "./abilityBattleMessages";
 import { buildAbilityDll, validateCustomFlagReferences } from "./abilityDllBuilder";
@@ -54,6 +55,7 @@ function retireAbilityDll(c: AbilityRuntimeContext): void {
 
 /** Replace only the verified shared runtime; ability data and text stay intact. */
 export async function upgradeAbilityRuntime(project: ProjectState, refreshMoveClasses = false): Promise<boolean> {
+    await prepareAbilityRuntimeTemplates();
     const state = inspectAbilityEffects(project);
     if (!state.editable) throw new Error(state.message);
     if (state.runtimeVersion === undefined || state.runtimeVersion === CURRENT_ABILITY_RUNTIME_VERSION && !refreshMoveClasses) return false;
@@ -121,6 +123,7 @@ export type AbilityEdit = {
 export async function configureAbilityRuleSets(project: ProjectState, edits: readonly AbilityEdit[]): Promise<void> {
     if (!edits.length)
         return;
+    await prepareAbilityRuntimeTemplates();
     const c = getAbilityRuntimeContext(project), rules = readVerifiedAbilityRules(c), seen = new Set<number>();
     let effectsChanged = false;
     const checked = edits.map(edit => {
@@ -249,6 +252,7 @@ export function clearAbilityRules(project: ProjectState, id: number): void {
 
 /** Persist flags and their shared runtime as one checked transaction. */
 async function editExpandedMoveFlags(project: ProjectState, edit: (registry: CustomMoveFlagRegistry, overrides: Map<number,number>, c: AbilityRuntimeContext) => void, log: (target: ProjectState) => void): Promise<void> {
+    await prepareAbilityRuntimeTemplates();
     const prepare=(target:ProjectState,installMessages=false)=>{
         const c=getAbilityRuntimeContext(target),rules=readVerifiedAbilityRules(c),registry=readCustomMoveFlagRegistry(c),overrides=readMoveClassOverrides(c);
         edit(registry,overrides,c);
@@ -329,6 +333,7 @@ export async function refreshExpandedAbilityMoveFlags(project: ProjectState, cur
         }
         return;
     }
+    await prepareAbilityRuntimeTemplates();
     const state = inspectAbilityEffects(project);
     if (state.runtimeVersion === undefined || currentOnly && state.runtimeVersion !== CURRENT_ABILITY_RUNTIME_VERSION) return;
     if (!state.editable) throw Error(state.message);

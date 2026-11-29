@@ -29,7 +29,7 @@ import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
 import { observeNearViewport } from "./nearViewport";
 import { requestEncounterRoll } from "./encounterRollModal";
-import { TRAINER_SPRITE_RENDER_VERSION, renderTrainerListRowContent } from "./trainerDetail";
+import { TRAINER_SPRITE_RENDER_VERSION, renderTrainerListRowContent, renderTrainerLocation } from "./trainerDetail";
 import { attachTrainerDetail, writeClipboardText, type TrainerSelection } from "./trainerInteractions";
 import { getPokemonIconImage, type PokemonIconVariant, type RgbaImageData } from "../pokeweb/pokemonSpriteModel";
 import "../styles/moveData.css";
@@ -64,7 +64,6 @@ export function renderTrainerEditor(
   const trainerNaturePatchStatus = detectSpecifyTrainerNaturesPatch(project);
   const customizationStatus = getTrainerCustomizationStatus(project);
   const savedTestBattleTeamText = getTrainerTestBattleTeamText(project);
-  autoEnrichTrainerLocations(project);
 
   // Trainer 0 is the game's empty placeholder record.
   const count = getTrainerCount(project);
@@ -137,6 +136,7 @@ export function renderTrainerEditor(
   const classFilter = root.querySelector<HTMLSelectElement>('[data-trainer-filter="class"]')!;
   const battleFilter = root.querySelector<HTMLSelectElement>('[data-trainer-filter="battle"]')!;
   const haystacks = new Map<number, string>();
+  let locationsPending = needsTrainerLocationEnrichment(project);
   let deleteButton: HTMLButtonElement | null = null;
 
   const refreshRow = (trainerId: number) => {
@@ -181,8 +181,18 @@ export function renderTrainerEditor(
     onCustomizationInstalled: () => renderTrainerEditor(project, root, onDirty, onTestBattle, onOpenTrainerSprite, onOpenPlayerBackSprite),
   });
 
+  const loadLocations = () => {
+    if (!locationsPending || !detail.isConnected) return;
+    locationsPending = false;
+    if (!autoEnrichTrainerLocations(project)) return;
+    const meta = detail.querySelector(".td-meta");
+    meta?.querySelector(".td-location")?.remove();
+    meta?.insertAdjacentHTML("beforeend", renderTrainerLocation(project, selection.trainerId));
+  };
+
   const filter = () => {
     const terms = searchInput.value.split(",").map((term) => term.trim().toLowerCase()).filter(Boolean);
+    if (terms.length) loadLocations();
     const classId = classFilter.value;
     const battle = battleFilter.value;
     list.querySelectorAll<HTMLElement>("[data-trainer-row]").forEach((row) => {
@@ -211,12 +221,15 @@ export function renderTrainerEditor(
     selection.trainerId = trainerId;
     if (deleteButton) deleteButton.hidden = !canDeleteTrainer(project, trainerId);
     controller.render();
-    list.querySelectorAll<HTMLElement>("[data-trainer-row]").forEach((row) => {
-      const active = Number(row.dataset.trainerRow) === trainerId;
-      row.classList.toggle("is-selected", active);
-      row.setAttribute("aria-selected", String(active));
-      if (active && fromKeyboard) row.scrollIntoView({ block: "nearest" });
-    });
+    const active = list.querySelector<HTMLElement>(`[data-trainer-row="${trainerId}"]`);
+    const previous = list.querySelector<HTMLElement>(".is-selected");
+    if (active !== previous) {
+      previous?.classList.remove("is-selected");
+      previous?.setAttribute("aria-selected", "false");
+      active?.classList.add("is-selected");
+      active?.setAttribute("aria-selected", "true");
+    }
+    if (fromKeyboard) active?.scrollIntoView({ block: "nearest" });
   };
 
   let searchTimer = 0;
@@ -302,8 +315,11 @@ export function renderTrainerEditor(
   }
   installTestBattleTeamPersistence(project, root);
   installTrainerSaveReader(project, root);
-  filter();
-  select(selection.trainerId, true);
+  select(selection.trainerId, selection.trainerId !== ids[0]);
+  if (locationsPending) {
+    // Let Chrome paint the editor before scanning the ROM's maps and scripts.
+    window.requestAnimationFrame(() => window.setTimeout(loadLocations, 0));
+  }
 }
 
 export function renderTrainerListRow(project: ProjectState, trainer: TrainerRecord): string {
@@ -606,15 +622,20 @@ function trainerLocationSignature(project: ProjectState): string {
   return `${stores}|${overlays}`;
 }
 
-function autoEnrichTrainerLocations(project: ProjectState): void {
-  if (!isGen5Project(project) || !project.narcs.headers || !project.narcs.overworlds) return;
-  const signature = trainerLocationSignature(project);
-  if (project.docs?.trainerLocations && trainerLocationSignatures.get(project) === signature) return;
+function needsTrainerLocationEnrichment(project: ProjectState): boolean {
+  return Boolean(isGen5Project(project) && project.narcs.headers && project.narcs.overworlds
+    && (!project.docs?.trainerLocations || trainerLocationSignatures.get(project) !== trainerLocationSignature(project)));
+}
+
+function autoEnrichTrainerLocations(project: ProjectState): boolean {
+  if (!needsTrainerLocationEnrichment(project)) return false;
   try {
     enrichTrainerLocations(project);
-    trainerLocationSignatures.set(project, signature);
+    trainerLocationSignatures.set(project, trainerLocationSignature(project));
+    return true;
   } catch (error) {
     console.warn("Failed to enrich trainer locations", error);
+    return false;
   }
 }
 

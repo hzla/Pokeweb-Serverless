@@ -104,29 +104,38 @@ function matchTextCapitalization(match: string, replacement: string): string {
 }
 
 export function getTextBankCount(project: ProjectState, narcName: TextNarcName): number {
-  return getTextBanks(project, narcName).length;
+  const cached = project.texts[textStateKey(narcName)];
+  const files = project.narcs[narcName]?.rawFiles;
+  if (!cached && !files) throw new Error(`Text NARC is not loaded: ${narcName}`);
+  return Math.max(cached?.length ?? 0, files?.length ?? 0);
 }
 
 export function getTextBanks(project: ProjectState, narcName: TextNarcName): Gen5TextEntry[][] {
-  const key = textStateKey(narcName);
-  const existing = project.texts[key];
-  if (existing) return existing;
-  const store = project.narcs[narcName];
-  if (!store) throw new Error(`Text NARC is not loaded: ${narcName}`);
-  const decodeBank = isGen4Project(project) ? decodeGen4TextBank : decodeGen5TextBank;
-  const decoded = store.rawFiles.map((file) => {
-    try {
-      return decodeBank(file);
-    } catch {
-      return [];
-    }
-  });
-  project.texts[key] = decoded;
-  return decoded;
+  const count = getTextBankCount(project, narcName);
+  const banks = project.texts[textStateKey(narcName)] ??= [];
+  for (let bankId = 0; bankId < count; bankId += 1) {
+    banks[bankId] ??= getTextBank(project, narcName, bankId);
+  }
+  return banks;
 }
 
 export function getTextBank(project: ProjectState, narcName: TextNarcName, bankId: number): Gen5TextEntry[] {
-  return getTextBanks(project, narcName)[bankId] ?? [];
+  const key = textStateKey(narcName);
+  const cached = project.texts[key];
+  const files = project.narcs[narcName]?.rawFiles;
+  if (!cached && !files) throw new Error(`Text NARC is not loaded: ${narcName}`);
+  if (cached?.[bankId]) return cached[bankId];
+  const file = files?.[bankId];
+  if (!file) return [];
+  const decodeBank = isGen4Project(project) ? decodeGen4TextBank : decodeGen5TextBank;
+  let bank: Gen5TextEntry[];
+  try {
+    bank = decodeBank(file);
+  } catch {
+    bank = [];
+  }
+  (project.texts[key] ??= [])[bankId] = bank;
+  return bank;
 }
 
 export function getTextBankSummaries(project: ProjectState, narcName: TextNarcName, searchText = "", ignoreCase = false): TextBankSummary[] {
@@ -226,7 +235,7 @@ function textEntriesFromSource(project: ProjectState, source: TextBankSource, fa
   if (typeof source === "number") return project.texts.messageTexts?.[source] ?? fallback;
   const merged: Gen5TextEntry[] = [];
   for (const sourceBankId of source) {
-    const sourceBank = project.texts.messageTexts?.[sourceBankId] ?? [];
+    const sourceBank = getTextBank(project, "message_texts", sourceBankId);
     sourceBank.forEach((entry, index) => {
       if (!entry) return;
       const existing = merged[index];

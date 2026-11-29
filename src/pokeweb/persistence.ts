@@ -1,6 +1,7 @@
 import { hydrateMoveEffectsSource } from "./moveEffectsModel";
 import { hydrateItemExpansionFromRom } from "./itemExpansionModel";
-import { hydrateAbilityEffectsSource } from "./abilityEffectsModel";
+import { hasInstalledAbilityRuntime, hydrateAbilityEffectsSource } from "./abilityRuntimeContext";
+import { prepareAbilityRuntimeTemplates } from "./abilityRuntimeTemplates";
 import { hydrateTrainerRosters } from "./trainerRosterModel";
 import { hydrateTrainerCustomizationSources } from "./trainerCustomizationModel";
 import { hydrateTrainerFieldConditionsSources } from "./trainerFieldConditionsModel";
@@ -31,22 +32,10 @@ import { hydrateCascadePersonalSources } from "./cascadeWhitePersonalModel";
 import { hydrateBattleLogInstallMetadata } from "./battleLogModel";
 import { isRomFsTypeChartStore, typeChartOverlayId, typeChartTableLength, typeChartTableOffset } from "./typeChartModel";
 
-const DB_NAME = "pokeweb-serverless";
-const DB_VERSION = 2;
-const PROJECT_STORE_NAME = "projects";
-const ROM_STORE_NAME = "roms";
-const ACTIVE_PROJECT_KEY = "active";
-const ACTIVE_ROM_KEY = "active";
-const ACTIVE_ROM_METADATA_KEY = "active-metadata";
+import { ACTIVE_PROJECT_KEY, ACTIVE_ROM_KEY, ACTIVE_ROM_METADATA_KEY, openDb, PROJECT_STORE_NAME, requestToPromise, ROM_STORE_NAME, transactionToPromise } from "./romDatabase";
+import { deleteRomChunks, readStoredRom, writeStoredRom, type ActiveRomMetadata } from "./romStorage";
 
-export type ActiveRomMetadata = {
-  fileName: string;
-  fairy: boolean;
-  selectedNarcs: string[];
-  idCode?: string;
-  sourceSize?: number;
-  sourceSha256?: string;
-};
+export type { ActiveRomMetadata } from "./romStorage";
 
 const projectSaveQueue = new ProjectSaveQueue<ProjectState>(persistActiveProject);
 
@@ -119,27 +108,21 @@ export async function clearActiveProject(): Promise<void> {
   try {
     const transaction = db.transaction([PROJECT_STORE_NAME, ROM_STORE_NAME], "readwrite");
     const complete = transactionToPromise(transaction);
+    const roms = transaction.objectStore(ROM_STORE_NAME);
     await Promise.all([
       requestToPromise(transaction.objectStore(PROJECT_STORE_NAME).delete(ACTIVE_PROJECT_KEY)),
-      requestToPromise(transaction.objectStore(ROM_STORE_NAME).delete(ACTIVE_ROM_KEY)),
-      requestToPromise(transaction.objectStore(ROM_STORE_NAME).delete(ACTIVE_ROM_METADATA_KEY)), complete,
+      requestToPromise(roms.delete(ACTIVE_ROM_KEY)),
+      requestToPromise(roms.delete(ACTIVE_ROM_METADATA_KEY)),
+      requestToPromise(deleteRomChunks(roms)), complete,
     ]);
   } finally { db.close(); }
 }
 
 export async function saveActiveRomBytes(bytes: Uint8Array, metadata?: ActiveRomMetadata): Promise<void> {
   releaseActiveRomBytes();
-  const db = await openDb();
-  try {
-    const transaction = db.transaction(ROM_STORE_NAME, "readwrite");
-    const complete = transactionToPromise(transaction);
-    const store = transaction.objectStore(ROM_STORE_NAME);
-    const requests = [requestToPromise(store.put(bytes, ACTIVE_ROM_KEY)), complete];
-    if (metadata) requests.push(requestToPromise(store.put(metadata, ACTIVE_ROM_METADATA_KEY)));
-    await Promise.all(requests);
-    // The bytes just written are the stored ROM; reuse them instead of reading them back.
-    keepRomBytes(bytes, JSON.stringify(metadata ?? (await storedRomMetadataOrNull())));
-  } finally { db.close(); }
+  await writeStoredRom(bytes, metadata);
+  // The bytes just written are the stored ROM; reuse them instead of reading them back.
+  keepRomBytes(bytes, JSON.stringify(metadata ?? (await storedRomMetadataOrNull())));
 }
 
 /** Reattach a missing export base without discarding the saved project's edits. */
@@ -228,7 +211,7 @@ export async function loadActiveRomBytes(): Promise<Uint8Array | undefined> {
       stamp = await storedRomStamp();
       const db = await openDb();
       try {
-        return await requestToPromise<Uint8Array | undefined>(db.transaction(ROM_STORE_NAME, "readonly").objectStore(ROM_STORE_NAME).get(ACTIVE_ROM_KEY));
+        return await readStoredRom(db.transaction(ROM_STORE_NAME, "readonly").objectStore(ROM_STORE_NAME));
       } finally {
         db.close();
       }
@@ -292,37 +275,9 @@ export function debounceProjectSave(
   return createProjectSaveScheduler(saveActiveProject, { delayMs, ...callbacks });
 }
 
-function openDb(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(PROJECT_STORE_NAME)) db.createObjectStore(PROJECT_STORE_NAME);
-      if (!db.objectStoreNames.contains(ROM_STORE_NAME)) db.createObjectStore(ROM_STORE_NAME);
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("Failed to open IndexedDB"));
-  });
-}
-
-function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error("IndexedDB request failed"));
-  });
-}
-
 /** Build only the persisted shape; the storage boundary owns serialization. */
 export function persistableProject(project: ProjectState, compactRawFiles: boolean): ProjectDocument {
   return createProjectDocument(project, compactRawFiles);
-}
-
-function transactionToPromise(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error ?? new Error("IndexedDB transaction aborted"));
-    transaction.onerror = () => reject(transaction.error ?? new Error("IndexedDB transaction failed"));
-  });
 }
 
 async function hydratePersistedProject(project: ProjectState, availableSource?: Uint8Array): Promise<void> {
@@ -344,6 +299,7 @@ async function hydratePersistedProject(project: ProjectState, availableSource?: 
   hydrateItemEffectsSource(project, rom);
   hydrateItemExpansionFromRom(project, rom);
   hydrateAbilityEffectsSource(project, rom);
+  if (hasInstalledAbilityRuntime(project)) await prepareAbilityRuntimeTemplates();
   hydrateMoveEffectsSource(project, rom);
   hydrateMastersheetFromRom(project, rom);
   if (project.session.romProfile === "boundlessBlack") {

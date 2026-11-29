@@ -52,6 +52,15 @@ export function hydrateAbilityEffectsSource(project: ProjectState, rom: Nintendo
             return;
         }
 }
+/** Inspect the staged or original DLL without resolving any battle code. */
+export function hasInstalledAbilityRuntime(project: ProjectState): boolean {
+    const source = sources.get(project);
+    const id = source?.ids.get(ABILITY_EFFECTS_DLL_PATH);
+    const bytes = project.fileSystem?.additions?.[ABILITY_EFFECTS_DLL_PATH]
+        ?? (id === undefined ? undefined : project.fileSystem?.replacements?.[id] ?? source?.files.get(ABILITY_EFFECTS_DLL_PATH));
+    return Boolean(bytes && !equalBytes(bytes, RETIRED_ABILITY_DLL));
+}
+
 /** Collect the battle code, verified handler addresses, and DLLs visible to this build or read. */
 export function getAbilityRuntimeContext(project: ProjectState) {
     if (!supportsAbilityEditor(project))

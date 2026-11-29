@@ -87,7 +87,7 @@ function archive(project: ProjectState, path: string): Uint8Array[] {
   if (!byPath) archives.set(project, byPath = new Map());
   let files = byPath.get(path);
   if (!files) {
-    const rom = new NintendoDSRom(bytes);
+    const rom = new NintendoDSRom(bytes, { fileData: "view" });
     const id = rom.filenames.idOf(path);
     if (id === undefined) throw new Error(`The ROM has no ${path}.`);
     files = new NARC(getRomFileBytes(project, rom, id)).files.map(expandNitro);

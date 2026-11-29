@@ -335,6 +335,7 @@ export function copyEncounterData(project: ProjectState, encounterId: number, so
 }
 
 export async function syncEncountersToDexHabitats(project: ProjectState): Promise<HabitatSyncResult> {
+  if (project.session.romProfile === "boundlessBlack") throw new Error("Pokédex habitat syncing is unavailable for Boundless Black.");
   if (project.session.baseRom !== "BW2") throw new Error("Dex habitats are only available for BW2 ROMs.");
   if (!project.narcs.encounters) throw new Error("Encounter data is not loaded.");
   await ensureDexHabitatStore(project);

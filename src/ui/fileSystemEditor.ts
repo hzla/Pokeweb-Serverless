@@ -2,6 +2,8 @@ import { TreeForge, TreeStyles } from "treeforge";
 import "treeforge/styles/ui.css";
 import bw2NarcInfoText from "../assets/data/bw2_narc_info.txt?raw";
 import { NintendoDSRom } from "../nds/rom";
+import { ABILITY_EFFECTS_DLL_PATH } from "../pokeweb/abilityRuntimeContext";
+import { prepareAbilityRuntimeTemplates } from "../pokeweb/abilityRuntimeTemplates";
 import { prepareArm9Download } from "../pokeweb/exportRom";
 import {
   addRomFile,
@@ -285,11 +287,25 @@ function renderDetail(
   });
 
   const importInput = root.querySelector<HTMLInputElement>("#fs-import-input");
+  const editingAbilityRuntime = ref.kind === "romFile" ? ref.fileId === rom.filenames.idOf(ABILITY_EFFECTS_DLL_PATH)
+    : ref.kind === "addedRomFile" && ref.path === ABILITY_EFFECTS_DLL_PATH;
+  const prepareRuntime = async (bytes: Uint8Array): Promise<boolean> => {
+    if (!editingAbilityRuntime || !bytes.length) return true;
+    try {
+      await prepareAbilityRuntimeTemplates();
+      return root.isConnected && root.querySelector("#fs-import-input") === importInput;
+    } catch (error) {
+      const status = root.querySelector<HTMLElement>("#file-system-status");
+      if (status) status.textContent = error instanceof Error ? error.message : String(error);
+      return false;
+    }
+  };
   root.querySelector<HTMLButtonElement>("#fs-import")?.addEventListener("click", () => importInput?.click());
   importInput?.addEventListener("change", async () => {
     const file = importInput.files?.[0];
     if (!file) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
+    if (editingAbilityRuntime && !await prepareRuntime(bytes)) return;
     if (ref.kind === "romFile") replaceRomFile(project, rom, ref.fileId, bytes);
     if (ref.kind === "narcFile") replaceNarcFile(project, rom, ref.parentFileId, ref.index, bytes);
     if (ref.kind === "addedRomFile") addRomFile(project, ref.path, bytes);
@@ -321,7 +337,8 @@ function renderDetail(
     actions.rerender();
   });
 
-  root.querySelector<HTMLButtonElement>("#fs-apply")?.addEventListener("click", () => {
+  root.querySelector<HTMLButtonElement>("#fs-apply")?.addEventListener("click", async () => {
+    if (editingAbilityRuntime && !await prepareRuntime(draftBytes)) return;
     if (ref.kind === "romFile") replaceRomFile(project, rom, ref.fileId, draftBytes.slice());
     if (ref.kind === "narcFile") replaceNarcFile(project, rom, ref.parentFileId, ref.index, draftBytes.slice());
     if (ref.kind === "addedRomFile") addRomFile(project, ref.path, draftBytes.slice());

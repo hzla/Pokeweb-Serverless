@@ -96,7 +96,7 @@ export function renderMartEditor(project: ProjectState, root: HTMLElement, onDir
 
   const select = (id: number, scroll = false) => {
     state.martId = id;
-    markSelectedRow(list, "[data-mart]", (row) => Number(row.dataset.mart) === id, scroll);
+    markSelectedRow(list, `[data-mart="${id}"]`, scroll);
     render();
     detail.scrollTop = 0;
   };

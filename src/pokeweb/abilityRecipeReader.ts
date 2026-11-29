@@ -150,7 +150,7 @@ const runtimeVersionMarkers = [
     ["PokewebAbilityDispatchVersion", 2, 2],
 ] as const;
 
-export function inspectAbilityEffects(project: ProjectState): {
+export function inspectAbilityEffects(project: ProjectState, { verifyFreshInstall = true } = {}): {
     editable: boolean;
     message: string;
     rules: Map<number, AbilityRuleSet>;
@@ -158,10 +158,11 @@ export function inspectAbilityEffects(project: ProjectState): {
 } {
     try {
         const c = getAbilityRuntimeContext(project), rules = readVerifiedAbilityRules(c);
-        if (!rules.size)
-            buildAbilityDll(c, new Map([[1, validateAbilityRule(EMPTY_ABILITY_RULE)]]));
         const bytes = c.files.get(ABILITY_EFFECTS_DLL_PATH);
-        const metadata = bytes && !equalBytes(bytes, RETIRED_ABILITY_DLL) ? parseRpm(bytes, { allowedMagics: ["DLXF"] }).metadata : undefined;
+        const installed = bytes && !equalBytes(bytes, RETIRED_ABILITY_DLL);
+        if (!rules.size && (installed || verifyFreshInstall))
+            buildAbilityDll(c, new Map([[1, validateAbilityRule(EMPTY_ABILITY_RULE)]]));
+        const metadata = installed ? parseRpm(bytes, { allowedMagics: ["DLXF"] }).metadata : undefined;
         const runtimeVersion = metadata
             ? runtimeVersionMarkers.find(([key, value]) => metadata[key] === value)?.[2] ?? 1
             : undefined;

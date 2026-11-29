@@ -21,6 +21,7 @@ import {
 const tutorMoveInstallations = new WeakMap<HTMLElement, { controller: AbortController; disconnectIcons: () => void }>();
 
 export function renderTutorMoveEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void): void {
+  const editAssignments = project.session.romProfile !== "boundlessBlack";
   const previous = tutorMoveInstallations.get(root);
   previous?.controller.abort();
   previous?.disconnectIcons();
@@ -35,13 +36,13 @@ export function renderTutorMoveEditor(project: ProjectState, root: HTMLElement, 
           <div class="filter-title">Tutor Moves</div>
           <input class="filter-input" id="search-text" placeholder="Search tutors or moves"/>
           <button class="btn -default" id="search-text-btn" type="button">Search</button>
-          ${pledgeRows ? "" : `<div class="handler-status">Pledge tutor editing is unavailable for these overlays.</div>`}
+          ${editAssignments && !pledgeRows ? `<div class="handler-status">Pledge tutor editing is unavailable for these overlays.</div>` : ""}
           <div class="handler-status" id="tutor-move-status"></div>
         </aside>
         <main class="pokemon-list spreadsheet tutor-move-list" id="tutor-moves">
-          <datalist id="tutor-move-names">
+          ${editAssignments ? `<datalist id="tutor-move-names">
             ${(project.texts.banks.moves ?? []).map((name, id) => `<option value="${escapeHtml(name)}">${id}</option>`).join("")}
-          </datalist>
+          </datalist>` : ""}
           <div class="expanded-field field-header">
             <div class="expanded-field-main">
               <div class="tutor-row-index">#</div>
@@ -53,7 +54,7 @@ export function renderTutorMoveEditor(project: ProjectState, root: HTMLElement, 
               <div class="tutor-compatibility-column">Compatibility</div>
             </div>
           </div>
-          ${[...(pledgeRows ?? []), ...shardRows].map(renderRow).join("")}
+          ${[...(pledgeRows ?? []), ...shardRows].map((row) => renderRow(row, editAssignments)).join("")}
         </main>
       `;
       attach(root, project, rows, onDirty);
@@ -209,7 +210,7 @@ function attach(root: HTMLElement, project: ProjectState, rows: TutorEditorRow[]
   runFilter();
 }
 
-function renderRow(row: TutorEditorRow): string {
+function renderRow(row: TutorEditorRow, editAssignment: boolean): string {
   const slot = row.group === "pledge" ? row.slot : String(row.groupOffset + 1);
   return `
     <div class="expanded-field filterable tutor-move-row" data-index="${row.rowIndex}" data-move-id="${row.moveId}">
@@ -218,13 +219,13 @@ function renderRow(row: TutorEditorRow): string {
         <div class="tutor-group">${escapeHtml(row.groupLabel)}</div>
         <div class="tutor-slot">${slot}</div>
         <div class="tutor-move">
-          <input data-tutor-move-field="move" list="tutor-move-names" value="${escapeHtml(row.moveName)}" aria-label="${escapeHtml(row.groupLabel)} ${slot} move">
+          ${editAssignment ? `<input data-tutor-move-field="move" list="tutor-move-names" value="${escapeHtml(row.moveName)}" aria-label="${escapeHtml(row.groupLabel)} ${slot} move">` : escapeHtml(row.moveName)}
         </div>
         <div class="tutor-cost">
-          ${row.group === "pledge" ? "—" : `<input data-tutor-move-field="shardCost" inputmode="numeric" value="${row.shardCost}" aria-label="Tutor row ${row.rowIndex} shard cost">`}
+          ${row.group === "pledge" ? "—" : editAssignment ? `<input data-tutor-move-field="shardCost" inputmode="numeric" value="${row.shardCost}" aria-label="Tutor row ${row.rowIndex} shard cost">` : row.shardCost}
         </div>
         <div class="tutor-index">
-          ${row.group === "pledge" ? "—" : `<input data-tutor-move-field="displayIndex" inputmode="numeric" value="${row.displayIndex}" aria-label="Tutor row ${row.rowIndex} index">`}
+          ${row.group === "pledge" ? "—" : editAssignment ? `<input data-tutor-move-field="displayIndex" inputmode="numeric" value="${row.displayIndex}" aria-label="Tutor row ${row.rowIndex} index">` : row.displayIndex}
         </div>
         <div class="tutor-compatibility-column">
           <button

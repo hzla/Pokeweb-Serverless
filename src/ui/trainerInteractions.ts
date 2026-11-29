@@ -133,7 +133,7 @@ export function attachTrainerDetail(
   };
 
   const render = () => {
-    const scrollTop = detail.scrollTop;
+    const scrollTop = detail.firstElementChild ? detail.scrollTop : 0;
     const current = view();
     selection.roster = current.key;
     const trainer = current.record;
@@ -143,7 +143,7 @@ export function attachTrainerDetail(
     ensureRosterLists(project, detail);
     installDialoguePreview();
     refreshMarks();
-    detail.scrollTop = scrollTop;
+    if (scrollTop) detail.scrollTop = scrollTop;
   };
 
   /** Re-render the strip and slot editor after a structural party change. */
@@ -321,7 +321,7 @@ export function attachTrainerDetail(
     if (!section) return;
     const trainer = getTrainerRecord(project, trainerId(), { includeTexts: true });
     const openUnused = section.querySelector<HTMLDetailsElement>(".td-unused")?.open ?? false;
-    section.innerHTML = renderTrainerDialogue(trainer.texts);
+    section.innerHTML = renderTrainerDialogue(project, trainer.texts);
     section.querySelectorAll<HTMLTextAreaElement>("textarea.tx-input").forEach(installGameTextEditor);
     const unused = section.querySelector<HTMLDetailsElement>(".td-unused");
     if (unused) unused.open = openUnused;

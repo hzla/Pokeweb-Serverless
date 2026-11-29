@@ -258,7 +258,7 @@ export function renderHeaderEditor(project: ProjectState, root: HTMLElement, opt
       if (subtitle) subtitle.textContent = headerSubtitle(row, gen4);
     };
     attachHeaderInteractions(host, project, { onDirty });
-    if (!gen4) initializeHeaderBattleEnvironmentEditors(host, project, onDirty);
+    if (!gen4 && project.session.romProfile !== "boundlessBlack") initializeHeaderBattleEnvironmentEditors(host, project, onDirty);
     host.addEventListener("click", (event) => {
       const link = (event.target as Element).closest<HTMLElement>("[data-open-ref]");
       if (!link || link.getAttribute("aria-disabled") === "true") return;
@@ -333,6 +333,7 @@ function headerSubtitle(row: HeaderRow, gen4: boolean): string {
 }
 
 function renderHeaderDetail(project: ProjectState, rowId: number, row: HeaderRow, options: HeaderEditorOptions, gen4: boolean): string {
+  const editBattleEnvironment = project.session.romProfile !== "boundlessBlack";
   return `
     <article class="filterable hd-card" data-index="${rowId}">
       <header class="hd-head">
@@ -351,7 +352,7 @@ function renderHeaderDetail(project: ProjectState, rowId: number, row: HeaderRow
               </div>
             </div>
           </section>
-          ${headerDetailSectionsFor(project).map((section) => renderHeaderDetailSection(rowId, row, section.title, section.items)).join("")}
+          ${headerDetailSectionsFor(project).map((section) => renderHeaderDetailSection(rowId, row, section, editBattleEnvironment)).join("")}
         </div>
       </div>
     </article>
@@ -390,20 +391,20 @@ function headerSectionKey(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "");
 }
 
-function renderHeaderDetailSection(rowId: number, row: HeaderRow, title: string, items: readonly HeaderDetailItem[]): string {
+function renderHeaderDetailSection(rowId: number, row: HeaderRow, { title, items }: HeaderDetailSection, editBattleEnvironment: boolean): string {
   return `
     <section class="header-detail-section" data-section="${headerSectionKey(title)}">
       <div class="header-detail-section-title">${escapeHtml(title)}</div>
       <div class="header-detail-section-fields">
-        ${items.map((item) => renderHeaderDetailItem(rowId, row, item)).join("")}
+        ${items.map((item) => renderHeaderDetailItem(rowId, row, item, editBattleEnvironment)).join("")}
       </div>
     </section>
   `;
 }
 
-function renderHeaderDetailItem(rowId: number, row: HeaderRow, item: HeaderDetailItem): string {
-  if (item.kind === "battleEnvironment") return renderHeaderBattleEnvironmentCard(rowId, row);
-  if (item.kind === "packed") return renderHeaderPackedField(row, item.field);
+function renderHeaderDetailItem(rowId: number, row: HeaderRow, item: HeaderDetailItem, editBattleEnvironment: boolean): string {
+  if (item.kind === "battleEnvironment") return editBattleEnvironment ? renderHeaderBattleEnvironmentCard(rowId, row) : "";
+  if (item.kind === "packed") return renderHeaderPackedField(row, item.field, editBattleEnvironment);
 
   const max = item.max ?? headerFieldMax(item.field) ?? 65535;
   const value = row[item.field] ?? "";
@@ -418,7 +419,7 @@ function renderHeaderDetailItem(rowId: number, row: HeaderRow, item: HeaderDetai
   `;
 }
 
-function renderHeaderPackedField(row: HeaderRow, fieldName: string): string {
+function renderHeaderPackedField(row: HeaderRow, fieldName: string, editBattleEnvironment: boolean): string {
   const packed = HEADER_PACKED_FIELDS[fieldName];
   if (!packed) return "";
 
@@ -435,7 +436,7 @@ function renderHeaderPackedField(row: HeaderRow, fieldName: string): string {
           </label>
         `;
       }
-      if (fieldName === "map_behavior" && part.key === "battle_bg_type") {
+      if (editBattleEnvironment && fieldName === "map_behavior" && part.key === "battle_bg_type") {
         return `
           <label class="header-flag-number -battle-environment-type">
             <span>${escapeHtml(part.label)}</span>

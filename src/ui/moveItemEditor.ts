@@ -19,6 +19,7 @@ import { getMoveTextInfo, hasMoveTextBanks, type MoveTextInfo, type MoveTextLine
 import { descriptionPreviewMarkup } from "./lazyDescriptionPreview";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
+import { attachListArrows, markSelectedRow } from "./detailFields";
 import { attachMoveInteractions, installMoveEditableFields, installMoveTextFields, type MoveOptions } from "./moveItemInteractions";
 import "../styles/moveData.css";
 import { publicAsset } from "../assetUrl";
@@ -142,12 +143,7 @@ export function renderMoveEditor(
     selection.moveId = moveId;
     detail.innerHTML = renderMoveDetail(project, moveId);
     installMoveEditableFields(detail, project, options);
-    list.querySelectorAll<HTMLElement>("[data-move-row]").forEach((row) => {
-      const active = Number(row.dataset.moveRow) === moveId;
-      row.classList.toggle("is-selected", active);
-      row.setAttribute("aria-selected", String(active));
-      if (active && focusList) row.scrollIntoView({ block: "nearest" });
-    });
+    markSelectedRow(list, `[data-move-row="${moveId}"]`, focusList);
     showTab(selection.tab);
   };
 
@@ -155,14 +151,7 @@ export function renderMoveEditor(
     const row = (event.target as HTMLElement).closest<HTMLElement>("[data-move-row]");
     if (row) select(Number(row.dataset.moveRow));
   });
-  list.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const rows = [...list.querySelectorAll<HTMLElement>("[data-move-row]")].filter((row) => row.style.display !== "none");
-    const index = rows.findIndex((row) => Number(row.dataset.moveRow) === selection.moveId);
-    const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)))];
-    if (next) select(Number(next.dataset.moveRow), true);
-  });
+  attachListArrows(list, "[data-move-row]", (row) => select(Number(row.dataset.moveRow), true));
   detail.addEventListener("click", (event) => {
     const tab = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-move-tab]");
     if (tab) showTab(tab.dataset.moveTab as MoveDetailTab);
@@ -182,7 +171,7 @@ export function renderMoveEditor(
     root.querySelectorAll<HTMLDetailsElement>(".md-filter[open]").forEach((filter) => { if (!filter.contains(event.target as Node)) filter.open = false; });
   });
 
-  select(selection.moveId, true);
+  select(selection.moveId, selection.moveId !== Math.min(1, moveCount - 1));
   attachMoveInteractions(root, project, options);
   installMoveRuntimeUpdate(actions, project, runtimeChanged);
   installAbilityRuntimeUpdate(actions, project, runtimeChanged);

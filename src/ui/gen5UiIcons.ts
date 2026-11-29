@@ -1,6 +1,5 @@
 import { CATEGORIES, typeNamesForProject } from "../pokeweb/constants";
 import { categoryIconImage, ensureGen5RomBytes, gen5UiImageUrl, genderIconImage, hasGen5RomBytes, statusIconImage, tmDiscImage, typeIconImage } from "../pokeweb/gen5UiImages";
-import { menuLabelUrl } from "../pokeweb/gen5MenuFont";
 import type { ProjectState } from "../pokeweb/projectStore";
 
 /**
@@ -9,8 +8,7 @@ import type { ProjectState } from "../pokeweb/projectStore";
  * category labels (`.move-cat`, the category filter buttons), wherever pages render them, and a TM disc in the TMs
  * type's colour beside each TM and HM number. The text stays in the element for search, copying and screen readers;
  * the stylesheet shows the icon instead. Editable type pickers show their text again while focused. A ROM without an
- * icon keeps the plain plate. The homepage's menu options get their labels drawn in the game's own font, which is
- * baked in (gen5MenuFont.ts) since the homepage only shows when no ROM is loaded.
+ * icon keeps the plain plate.
  */
 
 /** Elements that show a type, and the type name each shows. */
@@ -58,7 +56,6 @@ export function attachGen5UiIcons(root: HTMLElement, currentProject: () => Proje
 
   const scan = () => {
     scheduled = false;
-    scanMenuLabels();
     const project = currentProject();
     if (!project) return;
     if (!hasGen5RomBytes(project)) {
@@ -107,22 +104,6 @@ export function attachGen5UiIcons(root: HTMLElement, currentProject: () => Proje
           : undefined;
       if (!draw) continue;
       void gen5UiImageUrl(project, label, draw).then((url) => apply(element, url, label));
-    }
-  };
-
-  /** The main menu's options, in capitals as the game prints them. Needs no ROM. */
-  const scanMenuLabels = () => {
-    for (const element of root.querySelectorAll<HTMLElement>(".upload-page .home-tab")) {
-      const label = element.textContent?.trim().toUpperCase() ?? "";
-      if (element.dataset.g5Label === label) continue;
-      element.dataset.g5Label = label;
-      void menuLabelUrl(label).then((image) => {
-        if (!image || element.dataset.g5Label !== label) return;
-        element.style.setProperty("--g5-label", `url("${image.url}")`);
-        element.style.setProperty("--g5-label-w", `${image.width * 2}px`);
-        element.style.setProperty("--g5-label-h", `${image.height * 2}px`);
-        element.classList.add("-g5-label");
-      });
     }
   };
 
