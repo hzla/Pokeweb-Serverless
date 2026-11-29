@@ -2,6 +2,7 @@ import { publicAsset } from "../assetUrl";
 import grassIcon from "../assets/svgs/grass.svg?raw";
 import waterIcon from "../assets/svgs/water.svg?raw";
 import { ENCOUNTER_SEASONS, isGen4Project } from "../pokeweb/constants";
+import { supportsDexAreas } from "../pokeweb/dexAreaModel";
 import {
   copyEncounterData,
   copyEncounterSeason,
@@ -190,9 +191,10 @@ export function renderEncounterEditor(project: ProjectState, root: HTMLElement, 
 
   const select = (id: number, scroll = false) => {
     state.encounterId = id;
-    markSelectedRow(list, "[data-area]", (row) => Number(row.dataset.area) === id, scroll);
+    markSelectedRow(list, `[data-area="${id}"]`, scroll);
+    const hadDetail = Boolean(detail.firstElementChild);
     render();
-    detail.scrollTop = 0;
+    if (hadDetail) detail.scrollTop = 0;
   };
 
   detail.addEventListener("click", (event) => {
@@ -255,8 +257,8 @@ export function renderEncounterEditor(project: ProjectState, root: HTMLElement, 
     render();
   }, onDirty);
 
-  filter();
-  select(state.encounterId, true);
+  if (state.filter !== "all" || state.search.trim()) filter();
+  select(state.encounterId, state.encounterId !== 0);
 }
 
 function renderPageActions(
@@ -279,7 +281,7 @@ function renderPageActions(
       </div>
     </details>
     ${project.session.baseRom === "BW2" ? `<button class="btn" type="button" data-sync-habitats title="Rebuild the Pokédex habitat list from these encounters">Sync dex habitats</button>` : ""}
-    ${project.session.baseVersion === "B2" || project.session.baseVersion === "W2" ? dexAreaSyncButton() : ""}
+    ${supportsDexAreas(project) ? dexAreaSyncButton() : ""}
   `;
   bindDexAreaSync(project, pageActions, onDirty);
   const copy = pageActions.querySelector<HTMLDetailsElement>(".en-copy")!;
@@ -407,12 +409,24 @@ function miniIcon(slug: string, name: string): string {
 
 /** True when all four seasons hold the same encounter data. */
 function seasonsIdentical(encounter: EncounterRecord): boolean {
-  const bySeason = ENCOUNTER_SEASONS.map((season) => Object.entries(encounter.raw)
-    .filter(([key]) => key.startsWith(`${season}_`))
-    .map(([key, value]) => `${key.slice(season.length + 1)}=${value}`)
-    .sort()
-    .join(","));
-  return bySeason.every((value) => value === bySeason[0]);
+  const { raw } = encounter;
+  for (const key in raw) {
+    const separator = key.indexOf("_");
+    if (separator < 0) continue;
+    const suffix = key.slice(separator);
+    const value = raw[key];
+    switch (key.slice(0, separator)) {
+      case "spring":
+        if (raw[`summer${suffix}`] !== value || raw[`fall${suffix}`] !== value || raw[`winter${suffix}`] !== value) return false;
+        break;
+      case "summer":
+      case "fall":
+      case "winter":
+        if (raw[`spring${suffix}`] !== value) return false;
+        break;
+    }
+  }
+  return true;
 }
 
 // ---------- Detail ----------

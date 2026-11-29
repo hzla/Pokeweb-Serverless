@@ -149,7 +149,7 @@ export function renderItemEditor(project: ProjectState, root: HTMLElement, onDir
 
   const select = (id: number, scroll = false) => {
     state.itemId = id;
-    markSelectedRow(list, "[data-item]", (row) => Number(row.dataset.item) === id, scroll);
+    markSelectedRow(list, `[data-item="${id}"]`, scroll);
     render();
     detail.scrollTop = 0;
   };

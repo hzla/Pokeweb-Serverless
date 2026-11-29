@@ -1,7 +1,8 @@
 import { hydrateSpeciesExpansion } from "./speciesExpansionIds";
 import { hydrateItemExpansionFromRom } from "./itemExpansionModel";
 import { hydrateMoveEffectsSource } from "./moveEffectsModel";
-import { hydrateAbilityEffectsSource } from "./abilityEffectsModel";
+import { hasInstalledAbilityRuntime, hydrateAbilityEffectsSource } from "./abilityRuntimeContext";
+import { prepareAbilityRuntimeTemplates } from "./abilityRuntimeTemplates";
 import { hydrateTrainerRosters } from "./trainerRosterModel";
 import { loadTrainerClassBattleMusic } from "./trainerClassBattleMusic";
 import { hydrateTrainerCustomizationSources } from "./trainerCustomizationModel";
@@ -164,6 +165,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
     hydrateNaturePaletteRuntime(project, rom);
     hydrateItemEffectsSource(project, rom);
     hydrateAbilityEffectsSource(project, rom);
+    if (hasInstalledAbilityRuntime(project)) await prepareAbilityRuntimeTemplates();
     hydrateMoveEffectsSource(project, rom);
     hydrateFlyDestinationsFromRom(project, rom);
   }

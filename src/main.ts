@@ -1,6 +1,6 @@
 import { publicAsset } from "./assetUrl";
-import { supportsAbilityEditor } from "./pokeweb/abilityEffectsModel";
-import { renderAbilityEditor } from "./ui/abilityEditor";
+import { supportsAbilityEditor } from "./pokeweb/abilityRuntimeContext";
+import { prepareAbilityRuntimeTemplates } from "./pokeweb/abilityRuntimeTemplates";
 import "./styles/flagReference.css";
 import { renderFlagReference } from "./ui/flagReference";
 import { supportsObedienceCaps } from "./pokeweb/obedienceCapsModel";
@@ -38,7 +38,7 @@ import { renderMatrixEditor, stopMatrixEditor } from "./ui/matrixEditor";
 import { canUseMatrixEditor, loadMatrixEditorData } from "./pokeweb/matrixModel";
 import type { Map3dMatrixCell } from "./pokeweb/map3dModel";
 import { canOpenMapStudio } from "./pokeweb/mapStudioAccess";
-import { applyAiFeaturesParam, canUseAiFeatures } from "./pokeweb/aiFeatureAccess";
+import { canUseAiFeatures } from "./pokeweb/aiFeatureAccess";
 import "./styles/legacyPokemonSprites.css";
 import "./styles/legacyStarters.css";
 import "./styles/fileSystem.css";
@@ -65,10 +65,9 @@ import "./styles/musicEditor.css";
 import "./styles/titleScreen.css";
 import "./styles/inlineStatus.css";
 
-import { MANDATORY_NARCS, SELECTABLE_NARCS, isGen4Project, isGen5Project, type BaseVersion, type NarcName } from "./pokeweb/constants";
+import { isGen4Project, isGen5Project, type BaseVersion, type NarcName } from "./pokeweb/constants";
 import { NARC } from "./nds/narc";
 import { NintendoDSRom } from "./nds/rom";
-import { generateChangelogFromRomFiles, type ChangelogResult } from "./pokeweb/changelogModel";
 import { ensureActionChangelog, renderActionChangelogText, resetActionChangelog } from "./pokeweb/actionChangelog";
 import { exportModifiedRom } from "./pokeweb/exportRom";
 import { createExportDebugReport } from "./pokeweb/exportDebugReport";
@@ -76,7 +75,7 @@ import { showExportFailureDialog } from "./ui/exportFailureDialog";
 import { projectEditSession } from "./pokeweb/editSession";
 import { parseHeaders } from "./pokeweb/headerModel";
 import { installIntegrationConsoleApi } from "./pokeweb/integrationConsole";
-import { canUseLocalRomBridge, pickLocalRomFile, readDevRomFile, readLocalRomFile, readStoredLocalRomPath, rememberLocalRomPath, type LocalRomFile } from "./pokeweb/localRomBridge";
+import { canUseLocalRomBridge, readDevRomFile, readLocalRomFile, readStoredLocalRomPath, rememberLocalRomPath } from "./pokeweb/localRomBridge";
 import { prepareBw2ScriptOverlayContext } from "./pokeweb/bw2ScriptOverlayContext";
 import { loadProjectFromRomBytes, loadProjectFromRomFile } from "./pokeweb/loader";
 import { moveEffectHandlerOverlayId } from "./pokeweb/moveEffectHandlerModel";
@@ -88,9 +87,6 @@ import { openTestBattleEmulator, openTitleScreenEmulator } from "./pokeweb/testB
 import { buildMoveTestBattleDownloads, buildQuickLaunchDownloads, buildTestBattleDownloads } from "./pokeweb/testBattle";
 import { buildOverworldTestWarpDownloads, type OverworldTestWarpSelection } from "./pokeweb/testOverworldWarp";
 import { renderDebugNarcs } from "./ui/debugNarcs";
-import { renderCodeInjectionEditor } from "./ui/codeInjectionEditor";
-import { renderBw2ScriptEditor, stopBw2ScriptEditor } from "./ui/bw2ScriptEditor";
-import { renderFollowingPokemonEditor } from "./ui/followingPokemonEditor";
 import { renderMusicEditor } from "./ui/musicEditor";
 import { renderFileSystemEditor } from "./ui/fileSystemEditor";
 import { renderHeaderEditor } from "./ui/headerEditor";
@@ -131,23 +127,19 @@ import { renderMastersheetEditor } from "./ui/mastersheetEditor";
 import { listenForMastersheet } from "./pokeweb/mastersheetSync";
 import { setMastersheetMarkdown } from "./pokeweb/mastersheetModel";
 import { renderRandomizerEditor } from "./ui/randomizerEditor";
-import { repairReasonLabel, repairRomNarcs, romHeaderRepairReasonLabel, type RomRepairResult } from "./pokeweb/romRepairModel";
-import { attachDsiRomRepairCard, renderDsiRomRepairCard } from "./ui/dsiRomRepair";
 import {
-  clearChangelogTabs as clearSharedChangelogTabs,
   downloadTextFile as downloadSharedTextFile,
   renderActionChangelogPage,
 } from "./ui/changelogView";
-import { escapeHtml } from "./ui/dom";
-import { attachHomeTabs, homeTabFromHash, homeTabOrDefault, homeTabUrl, type HomeTab } from "./ui/homeTabs";
-import { attachTranslationCard, renderTranslationCard } from "./ui/translation";
-import { exportChangelogPdf, exportChangelogText, attachChangelogNarcPicker, renderChangelogGenerator, renderGeneratedChangelog, selectedChangelogNarcsFromPicker } from "./ui/changelogGenerator";
+import { bytesBlob, downloadBlob, escapeHtml } from "./ui/dom";
+import { DISCORD_INVITE_URL, NARC_LABELS, renderHome, type UploadSource } from "./ui/homeEditor";
+import { showRomLoadProgressOverlay, waitForNextPaint } from "./ui/romLoadProgress";
+import { homeTabFromHash, homeTabOrDefault, homeTabUrl, type HomeTab } from "./ui/homeTabs";
 // Loaded last so the shared Unova controls win over every legacy stylesheet.
 import "./styles/unova.css";
 // Experimental Gen 5 theme (gen5-ui branch): re-skins the Unova controls, so it loads after them.
 import "./styles/gen5Theme.css";
 import { attachGen5UiIcons } from "./ui/gen5UiIcons";
-import { attachGen5ButtonRoles } from "./ui/gen5ButtonRoles";
 
 type AppRoute =
   | "upload"
@@ -247,13 +239,6 @@ type SaveFilePickerOptionsLike = {
     accept: Record<string, string[]>;
   }>;
 };
-type RomLoadProgressOverlay = {
-  setStage: (message: string) => void;
-  setError: (message: string) => void;
-  finish: (message?: string) => void;
-  close: () => void;
-};
-const DISCORD_INVITE_URL = "https://discord.gg/HqhxCgzXEu";
 const ROUTE_KEY = "pokeweb-serverless-route";
 const OVERWORLD_ROUTE_KEY = "pokeweb-serverless-overworld-id";
 const MOVE_ANIMATION_ROUTE_KEY = "pokeweb-serverless-move-animation-id";
@@ -261,25 +246,6 @@ const PWAN_ANIMATION_ROUTE_KEY = "pokeweb-serverless-pwan-animation-species-id";
 const TRAINER_SPRITE_ROUTE_KEY = "pokeweb-serverless-trainer-sprite-class-id";
 const HIDE_EXPORT_CHANGELOG_PROMPT_KEY = "pokeweb-hide-export-changelog-prompt";
 const CODEX_DEV_MODE = import.meta.env.MODE === "codex-dev";
-
-const ROM_LOAD_STAGE_PROGRESS: Array<[message: string, percent: number]> = [
-  ["Starting ROM load", 4],
-  ["Reading ROM file", 12],
-  ["Decompressing ARM9", 22],
-  ["Extracting Gen 4 NARCs", 38],
-  ["Extracting header NARCs", 34],
-  ["Decoding Gen 4 message banks", 56],
-  ["Decoding message banks", 48],
-  ["Extracting editor NARCs", 64],
-  ["Extracting overlays", 76],
-  ["Indexing trainer metadata", 84],
-  ["Parsing Gen 4 headers", 90],
-  ["Parsing headers", 90],
-  ["Parsing TM table", 95],
-  ["Saving project in browser storage", 98],
-  ["Opening editor", 100],
-  ["ROM loaded", 100],
-];
 
 const APP_ROUTES: AppRoute[] = [
   "upload",
@@ -406,103 +372,6 @@ const EDITOR_REQUIREMENTS: Record<
   infoText: ["message_texts"],
 };
 
-const NARC_LABELS: Partial<Record<NarcName, string>> = {
-  headers: "Headers",
-  town_map: "Town Map Areas",
-  town_map_graphics: "Town Map Graphics",
-  town_map_habitat_graphics: "Town Map Habitat Graphics",
-  message_texts: "Message Text",
-  story_texts: "Story Text",
-  scripts: "Scripts",
-  personal: "Personal Data",
-  move_spas: "Move SPAs",
-  maps: "Map Layouts",
-  area_data: "Area Data",
-  map_textures: "Map Textures",
-  matrix: "Matrices",
-  overworlds: "Overworlds",
-  ow_sprites: "Overworld Sprites",
-  learnsets: "Learnsets",
-  evolutions: "Evolutions",
-  egg_moves: "Egg Moves",
-  moves: "Moves",
-  move_animations: "Move Animations",
-  battle_animations: "Battle Animations",
-  items: "Items",
-  trtext_table: "Trainer Text Table",
-  trtext_offsets: "Trainer Text Offsets",
-  trdata: "Trainer Data",
-  trpok: "Trainer Pokemon",
-  trainer_sprites: "Trainer Sprites",
-  trainer_back_sprites: "Player Back Sprites",
-  encounters: "Encounters",
-  marts: "Marts",
-  mart_counts: "Mart Counts",
-  grottos: "Hidden Grottoes",
-  habitats: "Dex Habitats",
-  tutor_moves: "Tutor Moves",
-  type_chart: "Type Chart",
-  starter_sprites: "Starter Sprites",
-  pokemon_sprites: "Pokemon Sprites",
-  pokemon_icons: "Pokemon Icons",
-  ingame_trades: "In-game Trades (Scripted Pokemon)",
-  subway_sets: "Battle Subway Sets",
-  subway_trainers: "Battle Subway Trainers",
-  pwt_trainer_table: "PWT Trainers",
-  pwt_regular_leads: "PWT Regular Lead Pokemon",
-  pwt_regular_rosters: "PWT Regular Rosters",
-  pwt_sets_0: "PWT Regular Sets",
-  pwt_sets_3: "PWT Leaders Sets",
-  pwt_sets_6: "PWT Masters Sets",
-  pwt_sets_7: "PWT Rental Pokemon",
-  pwt_map_1: "PWT Leaders Lead Pokemon",
-  pwt_map_2: "PWT Leaders Rosters",
-  pwt_tr1: "PWT Masters Lead Pokemon",
-  pwt_tr6: "PWT Masters Rosters",
-  regulations: "Battle Regulations",
-  wbt_sets: "Black Tower / White Treehollow Sets",
-  wbt_trainers: "Black Tower / White Treehollow Trainers",
-  wbt_area_pools: "Black Tower / White Treehollow Area Pools",
-};
-
-type NarcLoadSection = {
-  title: string;
-  names: NarcName[];
-  toggleable?: boolean;
-};
-
-const NARC_LOAD_SECTIONS: NarcLoadSection[] = [
-  { title: "Required", names: [...MANDATORY_NARCS] },
-  { title: "Sprites", names: ["pokemon_sprites", "pokemon_icons", "starter_sprites", "ow_sprites"], toggleable: true },
-  { title: "Moves", names: ["moves", "tutor_moves", "move_animations", "battle_animations", "move_spas"], toggleable: true },
-  { title: "Pokemon", names: ["personal", "learnsets", "evolutions", "egg_moves", "habitats", "ingame_trades"], toggleable: true },
-  { title: "Trainers", names: ["trdata", "trpok", "trtext_table", "trtext_offsets", "trainer_sprites", "trainer_back_sprites"], toggleable: true },
-  {
-    title: "Battle Facilities",
-    names: [
-      "subway_sets",
-      "subway_trainers",
-      "pwt_trainer_table",
-      "pwt_regular_leads",
-      "pwt_regular_rosters",
-      "pwt_sets_0",
-      "pwt_sets_3",
-      "pwt_sets_6",
-      "pwt_sets_7",
-      "pwt_map_1",
-      "pwt_map_2",
-      "pwt_tr1",
-      "pwt_tr6",
-      "regulations",
-      "wbt_sets",
-      "wbt_trainers",
-      "wbt_area_pools",
-    ],
-    toggleable: true,
-  },
-  { title: "Maps", names: ["maps", "matrix", "area_data", "map_textures"], toggleable: true },
-];
-
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) throw new Error("Missing app element");
 const appRoot = app;
@@ -512,11 +381,9 @@ const defaultDocumentTitle = document.title;
 
 let project: ProjectState | undefined;
 // Gen 5 theme: the ROM's type and move category icons in every type plate and category label.
-attachGen5UiIcons(document.body, () => project);
-attachGen5ButtonRoles(document.body);
 let route: AppRoute = "upload";
 let activeHomeTab: HomeTab = "upload";
-let homeTabs: ReturnType<typeof attachHomeTabs> | undefined;
+let homeTabs: ReturnType<typeof renderHome> | undefined;
 let activeOverworldId: number | undefined;
 let activeOverworldHeaderId: number | undefined;
 /** The overworld last open, which the Overworlds tab returns to from the other tabs. */
@@ -578,18 +445,46 @@ async function finishActiveProjectSaves(): Promise<void> {
   scheduleSave.cancel(project);
 }
 
-installIntegrationConsoleApi(
-  () => project,
-  () => {
-    dirty = true;
-    if (project) scheduleSave(project);
-    renderDirtyIndicator();
-  },
-);
+let editorStarted = false;
 
-applyAiFeaturesParam();
-installQuickLaunchHotkey();
-void boot();
+function activateEditor(): void {
+  if (editorStarted) return;
+  editorStarted = true;
+  attachGen5UiIcons(document.body, () => project);
+  installIntegrationConsoleApi(
+    () => project,
+    () => {
+      dirty = true;
+      if (project) scheduleSave(project);
+      renderDirtyIndicator();
+    },
+  );
+
+  installQuickLaunchHotkey();
+  // The Mastersheet Viewer saves sheets edited there; keep this tab's copy current so its next save keeps them.
+  listenForMastersheet((markdown) => {
+    if (!project) return;
+    setMastersheetMarkdown(project, markdown);
+    if (route === "mastersheet") renderApp();
+  });
+
+  window.addEventListener("popstate", (event) => {
+    const nextState = routeStateFromHistory(event.state) ?? routeStateFromUrl() ?? routeStateFromStorage();
+    if (route === "upload" && nextState.route === "upload" && homeTabs) {
+      activeHomeTab = homeTabOrDefault(nextState.homeTab);
+      if (!(project && !hasExportBase && activeHomeTab === "upload")) {
+        homeTabs.select(activeHomeTab);
+        return;
+      }
+    }
+    applyRouteState(nextState, { fromHistory: true });
+  });
+
+  window.addEventListener("focus", checkCurrentSourceRom);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) checkCurrentSourceRom();
+  });
+}
 
 function installQuickLaunchHotkey(): void {
   document.addEventListener("keydown", (event) => {
@@ -606,7 +501,8 @@ function installQuickLaunchHotkey(): void {
   }, { capture: true });
 }
 
-async function boot(): Promise<void> {
+export async function startEditor(): Promise<void> {
+  activateEditor();
   if (CODEX_DEV_MODE) {
     renderCodexDevBootStatus("Loading clean development ROM...");
     try {
@@ -630,12 +526,6 @@ async function boot(): Promise<void> {
   if (project && hasExportBase) {
     hydrateProject(project);
   }
-  // The Mastersheet Viewer saves sheets edited there; keep this tab's copy current so its next save keeps them.
-  listenForMastersheet((markdown) => {
-    if (!project) return;
-    setMastersheetMarkdown(project, markdown);
-    if (route === "mastersheet") renderApp();
-  });
   const initialState = routeStateFromUrl() ?? routeStateFromStorage();
   activeHomeTab = homeTabOrDefault(initialState.homeTab);
   activeOverworldId = initialState.overworldId;
@@ -730,23 +620,6 @@ function renderProjectRestoreError(error: unknown): void {
   appRoot.querySelector("#retry-project-restore")?.addEventListener("click", () => { window.location.reload(); });
 }
 
-window.addEventListener("popstate", (event) => {
-  const nextState = routeStateFromHistory(event.state) ?? routeStateFromUrl() ?? routeStateFromStorage();
-  if (route === "upload" && nextState.route === "upload" && homeTabs) {
-    activeHomeTab = homeTabOrDefault(nextState.homeTab);
-    if (!(project && !hasExportBase && activeHomeTab === "upload")) {
-      homeTabs.select(activeHomeTab);
-      return;
-    }
-  }
-  applyRouteState(nextState, { fromHistory: true });
-});
-
-window.addEventListener("focus", checkCurrentSourceRom);
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) checkCurrentSourceRom();
-});
-
 function checkCurrentSourceRom(): void {
   if (!project || !hasExportBase || project.originalRomBytes || route === "upload") return;
   const currentProject = project;
@@ -763,6 +636,7 @@ function checkCurrentSourceRom(): void {
 
 let stopMapStudioView: (() => void) | undefined;
 let stopTownMapView: (() => void) | undefined;
+let stopBw2ScriptView: (() => void) | undefined;
 function renderApp(): void {
   homeTabs = undefined;
   stopMapStudioView?.(); stopMapStudioView = undefined;
@@ -777,7 +651,7 @@ function renderApp(): void {
   stopCustomUiEditor();
   stopUiScreensEditor();
   stopCGearButtonsEditor();
-  stopBw2ScriptEditor();
+  stopBw2ScriptView?.(); stopBw2ScriptView = undefined;
   stopTownMapView?.(); stopTownMapView = undefined;
   stopFlyDestinationEditor();
   stopMatrixEditor();
@@ -936,8 +810,12 @@ function renderApp(): void {
   if (route === "bw2Scripts") {
     const scriptProject = project;
     content.innerHTML = '<section class="bw2-script-empty"><h1>BW2 Scripts</h1><p>Loading script context…</p></section>';
-    void prepareBw2ScriptOverlayContext(scriptProject).then(() => {
+    void Promise.all([
+      prepareBw2ScriptOverlayContext(scriptProject),
+      import("./ui/bw2ScriptEditor"),
+    ]).then(([, { renderBw2ScriptEditor, stopBw2ScriptEditor }]) => {
       if (!content.isConnected || route !== "bw2Scripts" || project !== scriptProject) return;
+      stopBw2ScriptView = stopBw2ScriptEditor;
       renderBw2ScriptEditor(scriptProject, content, {
         autoDecompile: true,
         onApply: () => { dirty = true; scheduleSave(scriptProject); renderDirtyIndicator(); },
@@ -949,19 +827,22 @@ function renderApp(): void {
     return;
   }
 
-  if (route === "codeInjection") {
-    renderCodeInjectionEditor(project, content, () => {
-      dirty = true;
-      scheduleSave(project!);
-      renderDirtyIndicator();
-    });
-    return;
-  }
-  if (route === "followingPokemon") {
-    renderFollowingPokemonEditor(project, content, () => {
-      dirty = true;
-      scheduleSave(project!);
-      renderDirtyIndicator();
+  if (route === "codeInjection" || route === "followingPokemon") {
+    const currentProject = project;
+    const title = route === "codeInjection" ? "Code Injection" : "Following Pokémon";
+    const page = route === "codeInjection"
+      ? import("./ui/codeInjectionEditor").then(({ renderCodeInjectionEditor }) => renderCodeInjectionEditor)
+      : import("./ui/followingPokemonEditor").then(({ renderFollowingPokemonEditor }) => renderFollowingPokemonEditor);
+    content.textContent = `Loading ${title}…`;
+    void page.then((render) => {
+      if (!content.isConnected || project !== currentProject) return;
+      render(currentProject, content, () => {
+        dirty = true;
+        scheduleSave(currentProject);
+        renderDirtyIndicator();
+      });
+    }).catch((error) => {
+      if (content.isConnected) content.textContent = `Could not open ${title}. ${errorMessage(error)}`;
     });
     return;
   }
@@ -1312,7 +1193,14 @@ function renderApp(): void {
   }
 
   if (route === "abilities") {
-    renderAbilityEditor(project, content, () => { dirty = true; scheduleSave(project!); renderDirtyIndicator(); });
+    const currentProject = project;
+    content.textContent = "Loading Abilities…";
+    void Promise.all([prepareAbilityRuntimeTemplates(), import("./ui/abilityEditor")]).then(([, { renderAbilityEditor }]) => {
+      if (!content.isConnected || project !== currentProject) return;
+      renderAbilityEditor(currentProject, content, () => { dirty = true; scheduleSave(currentProject); renderDirtyIndicator(); });
+    }).catch((error) => {
+      if (content.isConnected) content.textContent = `Could not open Abilities. ${errorMessage(error)}`;
+    });
     return;
   }
 
@@ -2212,22 +2100,6 @@ async function writeBlobToSaveHandle(handle: SaveFileHandleLike, blob: Blob): Pr
   await writable.close();
 }
 
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function bytesBlob(bytes: Uint8Array, type: string): Blob {
-  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
-  return new Blob([buffer], { type });
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -2373,302 +2245,16 @@ function renderUpload(root: HTMLElement): void {
     renderSourceRomRecovery(root, project);
     return;
   }
-  const mandatoryNarcs = new Set<NarcName>(MANDATORY_NARCS);
-  const sectionedNarcs = new Set<NarcName>(NARC_LOAD_SECTIONS.flatMap((section) => section.names));
-  const otherNarcs = SELECTABLE_NARCS.map((definition) => definition.name).filter((name) => !sectionedNarcs.has(name));
-  const narcSections = [...NARC_LOAD_SECTIONS, { title: "Other", names: otherNarcs }];
-  root.innerHTML = `
-    <section class="upload-page">
-      <div class="home-shell">
-        <nav class="home-tabs" role="tablist" aria-label="Homepage tools" aria-orientation="vertical">
-          <a href="${homeTabUrl("upload")}" id="home-tab-upload" class="home-tab" role="tab" aria-selected="true" aria-controls="home-panel-upload" data-home-tab="upload">ROM Upload</a>
-          <a href="${homeTabUrl("repair")}" id="home-tab-repair" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-repair" tabindex="-1" data-home-tab="repair">Repair</a>
-          <a href="${homeTabUrl("translation")}" id="home-tab-translation" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-translation" tabindex="-1" data-home-tab="translation">Translation</a>
-          <a href="${homeTabUrl("changelog")}" id="home-tab-changelog" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-changelog" tabindex="-1" data-home-tab="changelog">Changelog Generator</a>
-          <a href="${homeTabUrl("about")}" id="home-tab-about" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-about" tabindex="-1" data-home-tab="about">About</a>
-          <a href="${homeTabUrl("ai-use-disclaimer")}" id="home-tab-ai-use-disclaimer" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-ai-use-disclaimer" tabindex="-1" data-home-tab="ai-use-disclaimer">AI Use Disclaimer</a>
-        </nav>
-        <section id="home-panel-upload" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-upload" data-home-panel="upload">
-        <div class="upload-panel">
-          <h1>Pokeweb</h1>
-          <label class="upload-dropzone">
-            <span>Upload .nds ROM</span>
-            <input id="rom-input" type="file" accept=".nds" />
-          </label>
-          ${canUseLocalRomBridge() ? `<button class="btn -default local-rom-open-btn" id="local-rom-open-btn" type="button">Open Local ROM...</button>` : ""}
-          <details class="narc-picker">
-            <summary><h2>NARCs to Load</h2></summary>
-            <div class="narc-picker__header">
-              <button class="btn -default" id="minimal-narcs-btn" type="button">Core Only</button>
-            </div>
-            <div class="narc-picker__sections">
-              ${narcSections.map((section) => renderNarcLoadSection(section, mandatoryNarcs)).join("")}
-            </div>
-          </details>
-          <div class="upload-status" id="status"></div>
-        </div>
-        </section>
-        <section id="home-panel-repair" class="home-tab-panel home-repair-panels" role="tabpanel" aria-labelledby="home-tab-repair" data-home-panel="repair" hidden>
-          ${renderDsiRomRepairCard()}
-          <div class="upload-panel repair-tool">
-            <div class="changelog-generator__header">
-              <div>
-                <h2>ROM Repair</h2>
-              </div>
-            </div>
-            <label class="changelog-file">
-              <span>ROM</span>
-              <input id="repair-rom-input" type="file" accept=".nds" />
-            </label>
-            <div class="changelog-actions repair-actions">
-              <button class="btn -default" id="repair-rom-btn" type="button" disabled>Download Repaired ROM</button>
-            </div>
-            <div class="upload-status" id="repair-status"></div>
-          </div>
-        </section>
-        <section id="home-panel-translation" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-translation" data-home-panel="translation" hidden>
-          ${renderTranslationCard()}
-        </section>
-        <section id="home-panel-changelog" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-changelog" data-home-panel="changelog" hidden>
-          ${renderChangelogGenerator()}
-        </section>
-        ${aboutPanelMarkup}
-        <section id="home-panel-ai-use-disclaimer" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-ai-use-disclaimer" data-home-panel="ai-use-disclaimer" hidden>
-          <div class="upload-panel ai-use-disclaimer">
-            <p><a href="https://github.com/hzla/Pokeweb" target="_blank" rel="noopener noreferrer">Pokeweb</a> was originally written in 2021 by hand by Hzla which included editors for</p>
-            <p>Personals, Learnsets, Evos, Moves, Move Animations, Overworlds, Headers, Marts, Grottos, Trainers, Items, Texts, Encounters</p>
-            <p>and included the following documentation generation features: Calc Export, Text Documentation export, Dex Export, Mastersheet Creation</p>
-            <p>The original repo was written mostly in Ruby/Python/JS/Html/CSS (the only languages I was familiar with) and required running a local server or using a hosted server to access which led to user friction for non technical users to install, and required monthly hosting costs on my end to allow non technical users to access online without installation.</p>
-            <p>in 2026 AI assistance was used to port the original repo to a JS only implementation that could be hosted for free on Github and as well as for future maintenance and the research and development of numerous Code Injection Patches (following Pokemon, streamed sprites/music etc.)</p>
-            <div class="ai-breakdown-scroll" role="region" aria-label="Pokeweb Serverless AI Breakdown" tabindex="0">
-              <table class="ai-breakdown-table">
-                <caption>
-                  Pokeweb Serverless AI Breakdown
-                  <p>To be clear, this version of Pokeweb is near 100% AI generated code, the following table breaks down which parts of the code was ported from the previous handwritten Pokeweb version, and which parts have since been created fully with AI driven development.</p>
-                </caption>
-                <thead>
-                  <tr><th scope="col">Development category</th><th scope="col">Editors and features</th></tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <th scope="row">Ported 1:1 from Pokeweb</th>
-                    <td>
-                      <ul>
-                        <li>Headers</li>
-                        <li>Personals</li>
-                        <li>Learnsets</li>
-                        <li>Evos</li>
-                        <li>Trainers</li>
-                        <li>Encounters</li>
-                        <li>Grottos</li>
-                        <li>Move Data</li>
-                        <li>Move Effect Handler Addresses</li>
-                        <li>TMs</li>
-                        <li>Item Data</li>
-                        <li>Marts</li>
-                      </ul>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">Ported and refactored/enhanced with AI assistance</th>
-                    <td>
-                      <ul>
-                        <li>Overworlds</li>
-                        <li>Texts</li>
-                        <li>Tutor/TM Compatibility UI</li>
-                      </ul>
-                    </td>
-                  </tr>
-                  <tr>
-                    <th scope="row">New editors added with AI assistance</th>
-                    <td>
-                      <ul>
-                        <li>Fly Destinations</li>
-                        <li>Matrices</li>
-                        <li>Maps and other 3D Assets</li>
-                        <li>Town Map Graphics</li>
-                        <li>Weather</li>
-                        <li>Following Pokémon</li>
-                        <li>Facilities</li>
-                        <li>Pokémon/Trainer Sprites</li>
-                        <li>Move/Ability/Item Effects</li>
-                        <li>All Code Injection packages except Infinite Rare Candy, Hard Level Caps, and Single NPC Double Battle Fix</li>
-                      </ul>
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-        <footer class="home-footer">
-          <a class="home-discord-button" href="${DISCORD_INVITE_URL}" target="_blank" rel="noopener noreferrer">Discord</a>
-          <p>For Tech Support/Feature Requests/Updates</p>
-        </footer>
-      </div>
-    </section>
-  `;
-  homeTabs = attachHomeTabs(root, {
+  homeTabs = renderHome(root, {
+    aboutPanelMarkup,
     initialTab: activeHomeTab,
     onSelect: (tab) => {
       activeHomeTab = tab;
       syncBrowserHistory(false);
       if (project && !hasExportBase && tab === "upload") renderApp();
     },
-  });
-  attachTranslationCard(root, (bytes, filename) => downloadBlob(bytesBlob(bytes, "application/octet-stream"), filename));
-  attachChangelogNarcPicker(root);
-
-  const input = root.querySelector<HTMLInputElement>("#rom-input");
-  attachDsiRomRepairCard(root, (bytes, filename) => downloadBlob(bytesBlob(bytes, "application/octet-stream"), filename));
-  const localRomButton = root.querySelector<HTMLButtonElement>("#local-rom-open-btn");
-  const repairInput = root.querySelector<HTMLInputElement>("#repair-rom-input");
-  const repairButton = root.querySelector<HTMLButtonElement>("#repair-rom-btn");
-  const repairStatus = root.querySelector<HTMLDivElement>("#repair-status");
-  const changelogBeforeInput = root.querySelector<HTMLInputElement>("#changelog-before-input");
-  const changelogAfterInput = root.querySelector<HTMLInputElement>("#changelog-after-input");
-  const generateChangelogButton = root.querySelector<HTMLButtonElement>("#generate-changelog-btn");
-  const downloadChangelogButton = root.querySelector<HTMLButtonElement>("#download-changelog-btn");
-  const downloadChangelogTextButton = root.querySelector<HTMLButtonElement>("#download-changelog-txt-btn");
-  let generatedChangelog: ChangelogResult | undefined;
-  const changelogStatus = root.querySelector<HTMLDivElement>("#changelog-status");
-  const minimalNarcsButton = root.querySelector<HTMLButtonElement>("#minimal-narcs-btn");
-  const status = root.querySelector<HTMLDivElement>("#status");
-  const sectionToggles = [...root.querySelectorAll<HTMLInputElement>(".narc-section__toggle")];
-
-  const syncSectionToggles = () => {
-    sectionToggles.forEach((toggle) => {
-      const section = toggle.closest<HTMLElement>(".narc-section");
-      const checkboxes = [...(section?.querySelectorAll<HTMLInputElement>(".narc-input:not(:disabled)") ?? [])];
-      const checkedCount = checkboxes.filter((checkbox) => checkbox.checked).length;
-      toggle.checked = checkedCount > 0 && checkedCount === checkboxes.length;
-      toggle.indeterminate = checkedCount > 0 && checkedCount < checkboxes.length;
-    });
-  };
-
-  sectionToggles.forEach((toggle) => {
-    toggle.addEventListener("change", () => {
-      const section = toggle.closest<HTMLElement>(".narc-section");
-      section?.querySelectorAll<HTMLInputElement>(".narc-input:not(:disabled)").forEach((checkbox) => {
-        checkbox.checked = toggle.checked;
-      });
-      syncSectionToggles();
-    });
-  });
-
-  root.querySelectorAll<HTMLInputElement>(".narc-input").forEach((checkbox) => {
-    checkbox.addEventListener("change", syncSectionToggles);
-  });
-
-  syncSectionToggles();
-
-  minimalNarcsButton?.addEventListener("click", () => {
-    root.querySelectorAll<HTMLInputElement>(".narc-input").forEach((checkbox) => {
-      if (!checkbox.disabled) checkbox.checked = false;
-    });
-    syncSectionToggles();
-  });
-
-  repairInput?.addEventListener("change", () => {
-    if (repairButton) repairButton.disabled = !repairInput.files?.[0];
-    statusText(repairStatus, "");
-  });
-
-  repairButton?.addEventListener("click", async () => {
-    const file = repairInput?.files?.[0];
-    if (!file) {
-      statusText(repairStatus, "Please choose a ROM file.");
-      return;
-    }
-
-    try {
-      repairButton.disabled = true;
-      statusText(repairStatus, "Reading ROM file");
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      statusText(repairStatus, "Scanning NARCs");
-      const result = repairRomNarcs(bytes, (message) => statusText(repairStatus, message));
-      const filename = repairedRomFilename(file.name);
-      downloadBlob(bytesBlob(result.bytes, "application/octet-stream"), filename);
-      statusText(repairStatus, repairSummaryText(result));
-    } catch (error) {
-      statusText(repairStatus, error instanceof Error ? error.message : String(error));
-    } finally {
-      if (repairButton) repairButton.disabled = !repairInput?.files?.[0];
-    }
-  });
-
-  localRomButton?.addEventListener("click", async () => {
-    const previousText = localRomButton.textContent ?? "Open Local ROM...";
-    try {
-      localRomButton.disabled = true;
-      localRomButton.textContent = "Opening...";
-      statusText(status, "Opening local ROM picker");
-      const localRom = await pickLocalRomFile();
-      if (!localRom) {
-        statusText(status, "Local ROM selection cancelled.");
-        return;
-      }
-      await loadLocalRomIntoEditor(localRom, root, status, input, localRomButton);
-    } catch (error) {
-      statusText(status, error instanceof Error ? error.message : String(error));
-    } finally {
-      localRomButton.disabled = false;
-      localRomButton.textContent = previousText;
-    }
-  });
-
-  input?.addEventListener("change", async () => {
-    const file = input.files?.[0];
-    if (!file) return;
-    const progressOverlay = showRomLoadProgressOverlay(file.name);
-    const updateUploadStatus = (message: string) => {
-      statusText(status, message);
-      progressOverlay.setStage(message);
-    };
-    try {
-      input.disabled = true;
-      updateUploadStatus("Starting ROM load");
-      await waitForNextPaint();
-      const selectedNarcs = getSelectedNarcs(root);
-      await finishActiveProjectSaves();
-      // Fairy-patched ROMs are detected while loading (loader.ts).
-      project = await loadProjectFromRomFile(file, { selectedNarcs }, updateUploadStatus);
-      resetActionChangelog(project);
-      dirty = false;
-      updateUploadStatus("Saving project in browser storage");
-      await waitForNextPaint();
-      await saveActiveProject(project);
-      rememberLocalRomPath("");
-      hasExportBase = true;
-      updateUploadStatus("Opening editor");
-      progressOverlay.finish("ROM loaded");
-      applyRouteState({ route: defaultLoadedRoute() });
-      progressOverlay.close();
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      statusText(status, message);
-      progressOverlay.setError(message);
-    } finally {
-      input.disabled = false;
-      input.value = "";
-    }
-  });
-
-  generateChangelogButton?.addEventListener("click", async () => {
-    const beforeFile = changelogBeforeInput?.files?.[0];
-    const afterFile = changelogAfterInput?.files?.[0];
-    if (!beforeFile || !afterFile) {
-      statusText(changelogStatus, "Please choose both ROM files.");
-      return;
-    }
-
-    const selectedNarcs = selectedChangelogNarcsFromPicker(root);
-    if (selectedNarcs.length === 0) {
-      statusText(changelogStatus, "Select at least one NARC to compare.");
-      return;
-    }
-
-    try {
+    openRom: openRomInEditor,
+    beforeCompare: async () => {
       await finishActiveProjectSaves();
       project = undefined;
       syncProjectEditSubscription();
@@ -2676,33 +2262,28 @@ function renderUpload(root: HTMLElement): void {
       hasExportBase = false;
       await clearActiveProject();
       renderDirtyIndicator();
-      generatedChangelog = undefined;
-      clearSharedChangelogTabs(root);
-      setChangelogBusy(root, true);
-      statusText(changelogStatus, "Cleared active editor session");
-      const result = await generateChangelogFromRomFiles(
-        beforeFile,
-        afterFile,
-        { selectedNarcs },
-        (message) => statusText(changelogStatus, message),
-      );
-      generatedChangelog = result;
-      renderGeneratedChangelog(root, result);
-      if (downloadChangelogButton) downloadChangelogButton.disabled = result.documents.length === 0;
-      statusText(changelogStatus, `Generated ${result.summary.totalChanges} change${result.summary.totalChanges === 1 ? "" : "s"} across ${selectedNarcs.length} selected NARC${selectedNarcs.length === 1 ? "" : "s"} in ${result.documents.length} document${result.documents.length === 1 ? "" : "s"}.`);
-    } catch (error) {
-      statusText(changelogStatus, error instanceof Error ? error.message : String(error));
-    } finally {
-      setChangelogBusy(root, false);
-    }
+    },
   });
+}
 
-  downloadChangelogButton?.addEventListener("click", () => {
-    if (generatedChangelog) void exportChangelogPdf(root, generatedChangelog.documents, "pokeweb-changelog.pdf");
-  });
-  downloadChangelogTextButton?.addEventListener("click", () => {
-    if (generatedChangelog) exportChangelogText(root, generatedChangelog.documents, "pokeweb-changelog.txt");
-  });
+export async function openRomInEditor(source: UploadSource, selectedNarcs: NarcName[], progress: (message: string) => void): Promise<void> {
+  await finishActiveProjectSaves();
+  if (source instanceof File) {
+    project = await loadProjectFromRomFile(source, { selectedNarcs }, progress);
+  } else {
+    project = await loadProjectFromRomBytes(source.bytes, source.fileName, { selectedNarcs }, progress);
+    hydrateProject(project);
+  }
+  resetActionChangelog(project);
+  dirty = false;
+  progress("Saving project in browser storage");
+  await waitForNextPaint();
+  await saveActiveProject(project);
+  rememberLocalRomPath(source instanceof File ? "" : source.path);
+  hasExportBase = true;
+  progress("Opening editor");
+  activateEditor();
+  applyRouteState({ route: defaultLoadedRoute() });
 }
 
 function renderSourceRomRecovery(root: HTMLElement, currentProject: ProjectState): void {
@@ -2738,80 +2319,6 @@ function renderSourceRomRecovery(root: HTMLElement, currentProject: ProjectState
       input.value = "";
     }
   });
-}
-
-async function loadLocalRomIntoEditor(
-  localRom: LocalRomFile,
-  root: HTMLElement,
-  status: HTMLElement | null | undefined,
-  fileInput: HTMLInputElement | null,
-  localRomButton: HTMLButtonElement,
-): Promise<void> {
-  const progressOverlay = showRomLoadProgressOverlay(localRom.fileName);
-  const updateUploadStatus = (message: string) => {
-    statusText(status, message);
-    progressOverlay.setStage(message);
-  };
-  try {
-    fileInput?.setAttribute("disabled", "true");
-    localRomButton.disabled = true;
-    updateUploadStatus("Starting ROM load");
-    await waitForNextPaint();
-    const selectedNarcs = getSelectedNarcs(root);
-    await finishActiveProjectSaves();
-    project = await loadProjectFromRomBytes(localRom.bytes, localRom.fileName, { selectedNarcs }, updateUploadStatus);
-    rememberLocalRomPath(localRom.path);
-    hydrateProject(project);
-    resetActionChangelog(project);
-    dirty = false;
-    updateUploadStatus("Saving project in browser storage");
-    await waitForNextPaint();
-    await saveActiveProject(project);
-    hasExportBase = true;
-    updateUploadStatus("Opening editor");
-    progressOverlay.finish("ROM loaded");
-    applyRouteState({ route: defaultLoadedRoute() });
-    progressOverlay.close();
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    statusText(status, message);
-    progressOverlay.setError(message);
-  } finally {
-    fileInput?.removeAttribute("disabled");
-    localRomButton.disabled = false;
-  }
-}
-
-function renderNarcLoadSection(section: NarcLoadSection, mandatoryNarcs: Set<NarcName>): string {
-  return `
-    <section class="narc-section">
-      <div class="narc-section__header">
-        <h3>${section.title}</h3>
-        ${
-          section.toggleable
-            ? `<label class="narc-section__toggle-label">
-                <input class="narc-section__toggle" type="checkbox" checked />
-                <span>All</span>
-              </label>`
-            : ""
-        }
-      </div>
-      <div class="narc-picker__grid">
-        ${section.names
-          .map((name) => {
-            const mandatory = mandatoryNarcs.has(name);
-            return `
-              <label class="narc-choice ${mandatory ? "-mandatory" : ""}">
-                <input class="narc-input" type="checkbox" value="${name}" ${mandatory ? "disabled" : ""} checked />
-                <span>${NARC_LABELS[name] ?? name}</span>
-                ${mandatory ? `<em>Required</em>` : ""}
-              </label>
-            `;
-          })
-          .join("")}
-      </div>
-    </section>
-  `;
 }
 
 function hydrateProject(nextProject: ProjectState | undefined): void {
@@ -2850,35 +2357,6 @@ function hydrateProject(nextProject: ProjectState | undefined): void {
 
 function syncDocumentTitle(currentProject: ProjectState | undefined = project): void {
   document.title = currentProject?.session.romName ? `Pokeweb - ${currentProject.session.romName}` : defaultDocumentTitle;
-}
-
-function repairedRomFilename(fileName: string): string {
-  const baseName = fileName.replace(/\.nds$/iu, "") || "rom";
-  return `${baseName}-repaired.nds`;
-}
-
-function repairSummaryText(result: RomRepairResult): string {
-  const headerLine = result.headerRepair
-    ? `Repaired ROM structure: ${result.headerRepair.reasons.map(romHeaderRepairReasonLabel).join(", ")}.`
-    : "";
-  if (result.repairedNarcs === 0) {
-    return [`Scanned ${result.scannedNarcs} NARCs.`, headerLine || "No repairs were needed."].filter(Boolean).join(" ");
-  }
-
-  const shownEntries = result.entries.slice(0, 8).map((entry) => {
-    const label = entry.path ?? `file ${entry.fileId}`;
-    const reasons = entry.reasons.map(repairReasonLabel).join(", ");
-    return `${label}: ${reasons}`;
-  });
-  const remaining = result.entries.length > shownEntries.length ? `\n...and ${result.entries.length - shownEntries.length} more.` : "";
-  return [`Scanned ${result.scannedNarcs} NARCs. Repaired ${result.repairedNarcs}.`, headerLine, shownEntries.join("\n") + remaining].filter(Boolean).join("\n");
-}
-
-function getSelectedNarcs(root: HTMLElement): NarcName[] {
-  const selected = new Set<NarcName>(MANDATORY_NARCS);
-  root.querySelectorAll<HTMLInputElement>(".narc-input:checked").forEach((checkbox) => selected.add(checkbox.value as NarcName));
-  if (selected.has("encounters")) selected.add("personal");
-  return [...selected];
 }
 
 function loadedNarcNames(currentProject: ProjectState): NarcName[] {
@@ -3268,163 +2746,6 @@ function validMapMatrixCell(value: unknown): Map3dMatrixCell | undefined {
 
 function isAppRoute(value: unknown): value is AppRoute {
   return typeof value === "string" && APP_ROUTES.includes(value as AppRoute);
-}
-
-function statusText(status: HTMLElement | null | undefined, message: string): void {
-  if (status) status.textContent = message;
-}
-
-function showRomLoadProgressOverlay(fileName: string): RomLoadProgressOverlay {
-  const overlay = document.createElement("div");
-  overlay.className = "rom-load-overlay";
-  overlay.setAttribute("role", "dialog");
-  overlay.setAttribute("aria-label", "ROM load progress");
-  overlay.setAttribute("aria-modal", "true");
-
-  const dialog = document.createElement("div");
-  dialog.className = "rom-load-dialog";
-
-  const header = document.createElement("div");
-  header.className = "rom-load-dialog__header";
-
-  const titleBlock = document.createElement("div");
-  titleBlock.className = "rom-load-dialog__title-block";
-
-  const title = document.createElement("h2");
-  title.textContent = "Loading ROM";
-
-  const subtitle = document.createElement("p");
-  subtitle.textContent = fileName;
-
-  titleBlock.append(title, subtitle);
-
-  const closeButton = document.createElement("button");
-  closeButton.className = "rom-load-dialog__close";
-  closeButton.type = "button";
-  closeButton.textContent = "Close";
-  closeButton.hidden = true;
-
-  header.append(titleBlock, closeButton);
-
-  const stage = document.createElement("div");
-  stage.className = "rom-load-stage";
-  stage.setAttribute("aria-live", "polite");
-  stage.textContent = "Preparing load...";
-
-  const progress = document.createElement("div");
-  progress.className = "rom-load-progress -indeterminate";
-  progress.setAttribute("role", "progressbar");
-  progress.setAttribute("aria-valuemin", "0");
-  progress.setAttribute("aria-valuemax", "100");
-
-  const progressBar = document.createElement("div");
-  progressBar.className = "rom-load-progress__bar";
-  progress.append(progressBar);
-
-  const consoleLog = document.createElement("div");
-  consoleLog.className = "rom-load-console";
-  consoleLog.setAttribute("aria-live", "polite");
-
-  dialog.append(header, stage, progress, consoleLog);
-  overlay.append(dialog);
-  document.body.append(overlay);
-
-  let closed = false;
-
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    overlay.remove();
-  };
-
-  const appendLine = (message: string, kind: "stage" | "error" = "stage") => {
-    const line = document.createElement("div");
-    line.className = `rom-load-console__line${kind === "error" ? " -error" : ""}`;
-
-    const time = document.createElement("span");
-    time.className = "rom-load-console__time";
-    time.textContent = new Date().toLocaleTimeString();
-
-    const text = document.createElement("span");
-    text.textContent = message;
-
-    line.append(time, text);
-    consoleLog.append(line);
-    consoleLog.scrollTop = consoleLog.scrollHeight;
-  };
-
-  const setProgress = (percent: number | undefined) => {
-    if (percent === undefined) {
-      progress.classList.add("-indeterminate");
-      progress.removeAttribute("aria-valuenow");
-      progressBar.style.width = "";
-      return;
-    }
-    const boundedPercent = Math.max(0, Math.min(100, percent));
-    progress.classList.remove("-indeterminate");
-    progress.setAttribute("aria-valuenow", String(Math.round(boundedPercent)));
-    progressBar.style.width = `${boundedPercent}%`;
-  };
-
-  const api: RomLoadProgressOverlay = {
-    setStage(message) {
-      if (closed) return;
-      stage.textContent = message;
-      setProgress(estimateRomLoadProgress(message));
-      appendLine(message);
-    },
-    setError(message) {
-      if (closed) return;
-      dialog.classList.add("-error");
-      stage.textContent = "ROM load failed";
-      setProgress(100);
-      appendLine(message, "error");
-      closeButton.hidden = false;
-      closeButton.focus();
-    },
-    finish(message = "ROM loaded") {
-      if (closed) return;
-      stage.textContent = message;
-      setProgress(100);
-      appendLine(message);
-    },
-    close,
-  };
-
-  closeButton.addEventListener("click", close);
-  appendLine("Opened ROM load console");
-  return api;
-}
-
-function estimateRomLoadProgress(message: string): number | undefined {
-  const stage = ROM_LOAD_STAGE_PROGRESS.find(([stageMessage]) => message.startsWith(stageMessage));
-  return stage?.[1];
-}
-
-function waitForNextPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    let resolved = false;
-    const finish = () => {
-      if (resolved) return;
-      resolved = true;
-      resolve();
-    };
-    requestAnimationFrame(() => requestAnimationFrame(finish));
-    setTimeout(finish, 80);
-  });
-}
-
-function setChangelogBusy(root: HTMLElement, busy: boolean): void {
-  const hasDocuments = !!root.querySelector(".changelog-document-panel");
-  const generateButton = root.querySelector<HTMLButtonElement>("#generate-changelog-btn");
-  if (generateButton) generateButton.disabled = busy;
-  root.querySelectorAll<HTMLButtonElement>("#download-changelog-btn, #download-changelog-txt-btn").forEach((button) => {
-    button.disabled = busy || !hasDocuments;
-  });
-  root.querySelectorAll<HTMLInputElement>("#changelog-before-input, #changelog-after-input, .changelog-narc-input").forEach((input) => {
-    input.disabled = busy;
-  });
-  root.querySelectorAll<HTMLButtonElement>("[data-changelog-select]").forEach((button) => { button.disabled = busy; });
 }
 
 function renderDirtyIndicator(): void {

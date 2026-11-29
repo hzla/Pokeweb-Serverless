@@ -253,7 +253,7 @@ export function renderEmptyParty(view?: RosterView): string {
   return `<p class="td-empty">This trainer has no Pokémon. Add one to start building the party.</p>`;
 }
 
-function renderTrainerLocation(project: ProjectState, trainerId: number): string {
+export function renderTrainerLocation(project: ProjectState, trainerId: number): string {
   const source = project.docs?.trainerLocationSources?.[String(trainerId)]?.[0];
   const location = source?.location ?? project.docs?.trainerLocations[String(trainerId)]?.[0];
   if (!location) return "";

@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadActiveProject, saveActiveProject, saveActiveRomBytes } from "../pokeweb/persistence";
+import { clearActiveProject, loadActiveProject, loadActiveRomBytes, releaseActiveRomBytes, saveActiveProject, saveActiveRomBytes } from "../pokeweb/persistence";
+import { hasStoredEditorSession } from "../pokeweb/romDatabase";
 import { createProjectDocument, type ProjectDocument } from "../pokeweb/projectDocument";
 import { updateMoveField, getMoveRecord } from "../pokeweb/moveItemModel";
 import { makeEditProject } from "./fixtures/editProject";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  releaseActiveRomBytes();
+  vi.unstubAllGlobals();
+});
 
-function storage() {
+function storage(maxValueSize = Infinity) {
   const data: Record<string, Map<IDBValidKey, unknown>> = { projects: new Map(), roms: new Map() };
   const writes: Array<{ transaction: IDBTransaction; complete: () => void; abort: () => void }> = [];
   let manual = true;
@@ -19,30 +23,63 @@ function storage() {
     close() {},
     transaction(_names: string | string[], mode?: string) {
       const pending: Array<() => void> = [];
+      let error: DOMException | undefined;
       const transaction = {
+        get error() { return error; },
         objectStore(name: string) {
           return {
             get: (key: IDBValidKey) => request(structuredClone(data[name].get(key))),
             count: (key: IDBValidKey) => request(Number(data[name].has(key))),
             put(value: unknown, key: IDBValidKey) {
-              const snapshot = structuredClone(value);
-              pending.push(() => data[name].set(key, snapshot));
+              if (value instanceof Uint8Array && value.byteLength > maxValueSize) {
+                error = new DOMException("The serialized keys and/or value are too large.", "UnknownError");
+              } else {
+                const snapshot = structuredClone(value);
+                pending.push(() => data[name].set(key, snapshot));
+              }
               return request(key);
+            },
+            delete(key: IDBValidKey | IDBKeyRange) {
+              pending.push(() => {
+                if (typeof key === "object" && "lower" in key && "upper" in key) {
+                  for (const candidate of data[name].keys()) {
+                    if (typeof candidate === "string" && candidate >= String(key.lower) && candidate <= String(key.upper)) data[name].delete(candidate);
+                  }
+                } else {
+                  data[name].delete(key as IDBValidKey);
+                }
+              });
+              return request(undefined);
             },
           };
         },
       } as unknown as IDBTransaction;
-      const complete = () => { pending.forEach(apply => apply()); transaction.oncomplete?.(new Event("complete")); };
       const abort = () => transaction.onabort?.(new Event("abort"));
+      const complete = () => {
+        if (error) { abort(); return; }
+        pending.forEach(apply => apply());
+        transaction.oncomplete?.(new Event("complete"));
+      };
       if (mode === "readwrite") { writes.push({ transaction, complete, abort }); if (!manual) setTimeout(complete, 0); }
       return transaction;
     },
   };
   vi.stubGlobal("indexedDB", { open: () => request(db) });
+  vi.stubGlobal("IDBKeyRange", { bound: (lower: string, upper: string) => ({ lower, upper }) });
   return { data, writes, automatic: () => { manual = false; } };
 }
 
 describe("durable project persistence", () => {
+  it("starts the editor for either a saved document or a cached source ROM", async () => {
+    const db = storage();
+    expect(await hasStoredEditorSession()).toBe(false);
+    db.data.projects.set("active", { version: 99 });
+    expect(await hasStoredEditorSession()).toBe(true);
+    db.data.projects.delete("active");
+    db.data.roms.set("active", Uint8Array.of(1));
+    expect(await hasStoredEditorSession()).toBe(true);
+  });
+
   it("does not report success after put until the transaction commits", async () => {
     const db = storage(); let saved = false;
     const writing = saveActiveRomBytes(Uint8Array.of(1)).then(() => { saved = true; });
@@ -58,6 +95,37 @@ describe("durable project persistence", () => {
     await vi.waitFor(() => expect(db.writes).toHaveLength(1));
     db.writes[0].abort(); await rejected;
     expect(db.data.roms.has("active")).toBe(false);
+  });
+
+  it("round-trips oversized ROMs in parts and removes those parts on replacement", async () => {
+    const partSize = 32 * 1024 * 1024;
+    const db = storage(partSize);
+    db.automatic();
+    const source = new Uint8Array(partSize + 1);
+    source[0] = 3;
+    source[partSize] = 7;
+    const metadata = { fileName: "test.nds", fairy: false, selectedNarcs: [] };
+
+    await saveActiveRomBytes(source, metadata);
+    expect(db.writes).toHaveLength(2);
+    expect(db.data.roms.get("active-metadata")).toEqual(metadata);
+    expect(db.data.roms.size).toBe(4);
+    releaseActiveRomBytes();
+    const restored = (await loadActiveRomBytes())!;
+    expect(restored === source).toBe(false);
+    expect(restored.length).toBe(source.length);
+    expect(restored[0]).toBe(3);
+    expect(restored[partSize]).toBe(7);
+
+    await saveActiveRomBytes(Uint8Array.of(9));
+    releaseActiveRomBytes();
+    expect(await loadActiveRomBytes()).toEqual(Uint8Array.of(9));
+    expect(db.data.roms.size).toBe(2);
+    expect(db.data.roms.get("active-metadata")).toEqual(metadata);
+
+    await saveActiveRomBytes(source, metadata);
+    await clearActiveProject();
+    expect(db.data.roms.size).toBe(0);
   });
 
   it("retains source bytes when their write fails and can retry", async () => {

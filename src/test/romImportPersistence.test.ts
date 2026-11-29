@@ -25,6 +25,12 @@ beforeEach(() => {
           stores[name].set(key, structuredClone(value));
           return successfulRequest(key);
         },
+        delete: (range: { lower: string; upper: string }) => {
+          for (const key of stores[name].keys()) {
+            if (typeof key === "string" && key >= range.lower && key <= range.upper) stores[name].delete(key);
+          }
+          return successfulRequest(undefined);
+        },
         get: (key: IDBValidKey) => successfulRequest(structuredClone(stores[name].get(key))),
         count: (key: IDBValidKey) => successfulRequest(Number(stores[name].has(key))),
       }),
@@ -35,6 +41,7 @@ beforeEach(() => {
     close: () => {},
   };
   vi.stubGlobal("indexedDB", { open: () => successfulRequest(db) });
+  vi.stubGlobal("IDBKeyRange", { bound: (lower: string, upper: string) => ({ lower, upper }) });
 });
 
 afterEach(() => {

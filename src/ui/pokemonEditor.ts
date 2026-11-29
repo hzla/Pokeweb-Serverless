@@ -40,6 +40,7 @@ import { getPokemonCardFrontSpriteImage } from "../pokeweb/pokemonCardSpriteMode
 import { getPokemonIconImage, getPokemonIconPaletteAssignment, resolvePokemonIconAddress, type RgbaImageData } from "../pokeweb/pokemonSpriteModel";
 import type { ProjectState, ReadableRecord } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
+import { attachListArrows, markSelectedRow } from "./detailFields";
 import { attachPokemonInteractions } from "./pokemonInteractions";
 import { attachPokemonMegaSection, renderPokemonMegaSection } from "./pokemonMegaPanel";
 import "../styles/moveData.css";
@@ -101,8 +102,9 @@ export function renderPokemonEditor(
 ): void {
   stopPokemonIconRendering(root);
   const ids = pokemonPersonalDisplayIds(project);
-  const selection = pokemonDataSelection.get(project) ?? { speciesId: ids.includes(1) ? 1 : ids[0] ?? 0, tab: "personal" as PokemonTab };
-  if (!ids.includes(selection.speciesId)) selection.speciesId = ids.includes(1) ? 1 : ids[0] ?? 0;
+  const defaultSpeciesId = ids.includes(1) ? 1 : ids[0] ?? 0;
+  const selection = pokemonDataSelection.get(project) ?? { speciesId: defaultSpeciesId, tab: "personal" as PokemonTab };
+  if (!ids.includes(selection.speciesId)) selection.speciesId = defaultSpeciesId;
   pokemonDataSelection.set(project, selection);
   const pageActions = document.getElementById("page-actions");
   if (pageActions) pageActions.innerHTML = "";
@@ -183,12 +185,7 @@ export function renderPokemonEditor(
     if (project.narcs.pokemon_sprites || project.pwanAnimations?.overrides.some((override) => override.front)) {
       drawPokemonImage(sprite, () => getPokemonCardFrontSpriteImage(project, speciesId));
     }
-    list.querySelectorAll<HTMLElement>("[data-pokemon-row]").forEach((row) => {
-      const active = Number(row.dataset.pokemonRow) === speciesId;
-      row.classList.toggle("is-selected", active);
-      row.setAttribute("aria-selected", String(active));
-      if (active && focusList) row.scrollIntoView({ block: "nearest" });
-    });
+    markSelectedRow(list, `[data-pokemon-row="${speciesId}"]`, focusList);
     showTab(selection.tab);
     refreshPokemonEditState(project, root, speciesId);
   };
@@ -197,14 +194,7 @@ export function renderPokemonEditor(
     const row = (event.target as HTMLElement).closest<HTMLElement>("[data-pokemon-row]");
     if (row) select(Number(row.dataset.pokemonRow));
   });
-  list.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const rows = [...list.querySelectorAll<HTMLElement>("[data-pokemon-row]")].filter((row) => row.style.display !== "none");
-    const index = rows.findIndex((row) => Number(row.dataset.pokemonRow) === selection.speciesId);
-    const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)))];
-    if (next) select(Number(next.dataset.pokemonRow), true);
-  });
+  attachListArrows(list, "[data-pokemon-row]", (row) => select(Number(row.dataset.pokemonRow), true));
   detail.addEventListener("click", (event) => {
     const tab = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-pokemon-tab]");
     if (tab) {
@@ -242,7 +232,7 @@ export function renderPokemonEditor(
     root.querySelectorAll<HTMLDetailsElement>(".md-filter[open]").forEach((filter) => { if (!filter.contains(event.target as Node)) filter.open = false; });
   });
 
-  select(selection.speciesId, true);
+  select(selection.speciesId, selection.speciesId !== defaultSpeciesId);
   if (project.narcs.pokemon_icons) {
     pokemonIconObservers.set(root, observeNearViewport(list, ".pd-row-icon", (slot) => {
       const speciesId = Number(slot.closest<HTMLElement>("[data-pokemon-row]")?.dataset.pokemonRow);

@@ -162,7 +162,7 @@ export function renderGrottoEditor(project: ProjectState, root: HTMLElement, onD
 
   const select = (id: number, scroll = false) => {
     state.grottoId = id;
-    markSelectedRow(list, "[data-grotto]", (row) => Number(row.dataset.grotto) === id, scroll);
+    markSelectedRow(list, `[data-grotto="${id}"]`, scroll);
     render();
     detail.scrollTop = 0;
   };

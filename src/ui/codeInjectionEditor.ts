@@ -2747,6 +2747,10 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     const file = input.files?.[0];
     if (!file) return;
     try {
+      if (selectedTarget === "patches" && file.name === "AbilityEffects.dll") {
+        const { prepareAbilityRuntimeTemplates } = await import("../pokeweb/abilityRuntimeTemplates");
+        await prepareAbilityRuntimeTemplates();
+      }
       const bytes = new Uint8Array(await file.arrayBuffer());
       const result = await install(candidate => stageCodeInjectionDll(candidate, file.name, bytes, selectedTarget));
       onDirty();

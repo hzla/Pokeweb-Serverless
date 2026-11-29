@@ -745,7 +745,11 @@ function drawMcssCellPart(
       const dx = Math.round(baseX + scaledX * cos - scaledY * sin);
       const dy = Math.round(baseY + scaledX * sin + scaledY * cos);
       if (dx < 0 || dy < 0 || dx >= TRAINER_SPRITE_CANVAS_WIDTH || dy >= TRAINER_SPRITE_CANVAS_HEIGHT) continue;
-      target.set(texture.pixels.subarray(sourceOffset, sourceOffset + 4), (dy * TRAINER_SPRITE_CANVAS_WIDTH + dx) * 4);
+      const targetOffset = (dy * TRAINER_SPRITE_CANVAS_WIDTH + dx) * 4;
+      target[targetOffset] = texture.pixels[sourceOffset];
+      target[targetOffset + 1] = texture.pixels[sourceOffset + 1];
+      target[targetOffset + 2] = texture.pixels[sourceOffset + 2];
+      target[targetOffset + 3] = texture.pixels[sourceOffset + 3];
     }
   }
 }

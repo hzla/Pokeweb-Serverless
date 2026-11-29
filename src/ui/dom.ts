@@ -33,3 +33,19 @@ export function scrollRowBelowStickyHeader(row: HTMLElement): void {
 
   window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: "smooth" });
 }
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function bytesBlob(bytes: Uint8Array, type: string): Blob {
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+  return new Blob([buffer], { type });
+}

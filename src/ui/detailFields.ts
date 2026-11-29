@@ -117,13 +117,16 @@ export function attachListArrows(list: HTMLElement, rowSelector: string, select:
   });
 }
 
-export function markSelectedRow(list: HTMLElement, rowSelector: string, isSelected: (row: HTMLElement) => boolean, scroll: boolean): void {
-  list.querySelectorAll<HTMLElement>(rowSelector).forEach((row) => {
-    const active = isSelected(row);
-    row.classList.toggle("is-selected", active);
-    row.setAttribute("aria-selected", String(active));
-    if (active && scroll) row.scrollIntoView({ block: "nearest" });
-  });
+export function markSelectedRow(list: HTMLElement, activeSelector: string, scroll: boolean): void {
+  const active = list.querySelector<HTMLElement>(activeSelector);
+  const previous = list.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (active !== previous) {
+    previous?.classList.remove("is-selected");
+    previous?.setAttribute("aria-selected", "false");
+    active?.classList.add("is-selected");
+    active?.setAttribute("aria-selected", "true");
+  }
+  if (scroll) active?.scrollIntoView({ block: "nearest" });
 }
 
 export function changedKeys(entries: Array<{ key: string }> | undefined, prefix: string): Set<string> {
