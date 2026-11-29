@@ -1,4 +1,5 @@
 #include "scene.h"
+#include "diagnostics.h"
 #include "interaction.h"
 #include "effects.h"
 #include "scene-policy.h"
@@ -23,6 +24,7 @@ static struct {
  void *menuRoot,*pcVm,*battleRoot,*battleSetup;void (*recall)(void);
  EventToken events[EVENT_LIMIT];VmToken vms[VM_LIMIT];
 } scene;
+#ifdef FW_DIAGNOSTICS
 /* Pointer values are diagnostic identities only; never follow saved tokens. */
 API volatile struct {
  uint32_t magic,abi,generation,disposition,reason,opcode,action,event,vm,origin,write,script;
@@ -39,8 +41,13 @@ static void log_event(unsigned kind,void *subject,uintptr_t value,unsigned reaso
  FollowingSceneDebug.generation=scene.generation;
  FollowingSceneDebug.disposition=scene.recalled?FWS_RECALLED:scene.active?FWS_PAUSED:0;
 }
+#else
+static inline void log_event(unsigned kind,void *subject,uintptr_t value,unsigned reason){
+ (void)kind;(void)subject;(void)value;(void)reason;
+}
+#endif
 static void pause_scene(void){
- if(!scene.active){scene.active=1;scene.previousState=scene.f->state;FollowingSceneDebug.origin=(uintptr_t)PTR(scene.game,0x18);FollowingSceneDebug.reason=0;}
+ if(!scene.active){scene.active=1;scene.previousState=scene.f->state;FW_DIAG(FollowingSceneDebug.origin=(uintptr_t)PTR(scene.game,0x18));FW_DIAG(FollowingSceneDebug.reason=0);}
  if(!scene.recalled&&scene.f->actor&&scene.f->state!=FW_INTERACTING){
   scene.f->state=FW_EVENT_PAUSED;((Actor*)scene.f->actor)->flags|=16;
  }
@@ -411,7 +418,7 @@ void fws_observe(unsigned kind,void *subject,uintptr_t value){
   scene.naturalRun=0;
 #endif
   if(fwt_owns(scene.field)&&subject==PTR(scene.game,0x18))return;
-  FollowingSceneDebug.event=(uintptr_t)subject;
+  FW_DIAG(FollowingSceneDebug.event=(uintptr_t)subject);
   pause_scene();track_event(subject,value);
   inspect_chain();
   if(!safe_callback(subject,value))recall(FWS_UNKNOWN_EVENT,kind,subject,value);
@@ -421,9 +428,10 @@ void fws_observe(unsigned kind,void *subject,uintptr_t value){
 #if defined(FW_MOUNT) || defined(FW_NATIVE_BEHAVIOR)
   scene.naturalRun=0;
 #endif
-  pause_scene();FollowingSceneDebug.opcode=value;FollowingSceneDebug.vm=(uintptr_t)subject;
+  pause_scene();FW_DIAG(FollowingSceneDebug.opcode=value);FW_DIAG(FollowingSceneDebug.vm=(uintptr_t)subject);
   void *env=PTR(subject,0x2c),*param=PTR(env,0x20),*work=PTR(param,0);
-  FollowingSceneDebug.script=work?*(uint16_t*)((uint8_t*)work+4):0xffff;
+  const uint16_t scriptId=work?*(uint16_t*)((uint8_t*)work+4):0xffff;
+  FW_DIAG(FollowingSceneDebug.script=scriptId);
   void *event=work?CALL(0x02153ee1,void*(*)(void*))(work):0;
   unsigned free=VM_LIMIT;
   for(unsigned i=0;i<VM_LIMIT;++i){if(scene.vms[i].vm==subject){free=i;break;}if(!scene.vms[i].vm)free=i;}
@@ -443,7 +451,7 @@ void fws_observe(unsigned kind,void *subject,uintptr_t value){
      general read-only command in the audited allowlist. */
   if(!fws_safe_opcode(value)&&!pcFade
      &&!((value==0x85u||value==0x174u||value==0x297u)&&battle_candidate())
-     &&!(value==0x2c2u&&FollowingSceneDebug.script==10144u))
+     &&!(value==0x2c2u&&scriptId==10144u))
    recall(FWS_UNKNOWN_COMMAND,kind,subject,value);
   return;
  }
@@ -485,7 +493,7 @@ void fws_observe(unsigned kind,void *subject,uintptr_t value){
   }
  }
  if(!scene.active||scene.recalled||!scene.f->actor||fws_battle_entry())return;
- if(kind==FWE_ACTION){FollowingSceneDebug.action=value;action(subject,value);}
+ if(kind==FWE_ACTION){FW_DIAG(FollowingSceneDebug.action=value);action(subject,value);}
  if(kind==FWE_POSITION||kind==FWE_WORLD_STEP){
   Actor *actor=subject;const Vec *target=(const Vec*)value;
   if(target->x==actor->world.x&&target->y==actor->world.y&&target->z==actor->world.z)return;
@@ -513,7 +521,7 @@ int fws_attach(ActorSystem *sys,FwFollower *f,uint32_t generation,void (*recallF
  if(FollowingEventsAPI.abi!=FWE_ABI||FollowingEventsAPI.size!=sizeof(FweApi)||!FollowingEventsAPI.bind(scene.field,scene.game,generation,fws_observe
    ,fwfx_recalling
    )){
-  scene.sys=0;FollowingSceneDebug.reason=FWS_BRIDGE;return 0;
+  scene.sys=0;FW_DIAG(FollowingSceneDebug.reason=FWS_BRIDGE);return 0;
  }
  return 1;
 }
@@ -551,7 +559,7 @@ unsigned fws_poll(void){
   for(unsigned i=0;i<EVENT_LIMIT;++i)scene.events[i]=(EventToken){0};
   for(unsigned i=0;i<VM_LIMIT;++i)scene.vms[i]=(VmToken){0};
   if(!recalled&&scene.f->state==FW_EVENT_PAUSED)scene.f->state=(FwState)scene.previousState;
-  FollowingSceneDebug.disposition=0;return FWS_REFRESH;
+  FW_DIAG(FollowingSceneDebug.disposition=0);return FWS_REFRESH;
  }
  return scene.active?(scene.recalled?FWS_RECALLED:FWS_PAUSED):FWS_NONE;
 }

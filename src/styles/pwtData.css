@@ -544,7 +544,7 @@
   min-height: 26px;
 }
 
-#facility-data.pwt-data .pwt-set-meta select[data-field="abilitySlot"] {
+#facility-data.pwt-data .pwt-set-meta select:is([data-field="form"], [data-field="abilitySlot"]) {
   width: auto;
   max-width: 190px;
 }

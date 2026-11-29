@@ -56,7 +56,7 @@ import "./styles/flyDestinations.css";
 import "./styles/phenomena.css";
 import { renderFlyDestinationEditor, stopFlyDestinationEditor } from "./ui/flyDestinationEditor";
 import { renderPhenomenaEditor } from "./ui/phenomenaEditor";
-import { renderDexAreaEditor } from "./ui/dexAreaEditor";
+import { renderDexAreaEditor, selectDexAreaSpecies } from "./ui/dexAreaEditor";
 import { loadFlyDestinationEditorData } from "./pokeweb/flyDestinationModel";
 import { attachNavigationDropdowns } from "./ui/navigationDropdowns";
 import "./styles/randomizer.css";
@@ -122,6 +122,7 @@ import { renderVendorShopEditor, type VendorShopPage } from "./ui/vendorShopEdit
 import { bw1MartsSupported } from "./pokeweb/bw1MartModel";
 import { renderTextEditor, selectTextBank } from "./ui/textEditor";
 import { renderOverworldEditor } from "./ui/overworldEditor";
+import { pokemonOverworldSpritesStatus, preparePokemonOverworldSprites } from "./pokeweb/pokemonOverworldSprites";
 import { renderDocGenerators } from "./ui/docGenerators";
 import { renderMastersheetEditor } from "./ui/mastersheetEditor";
 import { listenForMastersheet } from "./pokeweb/mastersheetSync";
@@ -198,6 +199,7 @@ type AppRoute =
   | "specialVendors"
   | "grottos"
   | "phenomena"
+  | "pokedex"
   | "dexAreas"
   | "grottoOdds"
   | "storyText"
@@ -304,6 +306,7 @@ const APP_ROUTES: AppRoute[] = [
   "specialVendors",
   "grottos",
   "phenomena",
+  "pokedex",
   "dexAreas",
   "grottoOdds",
   "storyText",
@@ -367,6 +370,7 @@ const EDITOR_REQUIREMENTS: Record<
   specialVendors: [],
   grottos: ["grottos", "grotto_odds"],
   phenomena: ["items", "headers", "message_texts"],
+  pokedex: ["personal", "message_texts"],
   dexAreas: ["encounters", "headers", "personal"],
   storyText: ["story_texts"],
   infoText: ["message_texts"],
@@ -634,12 +638,14 @@ function checkCurrentSourceRom(): void {
   }).catch(showRecovery);
 }
 
+let stopPokedexView: (() => void) | undefined;
 let stopMapStudioView: (() => void) | undefined;
 let stopTownMapView: (() => void) | undefined;
 let stopBw2ScriptView: (() => void) | undefined;
 function renderApp(): void {
   homeTabs = undefined;
   stopMapStudioView?.(); stopMapStudioView = undefined;
+  stopPokedexView?.(); stopPokedexView = undefined;
   syncProjectEditSubscription();
   const previousContent = document.getElementById("content-container");
   if (previousContent) {
@@ -867,18 +873,21 @@ function renderApp(): void {
       navigate("headers");
       return;
     }
-    renderOverworldEditor(
-      project,
+    const currentProject = project;
+    const overworldId = activeOverworldId;
+    const headerId = activeOverworldHeaderId;
+    const render = () => renderOverworldEditor(
+      currentProject,
       content,
-      activeOverworldId,
+      overworldId,
       () => {
         dirty = true;
-        scheduleSave(project!);
+        scheduleSave(currentProject);
         renderDirtyIndicator();
       },
       () => navigate("headers"),
       launchOverworldTestWarp,
-      activeOverworldHeaderId === undefined ? undefined : activeOverworldHeaderId + 1,
+      headerId === undefined ? undefined : headerId + 1,
       (overworldId) => openOverworld(overworldId),
       canVisit("bw2Scripts") ? (target) => {
         const state = (project!.bw2ScriptEditor ??= { drafts: {} });
@@ -887,6 +896,13 @@ function renderApp(): void {
         applyRouteState({ route: "bw2Scripts" });
       } : undefined,
     );
+    if (pokemonOverworldSpritesStatus(currentProject) === "installed") {
+      const current = () => route === "overworlds" && project === currentProject &&
+        activeOverworldId === overworldId && activeOverworldHeaderId === headerId && content.isConnected;
+      void preparePokemonOverworldSprites(currentProject).then(() => { if (current()) render(); }).catch(error => {
+        if (current()) content.innerHTML = `<p role="alert">${escapeHtml(error instanceof Error ? error.message : String(error))}</p>`;
+      });
+    } else render();
     return;
   }
 
@@ -1334,6 +1350,28 @@ function renderApp(): void {
     return;
   }
 
+  if (route === "pokedex") {
+    const dexProject = project;
+    void import("./ui/pokedexEditor").then(async ({ renderPokedexEditor }) => {
+      if (!content.isConnected || dexProject !== project) return;
+      const stop = await renderPokedexEditor(dexProject, content, {
+        onDirty: () => {
+          if (dexProject !== project) return;
+          dirty = true;
+          scheduleSave(dexProject);
+          renderDirtyIndicator();
+        },
+        openArea: canVisit("dexAreas") ? (species) => {
+          selectDexAreaSpecies(dexProject, species);
+          navigate("dexAreas");
+        } : undefined,
+      });
+      if (content.isConnected) stopPokedexView = stop;
+      else stop?.();
+    }).catch((error) => { if (content.isConnected) content.textContent = errorMessage(error); });
+    return;
+  }
+
   if (route === "dexAreas") {
     renderDexAreaEditor(project, content, () => {
       dirty = true;
@@ -1451,6 +1489,7 @@ function renderNav(): string {
           ${renderHeadersMenu()}
           ${renderMapsMenu()}
           ${renderPokemonMenu()}
+          ${isGen5Project(project) ? navItem("pokedex", "Pokédex") : ""}
           ${renderTrainersMenu()}
           ${renderEncountersMenu()}
           ${renderMovesMenu()}
@@ -2448,6 +2487,7 @@ function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grotto
   // The ROM bytes are loaded when the page opens (browser projects keep them in storage).
   if (nextRoute === "marts" && project.session.baseRom === "BW") return hasExportBase && (project.session.baseVersion === "B" || project.session.baseVersion === "W") && Boolean(project.texts.banks.items?.length);
   if ((nextRoute === "marts" || nextRoute === "grottos") && project.session.baseRom !== "BW2") return false;
+  if (nextRoute === "pokedex" && !isGen5Project(project)) return false;
   if (nextRoute === "dexAreas" && !(hasExportBase && (project.session.baseVersion === "B2" || project.session.baseVersion === "W2"))) return false;
   if (nextRoute === "phenomena" && !(hasExportBase && ["B", "W", "B2", "W2"].includes(project.session.baseVersion))) return false;
   const editorRoute = nextRoute as Exclude<AppRoute, "upload" | "fileSystem" | "codeInjection" | "followingPokemon" | "patches" | "debugNarcs" | "grottoOdds" | "docGenerators" | "mastersheet" | "maps3d" | "changelog" | "tutorMoves">;

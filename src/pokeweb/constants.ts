@@ -36,6 +36,7 @@ export type NarcName =
   | "baby_species"
   | "pokedex_search"
   | "pokemon_footprints"
+  | "pokemon_form_footprints"
   | "moves"
   | "move_animations"
   | "battle_animations"
@@ -146,6 +147,9 @@ export const HEADER_NARCS: NarcDefinition[] = [
 ];
 
 export const BW_NARCS: NarcDefinition[] = [
+  { path: "a/0/9/8", name: "pokedex_search" },
+  { path: "a/1/6/7", name: "pokemon_footprints" },
+  { path: "a/2/3/3", name: "pokemon_form_footprints" },
   { path: "a/0/0/4", name: "pokemon_sprites" },
   { path: "a/0/0/7", name: "pokemon_icons" },
   { path: "a/0/1/6", name: "personal" },
@@ -188,6 +192,7 @@ export const BW2_NARCS: NarcDefinition[] = [
   { path: "a/0/2/0", name: "baby_species" },
   { path: "a/0/9/7", name: "pokedex_search" },
   { path: "a/1/6/5", name: "pokemon_footprints" },
+  { path: "a/2/2/9", name: "pokemon_form_footprints" },
   { path: "a/0/2/1", name: "moves" },
   { path: "a/0/2/4", name: "items" },
   { path: "a/0/8/9", name: "trtext_table" },

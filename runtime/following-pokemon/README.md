@@ -6,6 +6,15 @@ package and save family. Stock species are 1–649; the expansion profile suppor
 through 1023. Use the manifests in `src/assets/following/` for current versions.
 Saves and emulator states are not interchangeable between profiles.
 
+On US Black 2 and White 2 revision 0, **Code Injection → Quality of
+Life → Pokémon Overworld Sprites** installs the sprite bank for map NPCs
+and Hidden Grottos. Search for a species in the Overworld editor’s Sprite
+picker. Grottos use the species, form and gender to look up an appearance
+and retain existing field animations and encounter behavior, including the
+Foongus and Amoonguss item disguise. Artwork coverage and placeholders match
+the installed follower catalog. The sprite bank can be installed on its own
+or shared with Following Pokémon.
+
 New installs use the base package: grounded following, L/R party selection,
 dialogue, gifts, ball effects and scene guards. The optional full package adds
 A+B land riding and custom Surf. This choice is locked until removal/reinstall.
@@ -64,6 +73,9 @@ npm run following:test
 
 Italian builds require their own language/PMC inputs; use `ITALIAN_W2_ROM` and
 `ITALIAN_HGSS_ROM` for the port/import tools. Native builds require ARM GNU tools,
-Java/RPMTool and Python dependencies. Asset imports do not require recompiling
-the runtime. Always cold boot a new export with its matching ordinary save;
-states contain old loaded code. Keep existing saves intact.
+Java/RPMTool and Python dependencies. Set `FOLLOWING_DIAGNOSTICS=1` for a local
+build with scene, interaction, renderer, mount and native-shadow traces. These
+builds use a separate `debug` output directory. Use `--publish` with the default
+release build. Asset imports do not require recompiling the runtime. Always
+cold boot a new export with its matching ordinary save. Emulator states contain
+the previously loaded code. Keep existing saves intact.

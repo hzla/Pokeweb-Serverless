@@ -1,6 +1,7 @@
 import { readU16, writeU16 } from "../nds/binary";
 import { recordFieldChange } from "./actionChangelog";
 import { NATURES, type NarcName } from "./constants";
+import { pokemonFormSpeciesLabel } from "./pokemonFormLabels";
 import { findPokemonSpeciesId, pokemonSpeciesLabel, pokemonSpeciesNameOptions } from "./pokemonLabels";
 import { decodeRecord, markDirty, type ProjectState } from "./projectStore";
 import { getPwtAbilityStatus, PWT_ABILITY_SET_NARCS, PWT_SET_EV_MASK } from "./pwtAbilityRuntime";
@@ -353,6 +354,21 @@ export function getFacilitySetRecord(project: ProjectState, narc: FacilitySetNar
     form,
     rawHex: bytesToHex(bytes),
   };
+}
+
+export function getPwtSetFormOptions(project: ProjectState, species: number, current: number): Array<{ form: number; label: string }> {
+  const name = pokemonSpeciesLabel(project, species);
+  const personal = species > 0 && project.narcs.personal?.rawFiles[species] ? decodeRecord(project, "personal", species).raw : undefined;
+  // PWT packs the form into five bits when it builds a party.
+  const count = Math.min(32, Math.max(1, Number(personal?.num_forms ?? 1)));
+  const firstForm = Number(personal?.form_id ?? 0);
+  const options = [{ form: 0, label: name }];
+  for (let form = 1; form < count; form += 1) {
+    const authoredName = firstForm > 0 ? project.texts.banks.pokedex?.[firstForm + form - 1] : undefined;
+    options.push({ form, label: pokemonFormSpeciesLabel(name, form, authoredName) });
+  }
+  if (current >= count) options.push({ form: current, label: `Form ${current}` });
+  return options;
 }
 
 export function getPwtSetAbilityOptions(project: ProjectState, species: number, form: number): Array<{ slot: number; label: string }> {

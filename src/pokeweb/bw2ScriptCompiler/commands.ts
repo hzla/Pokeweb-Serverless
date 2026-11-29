@@ -5,6 +5,7 @@
  * The existing gen5ScriptCommands table independently checks emitted sizes.
  * Control-transfer opcodes are emitted only by structured lowering.
  */
+import { FIELD_PORTRAIT_OPCODE } from "../dialoguePortraitArt";
 import { bw2CommandFactByName, bw2CommandFactByOpcode } from "./commandFacts";
 import { BW2_BASE_LAYOUTS, BW2_OVERLAY_LAYOUTS } from "./commandLayouts";
 import type { RelocationKind } from "./types";
@@ -20,6 +21,7 @@ export const BW2_SCRIPT_COMMANDS: Readonly<Record<string, CommandDefinition>> = 
   wait_buttons: { opcode: 0x31, widths: [] },
   wait_last: { opcode: 0x32, widths: [] },
   message_actor: { opcode: 0x3d, widths: [2, 2, 2, 2] },
+  set_portrait: { opcode: FIELD_PORTRAIT_OPCODE, widths: [2] },
   close_message: { opcode: 0x3e, widths: [] },
   apply_movement: { opcode: 0x64, widths: [2, 4], relative: { 1: "movement" } },
   wait_movement: { opcode: 0x65, widths: [] },

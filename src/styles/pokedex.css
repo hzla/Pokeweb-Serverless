@@ -1,0 +1,316 @@
+/*
+ * Pokédex: the shared list + detail layout (moveData.css, framed by gen5Theme.css). On Black 2 / White 2 the list and
+ * the entry preview are drawn with the ROM's own Pokédex graphics and font: pokedexEditor.ts reads them
+ * (pokedexGraphics.ts), sets them below as custom properties and adds `-art` (and `-game-font`) to #pokedex-data.
+ * Without them (BW1, or until they load) the list keeps the theme's rows.
+ */
+
+/* ---------- List controls ---------- */
+
+#pokedex-data .dex-switch,
+#pokedex-data .dex-tool-actions {
+  display: flex;
+  gap: 6px;
+}
+
+#pokedex-data .dex-switch .uv-tab {
+  flex: 1 1 0;
+}
+
+#pokedex-data .dex-roster-tools {
+  display: grid;
+  gap: 8px;
+}
+
+#pokedex-data .dex-roster-tools[hidden] {
+  display: none;
+}
+
+#pokedex-data .dex-roster-tools select {
+  width: 100%;
+  min-width: 0;
+}
+
+#pokedex-data .dex-empty {
+  margin: 12px 16px;
+  color: var(--text-muted);
+}
+
+/* ---------- Theme rows: icon, number, name ---------- */
+
+#pokedex-data .dex-row {
+  grid-template-columns: 32px 34px minmax(0, 1fr);
+}
+
+#pokedex-data .dex-row-icon {
+  width: 32px;
+  height: 32px;
+}
+
+#pokedex-data .dex-row-icon canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+#pokedex-data .dex-row[draggable="true"] {
+  cursor: grab;
+}
+
+/* ---------- The game's rows, at 2×: 152 × 24 drawings on the list's red grid ---------- */
+
+#pokedex-data.-art .dex-rows {
+  flex: 1 1 auto;
+  padding: 18px 0 18px 17px;
+  background: var(--g5-black) var(--dex-ground) 0 0 / 16px 16px;
+  background-attachment: local;
+  image-rendering: pixelated;
+}
+
+#pokedex-data.-art .dex-row {
+  display: block;
+  width: 304px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  background: var(--dex-row) 0 0 / 304px 48px no-repeat;
+  clip-path: none;
+  color: var(--dex-ink);
+  image-rendering: pixelated;
+}
+
+#pokedex-data.-art .dex-row::before,
+#pokedex-data.-art .dex-row::after {
+  display: none;
+}
+
+#pokedex-data.-art .dex-row:hover {
+  background-image: var(--dex-row-hover);
+}
+
+/* The cursor row: the game blinks it between two palettes; this is the lighter one. */
+#pokedex-data.-art .dex-row.is-selected {
+  background-image: var(--dex-row-on);
+  color: var(--dex-ink-on);
+}
+
+#pokedex-data.-art .dex-rows:focus-visible .dex-row.is-selected {
+  outline: 2px solid var(--g5-selected);
+  outline-offset: 2px;
+}
+
+/* The icon is centred on the row's hexagon and stands out of the row, as in the game. */
+#pokedex-data.-art .dex-row-icon {
+  position: absolute;
+  top: -16px;
+  left: 0;
+  width: 64px;
+  height: 64px;
+}
+
+#pokedex-data.-art :is(.dex-row-number, .dex-row-name) {
+  position: absolute;
+  top: 8px;
+  overflow: visible;
+  color: inherit;
+  font: 600 18px/32px var(--font-cond);
+  text-shadow: 2px 0 var(--dex-shadow), 0 2px var(--dex-shadow), 2px 2px var(--dex-shadow);
+  white-space: nowrap;
+}
+
+#pokedex-data.-art .dex-row.is-selected :is(.dex-row-number, .dex-row-name) {
+  text-shadow: 2px 0 var(--dex-shadow-on), 0 2px var(--dex-shadow-on), 2px 2px var(--dex-shadow-on);
+}
+
+#pokedex-data.-art .dex-row-number {
+  left: 112px;
+}
+
+#pokedex-data.-art .dex-row-name {
+  left: 168px;
+}
+
+/* The ROM's font: one glyph pixel is one CSS pixel at 16 px, so 32 px is the game's text at 2×. */
+#pokedex-data.-art.-game-font :is(.dex-row-number, .dex-row-name) {
+  font: 400 32px/32px "Gen5 Text", var(--font);
+}
+
+#pokedex-data.-art .dex-empty {
+  margin: 0 17px 0 0;
+  padding: 10px 12px;
+  background: var(--g5-black);
+  color: var(--g5-text);
+}
+
+/* ---------- Entry ---------- */
+
+#pokedex-data .dex-card {
+  max-width: 1180px;
+}
+
+#pokedex-data .dex-status {
+  margin: 0 0 12px;
+}
+
+#pokedex-data .dex-status.-error {
+  color: var(--danger);
+}
+
+#pokedex-data .dex-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 20px 28px;
+  margin-bottom: 24px;
+}
+
+#pokedex-data .dex-screen {
+  flex: 0 1 516px;
+  min-width: 0;
+  margin: 0;
+}
+
+/* The entry page at 2×. */
+#pokedex-data .dex-screen canvas[data-dex-screen] {
+  display: block;
+  width: 100%;
+  max-width: 516px;
+  height: auto;
+  border: 2px solid var(--g5-black);
+  image-rendering: pixelated;
+}
+
+#pokedex-data .dex-screen figcaption {
+  max-width: 516px;
+}
+
+#pokedex-data .dex-screen.-plain {
+  flex-basis: auto;
+}
+
+#pokedex-data .dex-sprite {
+  display: grid;
+  place-items: center;
+  width: 192px;
+  height: 192px;
+  border: 2px solid var(--g5-black);
+  background: #000 var(--g5-grid-cross);
+}
+
+#pokedex-data .dex-sprite canvas {
+  image-rendering: pixelated;
+}
+
+#pokedex-data .dex-sprite canvas.-mirrored {
+  transform: scaleX(-1);
+}
+
+/* Beside the screen: the numbers, then the text it shows. */
+#pokedex-data .dex-side {
+  display: grid;
+  flex: 1 1 400px;
+  gap: 16px;
+  min-width: 0;
+}
+
+#pokedex-data .dex-fact {
+  font-variant-numeric: tabular-nums;
+}
+
+#pokedex-data .dex-facts input[data-dex-position] {
+  width: 72px;
+}
+
+#pokedex-data .dex-types {
+  display: flex;
+  gap: 8px;
+}
+
+#pokedex-data .dex-sections {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+#pokedex-data :is(.dex-side, .dex-sections, .dex-languages) .section-bar + .md-form,
+#pokedex-data .dex-languages .md-form {
+  margin-top: 8px;
+}
+
+#pokedex-data .md-value > :is(input:not([type]), textarea) {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+#pokedex-data .md-value > input[type="number"] {
+  width: 84px;
+}
+
+/* Line breaks are the game's: no soft wrapping in the flavor text. */
+#pokedex-data textarea {
+  min-height: 76px;
+  padding: 6px 8px;
+  resize: vertical;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+#pokedex-data .dex-footprint {
+  width: 48px;
+  height: 48px;
+  border: 2px solid var(--g5-black);
+  background: #e8e8e8;
+  image-rendering: pixelated;
+}
+
+#pokedex-data .dex-note {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+}
+
+#pokedex-data .dex-more {
+  margin-top: 20px;
+}
+
+#pokedex-data .dex-more > summary {
+  width: fit-content;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#pokedex-data .dex-languages section {
+  margin-top: 16px;
+}
+
+#pokedex-data .dex-languages h3 {
+  margin: 0;
+  font: 600 14px/1.3 var(--font);
+}
+
+/* The Pokémon page's cry panel, which legacyFields.css hides until a card expands. */
+#pokedex-data .dex-cry .expanded-cry {
+  display: block;
+  width: auto;
+  margin: 8px 0 0;
+  overflow: visible;
+}
+
+#pokedex-data .dex-cry .pokemon-cry-editor {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 0 0 8px;
+}
+
+#pokedex-data .dex-cry .pokemon-cry-actions {
+  justify-content: flex-start;
+}
+
+#pokedex-data .dex-cry :is(.pokemon-cry-heading, .pokemon-cry-description) {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  #pokedex-data .dex-sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

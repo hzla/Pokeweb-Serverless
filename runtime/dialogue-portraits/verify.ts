@@ -6,19 +6,27 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { outlineSilhouette } from "./cutout256";
+import { readFieldPortrait } from "../../src/pokeweb/dialoguePortraitArt";
+import { NintendoDSRom } from "../../src/nds/rom";
+import { NARC } from "../../src/nds/narc";
+import { readU16 } from "../../src/nds/binary";
 import { PNG } from "pngjs";
 import { toDesmumeDsv } from "../../src/pokeweb/testBattle";
 
-type LeaderArt = { name: string; npc: number; sprite: number; script: number; gridX: number; gridZ: number; portrait: number; visibleColors: number };
+type LeaderArt = { name: string; npc: number; sprite: number; script: number; gridX: number; gridZ: number; portrait: number; visibleColors?: number };
 const path = process.argv[2];
 if (!path?.endsWith(".nds")) throw new Error("Pass the prototype .nds produced by build.ts.");
 const prefix = path.slice(0, -4);
 const [rom, rawSave, manifest] = await Promise.all([
   readFile(path),
   readFile(prefix + ".sav"),
-  readFile(prefix + ".json", "utf8").then(text => JSON.parse(text) as { state: number; romSha256: string; presentation?: string; visibleColors?: number; staticPortrait?: boolean; leaderArt?: LeaderArt[]; panelX?: number }),
+  readFile(prefix + ".json", "utf8").then(text => JSON.parse(text) as { state?: number; romSha256: string; presentation?: string; visibleColors?: number; staticPortrait?: boolean; leaderArt?: LeaderArt[]; panelX?: number; testChoices?: boolean }),
 ]);
 assert.equal(createHash("sha256").update(rom).digest("hex"), manifest.romSha256);
+const stock = manifest.presentation === "stock-leaders";
+const black2 = rom.toString("ascii", 12, 16) === "IREO";
+const fieldGlobals = { gameSystem: black2 ? 0x021410f4 : 0x02141134, graphicsBanks: black2 ? 0x14c08c : 0x14c0cc };
+const stockArchive = stock ? new NARC(new NintendoDSRom(rom, { fileData: "view" }).getFileByName("a/0/5/0")) : undefined;
 const extended = manifest.presentation === "cutout256";
 const cutout = extended || manifest.presentation === "cutout";
 const firstPortrait = cutout ? 3 : 1;
@@ -52,7 +60,7 @@ core.HEAPU8.set(save, core._savGetPointer(save.length));
 core._savUpdateChangeFlag();
 assert.equal(core._loadROM(size), 1, "Emulator rejected the prototype ROM");
 
-const stateAt = manifest.state - 0x02000000;
+const stateAt = (manifest.state ?? 0) - 0x02000000;
 const SCREEN = 256 * 192 * 4, A = 128, B = 64, START = 32;
 const directions = [8, 4, 2, 1]; // Up, Down, Left, Right in native facing order.
 let frame = 0;
@@ -107,7 +115,7 @@ function press(key: number, settle = 30) {
   step(settle);
 }
 function fieldAddress(ram: Buffer) {
-  const gsys = ram.readUInt32LE(0x02141134 - 0x02000000);
+  const gsys = ram.readUInt32LE(fieldGlobals.gameSystem - 0x02000000);
   return ram.readUInt32LE(gsys + 0x20 - 0x02000000);
 }
 function nativeDialogueWindow() {
@@ -227,15 +235,16 @@ async function checkLeaderLineup(leaders: LeaderArt[], panelX: number, priorBank
     const { player, npc } = actors(leader);
     assert.deepEqual(player, { x: npc.x, z: npc.z + 1, facing: 0 }, `Could not reach ${leader.name}`);
     press(A, 180);
-    const active = checkPortrait(leader.portrait, index * 2 + 1);
+    const active = stock ? undefined : checkPortrait(leader.portrait, index * 2 + 1);
     const window = nativeDialogueWindow();
     assert(window && bankState().readUInt16LE(16) === 32);
     const shown = await capture(leader.name);
     const text = crop(shown, 14, 151, 75, 20);
     lines.add(createHash("sha256").update(text).digest("hex"));
 
-    const asset = PNG.sync.read(await readFile(new URL(`./leaders/${leader.name}.png`, import.meta.url)));
-    outlineSilhouette(asset);
+    const asset = stockArchive ? readFieldPortrait(stockArchive, leader.portrait)
+      : PNG.sync.read(await readFile(new URL(`./leaders/${leader.name}.png`, import.meta.url)));
+    if (!stockArchive) outlineSilhouette(asset);
     assert(panelX > 0 && panelX + asset.width < 256);
     for (let y = 0; y < asset.height; ++y) {
       const row = y * asset.width * 4;
@@ -245,7 +254,7 @@ async function checkLeaderLineup(leaders: LeaderArt[], panelX: number, priorBank
     const panel = (screen: Buffer) => crop(screen, panelX, 66, asset.width, asset.height);
     const pixels = panel(shown);
     step(36);
-    assert.equal(checkPortrait(leader.portrait, index * 2 + 1).panel, active.panel);
+    if (active) assert.equal(checkPortrait(leader.portrait, index * 2 + 1).panel, active.panel);
     assert.equal(nativeDialogueWindow(), window);
     assert.deepEqual(crop(Buffer.from(topScreen()), 14, 151, 75, 20), text);
     const later = panel(Buffer.from(topScreen()));
@@ -260,32 +269,119 @@ async function checkLeaderLineup(leaders: LeaderArt[], panelX: number, priorBank
       colors.add(pixels.readUInt32LE(i));
       if (i >= (asset.height - 1) * asset.width * 4) ++bottom;
     }
-    assert.equal(colors.size, leader.visibleColors);
+    if (leader.visibleColors !== undefined) assert.equal(colors.size, leader.visibleColors);
     assert(bottom >= 10, "Portrait does not reach the rim");
     press(index % 2 === 0 ? A : B, 55);
-    checkPortrait(0, index * 2 + 2);
+    if (!stock) checkPortrait(0, index * 2 + 2);
     assert.equal(nativeDialogueWindow(), 0);
     assert.deepEqual(bankState(), priorBanks);
     const cleared = panel(Buffer.from(topScreen()));
     assert(changedPixels(pixels, cleared) > 500);
   }
   assert.equal(lines.size, leaders.length, "Expected a different text raster for each leader");
-  console.log(JSON.stringify({ passed: true, leaders: leaders.length, distinctLines: lines.size, frame, panelX, changes: state().changes }));
+  console.log(JSON.stringify({ passed: true, leaders: leaders.length, distinctLines: lines.size, frame, panelX, changes: stock ? undefined : state().changes }));
+}
+
+async function checkChoiceLayout(leaders: LeaderArt[], panelX: number, priorBanks: Buffer, bankState: () => Buffer) {
+  assert(stockArchive);
+  function walk(leader: LeaderArt, x: number, z: number) {
+    for (let i = 0; i < 24; ++i) {
+      const p = actors(leader).player;
+      if (p.x === x && p.z === z) return;
+      const dir = p.z !== z ? (p.z < z ? 1 : 0) : (p.x < x ? 3 : 2);
+      step(8, directions[dir]);
+      step(22);
+    }
+    assert.fail(`Could not reach ${x},${z}: ${JSON.stringify(actors(leader).player)}`);
+  }
+  const cases = [
+    { index: 0, fromRight: false, label: "yes-no-left" },
+    { index: 0, fromRight: true, label: "yes-no-right" },
+    { index: 1, fromRight: false, label: "list-left" },
+    { index: 1, fromRight: true, label: "list-right" },
+    { index: 2, fromRight: false, label: "wide-list" },
+  ];
+  for (const { index, fromRight, label } of cases) {
+    const leader = leaders[index];
+    const { gridX: x, gridZ: z } = leader;
+    const approach = fromRight ? x + 1 : x;
+    walk(leader, approach, z + 1);
+    if (fromRight) walk(leader, approach, z);
+    const direction = fromRight ? 2 : 0;
+    for (let attempt = 0; attempt < 8 && actors(leader).player.facing !== direction; ++attempt) {
+      step(12, directions[direction]);
+      step(20);
+    }
+    assert.deepEqual(actors(leader).player, { x: approach, z: fromRight ? z : z + 1, facing: direction });
+    press(A, 200);
+    assert(nativeDialogueWindow() && bankState().readUInt16LE(16) === 32);
+    const shown = await capture(label);
+    function whitePixels(x: number) {
+      const pixels = crop(shown, x, 82, 32, 24);
+      let white = 0;
+      for (let p = 0; p < pixels.length; p += 4) {
+        if (pixels[p] > 232 && pixels[p + 1] > 232 && pixels[p + 2] > 232) ++white;
+      }
+      return white;
+    }
+    assert(whitePixels(fromRight ? 214 : 16) > 350, `Expected a choice box in ${label}`);
+    const asset = readFieldPortrait(stockArchive, leader.portrait);
+    const cell = stockArchive.files[leader.portrait + 2];
+    const cellRight = Math.max(...Array.from({ length: readU16(cell, 48) }, (_, i) => {
+      const value = readU16(cell, 58 + 6 * i);
+      return (value & 255) - (value & 256) + 32;
+    }));
+    const portraitX = fromRight ? 8 + cellRight - asset.width / 2 : panelX;
+    function matchingPixels(screen: Buffer) {
+      let exact = 0, total = 0;
+      for (let y = 0; y < asset.height; ++y) for (let x = 0; x < asset.width; ++x) {
+        const pixel = (y * asset.width + x) * 4;
+        if (!asset.data[pixel + 3]) continue;
+        ++total;
+        const screenX = portraitX + (fromRight ? asset.width - 1 - x : x);
+        const at = ((66 + y) * 256 + screenX) * 4;
+        if ([0, 1, 2].every(c => screen[at + c] >> 3 === asset.data[pixel + c] >> 3)) ++exact;
+      }
+      return exact / total;
+    }
+    const wide = index === 2;
+    assert(wide ? matchingPixels(shown) < 0.5 : matchingPixels(shown) === 1, `Incorrect portrait in ${label}`);
+    press(A, 55);
+    assert(nativeDialogueWindow(), `Selecting a choice closed the dialogue in ${label}`);
+    assert.equal(matchingPixels(Buffer.from(topScreen())), 1, `Portrait did not return in ${label}`);
+    press(A, 55);
+    assert.equal(nativeDialogueWindow(), 0);
+    assert.deepEqual(bankState(), priorBanks);
+    if (fromRight) walk(leader, approach, z + 1);
+  }
+  console.log(JSON.stringify({ choiceLayouts: cases.length, passed: true }));
+}
+
+function readyForDialogue() {
+  if (!stock) return state().magic === 0x54525057;
+  const ram = memory();
+  const range = (pointer: number) => pointer >= 0x02000000 && pointer < 0x023ff000;
+  const gsys = ram.readUInt32LE(fieldGlobals.gameSystem - 0x02000000);
+  if (!range(gsys)) return false;
+  const field = ram.readUInt32LE(gsys - 0x02000000 + 0x20);
+  if (!range(field) || ram.readUInt16LE(field - 0x02000000 + 0xe0) !== 427) return false;
+  try { return !!actors(manifest.leaderArt?.[0]).player; } catch { return false; }
 }
 
 try {
-  while (frame < 2400 && state().magic !== 0x54525057) {
+  while (frame < 2400 && !readyForDialogue()) {
     press(frame < 450 ? 0 : frame % 120 < 60 ? START : A, 27);
   }
-  assert.equal(state().magic, 0x54525057, "Did not start Aspertia City");
+  assert(readyForDialogue(), "Did not start Aspertia City");
   for (let i = 0; i < 40 && !fieldVisible(); ++i) step(15);
   assert(fieldVisible(), "Aspertia City never became visible");
   step(30);
 
-  const bankState = () => Buffer.from(memory().subarray(0x14c0cc, 0x14c0cc + 26));
+  const bankState = () => Buffer.from(memory().subarray(fieldGlobals.graphicsBanks, fieldGlobals.graphicsBanks + 26));
   const priorBanks = bankState();
   if (manifest.leaderArt && manifest.panelX !== undefined) {
-    await checkLeaderLineup(manifest.leaderArt, manifest.panelX, priorBanks, bankState);
+    if (manifest.testChoices) await checkChoiceLayout(manifest.leaderArt, manifest.panelX, priorBanks, bankState);
+    await checkLeaderLineup(manifest.leaderArt.slice(manifest.testChoices ? 3 : 0), manifest.panelX, priorBanks, bankState);
   } else if (manifest.staticPortrait) {
     await checkStaticDialogue(priorBanks, bankState);
   } else {
@@ -382,6 +478,6 @@ try {
   await capture("failure");
   let positions;
   try { positions = actors(); } catch { /* The field may not have loaded. */ }
-  console.error(JSON.stringify({ frame, state: state(), positions, fatal }));
+  console.error(JSON.stringify({ frame, state: stock ? undefined : state(), positions, fatal }));
   throw error;
 }

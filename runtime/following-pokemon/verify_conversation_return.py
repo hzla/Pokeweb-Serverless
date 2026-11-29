@@ -2,7 +2,7 @@
 
 Native UI, actors and resources are spies, not a DS emulator. The actual pinned
 ARM9 event scheduler/latch and field event query execute on the ARM946 CPU.
-Importing the controller harness also runs its existing interaction checks.
+With diagnostics enabled, the controller harness also runs its trace checks.
 """
 import hashlib,os,sys
 import ndspy.rom,ndspy.codeCompression
@@ -75,7 +75,7 @@ def field_frame():
 def conversation(interrupt=None):
  assert h.begin()==h.EVENT
  for frame in range(2000):
-  h.held=h.pressed=1 if h.stage()==6 and frame%3==0 else 0
+  h.held=h.pressed=h.continue_input(frame)
   # Exact retail order: cache event state, run callbacks, then field actors.
   h.call(0x02016a88,[h.GAME]);done=h.call(0x02016d74,[h.GAME])
   if done:
@@ -99,7 +99,7 @@ field_frame();assert not h.u32(h.A)&16
 for i in range(h.CYCLES):
  h.held=h.pressed=0;h.call('fwt_poll_input');assert h.begin()==h.EVENT;assert h.u32(h.A)&16
  for frame in range(2000):
-  h.held=h.pressed=1 if h.stage()==6 and frame%3==0 else 0
+  h.held=h.pressed=h.continue_input(frame)
   h.call(0x02016a88,[h.GAME]);done=h.call(0x02016d74,[h.GAME])
   field_frame()
   if done:break

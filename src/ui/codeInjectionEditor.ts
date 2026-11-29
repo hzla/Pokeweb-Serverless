@@ -9,6 +9,7 @@ import { attachTrainerFieldInstaller, renderTrainerFieldInstaller } from "./trai
 import { getDebugSaveFlagStatus, installDebugSaveFlag, parseDebugSaveFlag, uninstallDebugSaveFlag } from "../pokeweb/debugSaveFlagModel";
 import { renderInlineStatus as renderStatusBadge } from "./inlineStatus";
 import { installCodeInjectionPatch, withProjectMutationLock } from "../pokeweb/codeInjectionInstall";
+import { installPokemonOverworldSprites, pokemonOverworldSpritesStatus } from "../pokeweb/pokemonOverworldSprites";
 import { getPartyQuickActionsStatus, installPartyQuickActions, disablePartyQuickActions, uninstallPartyQuickActions, parsePartyToolbarHideFlag, PARTY_TOOLBAR_SECTIONS } from "../pokeweb/partyQuickActionsModel";
 import {
   detectBundledFormEvolutionDll,
@@ -258,6 +259,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const challengeStats = getChallengeModeStatsStatus(project);
   const bw2ApFix = getBw2ApFixStatus(project);
   const earlyChallengeMode = getEarlyChallengeModeStatus(project);
+  const pokemonOverworldSprites = pokemonOverworldSpritesStatus(project);
   const earlyNationalDex = getEarlyNationalDexStatus(project);
   const pwtSixPokemonStatus = getPwtSixPokemonStatus(project);
   const pwtAbilityStatus = getPwtAbilityStatus(project);
@@ -1001,6 +1003,20 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div class="code-injection-note" id="early-national-dex-note" aria-live="polite"></div>
           </div>
         </section>
+        <section class="code-injection-panel" ${patchVisibility(pokemonOverworldSprites !== "unsupported")}>
+          <div class="code-injection-panel__header">
+            <div>
+              <h2>Pokémon Overworld Sprites</h2>
+              <p>Adds the follower sprite library to the Overworld sprite picker and fills in missing Hidden Grotto sprites.</p>
+            </div>
+            ${renderInlineStatus({ unsupported: "Unsupported", ready: "Ready", installed: "Installed" }[pokemonOverworldSprites], { className: "code-injection-status" })}
+          </div>
+          ${renderSupportedRoms(US_BW2_REV0)}
+          <div class="code-injection-actions">
+            <button class="btn -primary" id="install-pokemon-overworld-sprites-btn" type="button" ${pokemonOverworldSprites === "ready" ? "" : "disabled"}>Apply Patch</button>
+            <div class="code-injection-note" id="pokemon-overworld-sprites-note" aria-live="polite"></div>
+          </div>
+        </section>
         <section class="code-injection-panel" ${patchVisibility(forgettableHmsSupported)}>
           <div class="code-injection-panel__header">
             <div>
@@ -1723,7 +1739,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     }
   });
 
-  const romPatchButton = (buttonId: string, noteId: string, confirmText: string | undefined, apply: () => Promise<RomPatchApplyResult>) => {
+  const romPatchButton = (buttonId: string, noteId: string, confirmText: string | undefined, apply: () => Promise<Pick<RomPatchApplyResult, "status" | "summary">>) => {
     root.querySelector<HTMLButtonElement>(`#${buttonId}`)?.addEventListener("click", async (event) => {
       const button = event.currentTarget as HTMLButtonElement;
       if (confirmText && !window.confirm(`${confirmText}\n\nExport the ROM after applying to keep this change.`)) return;
@@ -1750,6 +1766,10 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   romPatchButton("apply-ability-storage-fix-btn", "ability-storage-fix-note", undefined, () => applyAbilityStorageFix(project));
   romPatchButton("apply-early-challenge-btn", "early-challenge-note", undefined, () => applyEarlyChallengeMode(project));
   romPatchButton("apply-early-national-dex-btn", "early-national-dex-note", undefined, () => applyEarlyNationalDex(project));
+  romPatchButton("install-pokemon-overworld-sprites-btn", "pokemon-overworld-sprites-note", undefined, async () => {
+    await installPokemonOverworldSprites(project);
+    return { status: "applied" };
+  });
   romPatchButton("add-fairy-type-btn", "fairy-type-note", "Apply this ROM patch to add Fairy Type Support?",
     () => addFairyTypeSupport(project, { updateModernFairyTypings: root.querySelector<HTMLInputElement>("#fairy-modern-typings-checkbox")?.checked ?? true }));
   romPatchButton("make-hms-forgettable-btn", "bw1-hms-note", "Apply this ARM9 patch to make HM moves forgettable?", () => makeHmsForgettable(project));

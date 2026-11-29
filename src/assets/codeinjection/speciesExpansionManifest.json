@@ -197,8 +197,8 @@
       },
       "dexSearch": {
         "fileName": "SpeciesExpansionDexSearchW2.dll",
-        "size": 720,
-        "sha256": "44b83b5d22d8df65dd1ad1852bf1d2a33673cd62c8eb1a05d79c2fa32c656f88",
+        "size": 736,
+        "sha256": "d17444ff203fc184be34564cf6d749073521da2d69afb3ca111d76d648a21662",
         "targets": [
           {
             "kind": "THUMB_BRANCH",
@@ -423,8 +423,8 @@
       },
       "dexSearch": {
         "fileName": "SpeciesExpansionDexSearchB2.dll",
-        "size": 720,
-        "sha256": "98ff14efcab6d52c62569582724e28dfed881e24f776222da67aa54f8a97b076",
+        "size": 736,
+        "sha256": "efb4bc972d12dac6ef327ad97bec7a3161699c6780c71488ec525a1aa676322c",
         "targets": [
           {
             "kind": "THUMB_BRANCH",

@@ -60,9 +60,31 @@ def bss(game, name):
     return int(match.group(1), 16)
 
 
-def build(game, out_root):
+def build_dex_search(game, out_root, symbols):
+    segment = "302"
+    work = out_root / game / "dexSearch"
+    work.mkdir(parents=True, exist_ok=True)
+    hooks = {
+        "HOOK_SEARCH_LOAD_LIST": items.hook_name(
+            "THUMB_BRANCH", segment, symbols.get(segment, "ZukanSearchEngine_LoadList")[0] & ~1),
+        "HOOK_SEARCH_LOAD_ORDER": items.hook_name(
+            "THUMB_BRANCH_SAFESTACK", segment, symbols.get(segment, "ZukanSearchEngine_LoadOrder")[0] & ~1),
+    }
+    (work / "hooks.h").write_text("".join(f"#define {key} {value}\n" for key, value in hooks.items()))
+    obj = work / "species.o"
+    items.run(items.tool("arm-none-eabi-gcc"), *fe.CFLAGS, "-DPW_SPECIES_DEX_SEARCH", "-I", work,
+              "-c", HERE / "src/species.c", "-o", obj)
+    dll, dump = items.link_dll(work, "SpeciesExpansionDexSearch" + game, [obj], list(hooks.values()),
+                               symbols, [segment, "ARM9"], game, VERSION, [segment])
+    return {**items.describe(dll, dump, [], None), "dll": dll}
+
+
+def build(game, out_root, dex_search_only=False):
     cfg = json.loads((REPO / "runtime/item-expansion/games.json").read_text())["games"][game]
-    symbols, binaries = items.Symbols(cfg["pokebw2"]), items.Binaries(cfg)
+    symbols = items.Symbols(cfg["pokebw2"])
+    if dex_search_only:
+        return {"dexSearch": build_dex_search(game, out_root, symbols)}
+    binaries = items.Binaries(cfg)
 
     def function(segment, name):
         address, _, _, size = symbols.get(segment, name)
@@ -112,16 +134,13 @@ def build(game, out_root):
     dex_list["HOOK_DEX_NUMBER"], = number_calls("299", "ZknListBmp_PrintItem", 1)
     dex_list["HOOK_DEX_COUNT_SEEN"], dex_list["HOOK_DEX_COUNT_CAUGHT"] = number_calls("299", "ZknListBmp_PutCounts", 2)
     dex_list["HOOK_DEX_COUNT_SEARCH"], = number_calls("299", "ZknListBmp_PutSearchCount", 1)
-    dex_search = replace("302", {"HOOK_SEARCH_LOAD_LIST": "ZukanSearchEngine_LoadList",
-                                 "HOOK_SEARCH_LOAD_ORDER": "ZukanSearchEngine_LoadOrder"})
     dex_info = {"HOOK_DEX_NUMBER": number_calls("296", "ZukanInfo_PrintEntry", 1)[0]}
 
-    manifest = {}
+    manifest = {"dexSearch": build_dex_search(game, out_root, symbols)}
     for part, hooks, segment, define, extra in (("core", core, "ARM9", "PW_SPECIES_CORE", []),
                                                 ("summary", summary, "207", "PW_SPECIES_SUMMARY", []),
                                                 ("box", box, "255", "PW_SPECIES_BOX", []),
                                                 ("dexList", dex_list, "299", "PW_SPECIES_DEX_LIST", ["139"]),
-                                                ("dexSearch", dex_search, "302", "PW_SPECIES_DEX_SEARCH", []),
                                                 ("dexInfo", dex_info, "296", "PW_SPECIES_DEX_INFO", [])):
         work = out_root / game / part
         work.mkdir(parents=True, exist_ok=True)
@@ -150,19 +169,20 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--game", choices=["W2", "B2"], action="append")
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--dex-search-only", action="store_true")
     args = parser.parse_args()
-    shipped = {"version": VERSION, "games": {}}
+    path = REPO / "src/assets/codeinjection/speciesExpansionManifest.json"
+    shipped = json.loads(path.read_text()) if args.dex_search_only else {"version": VERSION, "games": {}}
     for game in args.game or ["W2", "B2"]:
-        manifest = build(game, HERE / "build")
+        manifest = build(game, HERE / "build", args.dex_search_only)
         for part, entry in manifest.items():
             dll = entry.pop("dll")
             print(f"{game} {entry['fileName']}: {entry['size']} bytes, {len(entry['targets'])} targets"
                   + (f", PWSX at 0x{entry['configOffset']:x}" if "configOffset" in entry else ""))
             if not args.test:
                 (REPO / "src/assets/codeinjection" / entry["fileName"]).write_bytes(dll.read_bytes())
-        shipped["games"][game] = manifest
+        shipped["games"].setdefault(game, {}).update(manifest)
     if not args.test:
-        path = REPO / "src/assets/codeinjection/speciesExpansionManifest.json"
         path.write_text(json.dumps(shipped, indent=2) + "\n")
 
 

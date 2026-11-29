@@ -4,8 +4,9 @@ import {
   evStatLabels,
   getFacilityAutofills,
   getFacilitySetRecord,
-  updateFacilitySetField,
   getPwtSetAbilityOptions,
+  getPwtSetFormOptions,
+  updateFacilitySetField,
   type BattleFacilitySet,
   type FacilitySetNarcName,
 } from "../pokeweb/battleFacilityModel";
@@ -199,7 +200,8 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
     try {
       const card = field.closest<HTMLElement>("[data-set-card]");
       if (field.dataset.edit === "set" && card) {
-        updateFacilitySetField(project, card.dataset.narc as FacilitySetNarcName, Number(card.dataset.setId), field.dataset.field!, value);
+        const set = updateFacilitySetField(project, card.dataset.narc as FacilitySetNarcName, Number(card.dataset.setId), field.dataset.field!, value);
+        if (field.dataset.field === "species") refreshSetSelects(set);
         field.classList.remove("invalid");
         field.removeAttribute("title");
         changed();
@@ -218,6 +220,21 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
       field.title = error instanceof Error ? error.message : String(error);
     }
     return false;
+  };
+
+  const refreshSetSelects = (set: BattleFacilitySet) => {
+    const forms = getPwtSetFormOptions(project, set.speciesId, set.form);
+    const formOptions = renderFormOptions(forms, set.form);
+    const abilityOptions = renderAbilityOptions(project, set);
+    for (const card of detail.querySelectorAll(`[data-set-card][data-narc="${set.narc}"][data-set-id="${set.id}"]`)) {
+      const form = card.querySelector<HTMLSelectElement>('select[data-field="form"]');
+      if (form) {
+        form.innerHTML = formOptions;
+        form.disabled = forms.length === 1;
+      }
+      const ability = card.querySelector<HTMLSelectElement>('select[data-field="abilitySlot"]');
+      if (ability) ability.innerHTML = abilityOptions;
+    }
   };
 
   /** Re-render a set card once focus has left it, so tabbing between its fields keeps working. */
@@ -321,9 +338,12 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
     if (!field) return;
     try {
       const value = target instanceof HTMLInputElement && target.type === "checkbox" ? target.checked : (target as HTMLSelectElement).value;
-      updateFacilitySetField(project, card.dataset.narc as FacilitySetNarcName, Number(card.dataset.setId), field, value);
+      const set = updateFacilitySetField(project, card.dataset.narc as FacilitySetNarcName, Number(card.dataset.setId), field, value);
+      target.classList.remove("invalid");
+      target.removeAttribute("title");
+      if (field === "form" || field === "abilitySlot") refreshSetSelects(set);
+      else refreshCardLater(card);
       changed();
-      refreshCardLater(card);
     } catch (error) {
       target.classList.add("invalid");
       target.title = error instanceof Error ? error.message : String(error);
@@ -729,6 +749,19 @@ function cardContext(card: HTMLElement): SetCardContext {
   };
 }
 
+function renderFormOptions(forms: ReturnType<typeof getPwtSetFormOptions>, current: number): string {
+  return forms.map(({ form, label }) => `<option value="${form}"${form === current ? " selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
+function renderAbilityOptions(project: ProjectState, set: BattleFacilitySet): string {
+  if (set.abilitySlot === undefined) return "";
+  const options = getPwtSetAbilityOptions(project, set.speciesId, set.form);
+  if (!options.some(option => option.slot === set.abilitySlot)) {
+    options.push({ slot: set.abilitySlot, label: "Unavailable slot · Random in battle" });
+  }
+  return options.map(({ slot, label }) => `<option value="${slot}"${slot === set.abilitySlot ? " selected" : ""}>${escapeHtml(label)}</option>`).join("");
+}
+
 function renderSetCard(project: ProjectState, narc: FacilitySetNarcName, setId: number, context: SetCardContext): string {
   let set: BattleFacilitySet;
   try {
@@ -737,10 +770,7 @@ function renderSetCard(project: ProjectState, narc: FacilitySetNarcName, setId: 
     return `<article class="pwt-set -missing"><p class="fd-invalid">Set ${setId} is missing from this pool.</p>${context.pool !== undefined ? `<button class="btn sm -ghost" type="button" data-action="remove-set" data-trainer="${context.trainer}" data-pool="${context.pool}" data-set-id="${setId}">Remove</button>` : ""}</article>`;
   }
   const evs = evStatLabels();
-  const abilityOptions = set.abilitySlot === undefined ? [] : getPwtSetAbilityOptions(project, set.speciesId, set.form);
-  if (set.abilitySlot !== undefined && !abilityOptions.some(option => option.slot === set.abilitySlot)) {
-    abilityOptions.push({ slot: set.abilitySlot, label: "Unavailable slot · Random in battle" });
-  }
+  const forms = getPwtSetFormOptions(project, set.speciesId, set.form);
   const short = ["HP", "Atk", "Def", "Spe", "SpA", "SpD"];
   const users = context.pool !== undefined ? getPwtSetUsers(project, context.pool, setId) : [];
   // Only trainers whose tournaments use this pool battle with the set; unused rows that point at it don't count.
@@ -776,7 +806,8 @@ function renderSetCard(project: ProjectState, narc: FacilitySetNarcName, setId: 
       <div class="pwt-moves">${moves}</div>
       <div class="pwt-set-meta">
         <select data-field="nature" aria-label="Nature">${NATURES.map((nature) => `<option value="${escapeHtml(nature)}"${nature === set.natureName ? " selected" : ""}>${escapeHtml(nature)}</option>`).join("")}</select>
-        ${abilityOptions.length ? `<label>Ability <select data-field="abilitySlot">${abilityOptions.map(({ slot, label }) => `<option value="${slot}"${slot === set.abilitySlot ? " selected" : ""}>${escapeHtml(label)}</option>`).join("")}</select></label>` : ""}
+        <label>Form <select data-field="form"${forms.length === 1 ? " disabled" : ""}>${renderFormOptions(forms, set.form)}</select></label>
+        ${set.abilitySlot === undefined ? "" : `<label>Ability <select data-field="abilitySlot">${renderAbilityOptions(project, set)}</select></label>`}
         <div class="pwt-evs" role="group" aria-label="EVs">
           ${evs.map((label, index) => `<label class="pwt-ev" title="${escapeHtml(label)} EVs"><input type="checkbox" data-field="ev_${index}" ${set.evStats[index] ? "checked" : ""}><span>${short[index]}</span></label>`).join("")}
         </div>

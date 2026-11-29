@@ -1,3 +1,5 @@
+import { FIELD_PORTRAIT_OPCODE } from "./dialoguePortraitArt";
+import { dialoguePortraitCatalog, hasDialoguePortraitRuntime } from "./dialoguePortraitsModel";
 import { recordGenericChange } from "./actionChangelog";
 import { compileBw2Script, decompileBw2Script, bw2ScriptBytesEqual, type CompiledBw2Script, type DecompiledBw2Script } from "./bw2ScriptCompiler";
 import { gen5ScriptEntries } from "./gen5ScriptCommands";
@@ -96,6 +98,14 @@ export function compileBw2ProjectScript(project: ProjectState, fileId: number, s
   const originalEntries = gen5ScriptEntries(original);
   if (!recognized(original)) throw new Error("The original script member has an unrecognized entry table.");
   const result = compileBw2Script(source);
+  const portraits = result.instructions.filter(instruction => instruction.opcode === FIELD_PORTRAIT_OPCODE);
+  if (portraits.length) {
+    if (!hasDialoguePortraitRuntime(project)) throw new Error("Import or assign a portrait in the Script editor to install the portrait runtime.");
+    const members = new Set(dialoguePortraitCatalog(project).map(entry => entry.member));
+    for (const { operands: [member] } of portraits) {
+      if (member !== 0 && !members.has(member)) throw new Error(`Portrait ID ${member} is missing from the dialogue portrait catalog.`);
+    }
+  }
   if (result.entries.length > 9999) throw new Error("Local entry IDs must stay below 10000, where global-script IDs begin.");
   const imported = project.bw2ScriptEditor?.drafts[fileId]?.imported;
   if (result.entries.length !== originalEntries.length && !imported) throw new Error(`Decompile from ROM before changing entries; replacement must preserve all ${originalEntries.length} entry slots until the original is verified.`);

@@ -25,7 +25,7 @@ import { loadOverlayTable } from "../nds/code";
 import { NARC } from "../nds/narc";
 import { decodeGen5TextBank, encodeGen5TextBank } from "./text";
 import { NintendoDSRom } from "../nds/rom";
-import { readU32 } from "../nds/binary";
+import { readU16, readU32 } from "../nds/binary";
 import { recordGenericChange } from "./actionChangelog";
 import { getRomFileBytes } from "./fileSystemModel";
 import { loadActiveRomBytes } from "./persistence";
@@ -34,7 +34,7 @@ import type { ProjectState } from "./projectStore";
 import { getPmcInstallStatus, installBundledPmc, listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
 import { isOptionRowsModulePath, optionRowsDllPath, readTable as readOptionRowsTable, reconcileOptionRows } from "./optionRowsModel";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
-import { buildFollowerCatalog, deriveFollowerGrounding, deriveFollowerSpacing, encodeFollowerLandAnchors, validateFollowerLandAnchors, followerSideGap, followerBillboardDrawMode, followerAnimationSelector, decodeFollowerRegistry, encodeFollowerRegistry, followerCrc32, followerKey, followerDefaultDirectionalGaps, readFollowerStockAppearances, validateFollowerRegistry, validateFollowerResource,
+import { FOLLOWING_CODE_BASE, FOLLOWING_STOCK_ROWS, buildFollowerCatalog, deriveFollowerGrounding, deriveFollowerSpacing, encodeFollowerLandAnchors, validateFollowerLandAnchors, followerSideGap, followerBillboardDrawMode, followerAnimationSelector, decodeFollowerRegistry, encodeFollowerRegistry, followerCrc32, followerKey, followerDefaultDirectionalGaps, readFollowerStockAppearances, validateFollowerRegistry, validateFollowerResource,
   type FollowerAppearanceKey, type FollowerAssetEntry, type FollowerRegistry } from "./followingPokemonModel";
 import { FOLLOWER_POSITIONING_PATH, encodeFollowerPositioningNarc, decodeFollowerPositioningNarc,
   validateSurfAdjustments, type FollowerRiderAdjustments, type FollowerSurfAdjustments } from "./followingPokemonPositioning";
@@ -48,6 +48,7 @@ export const FOLLOWER_OPTIONS_DLL_PATH = "patches/PokewebFollowingOptionsW2.dll"
 export const FOLLOWER_CORE_B2_DLL_PATH = "patches/PokewebFollowingCoreB2.dll";
 export const FOLLOWER_DESCRIPTOR_PATH = "a/0/4/7";
 export const FOLLOWER_RESOURCE_PATH = "a/0/4/8";
+export const FOLLOWER_FIELD_SPRITES_PATH = "following/field-sprites.bin";
 export const FOLLOWER_SURF_RESOURCE_PATH = "following/surf-mounts.narc";
 export const FOLLOWER_SURF_REGISTRY_PATH = "following/surf-registry.bin";
 export const FOLLOWER_LAND_RIDER_PATH = "following/land-riders.narc";
@@ -254,7 +255,12 @@ export async function checkFollowerCompatibility(project: ProjectState, rom?: Fo
     checks.push({ name: "Reserved Options text entries", passed: FOLLOWER_OPTIONS_IDS.every((id, index) =>
       id < entries.length && (!entries[id][1].trim() || (!!installed && entries[id][1] === words[index]))) });
   } catch { checks.push({ name: "Reserved Options text entries", passed: false }); }
-  if (!installed) {
+  if (!installed && readFollowingFile(project, rom, FOLLOWER_FIELD_SPRITES_PATH)) {
+    try {
+      readFollowerSpriteBank(project, rom);
+      checks.push({ name: "Installed Pokémon overworld sprite bank", passed: true });
+    } catch { checks.push({ name: "Installed Pokémon overworld sprite bank", passed: false }); }
+  } else if (!installed) {
     try {
       const descriptor = new NARC(readFollowingFile(project, rom, FOLLOWER_DESCRIPTOR_PATH)!).files;
       const resources = new NARC(readFollowingFile(project, rom, FOLLOWER_RESOURCE_PATH)!).files;
@@ -351,17 +357,10 @@ export async function prepareFollowerWorkspace(project: ProjectState, rom?: Foll
     return getRomFileBytes(project, rom, id);
   };
   const profile = await followerProfile(project, rom);
-  if (compatibility.installation) {
+  if (compatibility.installation || readFollowingFile(project, rom, FOLLOWER_FIELD_SPRITES_PATH)) {
     // Exported installs already extend the retail archives. Seed a new editor
     // workspace from the checked installed catalog, including any prior art.
-    const registryBytes = readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH);
-    if (!registryBytes) throw new Error("Installed follower catalog is missing.");
-    const registry = decodeFollowerRegistry(registryBytes);
-    const resources = new NARC(archive(FOLLOWER_RESOURCE_PATH)).files;
-    const descriptors = new NARC(archive(FOLLOWER_DESCRIPTOR_PATH)).files;
-    if (resources.length !== registry.resourceCount || descriptors.length !== 1 ||
-        new DataView(descriptors[0].buffer, descriptors[0].byteOffset, descriptors[0].byteLength).getUint32(0, true) !== registry.descriptorCount)
-      throw new Error("Installed follower artwork does not match its catalog.");
+    const { registry } = readFollowerSpriteBank(project, rom);
     const workspace: FollowerAssetWorkspace = { schemaVersion: 1, targetSha256: targetFor(profile), registry, imports: {} };
     commitWorkspace(project, rom, workspace, {}, `Prepared ${registry.entries.length} installed follower appearances for editing.`);
     return workspace;
@@ -718,6 +717,49 @@ export function buildGen5FollowerArchives(personalBytes: Uint8Array, appearanceB
   return { registry, registryBytes, descriptors: descriptors.save(), resources: resources.save(),
     config: encodeFollowerNativeConfig(registryBytes, registry.descriptorCount, registry.resourceCount) };
 }
+
+export function readFollowerSpriteBank(project: ProjectState, rom: FollowerFiles) {
+  const descriptors = readFollowingFile(project, rom, FOLLOWER_DESCRIPTOR_PATH);
+  const resources = readFollowingFile(project, rom, FOLLOWER_RESOURCE_PATH);
+  const registryBytes = readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH);
+  if (!descriptors || !resources || !registryBytes) throw new Error("The Pokémon overworld sprite bank is incomplete.");
+  const registry = decodeFollowerRegistry(registryBytes);
+  const descriptorFiles = new NARC(descriptors).files;
+  const resourceFiles = new NARC(resources).files;
+  const descriptorRows = descriptorFiles[0];
+  if (descriptorFiles.length !== 1 || descriptorRows.length !== 4 + registry.descriptorCount * 28 ||
+      readU32(descriptorRows, 0) !== registry.descriptorCount || resourceFiles.length !== registry.resourceCount) {
+    throw new Error("The Pokémon overworld sprite bank does not match its catalog.");
+  }
+  for (const entry of registry.entries) {
+    const offset = 4 + entry.descriptorRow * 28;
+    if (readU16(descriptorRows, offset) !== FOLLOWING_CODE_BASE + entry.descriptorRow - FOLLOWING_STOCK_ROWS ||
+        readU16(descriptorRows, offset + 16) !== entry.resourceId) {
+      throw new Error(`The sprite descriptor for ${followerKey(entry.key)} does not match its catalog.`);
+    }
+  }
+  return { descriptors, resources, registryBytes, registry, resourceFiles };
+}
+
+export async function loadBundledFollowerSpriteBank(project: ProjectState, rom: FollowerRom) {
+  const readArchive = (path: string) => {
+    const file = readFollowingFile(project, rom, path);
+    if (!file) throw new Error(`Missing Pokémon overworld archive ${path}.`);
+    return file;
+  };
+  const load = async (url: URL, sha256: string) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error("Could not load the bundled Pokémon overworld artwork.");
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (await followerRomSha256(bytes) !== sha256) throw new Error("Bundled Pokémon overworld artwork fingerprint mismatch.");
+    return bytes;
+  };
+  const gen5 = await load(gen5ResourcesUrl, gen5Manifest.archiveSha256);
+  const later = await followerProfile(project, rom) === "white2upgrade"
+    ? await load(laterResourcesUrl, laterManifest.archiveSha256) : undefined;
+  return buildGen5FollowerArchives(readArchive("a/0/1/6"), readArchive("a/2/0/8"),
+    readArchive(FOLLOWER_DESCRIPTOR_PATH), readArchive(FOLLOWER_RESOURCE_PATH), gen5, gen5Manifest, later);
+}
 export async function readFollowerAlphaInstall(project: ProjectState, rom?: FollowerRom): Promise<FollowerAlphaInstall | undefined> {
   rom ??= await followerRom(project);
   const bytes = readFollowingFile(project, rom, FOLLOWER_INSTALL_PATH);
@@ -968,6 +1010,7 @@ export async function installFollowerAlpha(project: ProjectState, rom?: Follower
   const optionsSource = followerOptionsSource(project, rom);
   if (!optionsSource) throw new Error("Options text archive is missing.");
   const optionsText = followerOptionsText(optionsSource, profile, existing?.optionsOriginalText);
+  const sharedSpriteBank = !existing && Boolean(readFollowingFile(project, rom, FOLLOWER_FIELD_SPRITES_PATH));
   // Contextual archives may be authored before the runtime is installed. They are
   // validated below and become owned by this installation transaction.
   const newOwned = existing?.version === runtimeManifest.version || existing?.coreSha256 ? [] : existing ? [modulePaths.core, FOLLOWER_RUNTIME_REGISTRY_PATH] : [modulePaths.field, modulePaths.events, modulePaths.core, FOLLOWER_NATIVE_PATH, FOLLOWER_RUNTIME_REGISTRY_PATH, FOLLOWER_EFFECTS_PATH, FOLLOWER_INTERACTIONS_PATH, FOLLOWER_EMOTES_PATH, ...(profile === "white2italy" ? [FOLLOWER_LANGUAGE_PATH] : [])];
@@ -976,8 +1019,10 @@ export async function installFollowerAlpha(project: ProjectState, rom?: Follower
   if (variant === "full" && !existing?.surfSha256) newOwned.push(FOLLOWER_SURF_RESOURCE_PATH, FOLLOWER_SURF_REGISTRY_PATH);
   if (variant === "full" && !existing?.landRiderSha256) newOwned.push(FOLLOWER_LAND_RIDER_PATH, FOLLOWER_LAND_ANCHORS_PATH);
   if (!existing?.positioningSha256) newOwned.push(FOLLOWER_POSITIONING_PATH);
-  for (const path of newOwned)
+  for (const path of newOwned) {
+    if (sharedSpriteBank && path === FOLLOWER_RUNTIME_REGISTRY_PATH) continue;
     if (readFollowingFile(project, rom, path)) throw new Error(`Unowned follower file already exists: ${path}`);
+  }
   const [response, eventsResponse, coreResponse, optionsResponse, battleResponse, gen5Response, effectsResponse, dataResponse, emoteResponse, dialoguesResponse, itemsResponse] = await Promise.all([
     fetch(variant === "base" ? baseModules[profile][0] : profile === "white2upgrade" ? upgradeFieldUrl : profile === "black2" ? black2FieldUrl : profile === "white2italy" ? italyFieldUrl : fieldModuleUrl),
     fetch(variant === "base" ? baseModules[profile][1] : profile === "white2upgrade" ? upgradeEventsUrl : profile === "black2" ? black2EventsUrl : profile === "white2italy" ? italyEventsUrl : eventsModuleUrl),
@@ -1034,6 +1079,10 @@ export async function installFollowerAlpha(project: ProjectState, rom?: Follower
     resources = readFollowingFile(project, rom, FOLLOWER_RESOURCE_PATH)!.slice();
     config = readFollowingFile(project, rom, FOLLOWER_NATIVE_PATH)!.slice();
     new DataView(config.buffer).setUint32(4, 1, true);
+  } else if (sharedSpriteBank) {
+    const bank = readFollowerSpriteBank(project, rom);
+    ({ registryBytes: registry, descriptors, resources } = bank);
+    config = encodeFollowerNativeConfig(registry, bank.registry.descriptorCount, bank.registry.resourceCount);
   } else if (existing?.coreSha256) {
     // Recompute only spacing from the installed artwork, including replacements.
     const decoded = decodeFollowerRegistry(readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH)!);

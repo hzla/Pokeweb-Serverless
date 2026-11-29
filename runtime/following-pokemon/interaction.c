@@ -1,4 +1,5 @@
 #include "interaction.h"
+#include "diagnostics.h"
 #include "render.h"
 #include "effects.h"
 #include "gifts.h"
@@ -22,12 +23,14 @@ static struct {
  int contextual,gift,giftGranted;FwrItemChoice item;
  uint16_t face;int active,released,cryPending,closing,finished;
 } talk;
+#ifdef FW_DIAGNOSTICS
 API volatile uint32_t FollowingTalkDebug[12]={0x4b545746,1,0,0,0,0,0,0,0,0,0,0};
 /* FWGF: gift selection/transaction evidence retained for emulator states.
    [2] attempts, [3] archive bytes, [4] archive valid, [5] claim read,
    [6] claim mask, [7] rule chosen, [8] rule, [9] grant result,
    [10] item, [11] slot:quantity. */
 API volatile uint32_t FollowingGiftDebug[12]={0x46475746,1,0,0,0,0,0,0,0xffffffffu,0,0,0};
+#endif
 #ifdef FW_NATIVE_BEHAVIOR
 /* The game-event heap also owns the conversation event. Leave its usual
    headroom available and use the nonfatal allocator for the exact file size. */
@@ -87,16 +90,16 @@ static int verify_emotes(void){
 static int load(void){
 #ifdef FW_NATIVE_BEHAVIOR
  unsigned n=read_conversation_file("rom:/following/interactions.bin",&dataBytes,FWR_CAPACITY);
- if(!n||!fwr_validate(&data,dataBytes,n)){FollowingTalkDebug[10]=1;return 0;}
+ if(!n||!fwr_validate(&data,dataBytes,n)){FW_DIAG(FollowingTalkDebug[10]=1);return 0;}
  if(!emotesChecked){emotesValid=verify_emotes();emotesChecked=1;}
 #else
  if(loaded)return loaded>0;
  loaded=-1;
  int n=file_read("rom:/following/interactions.bin",dataBytes,sizeof(dataBytes));
- if(!n||!fwr_validate(&data,dataBytes,(unsigned)n)){FollowingTalkDebug[10]=1;return 0;}
+ if(!n||!fwr_validate(&data,dataBytes,(unsigned)n)){FW_DIAG(FollowingTalkDebug[10]=1);return 0;}
  loaded=1;emotesValid=verify_emotes();
 #endif
- FollowingTalkDebug[9]=emotesValid;return 1;
+ FW_DIAG(FollowingTalkDebug[9]=emotesValid);return 1;
 }
 static int valid_actor(void){return talk.f&&talk.f->generation==talk.generation&&talk.f->actor==(uintptr_t)talk.actor&&talk.actor&&(talk.actor->flags&1)&&talk.actor->system==talk.system&&talk.actor->callbacks==talk.callbacks;}
 void fwt_poll_input(void){if(needRelease&&!(CALL(0x0203df4d,unsigned(*)(void))()&3))needRelease=0;}
@@ -118,7 +121,7 @@ static void close_resources(void){
 #ifdef FW_NATIVE_BEHAVIOR
  release_conversation_data();
 #endif
- talk.active=0;needRelease=1;FollowingTalkDebug[2]=0;FollowingTalkDebug[7]++;
+ talk.active=0;needRelease=1;FW_DIAG(FollowingTalkDebug[2]=0);FW_DIAG(FollowingTalkDebug[7]++);
 }
 static int finish_event(void){
  int owned=fwt_owns(talk.field)&&valid_actor();
@@ -132,7 +135,7 @@ void fwt_cancel(void){
  void *event=talk.event;void **link=talk.game?(void**)((uint8_t*)talk.game+0x18):0;
  close_resources();
  for(unsigned i=0;link&&*link&&i<16;++i){void *node=*link;if(node==event){*link=PTR(node,0);CALL(0x02016d09,void(*)(void*))(node);break;}link=(void**)node;}
- talk.event=0;FollowingTalkDebug[8]++;
+ talk.event=0;FW_DIAG(FollowingTalkDebug[8]++);
 }
 void fwt_unload(void){
  fwt_cancel();
@@ -256,7 +259,7 @@ static int event_tick(void *event,int *seq,void *work){
  if(!valid_actor()||!fwt_owns(talk.field)||U32(talk.field,0x148))return finish_event();
  unsigned held=CALL(0x0203df4d,unsigned(*)(void))(),pressed=CALL(0x0203df29,unsigned(*)(void))();
  if(!(held&3))talk.released=1;
- FollowingTalkDebug[3]=talk.stage;FollowingTalkDebug[11]++;cry();
+ FW_DIAG(FollowingTalkDebug[3]=talk.stage);FW_DIAG(FollowingTalkDebug[11]++);cry();
  switch(talk.stage){
  case 0:
   if(talk.gift){talk.step=(FwrStep){.message=1,.wait=1,.cry=talk.giftGranted?1:0,.bubble=talk.giftGranted?1:0};talk.stage=talk.giftGranted?2:4;break;}
@@ -286,7 +289,7 @@ static int event_tick(void *event,int *seq,void *work){
   break;
  }
  case 4:
-  if(talk.step.message){if(!message()){FollowingTalkDebug[10]=2;return finish_event();}talk.stage=5;}
+  if(talk.step.message){if(!message()){FW_DIAG(FollowingTalkDebug[10]=2);return finish_event();}talk.stage=5;}
   else{talk.age=0;talk.stage=8;}break;
  case 5:
   if(CALL(0x021888c5,int(*)(void*))(talk.window)){CALL(0x02188a09,void(*)(void*))(talk.window);talk.stage=6;talk.released=0;}
@@ -296,7 +299,7 @@ static int event_tick(void *event,int *seq,void *work){
   if(talk.released&&(pressed&3)){CALL(0x02188815,void(*)(void*))(talk.window);talk.closing=1;talk.age=0;talk.stage=7;talk.released=0;}break;
  case 7:
   if(CALL(0x02188835,int(*)(void*))(talk.window)){talk.window=0;CALL(0x02048591,void(*)(void*))(talk.string);talk.string=0;talk.age=0;talk.stage=8;}
-  else if(++talk.age>120){FollowingTalkDebug[10]=3;return finish_event();}
+  else if(++talk.age>120){FW_DIAG(FollowingTalkDebug[10]=3);return finish_event();}
   break;
  case 8:
   if(talk.gift)return finish_event();
@@ -318,11 +321,11 @@ void *fwt_begin(FwFollower *f,Actor *player,Actor *actor,void *field,void *game,
  void *gameData=PTR(field,8);
  int giftRule=-1,contextRule=-1,rule=-1;uint16_t claims=0;FwrItemChoice choice={0};
  unsigned in=read_context("rom:/following/contextual-items.narc");
- FollowingGiftDebug[2]++;FollowingGiftDebug[3]=(uint32_t)in;
- int itemsValid=in&&fwr_items_validate(&items,contextBytes,(unsigned)in);FollowingGiftDebug[4]=(uint32_t)itemsValid;
- int claimsValid=itemsValid&&gameData&&fwg_claims(gameData,&current,&claims);FollowingGiftDebug[5]=(uint32_t)claimsValid;FollowingGiftDebug[6]=claims;
- int giftChosen=claimsValid&&fwr_item_choose(&items,&current,claims,&choice);FollowingGiftDebug[7]=(uint32_t)giftChosen;
- FollowingGiftDebug[8]=giftChosen?choice.rule:0xffffffffu;FollowingGiftDebug[9]=0;FollowingGiftDebug[10]=giftChosen?choice.item:0;FollowingGiftDebug[11]=giftChosen?((uint32_t)choice.slot<<16)|choice.quantity:0;
+ FW_DIAG(FollowingGiftDebug[2]++);FW_DIAG(FollowingGiftDebug[3]=(uint32_t)in);
+ int itemsValid=in&&fwr_items_validate(&items,contextBytes,(unsigned)in);FW_DIAG(FollowingGiftDebug[4]=(uint32_t)itemsValid);
+ int claimsValid=itemsValid&&gameData&&fwg_claims(gameData,&current,&claims);FW_DIAG(FollowingGiftDebug[5]=(uint32_t)claimsValid);FW_DIAG(FollowingGiftDebug[6]=claims);
+ int giftChosen=claimsValid&&fwr_item_choose(&items,&current,claims,&choice);FW_DIAG(FollowingGiftDebug[7]=(uint32_t)giftChosen);
+ FW_DIAG(FollowingGiftDebug[8]=giftChosen?choice.rule:0xffffffffu);FW_DIAG(FollowingGiftDebug[9]=0);FW_DIAG(FollowingGiftDebug[10]=giftChosen?choice.item:0);FW_DIAG(FollowingGiftDebug[11]=giftChosen?((uint32_t)choice.slot<<16)|choice.quantity:0);
  if(giftChosen)giftRule=(int)choice.rule;
  if(giftRule<0){
   unsigned cn=read_context("rom:/following/contextual-dialogues.narc");
@@ -338,7 +341,7 @@ void *fwt_begin(FwFollower *f,Actor *player,Actor *actor,void *field,void *game,
  if(!fw_interact(f))goto failed;
  talk.f=f;talk.callbacks=actor->callbacks;talk.system=actor->system;talk.actor=actor;talk.player=player;talk.field=field;talk.game=game;talk.snapshot=current;
  talk.generation=f->generation;talk.offset=actor->drawOffset;talk.face=(uint16_t)face;
- talk.rule=(unsigned)(rule<0?0:rule);talk.contextRule=(unsigned)(contextRule<0?0:contextRule);talk.itemRule=(unsigned)(giftRule<0?0:giftRule);talk.contextual=contextRule>=0;talk.gift=giftRule>=0;talk.item=choice;talk.giftGranted=talk.gift?fwg_grant(gameData,&current,&choice):0;FollowingGiftDebug[9]=(uint32_t)talk.giftGranted;
+ talk.rule=(unsigned)(rule<0?0:rule);talk.contextRule=(unsigned)(contextRule<0?0:contextRule);talk.itemRule=(unsigned)(giftRule<0?0:giftRule);talk.contextual=contextRule>=0;talk.gift=giftRule>=0;talk.item=choice;talk.giftGranted=talk.gift?fwg_grant(gameData,&current,&choice):0;FW_DIAG(FollowingGiftDebug[9]=(uint32_t)talk.giftGranted);
  if(talk.gift&&talk.giftGranted<0){fw_end_interaction(f);goto failed;}
  talk.stage=talk.stepIndex=talk.age=0;talk.window=talk.string=0;talk.released=talk.cryPending=talk.closing=talk.finished=0;
  talk.event=CALL(0x02016cb5,void*(*)(void*,void*,void*,unsigned))(game,0,event_tick,4);
@@ -348,7 +351,7 @@ void *fwt_begin(FwFollower *f,Actor *player,Actor *actor,void *field,void *game,
  /* Retail NPC talk scripts open with the field message cue. Play it only
   * after our conversation event is owned, once per accepted interaction. */
  CALL(0x02006255,void(*)(unsigned))(1351u);
- FollowingTalkDebug[2]=1;FollowingTalkDebug[4]=talk.gift?(0x4000u|talk.itemRule):(talk.contextual?0x8000u|talk.contextRule:fwr_u16(data.bytes+data.rules+rule*12));FollowingTalkDebug[5]=snapshot->pokemon.species;FollowingTalkDebug[6]++;
+ FW_DIAG(FollowingTalkDebug[2]=1);FW_DIAG(FollowingTalkDebug[4]=talk.gift?(0x4000u|talk.itemRule):(talk.contextual?0x8000u|talk.contextRule:fwr_u16(data.bytes+data.rules+rule*12)));FW_DIAG(FollowingTalkDebug[5]=snapshot->pokemon.species);FW_DIAG(FollowingTalkDebug[6]++);
  return talk.event;
 failed:
 #ifdef FW_NATIVE_BEHAVIOR

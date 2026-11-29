@@ -1,7 +1,7 @@
 import { decodeDexAreaFile, encodeDexAreaFile } from "./dexAreaModel";
 import { markDirty, type NarcStore, type ProjectState } from "./projectStore";
 import { getTextBank, parseTextEntryId } from "./textModel";
-import { FIRST_ADDED_SPECIES, NATIONAL_OFFSET } from "./speciesExpansionIds";
+import { FIRST_ADDED_SPECIES, NATIONAL_OFFSET, regionalDexFile } from "./speciesExpansionIds";
 import type { NarcName } from "./constants";
 
 /**
@@ -11,7 +11,7 @@ import type { NarcName } from "./constants";
  *   index through the form chain, a/0/9/7 member 0), category (464) by species. Retail's form entries are at 650-732,
  *   where the added species are numbered, so they move after the last possible added species (650 -> 1063); the chain
  *   and the shapes, which are by message too, move with them.
- * - a/0/9/7 (the search archive): the form chain (0), each species' initial (1) and shape (2), the national order (3, 4),
+ * - a/0/9/7 (the search archive): the form chain (0), each species' initial (1) and shape (2), the national and regional order (3, 4),
  *   alphabetical (5), and tallest, shortest, heaviest and lightest first (6-9: species | form << 11; retail's are
  *   << 10, which can't hold species past 1023: the runtime's overlay 302 patch reads 11 bits).
  * - Footprints (a/1/6/5, species + 5): the cry stand-in's; area maps (a/1/7/6, species - 1): no areas (the Pokédex
@@ -32,7 +32,7 @@ const FIRST_FORM_TEXT = 650;
 const LAST_ADDED_SPECIES = 1025 + NATIONAL_OFFSET;
 export const FORM_TEXT_SHIFT = LAST_ADDED_SPECIES + 1 - FIRST_FORM_TEXT;
 const FOOTPRINT_FIRST = 5;
-const SEARCH = { chain: 0, initials: 1, shapes: 2, order: 3, national: 4, alphabetical: 5, tallest: 6, shortest: 7, heaviest: 8, lightest: 9 } as const;
+const SEARCH = { chain: 0, initials: 1, shapes: 2, national: 3, regional: 4, alphabetical: 5, tallest: 6, shortest: 7, heaviest: 8, lightest: 9 } as const;
 const RETAIL_FORM_SHIFT = 10;
 export const FORM_SHIFT_BITS = 11;
 const SPECIES_MASK = (1 << FORM_SHIFT_BITS) - 1;
@@ -163,8 +163,13 @@ export function stagePokedexData(project: ProjectState, content: readonly DexCon
 
   // Only installed species are listed: a user can leave some out.
   const nationalOrder = [...new Set([...u16s(search.rawFiles[SEARCH.national]!), ...content.map(species)])].sort((a, b) => a - b);
-  setFile(project, "pokedex_search", SEARCH.order, bytesOf(nationalOrder));
+  const regionalNumbers = u16s(store(project, "personal").rawFiles[regionalDexFile(project)]!);
+  const previousOrder = [...new Set([...u16s(search.rawFiles[SEARCH.regional]!), ...nationalOrder])];
+  const regionalOrder = previousOrder.filter((id) => regionalNumbers[id] !== undefined && regionalNumbers[id]! < 999)
+    .sort((a, b) => regionalNumbers[a]! - regionalNumbers[b]!);
+  const regionalSet = new Set(regionalOrder);
   setFile(project, "pokedex_search", SEARCH.national, bytesOf(nationalOrder));
+  setFile(project, "pokedex_search", SEARCH.regional, bytesOf([...regionalOrder, ...previousOrder.filter((id) => !regionalSet.has(id))]));
 
   const names = project.texts.banks.pokedex ?? [];
   const personal = store(project, "personal");

@@ -81,6 +81,8 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   hydrateKoMoveLearnsetFromRom(project, rom);
   const repairedLegacyPmcRootFnt = repairLegacyPmcRootFnt(project, rom);
   materializeProjectEdits(project);
+  const { materializeDexSearch } = await import("./pokedexSearch");
+  materializeDexSearch(project, rom, originalRomBytes);
   // Forms and species added after the KO moves: one past the KO learnset archive's end crashes after a KO.
   syncKoMoveLearnsetWithPersonal(project, rom);
   materializeTrainerRosters(project, rom);

@@ -7,7 +7,6 @@ import { getFacilitySetRecord, type BattleFacilitySet, type FacilitySetNarcName 
 import { getRomFileBytes } from "./fileSystemModel";
 import { loadActiveRomBytes } from "./persistence";
 import { createNarcStore, markDirty, type ProjectState } from "./projectStore";
-import { getPwtAbilityStatus } from "./pwtAbilityRuntime";
 import { cleanDisplayText } from "./text";
 import { getTextBank, updateTextEntry } from "./textModel";
 
@@ -153,16 +152,14 @@ export type PwtTeam = {
   header: number;
 };
 
-const ARCHIVES_TO_LOAD: NarcName[] = ["pwt_trainer_table", "pwt_regular_leads", "pwt_regular_rosters", "pwt_sets_0", "pwt_map_1", "pwt_map_2", "pwt_sets_3", "pwt_tr1", "pwt_tr6", "pwt_sets_6", "pwt_sets_7"];
+const ARCHIVES_TO_LOAD: NarcName[] = ["pwt_trainer_table", "pwt_regular_leads", "pwt_regular_rosters", "pwt_sets_0", "pwt_map_1", "pwt_map_2", "pwt_sets_3", "pwt_tr1", "pwt_tr6", "pwt_sets_6", "pwt_sets_7", "personal"];
 
 export function hasPwtData(project: ProjectState): boolean {
   return project.session.baseRom === "BW2";
 }
 
 export function missingPwtArchives(project: ProjectState): NarcName[] {
-  const missing = ARCHIVES_TO_LOAD.filter((name) => !project.narcs[name]);
-  if (!project.narcs.personal && getPwtAbilityStatus(project) === "installed") missing.push("personal");
-  return missing;
+  return ARCHIVES_TO_LOAD.filter((name) => !project.narcs[name]);
 }
 
 /** Projects opened before these archives were part of the editor get them from the ROM on first use. */

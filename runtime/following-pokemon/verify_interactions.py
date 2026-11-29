@@ -218,7 +218,13 @@ def begin():
  assert after-before==int(bool(event)),('dialogue start sound',event,before,after)
  if event:put(GAME+0x18,event)
  return event
-def stage():return u32(addr('FollowingTalkDebug')+12)
+talk_debug=exports.get(symbol_hash("FollowingTalkDebug"))
+def stage():
+ assert talk_debug is not None, "Run the stage trace checks with FOLLOWING_DIAGNOSTICS=1"
+ return u32(talk_debug+12)
+def continue_input(frame):
+ # Release builds exercise the same native scheduler with periodic taps.
+ return int(frame%3==0 and (talk_debug is None or stage()==6))
 def tick():
  global held,pressed
  done=call(u32(EVENT+4),[EVENT,EVENT+8,EVENT+0x20])
@@ -227,325 +233,328 @@ def tick():
 def balanced():
  assert not conversation_buffers
  assert collections.Counter(alloc)==collections.Counter(frees),(collections.Counter(alloc)-collections.Counter(frees),collections.Counter(frees)-collections.Counter(alloc))
-# Actual branch veneers forward native providers and leave retail event priority intact.
-provider=FOREIGN
-for name,args in [('THUMB_BRANCH_LINK_36_0x021818bc',[GAME,FIELD,SNAP,SNAP+4]),('THUMB_BRANCH_LINK_36_0x02181a6c',[GAME,FIELD])]:assert call(name,args)==FOREIGN
-provider=0
-# A matching one-time gift must use Field::GameData for both Party and Bag
-# adapters, set the per-Pokemon claim bit, and then fall through on repetition.
-setup(0,151,427);fail='bag-full';assert begin()==EVENT
-gift_debug=addr('FollowingGiftDebug');assert u32(gift_debug+36)==0 and not bag_adds and not (struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)
-call('fwt_cancel');balanced();fail=''
-setup(0,151,427);fail='bag-add';assert begin()==EVENT
-assert u32(gift_debug+36)==0 and bag_adds==[(1,1)] and not (struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)
-call('fwt_cancel');balanced();fail='';bag_adds.clear()
-setup(0,151,427);assert begin()==EVENT
-gift_values=[u32(gift_debug+i*4) for i in range(12)];assert gift_values[5]==1 and gift_values[7]==1 and gift_values[9]==1,gift_values
-assert bag_adds==[(1,1)] and (struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)
-call('fwt_cancel');balanced();setup(0,151,427,False);assert begin()==EVENT
-assert bag_adds==[(1,1)] and u32(gift_debug+24)&1 and not u32(gift_debug+28)
-call('fwt_cancel');balanced()
-for direction in range(4):
- setup(direction);assert call('fwt_reach',[F,P,A,FIELD])==1
- blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
- put(A+72,65536);assert not call('fwt_reach',[F,P,A,FIELD]);put(A+72,0)
-# Purrloin: after a north-to-west turn the follower is one tile east and
-# six units south, still facing north. The old one-third-tile corridor
-# rejected it. Reach follows the native target tile, not opaque sprite width.
-# Exercise all 16 independent player/follower facings, both lateral signs,
-# small/default/authored gaps, and the exact half-tile edge after an L bend.
-cross_facing_cases=0
-for direction in range(4):
- for follower_face in range(4):
-  for sign in (-1,1):
-   for side_gap in (0,8,12):
-    for sideways in (6,8):
-     setup(direction);half(A+24,follower_face)
-     uc.mem_write(F+1852,bytes([side_gap]*4))
-     # Keep both signs of the exact edge inside the native target grid cell.
-     x=z=10*65536+(8 if sign<0 else 7)*4096
-     dx,dz={0:(0,-65536),1:(0,65536),2:(-65536,0),3:(65536,0)}[direction]
-     cx,cz=x+dx,z+dz
-     ax,az=(cx+sign*sideways*4096,cz) if direction<2 else (cx,cz+sign*sideways*4096)
-     uc.mem_write(P+68,struct.pack('<iii',x,0,z));uc.mem_write(A+68,struct.pack('<iii',ax,0,az))
-     uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,az//65536))
-     for i,(sx,sz) in enumerate(((ax,az),(cx,cz),(x,z))):
-      uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,sz,1,1,0,0,follower_face,3,1))
-     half(F+1850,3)
-     assert call('fwt_reach',[F,P,A,FIELD])==1,(direction,follower_face,sign,side_gap,sideways)
-     blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
-     put(A+72,9*4096);assert not call('fwt_reach',[F,P,A,FIELD]);put(A+72,0)
-     # An unrelated cell, a detached trail or an excessive sideways offset
-     # must remain rejected even with a large authored forward gap.
-     half(A+60,30);assert not call('fwt_reach',[F,P,A,FIELD]);half(A+60,ax//65536)
-     put(F+52+12,2);assert not call('fwt_reach',[F,P,A,FIELD]);put(F+52+12,1)
-     if direction<2:
-      put(F+52+28,cx+sign*9*4096);assert not call('fwt_reach',[F,P,A,FIELD]);put(F+52+28,cx)
-      put(A+68,cx+sign*9*4096)
-     else:
-      put(F+52+28+8,cz+sign*9*4096);assert not call('fwt_reach',[F,P,A,FIELD]);put(F+52+28+8,cz)
-      put(A+76,cz+sign*9*4096)
-     assert not call('fwt_reach',[F,P,A,FIELD])
-     cross_facing_cases+=1
-# Wider lateral gap stays talkable from either side without relaxing walls,
-# elevation, native adjacent tiles, or straight connected-trail requirements.
-for direction in (2,3):
- for side_gap in (6,12):
-  setup(direction);uc.mem_write(F+50,b'\6');uc.mem_write(F+1852,bytes((0,0,side_gap,side_gap)));sign=-1 if direction==2 else 1
-  for gap in (16+side_gap,17+side_gap):
-   x,z=10*65536+32768,10*65536+32768;ax=x+sign*gap*4096
-   uc.mem_write(P+68,struct.pack('<iii',x,0,z));uc.mem_write(A+68,struct.pack('<iii',ax,0,z))
-   uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,z//65536))
-   for i,sx in enumerate((ax,x)):uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
-   assert call('fwt_reach',[F,P,A,FIELD])==1
-   blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
-  put(A+68,x+sign*(18+side_gap)*4096);assert bool(call('fwt_reach',[F,P,A,FIELD])) == NATIVE_BEHAVIOR
-if NATIVE_BEHAVIOR:
+if talk_debug is not None:
+ # Actual branch veneers forward native providers and leave retail event priority intact.
+ provider=FOREIGN
+ for name,args in [('THUMB_BRANCH_LINK_36_0x021818bc',[GAME,FIELD,SNAP,SNAP+4]),('THUMB_BRANCH_LINK_36_0x02181a6c',[GAME,FIELD])]:assert call(name,args)==FOREIGN
+ provider=0
+ # A matching one-time gift must use Field::GameData for both Party and Bag
+ # adapters, set the per-Pokemon claim bit, and then fall through on repetition.
+ setup(0,151,427);fail='bag-full';assert begin()==EVENT
+ gift_debug=addr('FollowingGiftDebug');assert u32(gift_debug+36)==0 and not bag_adds and not (struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)
+ call('fwt_cancel');balanced();fail=''
+ setup(0,151,427);fail='bag-add';assert begin()==EVENT
+ assert u32(gift_debug+36)==0 and bag_adds==[(1,1)] and not (struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)
+ call('fwt_cancel');balanced();fail='';bag_adds.clear()
+ setup(0,151,427);assert begin()==EVENT
+ gift_values=[u32(gift_debug+i*4) for i in range(12)];assert gift_values[5]==1 and gift_values[7]==1 and gift_values[9]==1,gift_values
+ assert bag_adds==[(1,1)] and (struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)
+ call('fwt_cancel');balanced();setup(0,151,427,False);assert begin()==EVENT
+ assert bag_adds==[(1,1)] and u32(gift_debug+24)&1 and not u32(gift_debug+28)
+ call('fwt_cancel');balanced()
  for direction in range(4):
-  setup(direction);uc.mem_write(F+1852,bytes((20,20,20,20)))
-  cx=cz=10*65536+32768;dx=(-1 if direction==2 else 1 if direction==3 else 0)*36*4096;dz=(-1 if direction==0 else 1 if direction==1 else 0)*36*4096
-  uc.mem_write(P+68,struct.pack('<3i',cx,0,cz));uc.mem_write(A+68,struct.pack('<3i',cx+dx,0,cz+dz));uc.mem_write(A+60,struct.pack('<3h',(cx+dx)//65536,0,(cz+dz)//65536))
-  for i,(sx,sz) in enumerate(((cx+dx,cz+dz),(cx,cz))):uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,sz,1,1,0,0,direction,3,1))
-  assert call('fwt_reach',[F,P,A,FIELD])==1,('native large gap',direction)
+  setup(direction);assert call('fwt_reach',[F,P,A,FIELD])==1
   blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
-# toofar.mln: the side-gap registry row is 4+6=10; the west-facing follower
-# world actor is 28 units away, one beyond the talk box, though the drawn art
-# is two units nearer. Clamp the actor and art together before native reach.
-setup(2);uc.mem_write(F+1852,bytes((0,0,10,10)))
-x,z=10*65536,10*65536;ax=x-28*4096
-uc.mem_write(P+68,struct.pack('<iii',x,0,z));uc.mem_write(A+68,struct.pack('<iii',ax,0,z))
-uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,z//65536))
-for i,sx in enumerate((ax,x)):
- uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
-assert bool(call('fwt_reach',[F,P,A,FIELD])) == NATIVE_BEHAVIOR
-pose=SNAP+0x400;visual=pose+0x10
-uc.mem_write(pose,struct.pack('<3i',ax,0,z));uc.mem_write(visual,struct.pack('<3i',8192,6144,-8192))
-assert call('fw_clamp_dialogue_pose',[pose,P+68,visual,2,10])==1
-fixed=struct.unpack('<3i',uc.mem_read(pose,12));assert fixed[0]==x-27*4096
-uc.mem_write(A+68,struct.pack('<3i',*fixed))
-assert call('fwt_reach',[F,P,A,FIELD])==1
-blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
-# Legacy builds cap the live actor while following. Native candidates only
-# admit a bounded temporary probe during interaction and never move the actor.
-if NATIVE_BEHAVIOR:
+  put(A+72,65536);assert not call('fwt_reach',[F,P,A,FIELD]);put(A+72,0)
+ # Purrloin: after a north-to-west turn the follower is one tile east and
+ # six units south, still facing north. The old one-third-tile corridor
+ # rejected it. Reach follows the native target tile, not opaque sprite width.
+ # Exercise all 16 independent player/follower facings, both lateral signs,
+ # small/default/authored gaps, and the exact half-tile edge after an L bend.
+ cross_facing_cases=0
+ for direction in range(4):
+  for follower_face in range(4):
+   for sign in (-1,1):
+    for side_gap in (0,8,12):
+     for sideways in (6,8):
+      setup(direction);half(A+24,follower_face)
+      uc.mem_write(F+1852,bytes([side_gap]*4))
+      # Keep both signs of the exact edge inside the native target grid cell.
+      x=z=10*65536+(8 if sign<0 else 7)*4096
+      dx,dz={0:(0,-65536),1:(0,65536),2:(-65536,0),3:(65536,0)}[direction]
+      cx,cz=x+dx,z+dz
+      ax,az=(cx+sign*sideways*4096,cz) if direction<2 else (cx,cz+sign*sideways*4096)
+      uc.mem_write(P+68,struct.pack('<iii',x,0,z));uc.mem_write(A+68,struct.pack('<iii',ax,0,az))
+      uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,az//65536))
+      for i,(sx,sz) in enumerate(((ax,az),(cx,cz),(x,z))):
+       uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,sz,1,1,0,0,follower_face,3,1))
+      half(F+1850,3)
+      assert call('fwt_reach',[F,P,A,FIELD])==1,(direction,follower_face,sign,side_gap,sideways)
+      blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
+      put(A+72,9*4096);assert not call('fwt_reach',[F,P,A,FIELD]);put(A+72,0)
+      # An unrelated cell, a detached trail or an excessive sideways offset
+      # must remain rejected even with a large authored forward gap.
+      half(A+60,30);assert not call('fwt_reach',[F,P,A,FIELD]);half(A+60,ax//65536)
+      put(F+52+12,2);assert not call('fwt_reach',[F,P,A,FIELD]);put(F+52+12,1)
+      if direction<2:
+       put(F+52+28,cx+sign*9*4096);assert not call('fwt_reach',[F,P,A,FIELD]);put(F+52+28,cx)
+       put(A+68,cx+sign*9*4096)
+      else:
+       put(F+52+28+8,cz+sign*9*4096);assert not call('fwt_reach',[F,P,A,FIELD]);put(F+52+28+8,cz)
+       put(A+76,cz+sign*9*4096)
+      assert not call('fwt_reach',[F,P,A,FIELD])
+      cross_facing_cases+=1
+ # Wider lateral gap stays talkable from either side without relaxing walls,
+ # elevation, native adjacent tiles, or straight connected-trail requirements.
+ for direction in (2,3):
+  for side_gap in (6,12):
+   setup(direction);uc.mem_write(F+50,b'\6');uc.mem_write(F+1852,bytes((0,0,side_gap,side_gap)));sign=-1 if direction==2 else 1
+   for gap in (16+side_gap,17+side_gap):
+    x,z=10*65536+32768,10*65536+32768;ax=x+sign*gap*4096
+    uc.mem_write(P+68,struct.pack('<iii',x,0,z));uc.mem_write(A+68,struct.pack('<iii',ax,0,z))
+    uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,z//65536))
+    for i,sx in enumerate((ax,x)):uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
+    assert call('fwt_reach',[F,P,A,FIELD])==1
+    blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
+   put(A+68,x+sign*(18+side_gap)*4096);assert bool(call('fwt_reach',[F,P,A,FIELD])) == NATIVE_BEHAVIOR
+ if NATIVE_BEHAVIOR:
+  for direction in range(4):
+   setup(direction);uc.mem_write(F+1852,bytes((20,20,20,20)))
+   cx=cz=10*65536+32768;dx=(-1 if direction==2 else 1 if direction==3 else 0)*36*4096;dz=(-1 if direction==0 else 1 if direction==1 else 0)*36*4096
+   uc.mem_write(P+68,struct.pack('<3i',cx,0,cz));uc.mem_write(A+68,struct.pack('<3i',cx+dx,0,cz+dz));uc.mem_write(A+60,struct.pack('<3h',(cx+dx)//65536,0,(cz+dz)//65536))
+   for i,(sx,sz) in enumerate(((cx+dx,cz+dz),(cx,cz))):uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,sz,1,1,0,0,direction,3,1))
+   assert call('fwt_reach',[F,P,A,FIELD])==1,('native large gap',direction)
+   blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
+ # toofar.mln: the side-gap registry row is 4+6=10; the west-facing follower
+ # world actor is 28 units away, one beyond the talk box, though the drawn art
+ # is two units nearer. Clamp the actor and art together before native reach.
  setup(2);uc.mem_write(F+1852,bytes((0,0,10,10)))
- uc.mem_write(P+68,struct.pack('<3i',x,0,z));uc.mem_write(A+68,struct.pack('<3i',ax,0,z))
- uc.mem_write(A+80,struct.pack('<3i',8192,6144,-8192));uc.mem_write(A+60,struct.pack('<3h',ax//65536,0,z//65536))
- for i,sx in enumerate((ax,x)):uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
- before=bytes(uc.mem_read(A,256));assert call('fwt_reach',[F,P,A,FIELD])==1
- assert bytes(uc.mem_read(A,256))==before
- blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
-else:
- # The installed actor callback must apply that cap while the player stands
- # still, moving the native actor and its billboard anchor together. Reuse the
- # same saved-frame geometry and a stationary two-sample route.
- setup(2);uc.mem_write(F+1852,bytes((0,0,10,10)))
- uc.mem_write(P+68,struct.pack('<3i',x,0,z))
- uc.mem_write(A+68,struct.pack('<3i',ax,0,z))
- uc.mem_write(A+80,struct.pack('<3i',8192,6144,-8192))
- uc.mem_write(A+60,struct.pack('<3h',ax//65536,0,z//65536))
+ x,z=10*65536,10*65536;ax=x-28*4096
+ uc.mem_write(P+68,struct.pack('<iii',x,0,z));uc.mem_write(A+68,struct.pack('<iii',ax,0,z))
+ uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,z//65536))
  for i,sx in enumerate((ax,x)):
   uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
+ assert bool(call('fwt_reach',[F,P,A,FIELD])) == NATIVE_BEHAVIOR
+ pose=SNAP+0x400;visual=pose+0x10
+ uc.mem_write(pose,struct.pack('<3i',ax,0,z));uc.mem_write(visual,struct.pack('<3i',8192,6144,-8192))
+ assert call('fw_clamp_dialogue_pose',[pose,P+68,visual,2,10])==1
+ fixed=struct.unpack('<3i',uc.mem_read(pose,12));assert fixed[0]==x-27*4096
+ uc.mem_write(A+68,struct.pack('<3i',*fixed))
+ assert call('fwt_reach',[F,P,A,FIELD])==1
+ blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
+ # Legacy builds cap the live actor while following. Native candidates only
+ # admit a bounded temporary probe during interaction and never move the actor.
+ if NATIVE_BEHAVIOR:
+  setup(2);uc.mem_write(F+1852,bytes((0,0,10,10)))
+  uc.mem_write(P+68,struct.pack('<3i',x,0,z));uc.mem_write(A+68,struct.pack('<3i',ax,0,z))
+  uc.mem_write(A+80,struct.pack('<3i',8192,6144,-8192));uc.mem_write(A+60,struct.pack('<3h',ax//65536,0,z//65536))
+  for i,sx in enumerate((ax,x)):uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
+  before=bytes(uc.mem_read(A,256));assert call('fwt_reach',[F,P,A,FIELD])==1
+  assert bytes(uc.mem_read(A,256))==before
+  blocked=1;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
+ else:
+  # The installed actor callback must apply that cap while the player stands
+  # still, moving the native actor and its billboard anchor together. Reuse the
+  # same saved-frame geometry and a stationary two-sample route.
+  setup(2);uc.mem_write(F+1852,bytes((0,0,10,10)))
+  uc.mem_write(P+68,struct.pack('<3i',x,0,z))
+  uc.mem_write(A+68,struct.pack('<3i',ax,0,z))
+  uc.mem_write(A+80,struct.pack('<3i',8192,6144,-8192))
+  uc.mem_write(A+60,struct.pack('<3h',ax//65536,0,z//65536))
+  for i,sx in enumerate((ax,x)):
+   uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
+  owner=addr('fwfield_owner');follower=addr('fwfield_follower')
+  put(owner,SYS);put(addr('fwfield_player'),P);put(addr('fwfield_generation'),1)
+  uc.mem_write(follower,bytes(uc.mem_read(F,1856)))
+  assert not call('fwt_reach',[follower,P,A,FIELD])
+  call('move',[A]);assert u32(A+68)==x-27*4096
+  assert u32(A+80)==8192 and u32(A+68)+u32(A+80)==x-25*4096
+  assert call('fwt_reach',[follower,P,A,FIELD])==1
+  call('move',[A]);assert u32(A+68)==x-27*4096
+  put(owner,0);put(addr('fwfield_player'),0)
+
  owner=addr('fwfield_owner');follower=addr('fwfield_follower')
+ # The new toofar.mln has only eight extra units, so the old >8-only second
+ # grid-cell rule rejected it even after the coarse distance clamp.
+ setup(2);uc.mem_write(F+1852,bytes((0,0,8,8)))
+ uc.mem_write(P+68,struct.pack('<iii',x+32768,0,z))
+ ax=x+32768-28*4096
+ uc.mem_write(A+68,struct.pack('<iii',ax,0,z));uc.mem_write(A+80,struct.pack('<iii',8192,0,-8192))
+ uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,z//65536))
+ for i,sx in enumerate((ax,x+32768)):
+  uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
  put(owner,SYS);put(addr('fwfield_player'),P);put(addr('fwfield_generation'),1)
  uc.mem_write(follower,bytes(uc.mem_read(F,1856)))
- assert not call('fwt_reach',[follower,P,A,FIELD])
- call('move',[A]);assert u32(A+68)==x-27*4096
- assert u32(A+80)==8192 and u32(A+68)+u32(A+80)==x-25*4096
+ if NATIVE_BEHAVIOR:
+  before=bytes(uc.mem_read(A,256));assert call('fwt_reach',[follower,P,A,FIELD])==1
+  assert bytes(uc.mem_read(A,256))==before
+ else:
+  assert not call('fwt_reach',[follower,P,A,FIELD])
+  call('move',[A]);assert u32(A+68)==x+32768-25*4096
  assert call('fwt_reach',[follower,P,A,FIELD])==1
- call('move',[A]);assert u32(A+68)==x-27*4096
+ blocked=1;assert not call('fwt_reach',[follower,P,A,FIELD]);blocked=0
  put(owner,0);put(addr('fwfield_player'),0)
-
-owner=addr('fwfield_owner');follower=addr('fwfield_follower')
-# The new toofar.mln has only eight extra units, so the old >8-only second
-# grid-cell rule rejected it even after the coarse distance clamp.
-setup(2);uc.mem_write(F+1852,bytes((0,0,8,8)))
-uc.mem_write(P+68,struct.pack('<iii',x+32768,0,z))
-ax=x+32768-28*4096
-uc.mem_write(A+68,struct.pack('<iii',ax,0,z));uc.mem_write(A+80,struct.pack('<iii',8192,0,-8192))
-uc.mem_write(A+60,struct.pack('<hhh',ax//65536,0,z//65536))
-for i,sx in enumerate((ax,x+32768)):
- uc.mem_write(F+52+i*28,struct.pack('<iiiIIHHBBH',sx,0,z,1,1,0,0,0,3,1))
-put(owner,SYS);put(addr('fwfield_player'),P);put(addr('fwfield_generation'),1)
-uc.mem_write(follower,bytes(uc.mem_read(F,1856)))
-if NATIVE_BEHAVIOR:
- before=bytes(uc.mem_read(A,256));assert call('fwt_reach',[follower,P,A,FIELD])==1
- assert bytes(uc.mem_read(A,256))==before
-else:
- assert not call('fwt_reach',[follower,P,A,FIELD])
- call('move',[A]);assert u32(A+68)==x+32768-25*4096
-assert call('fwt_reach',[follower,P,A,FIELD])==1
-blocked=1;assert not call('fwt_reach',[follower,P,A,FIELD]);blocked=0
-put(owner,0);put(addr('fwfield_player'),0)
-# Native candidates admit the same bounded temporary forward probe vertically.
-setup(0);put(A+76,10*65536-22*4096)
-assert bool(call('fwt_reach',[F,P,A,FIELD])) == NATIVE_BEHAVIOR
-put(A+76,10*65536-50*4096);assert not call('fwt_reach',[F,P,A,FIELD])
-# Rail keys rotated 90 degrees relative to world compass still address the follower.
-setup(0);controller=2
-uc.mem_write(A+68,struct.pack('<iii',11*65536,0,10*65536))
-uc.mem_write(F+52,struct.pack('<iii',11*65536,0,10*65536))
-assert call('fwt_reach',[F,P,A,FIELD])==1
-blocked=3;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
-assert begin();assert struct.unpack('<H',uc.mem_read(A+24,2))[0]==2;call('fwt_cancel');balanced();controller=0
-# Exercise both frames of all seven private resources, without changing native material data.
-setup();half(bill+24,0x1600);half(bill+18,8192);half(bill+20,8192)
-uc.mem_write(0x02210000+32,struct.pack('<3i',0,200*4096,140*4096));uc.mem_write(0x02210000+56,bytes(12))
-shared=bytes(uc.mem_read(mat,40))+bytes(uc.mem_read(bill,28))
-for member in range(0,14,2):
- assert call('fwfx_emote_begin',[A,member])
- for frame in (0,1,0,1):call('fwfx_emote_frame',[A,frame]);call('fwfx_draw',[0x02210000,0x02211000])
- call('fwfx_emote_end');balanced()
-assert emote_draws==28,emote_draws
-assert bytes(uc.mem_read(mat,40))+bytes(uc.mem_read(bill,28))==shared
-# 100 complete simulated conversations; input must be released before dismissal.
-visited=set();reactions=set()
-for i in range(CYCLES):
- world,trail=setup(i%4,([25,649,650,722,810,1023] if os.environ.get("FOLLOWING_PROFILE")=="white2upgrade" else [25,649])[i%(6 if os.environ.get("FOLLOWING_PROFILE")=="white2upgrade" else 2)]);controller=i%2;assert begin()==EVENT
- assert call('fwt_owns',[FIELD]);assert not begin()
- reactions.add(u32(addr('FollowingTalkDebug')+16))
+ # Native candidates admit the same bounded temporary forward probe vertically.
+ setup(0);put(A+76,10*65536-22*4096)
+ assert bool(call('fwt_reach',[F,P,A,FIELD])) == NATIVE_BEHAVIOR
+ put(A+76,10*65536-50*4096);assert not call('fwt_reach',[F,P,A,FIELD])
+ # Rail keys rotated 90 degrees relative to world compass still address the follower.
+ setup(0);controller=2
+ uc.mem_write(A+68,struct.pack('<iii',11*65536,0,10*65536))
+ uc.mem_write(F+52,struct.pack('<iii',11*65536,0,10*65536))
+ assert call('fwt_reach',[F,P,A,FIELD])==1
+ blocked=3;assert not call('fwt_reach',[F,P,A,FIELD]);blocked=0
+ assert begin();assert struct.unpack('<H',uc.mem_read(A+24,2))[0]==2;call('fwt_cancel');balanced();controller=0
+ # Exercise both frames of all seven private resources, without changing native material data.
+ setup();half(bill+24,0x1600);half(bill+18,8192);half(bill+20,8192)
+ uc.mem_write(0x02210000+32,struct.pack('<3i',0,200*4096,140*4096));uc.mem_write(0x02210000+56,bytes(12))
+ shared=bytes(uc.mem_read(mat,40))+bytes(uc.mem_read(bill,28))
+ for member in range(0,14,2):
+  assert call('fwfx_emote_begin',[A,member])
+  for frame in (0,1,0,1):call('fwfx_emote_frame',[A,frame]);call('fwfx_draw',[0x02210000,0x02211000])
+  call('fwfx_emote_end');balanced()
+ assert emote_draws==28,emote_draws
+ assert bytes(uc.mem_read(mat,40))+bytes(uc.mem_read(bill,28))==shared
+ # 100 complete simulated conversations; input must be released before dismissal.
+ visited=set();reactions=set()
+ for i in range(CYCLES):
+  world,trail=setup(i%4,([25,649,650,722,810,1023] if os.environ.get("FOLLOWING_PROFILE")=="white2upgrade" else [25,649])[i%(6 if os.environ.get("FOLLOWING_PROFILE")=="white2upgrade" else 2)]);controller=i%2;assert begin()==EVENT
+  assert call('fwt_owns',[FIELD]);assert not begin()
+  reactions.add(u32(addr('FollowingTalkDebug')+16))
+  for frame in range(2000):
+   if stage()==6:held=pressed=1 if frame%3==0 else 0
+   else:held=pressed=0
+   done=tick();visited.add(stage())
+   if done:break
+  else:raise AssertionError('stuck controller')
+  assert not call('fwt_active');assert u32(F)==2
+  held=pressed=1;assert not begin();call('fwt_poll_input');assert not begin()
+  assert bytes(uc.mem_read(A+68,12))==world and bytes(uc.mem_read(F+52,64*28+8))==trail
+  assert bytes(uc.mem_read(A+80,12))==bytes(12);balanced()
+ assert visited==set(range(9)),visited
+ # Cancel during each observed stage, including nested foreign event, reused actor, generation and fade.
+ for target in range(9):
+  for interruption in ('cancel','nested','actor','generation','fade'):
+   setup();assert begin()
+   for frame in range(2000):
+    held=pressed=1 if stage()==6 and frame%3==0 else 0
+    if stage()==target:break
+    if tick():setup();assert begin()
+   else:raise AssertionError(('stage not reached',target))
+   if interruption=='nested':put(FOREIGN,EVENT);put(GAME+0x18,FOREIGN)
+   if interruption=='actor':put(A+140,0)
+   if interruption=='generation':put(F+20,2)
+   if interruption=='fade':put(FIELD+0x148,1);assert tick()
+   else:call('fwt_cancel')
+   assert not call('fwt_active')
+   if interruption=='nested':assert u32(GAME+0x18)==FOREIGN and u32(FOREIGN)==0
+   call('fwt_cancel');balanced()
+ # Native close failing to complete is bounded and cleaned up once.
+ setup();assert begin();close_done=0
  for frame in range(2000):
-  if stage()==6:held=pressed=1 if frame%3==0 else 0
-  else:held=pressed=0
-  done=tick();visited.add(stage())
-  if done:break
- else:raise AssertionError('stuck controller')
- assert not call('fwt_active');assert u32(F)==2
- held=pressed=1;assert not begin();call('fwt_poll_input');assert not begin()
- assert bytes(uc.mem_read(A+68,12))==world and bytes(uc.mem_read(F+52,64*28+8))==trail
- assert bytes(uc.mem_read(A+80,12))==bytes(12);balanced()
-assert visited==set(range(9)),visited
-# Cancel during each observed stage, including nested foreign event, reused actor, generation and fade.
-for target in range(9):
- for interruption in ('cancel','nested','actor','generation','fade'):
-  setup();assert begin()
-  for frame in range(2000):
-   held=pressed=1 if stage()==6 and frame%3==0 else 0
-   if stage()==target:break
-   if tick():setup();assert begin()
-  else:raise AssertionError(('stage not reached',target))
-  if interruption=='nested':put(FOREIGN,EVENT);put(GAME+0x18,FOREIGN)
-  if interruption=='actor':put(A+140,0)
-  if interruption=='generation':put(F+20,2)
-  if interruption=='fade':put(FIELD+0x148,1);assert tick()
-  else:call('fwt_cancel')
-  assert not call('fwt_active')
-  if interruption=='nested':assert u32(GAME+0x18)==FOREIGN and u32(FOREIGN)==0
-  call('fwt_cancel');balanced()
-# Native close failing to complete is bounded and cleaned up once.
-setup();assert begin();close_done=0
-for frame in range(2000):
- held=pressed=1 if stage()==6 and frame%3==0 else 0
- if tick():break
-else:raise AssertionError('close timeout stuck')
-close_done=1;balanced()
-# Allocation/message failures cancel; unavailable emotes/cry are optional.
-for failure in ('event','bg','string','window','emote','vram','sound'):
- setup();fail=failure
- event=begin()
- if event:
-  for frame in range(2000):
-   held=pressed=1 if stage()==6 and frame%3==0 else 0
-   if tick():break
-  else:raise AssertionError(('failure stuck',failure))
- assert not call('fwt_active');balanced();fail=''
-# Custom motions use the ordinary bounded controller on both sides of text.
-# Observe the native window/cry order, not just which step IDs were decoded.
-context_path='rom:/following/contextual-dialogues.narc'
-for before,after,abi in [(0,0,1),(0,0,2),(2,0,2),(0,2,2)]+[(i,i,2) for i in range(1,13)]:
- assets[context_path]=context_archive(before,after,abi)
- world,trail=setup(0,25,427);start=len(calls);assert begin()==EVENT
- assert u32(addr('FollowingTalkDebug')+16)==0x8000
- for frame in range(500):
   held=pressed=1 if stage()==6 and frame%3==0 else 0
   if tick():break
- else:raise AssertionError(('custom animation stuck',before,after))
- observed=calls[start:];opens=[i for i,c in enumerate(observed) if c[0]==0x021887d8]
- closes=[i for i,c in enumerate(observed) if c[0]==0x02188834]
- cries=[i for i,c in enumerate(observed) if c[0]==0x020069f4]
- assert len(opens)==len(closes)==1 and len(cries)==bool(before)+bool(after),(before,after,opens,closes,cries)
- if before:assert cries[0]<opens[0]
- if after:assert cries[-1]>closes[0]
- assert bytes(uc.mem_read(A+68,12))==world and bytes(uc.mem_read(F+52,64*28+8))==trail
- assert bytes(uc.mem_read(A+80,12))==bytes(12);assert not call('fwt_active');balanced()
-# Prefix and suffix cancellation must restore offsets and release only our event.
-for suffix in (False,True):
- for interruption in ('cancel','fade','nested','message-failure','busy-cry'):
-  assets[context_path]=context_archive(2,2);setup(0,25,427);start=len(calls);assert begin()
-  if interruption=='busy-cry':fail='sound'
-  for frame in range(500):
-   held=pressed=1 if stage()==6 and frame%3==0 else 0
-   tick()
-   opened=any(c[0]==0x021887d8 for c in calls[start:])
-   closed=any(c[0]==0x02188834 for c in calls[start:])
-   if stage()==1 and (closed if suffix else not opened):break
-  else:raise AssertionError(('custom motion stage not reached',suffix,interruption))
-  if interruption=='fade':put(FIELD+0x148,1);assert tick()
-  elif interruption=='nested':put(FOREIGN,EVENT);put(GAME+0x18,FOREIGN);call('fwt_cancel');assert u32(GAME+0x18)==FOREIGN and u32(FOREIGN)==0
-  elif interruption in ('message-failure','busy-cry'):
-   fail='window' if interruption=='message-failure' else 'sound'
-   for frame in range(500):
+ else:raise AssertionError('close timeout stuck')
+ close_done=1;balanced()
+ # Allocation/message failures cancel; unavailable emotes/cry are optional.
+ for failure in ('event','bg','string','window','emote','vram','sound'):
+  setup();fail=failure
+  event=begin()
+  if event:
+   for frame in range(2000):
     held=pressed=1 if stage()==6 and frame%3==0 else 0
     if tick():break
-   else:raise AssertionError('Custom error path stuck')
-  else:call('fwt_cancel')
-  fail='';assert not call('fwt_active');assert bytes(uc.mem_read(A+80,12))==bytes(12);balanced()
-# Ground-bound species suppress the jump but keep the original cry gate.
-assets[context_path]=context_archive(2,2)
-for species in (50,51):
- world,trail=setup(0,species,427);assert begin()
- for frame in range(500):
-  held=pressed=1 if stage()==6 and frame%3==0 else 0
-  done=tick();assert struct.unpack('<i',uc.mem_read(A+84,4))[0]==0
-  if done:break
- else:raise AssertionError('Ground-bound custom motion stuck')
- balanced()
-# Unsupported/corrupt context data falls back to ordinary reactions.
-assets[context_path]=context_archive(13,0);setup(0,25,427);assert begin()
-assert u32(addr('FollowingTalkDebug')+16)!=0x8000;call('fwt_cancel');balanced()
-assets.pop(context_path)
-print('Context animations passed: every motion before/after text, legacy text-only, exact window/cry order, grounded hop suppression, prefix/suffix cancellation and safe fallback; native services mocked.')
-# Inclusive bounds use the player's current matrix tile, never follower pose,
-# elevation or stale selection snapshot. The follower is deliberately outside.
-context_path='rom:/following/contextual-dialogues.narc';item_path='rom:/following/contextual-items.narc'
-original_items=assets[item_path];bounds=(-2,0,714,716);bound_cases=0
-for isgift in (False,True):
- assets[item_path]=gift_archive(bounds) if isgift else original_items
- if not isgift:assets[context_path]=context_archive(2,12,bounds=bounds)
- for direction in range(4):
-  for x,y in ((-2,714),(-2,716),(0,714),(0,716),(-1,715),(-3,715),(1,715),(-1,713),(-1,717)):
-   setup(direction,151 if isgift else 25,427)
-   uc.mem_write(P+60,struct.pack('<3h',x,99,y))
-   # World pose stays within dialogue reach; logical coordinates drive bounds.
-   bag_adds.clear();assert begin()==EVENT
-   expected=-2<=x<=0 and 714<=y<=716;selected=u32(addr('FollowingTalkDebug')+16)
-   assert (selected== (0x4000 if isgift else 0x8000))==expected,(isgift,direction,x,y,selected)
-   assert bag_adds==([(1,1)] if expected and isgift else [])
-   assert bool(struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)==(expected and isgift)
-   if not isgift and direction==0 and (x,y)==(-2,714):
+   else:raise AssertionError(('failure stuck',failure))
+  assert not call('fwt_active');balanced();fail=''
+ # Custom motions use the ordinary bounded controller on both sides of text.
+ # Observe the native window/cry order, not just which step IDs were decoded.
+ context_path='rom:/following/contextual-dialogues.narc'
+ for before,after,abi in [(0,0,1),(0,0,2),(2,0,2),(0,2,2)]+[(i,i,2) for i in range(1,13)]:
+  assets[context_path]=context_archive(before,after,abi)
+  world,trail=setup(0,25,427);start=len(calls);assert begin()==EVENT
+  assert u32(addr('FollowingTalkDebug')+16)==0x8000
+  for frame in range(500):
+   held=pressed=1 if stage()==6 and frame%3==0 else 0
+   if tick():break
+  else:raise AssertionError(('custom animation stuck',before,after))
+  observed=calls[start:];opens=[i for i,c in enumerate(observed) if c[0]==0x021887d8]
+  closes=[i for i,c in enumerate(observed) if c[0]==0x02188834]
+  cries=[i for i,c in enumerate(observed) if c[0]==0x020069f4]
+  assert len(opens)==len(closes)==1 and len(cries)==bool(before)+bool(after),(before,after,opens,closes,cries)
+  if before:assert cries[0]<opens[0]
+  if after:assert cries[-1]>closes[0]
+  assert bytes(uc.mem_read(A+68,12))==world and bytes(uc.mem_read(F+52,64*28+8))==trail
+  assert bytes(uc.mem_read(A+80,12))==bytes(12);assert not call('fwt_active');balanced()
+ # Prefix and suffix cancellation must restore offsets and release only our event.
+ for suffix in (False,True):
+  for interruption in ('cancel','fade','nested','message-failure','busy-cry'):
+   assets[context_path]=context_archive(2,2);setup(0,25,427);start=len(calls);assert begin()
+   if interruption=='busy-cry':fail='sound'
+   for frame in range(500):
+    held=pressed=1 if stage()==6 and frame%3==0 else 0
+    tick()
+    opened=any(c[0]==0x021887d8 for c in calls[start:])
+    closed=any(c[0]==0x02188834 for c in calls[start:])
+    if stage()==1 and (closed if suffix else not opened):break
+   else:raise AssertionError(('custom motion stage not reached',suffix,interruption))
+   if interruption=='fade':put(FIELD+0x148,1);assert tick()
+   elif interruption=='nested':put(FOREIGN,EVENT);put(GAME+0x18,FOREIGN);call('fwt_cancel');assert u32(GAME+0x18)==FOREIGN and u32(FOREIGN)==0
+   elif interruption in ('message-failure','busy-cry'):
+    fail='window' if interruption=='message-failure' else 'sound'
     for frame in range(500):
      held=pressed=1 if stage()==6 and frame%3==0 else 0
      if tick():break
-    else:raise AssertionError('Bounded prefix/text/suffix conversation stuck')
+    else:raise AssertionError('Custom error path stuck')
    else:call('fwt_cancel')
-   balanced();bound_cases+=1
- if isgift:
-  setup(0,151,427);uc.mem_write(P+60,struct.pack('<3h',-1,0,715));bag_adds.clear();assert begin()==EVENT;call('fwt_cancel');balanced()
-  setup(0,151,427,False);uc.mem_write(P+60,struct.pack('<3h',-1,0,715));assert begin()==EVENT
-  assert u32(addr('FollowingTalkDebug')+16)!=0x4000 and bag_adds==[(1,1)];call('fwt_cancel');balanced()
- assets.pop(context_path,None)
-assets[item_path]=original_items
-print(f'Tile-bound interactions passed: {bound_cases} player/follower coordinate and inclusive edge/outside cases, four facings, matrix Y distinct from elevation, bounded animations and unchanged one-time gift claims; native services mocked.')
-call('fwt_unload');setup();fail='data';assert not begin();balanced()
-if NATIVE_BEHAVIOR:
- for failure in ('buffer','fragmented','short-data'):
-  setup();fail=failure;assert not begin();balanced()
- fail='';setup(0,151,427);buffer_requests.clear();assert begin()==EVENT
- assert buffer_requests==[len(assets['rom:/following/interactions.bin']),len(assets[item_path])]
- assert len(conversation_buffers)==2
- call('fwt_unload');balanced()
- call('fwt_unload');balanced()
-print(f'Packaged interaction checks passed: ABI, priority veneers, four-direction reach, {cross_facing_cases} independent-facing corner cases and safety rejections, {len(reactions)} randomly selected rules, {CYCLES} simulated conversations, all 9 interruption stages, nested event ownership and resource failures. Native services mocked; no DS game run.')
+   fail='';assert not call('fwt_active');assert bytes(uc.mem_read(A+80,12))==bytes(12);balanced()
+ # Ground-bound species suppress the jump but keep the original cry gate.
+ assets[context_path]=context_archive(2,2)
+ for species in (50,51):
+  world,trail=setup(0,species,427);assert begin()
+  for frame in range(500):
+   held=pressed=1 if stage()==6 and frame%3==0 else 0
+   done=tick();assert struct.unpack('<i',uc.mem_read(A+84,4))[0]==0
+   if done:break
+  else:raise AssertionError('Ground-bound custom motion stuck')
+  balanced()
+ # Unsupported/corrupt context data falls back to ordinary reactions.
+ assets[context_path]=context_archive(13,0);setup(0,25,427);assert begin()
+ assert u32(addr('FollowingTalkDebug')+16)!=0x8000;call('fwt_cancel');balanced()
+ assets.pop(context_path)
+ print('Context animations passed: every motion before/after text, legacy text-only, exact window/cry order, grounded hop suppression, prefix/suffix cancellation and safe fallback; native services mocked.')
+ # Inclusive bounds use the player's current matrix tile, never follower pose,
+ # elevation or stale selection snapshot. The follower is deliberately outside.
+ context_path='rom:/following/contextual-dialogues.narc';item_path='rom:/following/contextual-items.narc'
+ original_items=assets[item_path];bounds=(-2,0,714,716);bound_cases=0
+ for isgift in (False,True):
+  assets[item_path]=gift_archive(bounds) if isgift else original_items
+  if not isgift:assets[context_path]=context_archive(2,12,bounds=bounds)
+  for direction in range(4):
+   for x,y in ((-2,714),(-2,716),(0,714),(0,716),(-1,715),(-3,715),(1,715),(-1,713),(-1,717)):
+    setup(direction,151 if isgift else 25,427)
+    uc.mem_write(P+60,struct.pack('<3h',x,99,y))
+    # World pose stays within dialogue reach; logical coordinates drive bounds.
+    bag_adds.clear();assert begin()==EVENT
+    expected=-2<=x<=0 and 714<=y<=716;selected=u32(addr('FollowingTalkDebug')+16)
+    assert (selected== (0x4000 if isgift else 0x8000))==expected,(isgift,direction,x,y,selected)
+    assert bag_adds==([(1,1)] if expected and isgift else [])
+    assert bool(struct.unpack('<H',uc.mem_read(BLOCK_C+0x1e,2))[0]&1)==(expected and isgift)
+    if not isgift and direction==0 and (x,y)==(-2,714):
+     for frame in range(500):
+      held=pressed=1 if stage()==6 and frame%3==0 else 0
+      if tick():break
+     else:raise AssertionError('Bounded prefix/text/suffix conversation stuck')
+    else:call('fwt_cancel')
+    balanced();bound_cases+=1
+  if isgift:
+   setup(0,151,427);uc.mem_write(P+60,struct.pack('<3h',-1,0,715));bag_adds.clear();assert begin()==EVENT;call('fwt_cancel');balanced()
+   setup(0,151,427,False);uc.mem_write(P+60,struct.pack('<3h',-1,0,715));assert begin()==EVENT
+   assert u32(addr('FollowingTalkDebug')+16)!=0x4000 and bag_adds==[(1,1)];call('fwt_cancel');balanced()
+  assets.pop(context_path,None)
+ assets[item_path]=original_items
+ print(f'Tile-bound interactions passed: {bound_cases} player/follower coordinate and inclusive edge/outside cases, four facings, matrix Y distinct from elevation, bounded animations and unchanged one-time gift claims; native services mocked.')
+ call('fwt_unload');setup();fail='data';assert not begin();balanced()
+ if NATIVE_BEHAVIOR:
+  for failure in ('buffer','fragmented','short-data'):
+   setup();fail=failure;assert not begin();balanced()
+  fail='';setup(0,151,427);buffer_requests.clear();assert begin()==EVENT
+  assert buffer_requests==[len(assets['rom:/following/interactions.bin']),len(assets[item_path])]
+  assert len(conversation_buffers)==2
+  call('fwt_unload');balanced()
+  call('fwt_unload');balanced()
+ print(f'Packaged interaction checks passed: ABI, priority veneers, four-direction reach, {cross_facing_cases} independent-facing corner cases and safety rejections, {len(reactions)} randomly selected rules, {CYCLES} simulated conversations, all 9 interruption stages, nested event ownership and resource failures. Native services mocked; no DS game run.')
+elif __name__ == '__main__':
+ raise SystemExit('Point FOLLOWING_BUILD_DIR at a build made with FOLLOWING_DIAGNOSTICS=1 to verify interaction traces.')
 
 if '--state' in sys.argv:
  from verify_terrain_state import state_ram,state_follower,BASE as RAM_BASE

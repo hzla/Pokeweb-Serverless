@@ -15,14 +15,19 @@ if PROFILE not in ('stock','black2','white2upgrade','white2italy'):raise ValueEr
 UPGRADE=PROFILE=='white2upgrade'
 BLACK2=PROFILE=='black2'
 ITALY=PROFILE=='white2italy'
-ROOT_BUILD=Path(os.environ.get('FOLLOWING_BUILD_ROOT', HERE/('build/white2upgrade' if UPGRADE else 'build/black2' if BLACK2 else 'build/white2italy' if ITALY else 'build')))
+DIAGNOSTICS=os.environ.get('FOLLOWING_DIAGNOSTICS')=='1'
+DEFAULT_BUILD=HERE/'build'
+if PROFILE!='stock':DEFAULT_BUILD/=PROFILE
+if DIAGNOSTICS:DEFAULT_BUILD/='debug'
+ROOT_BUILD=Path(os.environ.get('FOLLOWING_BUILD_ROOT', DEFAULT_BUILD))
 VARIANT=os.environ.get('FOLLOWING_VARIANT','full')
 if VARIANT not in ('base','full'):raise ValueError('FOLLOWING_VARIANT must be base or full')
 BUILD=ROOT_BUILD/'base' if VARIANT=='base' else ROOT_BUILD
 os.environ['FOLLOWING_BUILD_DIR']=str(BUILD)
 NATIVE=PROFILE=='stock'
 os.environ['FOLLOWING_NATIVE_BEHAVIOR']='1' if NATIVE else '0'
-VERSION='0.7.44-alpha' if UPGRADE else '0.6.49-alpha' if ITALY else '0.6.95-alpha-native9' if NATIVE else '0.6.48-alpha'
+VERSION='0.7.45-alpha' if UPGRADE else '0.6.50-alpha' if ITALY else '0.6.96-alpha-native9' if NATIVE else '0.6.49-alpha'
+if DIAGNOSTICS:VERSION+='-debug'
 SUFFIX=('B2' if BLACK2 else 'W2I' if ITALY else 'W2')+('Base' if VARIANT=='base' else '')
 CONTRACT=HERE/('black2-contract.json' if BLACK2 else 'italy-contract.json' if ITALY else 'contract.json')
 os.environ['FOLLOWING_MODULE_SUFFIX']=SUFFIX
@@ -36,6 +41,8 @@ def dedupe_versions(entries):
         seen.add(key);result.append(entry)
     return result
 def build(rom, publish=False):
+    if publish and DIAGNOSTICS:
+        raise ValueError('Follower diagnostic builds are local test builds and cannot be published')
     if VARIANT=='full':
         env={**os.environ,'FOLLOWING_VARIANT':'base','FOLLOWING_BUILD_ROOT':str(ROOT_BUILD)}
         subprocess.run([os.environ.get('PYTHON','python3'),str(HERE/'build.py'),str(rom)],env=env,check=True)
@@ -90,7 +97,7 @@ def build(rom, publish=False):
             source.write_text(battle_port_source((HERE/(name+'.c')).read_text(),PROFILE) if name=='battle' else port_source((HERE/(name+'.c')).read_text()))
         run(TOOLS/'arm-none-eabi-gcc','-mthumb','-mcpu=arm946e-s','-Os','-std=c11',
             '-fno-jump-tables','-ffreestanding','-fvisibility=hidden','-fno-builtin','-fno-unwind-tables','-fno-asynchronous-unwind-tables',
-            '-I',HERE,*(['-DFW_NATIVE_BEHAVIOR=1'] if NATIVE else []),*(['-DFW_MOUNT=1','-DFW_ARCEUS_SURF=1'] if VARIANT=='full' else []),*(['-DFW_STOCK=1'] if PROFILE=='stock' else []),*(['-DFW_UPGRADE=1'] if UPGRADE else []),*(['-DFW_BLACK2=1'] if BLACK2 else []),*(['-DFW_ITALY=1'] if ITALY else []),'-Wall','-Wextra','-Werror','-c',source,'-o',obj)
+            '-I',HERE,*(['-DFW_DIAGNOSTICS=1'] if DIAGNOSTICS else []),*(['-DFW_NATIVE_BEHAVIOR=1'] if NATIVE else []),*(['-DFW_MOUNT=1','-DFW_ARCEUS_SURF=1'] if VARIANT=='full' else []),*(['-DFW_STOCK=1'] if PROFILE=='stock' else []),*(['-DFW_UPGRADE=1'] if UPGRADE else []),*(['-DFW_BLACK2=1'] if BLACK2 else []),*(['-DFW_ITALY=1'] if ITALY else []),'-Wall','-Wextra','-Werror','-c',source,'-o',obj)
     def assembly(name):
         source=HERE/name
         if BLACK2 or ITALY:
@@ -178,8 +185,14 @@ def build(rom, publish=False):
     (BUILD/'field.dump.txt').write_bytes(field_dump)
     # Exactly one data import supplies the versioned resident bridge. The
     # packaged verifier resolves it from the resident module's export hashes.
-    from verify_packaged import verify_imports
+    from verify_packaged import module_exports, symbol_hash, verify_imports
     verify_imports(field_dll,events_dll,output,options_dll)
+    exports=module_exports(field_dll,0)
+    diagnostics={'FollowingSceneDebug':True,'FollowingTalkDebug':True,'FollowingGiftDebug':True,
+                 'FollowingRenderDebug':True,'FollowingLandDebug':VARIANT=='full','FollowingNativeShadowDebug':NATIVE}
+    for name,available in diagnostics.items():
+        if (symbol_hash(name) in exports)!=(DIAGNOSTICS and available):
+            raise ValueError(f'Unexpected diagnostic export {name}')
     targets=re.findall(r'Target: (\S+) @ (\S+) :: (\S+)',field_dump.decode())
     mount_hook_ids={'surf-mount-draw','surf-entry-mount-draw','mounted-surf-entry-step','mounted-surf-entry-finish','mounted-surf-shore-span','mounted-surf-exit-step','mounted-surf-exit-finish','land-mount-flat-step'}
     expected_field=sorted((h['kind'],h['segment'],hex(h['address'])) for h in contract_data['hooks'] if h.get('module')=='field' and (VARIANT=='full' or h['id'] not in mount_hook_ids) and (PROFILE=='stock' or h['id']!='field-terrain-billboard-draw'))
@@ -195,12 +208,12 @@ def build(rom, publish=False):
     run(os.environ.get('PYTHON','python3'),HERE/'verify_anchor.py')
     if NATIVE:run(os.environ.get('PYTHON','python3'),HERE/'verify_native.py',rom)
     # Stock full runs these through continuity; base needs its own reach gate.
-    if UPGRADE or (PROFILE=='stock' and VARIANT=='base'): run(os.environ.get('PYTHON','python3'),HERE/'verify_interactions.py')
+    if DIAGNOSTICS and (UPGRADE or (PROFILE=='stock' and VARIANT=='base')): run(os.environ.get('PYTHON','python3'),HERE/'verify_interactions.py')
     if PROFILE=='stock' and VARIANT=='base': run(os.environ.get('PYTHON','python3'),HERE/'verify_scenes.py',rom)
     if VARIANT=='full' and ITALY: run(os.environ.get('PYTHON','python3'),HERE/'verify_profile_runtime.py','white2italy',rom)
     elif VARIANT=='full' and BLACK2: run(os.environ.get('PYTHON','python3'),HERE/'verify_profile_runtime.py','black2',rom)
     elif VARIANT=='full' and not BLACK2 and not ITALY and not UPGRADE: run(os.environ.get('PYTHON','python3'),HERE/'verify_continuity.py',rom)
-    if VARIANT=='full' and not BLACK2 and not ITALY and not NATIVE: run(os.environ.get('PYTHON','python3'),HERE/'verify_render.py')
+    if DIAGNOSTICS and VARIANT=='full' and not BLACK2 and not ITALY and not NATIVE: run(os.environ.get('PYTHON','python3'),HERE/'verify_render.py')
     if VARIANT=='full' and PROFILE=='stock': run(os.environ.get('PYTHON','python3'),HERE/'verify_surf.py')
     if VARIANT=='full' and PROFILE=='stock':
         run(os.environ.get('PYTHON','python3'),HERE/'verify_effects.py',rom)

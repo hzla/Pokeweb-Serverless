@@ -1,4 +1,5 @@
 #include "native_shadow.h"
+#include "diagnostics.h"
 #include "native_follow.h"
 #include "shadow_metrics.h"
 #include "render.h"
@@ -6,29 +7,31 @@ typedef struct {
  void *owner;Actor *actor;uint16_t model,resource;unsigned diameter;
 } ShadowSize;
 static ShadowSize selected;
+#ifdef FW_DIAGNOSTICS
 __attribute__((visibility("default"),used)) volatile uint32_t FollowingNativeShadowDebug[10]={0x5a535746u,1};
+#endif
 static int resource_read(void *file,unsigned at,void *out,unsigned size){
- ++FollowingNativeShadowDebug[7];
+ FW_DIAG(++FollowingNativeShadowDebug[7]);
  return CALL(0x02070e55,int(*)(void*,int,unsigned))(file,(int)at,0)&&
         CALL(0x02070e6d,unsigned(*)(void*,void*,unsigned))(file,out,size)==size;
 }
 void fwn_shadow_reset(void){
  selected=(ShadowSize){0};
- for(unsigned i=2;i<6;++i)FollowingNativeShadowDebug[i]=0;
+ for(unsigned i=2;i<6;++i)FW_DIAG(FollowingNativeShadowDebug[i]=0);
 }
 void fwn_shadow_prepare(Actor *a){
  if(!a||!a->system||(a->flags&5u)!=1u||a->model<FW_CODE_BASE)return;
  unsigned resource=a->descriptor[16]|(unsigned)a->descriptor[17]<<8;
  if(selected.actor==a&&selected.owner==a->system&&selected.model==a->model&&selected.resource==resource)return;
  selected=(ShadowSize){a->system,a,a->model,(uint16_t)resource,0};
- FollowingNativeShadowDebug[2]=(uint32_t)a;FollowingNativeShadowDebug[3]=a->model;
- FollowingNativeShadowDebug[4]=resource;FollowingNativeShadowDebug[5]=0;++FollowingNativeShadowDebug[6];
+ FW_DIAG(FollowingNativeShadowDebug[2]=(uint32_t)a);FW_DIAG(FollowingNativeShadowDebug[3]=a->model);
+ FW_DIAG(FollowingNativeShadowDebug[4]=resource);FW_DIAG(FollowingNativeShadowDebug[5]=0);FW_DIAG(++FollowingNativeShadowDebug[6]);
  uint32_t file[32];CALL(0x02070ca9,void(*)(void*))(file);
  if(!CALL(0x02070ecd,int(*)(void*,const char*))(file,"rom:/a/0/4/8"))return;
  FwnShadowInput input={resource_read,file,CALL(0x02070ded,unsigned(*)(void*))(file)};
  fwn_shadow_measure(&input,resource,&selected.diameter);
  CALL(0x02070de1,int(*)(void*))(file);
- FollowingNativeShadowDebug[5]=selected.diameter;
+ FW_DIAG(FollowingNativeShadowDebug[5]=selected.diameter);
 }
 /* Resolve the native task by exact owner, identity, callback family and scene.
  * Reused slots and other actors' nearby shadows are never eligible. */
@@ -67,8 +70,8 @@ void fwn_shadow_draw(void *system,void *camera,void *light,Actor *a){
   if(selected.actor==a&&selected.owner==a->system&&selected.model==a->model&&selected.diameter){
    shadow->sx=(int16_t)(selected.diameter*256u);shadow->sy=shadow->sx;
   }
-  ++FollowingNativeShadowDebug[8];
- }else if(a)++FollowingNativeShadowDebug[9];
+  FW_DIAG(++FollowingNativeShadowDebug[8]);
+ }else if(a)FW_DIAG(++FollowingNativeShadowDebug[9]);
  /* Preserve native texture alpha, lighting, polygon IDs, visibility and sort
   * behavior. No GPU register writes or substitute geometry are submitted. */
  CALL(0x0204f685,void(*)(void*,void*,void*))(system,camera,light);

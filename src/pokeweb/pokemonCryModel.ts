@@ -11,7 +11,8 @@ import {
   type NitroSdat,
   type NitroWaveArchiveMetadata,
 } from "./nitroSound";
-import type { ProjectState } from "./projectStore";
+import { decodeRecord, type ProjectState } from "./projectStore";
+import { FIRST_ADDED_SPECIES, isAddedSpecies, speciesExpansionConfig } from "./speciesExpansionIds";
 
 const MAX_CRY_ARCHIVE_BYTES = 32 * 1024 * 1024;
 
@@ -23,6 +24,7 @@ export type PokemonCryInfo = NitroWaveArchiveMetadata & {
   sdatFileId: number;
   sdatPath: string;
   bytes: Uint8Array;
+  sharedCry: boolean;
 };
 
 export async function getPokemonCryInfo(project: ProjectState, requestedPersonalId: number): Promise<PokemonCryInfo> {
@@ -42,6 +44,7 @@ export async function getPokemonCryInfo(project: ProjectState, requestedPersonal
     sdatFileId: sdat.sourceFileId,
     sdatPath: sdat.sourcePath ?? `ROM file ${sdat.sourceFileId}`,
     bytes: entry.data,
+    sharedCry: isSharedCry(project, sdat, requestedPersonalId, cryId, archive.fileId),
     ...metadata,
   };
 }
@@ -108,11 +111,43 @@ export function replaceSdatFile(sdatBytes: Uint8Array, fileId: number, replaceme
   return out;
 }
 
+/** Retail BW2's six form overrides and BW1's Sky Shaymin override. */
+const RETAIL_CRY_LAYOUTS = new Set(["IRBO", "IRAO", "IREO", "IRDO"]);
+const BW2_FORM_CRIES = new Map([
+  ["492:1", 685], ["646:1", 686], ["646:2", 687],
+  ["641:1", 688], ["642:1", 689], ["645:1", 690],
+]);
+
+function nativeCryId(project: ProjectState, species: number, form: number): number {
+  const config = speciesExpansionConfig(project);
+  const donor = isAddedSpecies(project, species) ? config?.cries[species - FIRST_ADDED_SPECIES] ?? 1 : species;
+  if (project.session.baseRom === "BW") return donor === 492 && form === 1 ? 650 : donor;
+  return BW2_FORM_CRIES.get(`${donor}:${form}`) ?? donor;
+}
+
 function resolvePokemonCryId(project: ProjectState, sdat: NitroSdat, requestedPersonalId: number): number {
-  if (hasCryArchive(sdat, requestedPersonalId)) return requestedPersonalId;
-  const baseSpeciesId = findPokemonPersonalFormOwner(project, requestedPersonalId)?.speciesId;
-  if (baseSpeciesId !== undefined && hasCryArchive(sdat, baseSpeciesId)) return baseSpeciesId;
+  const owner = findPokemonPersonalFormOwner(project, requestedPersonalId);
+  const retailLayout = RETAIL_CRY_LAYOUTS.has(project.romInfo.idCode);
+  if (!retailLayout && hasCryArchive(sdat, requestedPersonalId)) return requestedPersonalId;
+  const cryId = retailLayout
+    ? nativeCryId(project, owner?.speciesId ?? requestedPersonalId, owner?.formIndex ?? 0)
+    : owner?.speciesId ?? requestedPersonalId;
+  if (hasCryArchive(sdat, cryId)) return cryId;
   throw new Error(`No cry archive was found for Pokemon personal entry ${requestedPersonalId}.`);
+}
+
+function isSharedCry(project: ProjectState, sdat: NitroSdat, requestedPersonalId: number, cryId: number, archiveFileId: number): boolean {
+  const owner = findPokemonPersonalFormOwner(project, requestedPersonalId);
+  const species = owner?.speciesId ?? requestedPersonalId;
+  if (isAddedSpecies(project, species)) return true;
+  const formCount = decodeRecord(project, "personal", species).raw?.num_forms ?? 1;
+  const form = owner?.formIndex ?? 0;
+  for (let index = 0; index < formCount; index++) {
+    if (index !== form && nativeCryId(project, species, index) === cryId) return true;
+  }
+  const config = speciesExpansionConfig(project);
+  if (config?.cries.some((donor, index) => donor === cryId && config.sprites[index])) return true;
+  return sdat.waveArchiveInfos.some((archive, index) => index !== cryId && archive?.fileId === archiveFileId);
 }
 
 function hasCryArchive(sdat: NitroSdat, cryId: number): boolean {

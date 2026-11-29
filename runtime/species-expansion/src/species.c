@@ -703,9 +703,10 @@ DEX_COUNT_HOOK(HOOK_DEX_COUNT_SEARCH)
 
 #ifdef PW_SPECIES_DEX_SEARCH
 // ---- The Pokédex's lists (overlay 302, zukan_search_engine.c). Retail makes the national list (1-649) itself; it is read
-// from the search archive's national order (file 4), which Pokeweb writes with the added species after Genesect.
+// from the search archive's national order (file 3). Regional order is the separate member 4.
 #define ARCID_ZUKAN_SEARCH 97
-#define FILE_NATIONAL_ORDER 4
+#define FILE_NATIONAL_ORDER 3
+#define FILE_REGIONAL_ORDER 4
 #define REGIONAL_NONE 999
 
 void *GFL_ArcSysReadHeapNewLZGetLen(u32 arcId, u32 file, BOOL compressed, u32 heapId, u32 *length);
@@ -716,23 +717,24 @@ u16 *PML_PersonalLoadRegionalDexTable(u32 heapId, u16 *count);
 
 static const u8 sOrderFiles[6] = { 4, 5, 8, 9, 6, 7 };
 
-// ZukanSearchEngine_LoadList: the national list (type 0) or the regional one, in national order.
+// ZukanSearchEngine_LoadList: the national list (type 0) or the regional one.
 u32 HOOK_SEARCH_LOAD_LIST(u32 type, u32 heapId, u16 **outList) {
     u32 length, i;
     u16 size, n = 0;
-    u16 *national = GFL_ArcSysReadHeapNewLZGetLen(ARCID_ZUKAN_SEARCH, FILE_NATIONAL_ORDER, FALSE, heapId, &length);
+    u16 *order = GFL_ArcSysReadHeapNewLZGetLen(ARCID_ZUKAN_SEARCH,
+        type == 0 ? FILE_NATIONAL_ORDER : FILE_REGIONAL_ORDER, FALSE, heapId, &length);
     u16 *regional, *list;
 
     if (type == 0) {
-        *outList = national;
+        *outList = order;
         return length / 2;
     }
     regional = PML_PersonalLoadRegionalDexTable(heapId, &size);
     list = GFL_HeapAllocate(heapId, size * 2, FALSE, "species.c", __LINE__);
     for (i = 0; i < length / 2; i++) {
-        if (regional[national[i]] != REGIONAL_NONE) list[n++] = national[i];
+        if (regional[order[i]] != REGIONAL_NONE) list[n++] = order[i];
     }
-    GFL_HeapFree(national);
+    GFL_HeapFree(order);
     GFL_HeapFree(regional);
     *outList = list;
     return size;
@@ -742,7 +744,8 @@ u32 HOOK_SEARCH_LOAD_LIST(u32 type, u32 heapId, u16 **outList) {
 u16 HOOK_SEARCH_LOAD_ORDER(void *arc, u32 regional, u32 order, u32 heapId, u16 **list) {
     u32 length;
 
-    *list = GFL_ArcToolReadHeapNewLZGetLen(arc, sOrderFiles[order], FALSE, heapId, &length);
+    u32 member = regional == 0 && order == 0 ? FILE_NATIONAL_ORDER : sOrderFiles[order];
+    *list = GFL_ArcToolReadHeapNewLZGetLen(arc, member, FALSE, heapId, &length);
     return length >> 1;
 }
 #endif

@@ -125,6 +125,7 @@ export function domainTitle(domain: string): string {
     baby_species: "Baby Species",
     pokedex_search: "Pokédex Lists",
     pokemon_footprints: "Pokémon Footprints",
+    pokemon_form_footprints: "Pokémon Form Footprints",
     pokemon_cries: "Pokemon Cries",
     moves: "Moves",
     items: "Items",
