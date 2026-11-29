@@ -2,7 +2,7 @@
 
 ## In-game Pokédex
 
-Open **Pokédex** in a Black, White, Black 2, or White 2 project to edit entry text, types, measurements, footprints, and cries. In the Regional view, use **Edit roster** to add, remove, or reorder numbered species. Victini stays at #000. **Apply roster** stages the changes for ROM export. Changing membership updates the native seen and caught completion targets. The roster uses the loaded ROM’s icons, and the entry preview shows the selected form’s sprite, footprint, and current entry fields. Black 2 and White 2 also supply the editor’s panel textures from their Pokédex graphics archive.
+Open **Pokédex** in a Black, White, Black 2, or White 2 project to edit entry text, types, measurements, footprints, and cries. The regional roster is ready to edit when the tab opens. Set **Insert at** to the desired regional number, then search by name in **Add a Pokémon**. Leaving the number blank adds the species at the end. Use the roster controls to remove or reorder numbered species. Victini stays at #000. **Apply roster** stages the changes for ROM export, and **Discard changes** restores the last applied order and membership. Changing membership updates the native seen and caught completion targets. The roster uses the loaded ROM’s icons, and the entry preview shows the selected form’s sprite, footprint, and current entry fields. Black 2 and White 2 also supply the editor’s panel textures from their Pokédex graphics archive.
 
 Use **Export Regional .txt** or **Export National .txt** for a numbered index and Pokédex entries from the current project. Black 2 and White 2 also link to the **Pokédex Areas** editor.
 
