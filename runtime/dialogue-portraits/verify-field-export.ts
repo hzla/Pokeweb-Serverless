@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, writeFile } from "node:fs/promises";
+import { PNG } from "pngjs";
 import { NARC } from "../../src/nds/narc";
 import { NintendoDSRom } from "../../src/nds/rom";
 import { loadProjectFromRomBytes } from "../../src/pokeweb/loader";
@@ -35,7 +36,9 @@ for (const [i, { name, member }] of catalog.entries()) {
   assert.deepEqual(dialoguePortraitPreview(project, member), preview, name);
   if (i < 8) {
     assert(preview.data.subarray(0, cutoff).some(Boolean), `${name} has no extended top.`);
-    assert.deepEqual(preview.data.subarray(cutoff), baseline.data.subarray(cutoff), `${name} changed below the cutoff.`);
+    const band = PNG.sync.read(await readFile(new URL(`../../src/assets/dialogue-portraits/${name}.png`, import.meta.url)));
+    const nativeStart = band.height * FIELD_PORTRAIT_WIDTH * 4;
+    assert.deepEqual(preview.data.subarray(nativeStart), baseline.data.subarray(nativeStart), `${name} changed below its replacement band.`);
   } else {
     assert.deepEqual(preview, baseline, name);
   }
