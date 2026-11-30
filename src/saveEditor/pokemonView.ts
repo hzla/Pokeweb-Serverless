@@ -288,34 +288,94 @@ function renderEditor(app: SaveEditorApp): string {
   </section>`;
 }
 
-function abilityOptions(app: SaveEditorApp, pk: Pk5): { list: Array<[string, string]>; value: string } {
+// ---------- Ability slots ----------
+// The game works a Pokémon's ability out again whenever it evolves or changes form, from its slot (pokebw2
+// poke_tool.c setAbilityForForm): the hidden-ability flag (0x42 bit 0), else one PID bit picks first or second (bit 16,
+// or bit 0 for a Pokémon from a game before Black and White), and only when the species has a second ability.
+// Training Items' Ability Capsule and Patch also save the chosen slot in the record (0xD5 first, 0xD6 second, 0xD7
+// hidden: at 0x86 in v3, at 0x43 in v2); when that marker is there it wins (runtime/item-expansion/training/items.c
+// refreshAbility). Setting the ability sets all of these together, so the choice survives evolution. Flipping either
+// PID bit never changes whether a Pokémon is shiny.
+const SLOT_MARKERS = [0xd5, 0xd6, 0xd7];
+const VERSION_WHITE = 20;
+const pidAbilityBit = (pk: Pk5): number => (pk.originGame < VERSION_WHITE ? 0x1 : 0x10000);
+
+/** The byte Training Items keeps the slot in, when the editor may write it (v2's byte is also Battle Counters' KOs). */
+function markerByte(app: SaveEditorApp): number | undefined {
+  const profile = app.profile!;
+  const training = profile.features.trainingItems;
+  if (training.status !== "owned") return undefined;
+  if (Number(training.version) >= 3) return 0x86;
+  return profile.features.battleCounters.status === "owned" ? undefined : 0x43;
+}
+
+/** The slot (1 first, 2 second, 3 hidden) the game will use, and where that comes from. */
+function abilitySlot(app: SaveEditorApp, pk: Pk5): { slot: number; marker: boolean } {
+  const at = markerByte(app);
+  const marker = at === undefined ? -1 : SLOT_MARKERS.indexOf(pk.data[at]);
+  if (marker >= 0) return { slot: marker + 1, marker: true };
+  const second = app.rom!.abilities(pk.species, pk.form)[1];
+  return { slot: pk.hiddenAbility ? 3 : second && (pk.pid & pidAbilityBit(pk)) ? 2 : 1, marker: false };
+}
+
+/** Sets the ability slot everywhere the game reads it; the ability falls back to the first as the runtime's does. */
+function setAbilitySlot(app: SaveEditorApp, pk: Pk5, slot: number): void {
+  const abilities = app.rom!.abilities(pk.species, pk.form);
+  pk.hiddenAbility = slot === 3 && Boolean(abilities[2]);
+  const bit = pidAbilityBit(pk);
+  if (slot !== 3) pk.pid = (slot === 2 ? pk.pid | bit : pk.pid & ~bit) >>> 0;
+  pk.ability = abilities[slot - 1] || abilities[0] || abilities[1] || pk.ability;
+  const at = markerByte(app);
+  if (at !== undefined && SLOT_MARKERS.includes(pk.data[at])) pk.data[at] = SLOT_MARKERS[slot - 1];
+}
+
+/** The ability the record's slot gives this species and form. */
+function slotAbility(app: SaveEditorApp, pk: Pk5): number {
+  const abilities = app.rom!.abilities(pk.species, pk.form);
+  return abilities[abilitySlot(app, pk).slot - 1] || abilities[0];
+}
+
+/**
+ * The ability menu: the species' own abilities by slot, then every other ability. The record keeps the ability in one
+ * byte (0x15), so any ability with an ID up to 255 can be given; choosing one leaves the slot as it is.
+ */
+/** As setAbilitySlot, keeping an ability given by hand. */
+function setAbilitySlotKeeping(app: SaveEditorApp, pk: Pk5, slot: number, keep: boolean): void {
+  const ability = pk.ability;
+  setAbilitySlot(app, pk, slot);
+  if (keep) pk.ability = ability;
+}
+
+function abilitySelect(app: SaveEditorApp, pk: Pk5): string {
   const rom = app.rom!;
   const [a1, a2, a3] = rom.abilities(pk.species, pk.form);
-  const list: Array<[string, string]> = [["1", `${rom.abilityName(a1)} (first)`]];
-  if (a2 && a2 !== a1) list.push(["2", `${rom.abilityName(a2)} (second)`]);
-  if (a3) list.push(["3", `${rom.abilityName(a3)} (hidden)`]);
-  const value = pk.hiddenAbility && a3 === pk.ability ? "3" : pk.ability === a1 ? "1" : pk.ability === a2 ? "2" : `id:${pk.ability}`;
-  if (value.startsWith("id:")) list.unshift([value, `${rom.abilityName(pk.ability)} (not this species' ability)`]);
-  return { list, value };
+  const own: Array<[string, string]> = [["1", `${rom.abilityName(a1)} (first)`]];
+  if (a2) own.push(["2", `${rom.abilityName(a2)} (second)`]);
+  if (a3) own.push(["3", `${rom.abilityName(a3)} (hidden)`]);
+  const value = pk.ability === slotAbility(app, pk) ? String(abilitySlot(app, pk).slot) : `id:${pk.ability}`;
+  const others: Array<[string, string]> = [];
+  for (let id = 1; id < Math.min(256, Math.max(rom.abilityCount, pk.ability + 1)); id++) {
+    const name = rom.abilityName(id);
+    if (!name.trim() || name === "-" || /^Ability \d+$/u.test(name) && id !== pk.ability) continue;
+    others.push([`id:${id}`, name]);
+  }
+  others.sort((a, b) => a[1].localeCompare(b[1]));
+  const opt = ([v, label]: [string, string]) => `<option value="${h(v)}"${v === value ? " selected" : ""}>${h(label)}</option>`;
+  return `<select id="se-ability" data-act="ability"><optgroup label="${h(rom.speciesName(pk.species))}'s abilities">${own.map(opt).join("")}</optgroup><optgroup label="Any ability">${others.map(opt).join("")}</optgroup></select>`;
 }
 
 function mainTab(app: SaveEditorApp, pk: Pk5, ref: SlotRef): string {
   const rom = app.rom!;
   const level = levelOf(rom, pk);
   const next = level < 100 ? expForLevel(rom, pk, level + 1) - pk.exp : 0;
-  const ability = abilityOptions(app, pk);
+  const custom = pk.ability !== slotAbility(app, pk);
   const profile = app.profile!;
   const extensions: string[] = [];
   const training = profile.features.trainingItems;
-  if (training.status === "owned") {
-    const at = Number(training.version) >= 3 ? 0x86 : 0x43;
-    const value = pk.data[at];
-    const shared = at === 0x43 && profile.features.battleCounters.status === "owned";
-    const choices: Array<[number, string]> = [[0xd5, "First ability"], [0xd6, "Second ability"], [0xd7, "Hidden ability"]];
-    const current = choices.some(([v]) => v === value) ? value : -1;
-    extensions.push(`<label for="se-training">Training slot</label><div class="v">${shared
-      ? `<span class="se-muted">${current >= 0 ? `Possibly ${choices.find(([v]) => v === value)![1].toLowerCase()}` : "None"}. Training Items ${h(training.version)} shares byte 0x43 with Battle Counters, so it stays as it is.</span>`
-      : `<select id="se-training" data-act="training" data-arg="${at}">${options([[-1, "No choice saved"], ...choices], current)}</select><span class="se-hint">The ability an Ability Capsule or Patch chose</span>`}</div>`);
+  const markerAt = markerByte(app);
+  if (training.status === "owned" && markerAt === undefined && SLOT_MARKERS.includes(pk.data[0x43])) {
+    // v2's slot byte is also the low byte of Battle Counters' KOs, so a marker-like value there may be a KO count.
+    extensions.push(`<span class="lab">Ability Capsule</span><div class="v"><span class="se-muted">Byte 0x43 may hold an Ability Capsule or Patch choice (${["first", "second", "hidden"][SLOT_MARKERS.indexOf(pk.data[0x43])]} ability), or it may be the KO count. It's left as it is.</span></div>`);
   }
   if (profile.features.battleCounters.status === "owned") {
     const split = pk.data[0x43] | (pk.data[0x5e] << 8);
@@ -335,7 +395,9 @@ function mainTab(app: SaveEditorApp, pk: Pk5, ref: SlotRef): string {
     <div class="se-form">
       <label for="se-pid">PID</label><div class="v"><input id="se-pid" class="mono" type="text" maxlength="8" data-act="pid" value="${pk.pid.toString(16).toUpperCase().padStart(8, "0")}" style="flex:0 1 130px"><button type="button" class="btn" data-act="reroll">New PID</button><span class="se-hint">${pk.isShiny ? "Shiny with its trainer's IDs" : "Not shiny with its trainer's IDs"}</span></div>
       <label for="se-nature">Nature</label><div class="v"><select id="se-nature" data-act="nature">${options(NATURES.map((name, i): [number, string] => { const e = natureEffect(i); return [i, e ? `${name} (+${STAT_NAMES[STAT_ORDER[e.up]]} −${STAT_NAMES[STAT_ORDER[e.down]]})` : `${name} (no change)`]; }), pk.nature)}</select></div>
-      <label for="se-ability">Ability</label><div class="v"><select id="se-ability" data-act="ability">${options(ability.list, ability.value)}</select></div>
+      <label for="se-ability">Ability</label><div class="v">${abilitySelect(app, pk)}${custom
+        ? `<span class="se-hint">Not ${h(rom.speciesName(pk.species))}'s ${["first", "second", "hidden"][abilitySlot(app, pk).slot - 1]} ability. It keeps it until it evolves or changes form; then the game gives it ${h(rom.abilityName(slotAbility(app, pk)))}.</span>`
+        : abilitySlot(app, pk).marker ? `<span class="se-hint">Chosen with an Ability Capsule or Patch; kept through evolution</span>` : ""}</div>
       <label for="se-exp">Exp. Points</label><div class="v">${num("exp", pk.exp, 0, 0xffffff, "Exp. Points", ' id="se-exp" style="width:120px"')}<span class="se-hint">${level >= 100 ? "Level 100" : `${next.toLocaleString("en-US")} to level ${level + 1}`}</span></div>
       <label for="se-friend">Friendship</label><div class="v">${num("friend", pk.friendship, 0, 255, "Friendship", ' id="se-friend"')}${pk.isEgg ? '<span class="se-hint">For an Egg, the steps left to hatch</span>' : ""}</div>
       <label for="se-lang">Language</label><div class="v"><select id="se-lang" data-act="lang">${options(LANGUAGES, pk.language)}</select></div>
@@ -549,11 +611,17 @@ function handle(app: SaveEditorApp, action: string, el: HTMLElement, event: Even
       pk.species = Number(value);
       if (pk.form >= rom.formCount(pk.species)) pk.form = 0;
       if (!wasNamed && !pk.isEgg) pk.setNickname(rom.speciesName(pk.species));
-      const [a1, a2, a3] = rom.abilities(pk.species, pk.form);
-      if (![a1, a2, a3].includes(pk.ability)) { pk.ability = a1; pk.hiddenAbility = false; }
-      return `Changed the species to ${rom.speciesName(pk.species)}. Moves, level and experience were kept.`;
+      // The ability follows its slot, as it would at evolution; an ability given by hand stays.
+      const custom = pk.ability !== slotAbility(app, pk);
+      setAbilitySlotKeeping(app, pk, abilitySlot(app, pk).slot, custom);
+      return `Changed the species to ${rom.speciesName(pk.species)}. Moves, level, experience and the ability slot were kept.`;
     }); return;
-    case "form": change(app, "form", (pk) => { pk.form = Number(value); }); return;
+    case "form": change(app, "form", (pk) => {
+      const { slot } = abilitySlot(app, pk);
+      const custom = pk.ability !== slotAbility(app, pk);
+      pk.form = Number(value);
+      setAbilitySlotKeeping(app, pk, slot, custom);
+    }); return;
     case "level": change(app, "level", (pk) => { pk.exp = expForLevel(rom, pk, clampInt(value, 1, 100)); if (pk.isParty) pk.level = clampInt(value, 1, 100); }); return;
     case "exp": change(app, "experience", (pk) => { pk.exp = clampInt(value, 0, 0xffffff); if (pk.isParty) pk.level = levelFromExp(rom, pk, pk.exp); }); return;
     case "gender": change(app, "gender", (pk) => { pk.gender = Number(arg); }); return;
@@ -569,11 +637,9 @@ function handle(app: SaveEditorApp, action: string, el: HTMLElement, event: Even
     case "ball": change(app, "ball", (pk) => { pk.ball = Number(value); }); return;
     case "nature": change(app, "nature", (pk) => { pk.nature = Number(value); }); return;
     case "ability": change(app, "ability", (pk) => {
-      if (value.startsWith("id:")) return;
-      const abilities = rom.abilities(pk.species, pk.form);
-      const slot = Number(value) - 1;
-      pk.ability = abilities[slot];
-      pk.hiddenAbility = slot === 2;
+      // Any ability: only the ability byte changes; the slot stays, for evolution.
+      if (value.startsWith("id:")) { pk.ability = clampInt(value.slice(3), 0, 255); return; }
+      setAbilitySlot(app, pk, Number(value));
     }); return;
     case "friend": change(app, "friendship", (pk) => { pk.friendship = clampInt(value, 0, 255); }); return;
     case "lang": change(app, "language", (pk) => { pk.language = Number(value); }); return;
@@ -584,7 +650,6 @@ function handle(app: SaveEditorApp, action: string, el: HTMLElement, event: Even
     case "egg": change(app, checked ? "made an Egg" : "hatched", (pk) => { pk.isEgg = checked; }); return;
     case "fateful": change(app, "fateful encounter", (pk) => { pk.fateful = checked; }); return;
     case "ns": change(app, "N's Pokémon", (pk) => { pk.nsPokemon = checked; }); return;
-    case "training": change(app, "Training Items slot", (pk) => { const at = Number(arg); const v = Number(value); pk.data[at] = v < 0 ? 0 : v; }); return;
     case "counter": change(app, "Battle Counters", (pk) => {
       const v = clampInt(value, 0, 65535);
       if (arg === "ko") { pk.data[0x43] = v & 0xff; pk.data[0x5e] = v >> 8; if (!v) put16(pk.data, 0x64, 0); }
