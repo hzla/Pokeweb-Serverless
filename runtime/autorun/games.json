@@ -1,9 +1,10 @@
 {
-  "version": "1.0.0",
-  "configBit": 12,
+  "version": "1.1.0",
+  "configBit": 13,
   "games": {
     "B": {
       "idCode": "IRBO",
+      "previousSha256": "aff9b4b34c6eec76940c9cb6002c875c8f8442edb969d234e5251daa59256d31",
       "fieldOverlay": 21,
       "hooks": {
         "grid": { "address": "0x021a35f0", "bytes": "08b5806800f0dcfd08bd0000" },
@@ -17,6 +18,7 @@
     },
     "W": {
       "idCode": "IRAO",
+      "previousSha256": "d0ec69f1e9163d99cb623cd09d0403793a29cec43a1fa75ff70b446d8d414cbd",
       "fieldOverlay": 21,
       "hooks": {
         "grid": { "address": "0x021a3610", "bytes": "08b5806800f0dcfd08bd0000" },
@@ -30,6 +32,7 @@
     },
     "B2": {
       "idCode": "IREO",
+      "previousSha256": "3d2d897a015a8c5e027685308b71577aff6bbe1f17b011b92c963504a1fed6cb",
       "fieldOverlay": 36,
       "hooks": {
         "grid": { "address": "0x0219ac58", "bytes": "08b5806800f0dafd08bd0000" },
@@ -43,6 +46,7 @@
     },
     "W2": {
       "idCode": "IRDO",
+      "previousSha256": "bf3f42ed21f04e15436787c287526600503f986423eba6cae4d234cdb1b3e7de",
       "fieldOverlay": 36,
       "hooks": {
         "grid": { "address": "0x0219ac98", "bytes": "08b5806800f0dafd08bd0000" },

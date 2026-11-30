@@ -359,6 +359,22 @@ describe("trainer battle log", () => {
     expect(getBattleLogInstallStatus(project).installed).toBe(false);
   });
 
+  it("keeps both ARM9 protections and the DLL when Item Expansion still owns the save guard", () => {
+    const project = makeProject("W2");
+    installStatusFixtures(project, "White2UpgradeBattleLog.dll", white2BattleLogDll,
+      "White2UpgradeBattleCounters.dll", white2BattleCountersDll,
+      "White2UpgradeBattleLogSummary.dll", white2BattleLogSummaryDll);
+    const guard = battleLogSaveGuard("W2");
+    project.fileSystem!.additions!["patches/PokewebItemsCoreW2.dll"] = new Uint8Array([1]);
+    const arm9 = project.arm9.slice();
+
+    uninstallBattleLog(project);
+
+    expect(getBattleLogInstallStatus(project).installed).toBe(false);
+    expect(project.fileSystem!.additions![guard.path]).toBeDefined();
+    expect(project.arm9).toEqual(arm9);
+  });
+
   it.each(["B", "W", "B2", "W2"] as const)("keeps %s counters while an Enhanced Party Menu companion is present", (game) => {
     const project = makeProject(game);
     const path = `patches/MenuEvolution${game}.dll`;
@@ -414,13 +430,13 @@ describe("trainer battle log", () => {
     // target history even when the engine recorded a direct damage source;
     // v10 read the attacker's transient field position as a persistent slot.
     // when persistence has released the original DLL bytes.
-    for (const oldVersion of [5, 6, 7, 8, 9, 10]) {
+    for (const oldVersion of [5, 6, 7, 8, 9, 10, 11]) {
       project.codeInjection.battleLog!.runtimeVersion = oldVersion;
       expect(getBattleLogInstallStatus(project)).toMatchObject({
         installed: true, upToDate: false, updateAvailable: true,
       });
     }
-    project.codeInjection.battleLog!.runtimeVersion = 11;
+    project.codeInjection.battleLog!.runtimeVersion = 12;
     project.codeInjection.battleLog!.saveGuardVersion = 1;
     const guard = battleLogSaveGuard("W2");
     project.arm9.set(hexBytes(guard.daily.disabledHex), guard.daily.address - 0x02004000);
@@ -429,7 +445,7 @@ describe("trainer battle log", () => {
       installed: true,
       upToDate: true,
       updateAvailable: false,
-      runtimeVersion: 11,
+      runtimeVersion: 12,
     });
   });
 
@@ -446,7 +462,7 @@ describe("trainer battle log", () => {
         installed: true,
         upToDate: true,
         updateAvailable: false,
-        runtimeVersion: version.endsWith("2") ? 11 : 8,
+        runtimeVersion: version.endsWith("2") ? 12 : 9,
       });
     }
   });
@@ -467,7 +483,7 @@ describe("trainer battle log", () => {
       installed: true,
       upToDate: false,
       updateAvailable: true,
-      bundledRuntimeVersion: 11,
+      bundledRuntimeVersion: 12,
     });
   });
 

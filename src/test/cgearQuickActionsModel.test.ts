@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import itemExpansion from "../assets/codeinjection/itemExpansionManifest.json";
 import { installCodeInjectionPatch } from "../pokeweb/codeInjectionInstall";
-import { getItemExpansionStatus, stageItemExpansion } from "../pokeweb/itemExpansionModel";
+import { getItemExpansionStatus, stageItemExpansion, uninstallItemExpansion } from "../pokeweb/itemExpansionModel";
+import { battleLogSaveGuard } from "../pokeweb/battleLogSaveGuard";
 import manifest from "../assets/codeinjection/cgearQuickActionsManifest.json";
 import redux from "../assets/codeinjection/cgearQuickActionsReduxManifest.json";
 import { readU16, writeU16, writeU32 } from "../nds/binary";
@@ -48,6 +49,8 @@ function makeProject(v: Version, bytes?: Uint8Array): ProjectState {
       for(const s of signatures) r.files[mod].set(Buffer.from(s.expectedHex,"hex"),s.address-base);
     }
     for(const s of manifest.games[v].signatures.filter(s=>s.module==="ARM9")) r.arm9.set(Buffer.from(s.expectedHex,"hex"),s.address-r.arm9RamAddress);
+    const { shadow, daily } = battleLogSaveGuard(v);
+    for (const site of [shadow, daily]) r.arm9.set(Buffer.from(site.expectedHex, "hex"), site.address - r.arm9RamAddress);
     const iconPointer=new DataView(r.arm9.buffer).getUint32(0x202672c-(v==='B2'?44:0)-r.arm9RamAddress,true)-r.arm9RamAddress;
     for(let item=0;item<639;item++){writeU16(r.arm9,iconPointer+item*4,0);writeU16(r.arm9,iconPointer+item*4+2,1);}
     const icons=new NARC(),iconArt=new Uint8Array(560),iconPalette=new Uint8Array(72);
@@ -221,6 +224,30 @@ function legacyControls(arc:NARC){
   writeU32(arc.files[0],24,fingerprint(new Uint8Array(arc.files.slice(1,12).flatMap(b=>Array.from(b)))));
 }
 describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
+  it("guards Item Expansion installs and exports from an incompatible Battle Log binary", async () => {
+    const source = makeProject(v);
+    assets();
+    const rom = new NintendoDSRom(source.originalRomBytes!);
+    const pockets = new NARC();
+    pockets.files = [new Uint8Array(639)];
+    const p = makeProject(v, rom.save({ addedFiles: [{ path: "a/2/2/8", bytes: pockets.save() }] }));
+    const fileName = v === "W2" ? "White2UpgradeBattleLog.dll" : "Black2UpgradeBattleLog.dll";
+    const current = new Uint8Array(readFileSync(new URL(`../assets/codeinjection/${fileName}`, import.meta.url)));
+    const incompatible = current.slice(0, -4);
+    const path = `patches/${fileName}`;
+    p.fileSystem = { replacements: {}, additions: { [path]: incompatible } };
+    await expect(installCodeInjectionPatch(p, stageItemExpansion)).rejects.toThrow(/Update Trainer Battle Log/u);
+    expect(getItemExpansionStatus(p).installed).toBe(false);
+    p.fileSystem.additions![path] = current;
+    await installCodeInjectionPatch(p, stageItemExpansion);
+
+    p.fileSystem.additions![path] = incompatible;
+    await expect(exportModifiedRom(p)).rejects.toThrow(/Update Trainer Battle Log/u);
+    p.fileSystem.additions![path] = current;
+    uninstallItemExpansion(p);
+    expect(p.fileSystem.additions![battleLogSaveGuard(v).path]).toBeDefined();
+  });
+
   it.each(["Item Expansion first", "C-Gear first"])("co-installs both patches with %s and reopens the exported ROM", async order => {
     const p = makeProject(v); assets();
     const rom = new NintendoDSRom(p.originalRomBytes!);

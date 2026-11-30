@@ -6,7 +6,15 @@ import { sha256Hex } from "../nds/sha256";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
-import { battleLogSaveGuard, type BattleLogGuardVersion } from "./battleLogSaveGuard";
+import {
+  canReleaseBattleLogSaveGuard,
+  hasTrainerBattleLogRuntime,
+  isCurrentSaveGuard,
+  itemExpansionBattleLogConflict,
+  releaseBattleLogSaveGuard,
+  stageBattleLogSaveGuard,
+} from "./battleLogModel";
+import { battleLogSaveGuard } from "./battleLogSaveGuard";
 import { loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { getRomFileBytes, setRomFileReplacement } from "./fileSystemModel";
 import {
@@ -141,8 +149,12 @@ export function getItemExpansionStatus(project: ProjectState): ItemExpansionStat
   const parts = stagedPaths(project, version);
   status.installed = parts.length > 0 && Boolean(project.codeInjection?.itemExpansion);
   status.complete = parts.length === partsOf(version).length;
-  status.updateAvailable = status.installed && (!status.complete || project.codeInjection?.itemExpansion?.version !== manifest.version);
-  status.canUninstall = status.installed && parts.every((part) => canRemoveStagedCodeInjectionDll(project, dllPath(version, part)));
+  const guardPath = battleLogSaveGuard(version).path.toLowerCase();
+  status.updateAvailable = status.installed && (!status.complete || project.codeInjection?.itemExpansion?.version !== manifest.version
+    || !(project.originalRomBytes ? isCurrentSaveGuard(project) : listCodeInjectionDlls(project)
+      .some(module => module.path.toLowerCase() === guardPath)));
+  status.canUninstall = status.installed && parts.every((part) => canRemoveStagedCodeInjectionDll(project, dllPath(version, part)))
+    && (hasTrainerBattleLogRuntime(project) || canReleaseBattleLogSaveGuard(project));
   if (detectWhite2UpgradeDlls(project) || detectBlack2UpgradeDlls(project)) {
     return { ...status, message: "The installed expansion already manages items and the save format." };
   }
@@ -152,6 +164,8 @@ export function getItemExpansionStatus(project: ProjectState): ItemExpansionStat
       && module.version !== cgearManifest.version && module.version !== cgearReduxManifest.version);
     if (oldCGear) return { ...status, message: "Update C-Gear Quick Actions before installing Item Expansion so shop purchases can use the expanded Bag." };
   }
+  const battleLogConflict = itemExpansionBattleLogConflict(project);
+  if (battleLogConflict) return { ...status, message: battleLogConflict };
   status.compatible = true;
   if (project.narcs.items && project.narcs.message_texts) status.authoredExtraItems = catalogFor(project).filter((entry) => entry.authored).length;
   status.message = status.installed ? "Item expansion is installed." : "Ready to install.";
@@ -383,14 +397,12 @@ export async function stageItemExpansion(project: ProjectState): Promise<ItemExp
   for (const [part, bytes] of parts) {
     if (sha256Hex(bytes) !== game.dlls[part]!.sha256) throw new Error(`Bundled ${game.dlls[part]!.fileName} is invalid; reload Pokeweb.`);
   }
-  const guard = battleLogSaveGuard(version as BattleLogGuardVersion);
+  const guard = battleLogSaveGuard(version);
   const guardBytes = await fetchBytes(new URL(guard.url));
   loadCodeInjectionNarcs(project, rom, ["items", "message_texts"]);
   const addedItemSlots = padItemData(project);
   for (const [part, bytes] of parts) stageCodeInjectionDll(project, game.dlls[part]!.fileName, bytes, "patches", project.originalRomBytes);
-  if (!listCodeInjectionDlls(project).some((module) => module.path.toLowerCase() === guard.path.toLowerCase())) {
-    stageCodeInjectionDll(project, guard.filename, guardBytes, "patches", project.originalRomBytes);
-  }
+  stageBattleLogSaveGuard(project, rom, guardBytes);
   project.codeInjection ??= {};
   project.codeInjection.itemExpansion = { version: manifest.version, icons: project.codeInjection.itemExpansion?.icons ?? {} };
   materializeItemExpansionTables(project, rom);
@@ -407,7 +419,13 @@ export function uninstallItemExpansion(project: ProjectState): void {
   if (catalogFor(project).some((entry) => entry.authored)) {
     throw new Error(`Rename or remove items ${familyOf(version).nativeCount}-1023 first: a retail-format ROM cannot use them.`);
   }
-  for (const part of stagedPaths(project, version)) removeStagedCodeInjectionDll(project, dllPath(version, part));
+  const paths = stagedPaths(project, version).map(part => dllPath(version, part));
+  if (paths.some(path => !canRemoveStagedCodeInjectionDll(project, path))) {
+    throw new Error("Item Expansion is built into the loaded ROM and cannot be removed here.");
+  }
+  if (!paths.length) return;
+  if (!hasTrainerBattleLogRuntime(project)) releaseBattleLogSaveGuard(project);
+  for (const path of paths) removeStagedCodeInjectionDll(project, path);
   if (project.codeInjection) delete project.codeInjection.itemExpansion;
   recordGenericChange(project, "code_injection", "Item expansion removed.", "Item Expansion", { key: "code-injection:item-expansion" });
 }

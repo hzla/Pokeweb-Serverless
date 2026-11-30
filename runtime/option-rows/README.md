@@ -7,7 +7,7 @@ CONFIG bit, so existing saves start with every row on. Rows in use:
 | Row | CONFIG bit | Text IDs (label, on, off, help) | Shown when |
 |---|---|---|---|
 | Following Pokémon (BW2) | 11 | 6, 21, 22, 30 | `following/native.bin` is enabled |
-| Autorun | 12 | 19, 13, 14, 29 | always |
+| Autorun | 13 | 19, 13, 14, 29 | always |
 
 Text IDs are entries of the Options bank (`a/0/0/2`, member 32 in BW2, 29 in
 BW1). 13/14 are the retail ON/OFF; the others are retail blanks.

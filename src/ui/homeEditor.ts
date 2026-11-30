@@ -130,6 +130,7 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
           <a href="${homeTabUrl("about")}" id="home-tab-about" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-about" tabindex="-1" data-home-tab="about">About</a>
           <a href="${homeTabUrl("ai-use-disclaimer")}" id="home-tab-ai-use-disclaimer" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-ai-use-disclaimer" tabindex="-1" data-home-tab="ai-use-disclaimer">AI Use Disclaimer</a>
         </nav>
+        <a href="./save-editor.html" id="home-link-save-editor" class="home-tab home-link">Save Editor</a>
         <section id="home-panel-upload" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-upload" data-home-panel="upload">
         <div class="upload-panel">
           <h1>Pokeweb</h1>

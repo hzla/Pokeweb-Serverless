@@ -93,7 +93,7 @@ describe("bundled Autorun and Options rows modules", () => {
     expect(after.code.length).toBe(before.code.length);
     const table = Buffer.from(after.code).indexOf(Buffer.from("PWOR"));
     // count, then {bit, gate, label, on, off, help} per row
-    expect(Array.from(new Uint16Array(after.code.slice(table + 12, table + 36).buffer))).toEqual([11, 1, 6, 21, 22, 30, 12, 0, 19, 13, 14, 29]);
+    expect(Array.from(new Uint16Array(after.code.slice(table + 12, table + 36).buffer))).toEqual([11, 1, 6, 21, 22, 30, 13, 0, 19, 13, 14, 29]);
     expect(() => configureOptionRowsDll(rows, ["following", "autorun", "autorun"])).toThrow(/two extra rows/u);
   });
 
@@ -168,6 +168,22 @@ describe.each(["W2", "B2"] as const)("Following Pokémon Options row on %s", gam
     await installAutorun(project);
     await reconcileOptionRows(project, { following: false });
     expect(readOptionRowsState(project).rows).toEqual(["autorun"]);
+  });
+
+  it("preserves the legacy row during Following changes until Autorun is updated", async () => {
+    const project = await withFollowingOptions();
+    await installAutorun(project);
+    const rowsName = rowsManifest.games[game].fileName;
+    stageCodeInjectionDll(project, rowsName, configureOptionRowsDll(asset(rowsName), ["following", "autorun"], 12));
+    expect(getAutorunStatus(project)).toMatchObject({ optionsRow: true, updateAvailable: true });
+    await reconcileOptionRows(project, { following: false });
+    expect(readOptionRowsState(project)).toMatchObject({ rows: ["autorun"], autorunBit: 12 });
+    stageCodeInjectionDll(project, `CGearQuickActions${game}.dll`, asset(`CGearQuickActions${game}.dll`));
+    await expect(exportModifiedRom(project)).rejects.toThrow(/Update Autorun before using it with C-Gear Repel/u);
+    await installAutorun(project);
+    expect(readOptionRowsState(project)).toMatchObject({ rows: ["autorun"], autorunBit: 13 });
+    expect(getAutorunStatus(project).updateAvailable).toBe(false);
+    await expect(exportModifiedRom(project)).resolves.toBeInstanceOf(Uint8Array);
   });
 
   it("does not add a shared module for Following alone", async () => {

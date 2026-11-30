@@ -1,12 +1,13 @@
 {
-  "version": "1.0.0",
-  "configBit": 12,
+  "version": "1.1.0",
+  "configBit": 13,
   "games": {
     "B": {
       "idCode": "IRBO",
       "fieldOverlay": 21,
       "fileName": "AutorunB.dll",
-      "sha256": "aff9b4b34c6eec76940c9cb6002c875c8f8442edb969d234e5251daa59256d31",
+      "sha256": "155a065e14f2d33e7d6b7f4ee66a73e456e46c9184de842e10dd2754a5256091",
+      "previousSha256": "aff9b4b34c6eec76940c9cb6002c875c8f8442edb969d234e5251daa59256d31",
       "hooks": {
         "grid": {
           "address": "0x021a35f0",
@@ -22,7 +23,8 @@
       "idCode": "IRAO",
       "fieldOverlay": 21,
       "fileName": "AutorunW.dll",
-      "sha256": "d0ec69f1e9163d99cb623cd09d0403793a29cec43a1fa75ff70b446d8d414cbd",
+      "sha256": "4d7a0177dcbfc1664079de91e27ca942b5927ba38cfb18606ed6742821a7a428",
+      "previousSha256": "d0ec69f1e9163d99cb623cd09d0403793a29cec43a1fa75ff70b446d8d414cbd",
       "hooks": {
         "grid": {
           "address": "0x021a3610",
@@ -38,7 +40,8 @@
       "idCode": "IREO",
       "fieldOverlay": 36,
       "fileName": "AutorunB2.dll",
-      "sha256": "3d2d897a015a8c5e027685308b71577aff6bbe1f17b011b92c963504a1fed6cb",
+      "sha256": "6155db9ee954680dcfeff8752f59340aefd339b1754a3068197a1b8686522787",
+      "previousSha256": "3d2d897a015a8c5e027685308b71577aff6bbe1f17b011b92c963504a1fed6cb",
       "hooks": {
         "grid": {
           "address": "0x0219ac58",
@@ -54,7 +57,8 @@
       "idCode": "IRDO",
       "fieldOverlay": 36,
       "fileName": "AutorunW2.dll",
-      "sha256": "bf3f42ed21f04e15436787c287526600503f986423eba6cae4d234cdb1b3e7de",
+      "sha256": "65c3dfbfd51c206d0dc05ecdda33dc80fff65ecd61e1863ffb925946d8eed052",
+      "previousSha256": "bf3f42ed21f04e15436787c287526600503f986423eba6cae4d234cdb1b3e7de",
       "hooks": {
         "grid": {
           "address": "0x0219ac98",

@@ -10,11 +10,12 @@ import { decompressCode } from "../nds/codeCompression";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
+import { AUTORUN_REPEL_CONFLICT, hasLegacyAutorunConfig } from "./autorunModel";
 import { addRomFile, getRomFileBytes, replaceRomFile } from "./fileSystemModel";
 import { materializeProjectEdits } from "./projectMaterialize";
 import { loadActiveRomBytes } from "./persistence";
 import { adoptExistingPmcInstall, codeInjectionRemovalBlocker, getPmcInstallStatus, installPmcBytes,
-  listCodeInjectionDlls, loadBundledPmcBytes, removeOwnedCodeInjectionFiles, stageCodeInjectionDll,
+  listCodeInjectionDlls, loadBundledPmcBytes, readCodeInjectionFile, removeOwnedCodeInjectionFiles, stageCodeInjectionDll,
   installBundledBgmToggleDll, assertBundledBgmRuntimeCompatibility,
   type CodeInjectionDllInstallResult } from "./pmcModel";
 import type { ProjectState } from "./projectStore";
@@ -66,6 +67,23 @@ function recognized(rpm: RpmModule, version: Version): boolean {
   const expected = p.signatures.filter(s => s.patchSize && (!uiFieldCompanion(p) || s.module !== "12")).map(s => `${s.module}:${s.address}:${s.label.startsWith("QaRepel") || s.label.startsWith("QaPhenomenon") || s.label.startsWith("QaShop") && !["QaShopChoiceAdd","QaShopBuyCommand","QaShopRowPrice","QaShopTmRowPrice"].includes(s.label) || ["QaInput", "QaButtonHit", "QaGearUnit", "QaGearEnd"].includes(s.label) ? "THUMB_BRANCH_LINK" : "FULL_COPY"}`).sort();
   const actual = rpm.relocations.filter(r => r.target.module !== "base").map(r => `${r.target.module}:${r.target.address}:${r.target.type}`).sort();
   return expected.join("|") === actual.join("|");
+}
+
+export function assertCGearRepelConfigCompatible(project: ProjectState, rom: NintendoDSRom): void {
+  const version = project.session.baseVersion;
+  if ((version !== "B2" && version !== "W2") || !hasLegacyAutorunConfig(project, rom)) return;
+  const retailVersions = [manifest, ...manifest.previousVersions].map(bundle => bundle.version);
+  const source = project.originalRomBytes ? project : { ...project, originalRomBytes: rom.data };
+  const conflict = listCodeInjectionDlls(source).some(entry => {
+    if (entry.target !== "patches") return false;
+    const bytes = readCodeInjectionFile(project, rom, entry.path);
+    if (!bytes) return false;
+    try {
+      const rpm = parseRpm(bytes, { allowedMagics: ["DLXF"] });
+      return retailVersions.includes(String(rpm.metadata.PMCVersion)) && recognized(rpm, version);
+    } catch { return false; }
+  });
+  if (conflict) throw new Error(AUTORUN_REPEL_CONFLICT);
 }
 function bytesAt(p: ProjectState, rom: NintendoDSRom | undefined, path: string): Uint8Array | undefined {
   const added = Object.keys(p.fileSystem?.additions ?? {}).find(n => n.toLowerCase() === path.toLowerCase());
@@ -350,6 +368,7 @@ export async function installCGearQuickActions(project: ProjectState, options:CG
   if (!status.supported || !status.compatible) throw new Error(status.message);
   const rom = new NintendoDSRom(romBytes, { fileData: "view" });
   const redux = status.romProfile === "redux";
+  if (!redux && hasLegacyAutorunConfig(input, rom)) throw new Error(AUTORUN_REPEL_CONFLICT);
   if (redux) {
     const source = findReduxRepel(input, rom);
     if (!source || await hash(source.bytes) !== reduxManifest.repelModule.sha256) throw new Error("The Redux repel runtime failed its integrity check.");

@@ -1,9 +1,10 @@
 import manifest from "../assets/codeinjection/optionRowsManifest.json";
+import autorunManifest from "../assets/codeinjection/autorunManifest.json";
 import { loadOverlayTable } from "../nds/code";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { getRomFileBytes } from "./fileSystemModel";
-import { canRemoveStagedCodeInjectionDll, listCodeInjectionDlls, removeStagedCodeInjectionDll, removeOwnedCodeInjectionFiles, stageCodeInjectionDll } from "./pmcModel";
+import { canRemoveStagedCodeInjectionDll, listCodeInjectionDlls, readCodeInjectionFile, removeStagedCodeInjectionDll, removeOwnedCodeInjectionFiles, stageCodeInjectionDll } from "./pmcModel";
 import type { ProjectState } from "./projectStore";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
 import { decodeGen5TextBank, encodeGen5TextBank } from "./text";
@@ -26,9 +27,10 @@ export type OptionRowId = "following" | "autorun";
 export type OptionRowsVersion = keyof typeof manifest.games;
 
 const ROW_ORDER: readonly OptionRowId[] = ["following", "autorun"];
+export const LEGACY_AUTORUN_CONFIG_BIT = 12;
 const ROW_SETTINGS: Record<OptionRowId, { bit: number; gate: number }> = {
   following: { bit: 11, gate: 1 },
-  autorun: { bit: 12, gate: 0 },
+  autorun: { bit: autorunManifest.configBit, gate: 0 },
 };
 const DLL_URLS: Record<OptionRowsVersion, URL> = {
   B: new URL("../assets/codeinjection/PokewebOptionRowsB.dll", import.meta.url),
@@ -79,19 +81,19 @@ export type OptionRowsState = {
   supported: boolean;
   installed: boolean;
   rows: OptionRowId[];
+  autorunBit?: number;
   /** Following Pokemon's own Options module is active (not delegated to this module). */
   followingModuleActive: boolean;
 };
 
-export function readOptionRowsState(project: ProjectState): OptionRowsState {
+export function readOptionRowsState(project: ProjectState, rom = openRom(project)): OptionRowsState {
   const version = optionRowsVersion(project);
-  const rom = openRom(project);
   if (!version || !rom) return { supported: !!version, installed: false, rows: [], followingModuleActive: false };
-  const bytes = moduleBytes(project, rom, optionRowsDllPath(version));
-  const rows = bytes ? readTable(bytes) : [];
+  const bytes = readCodeInjectionFile(project, rom, optionRowsDllPath(version));
+  const table = bytes ? readRowTable(bytes) : { rows: [] };
   const followingPath = followingOptionsDllPath(version);
-  const following = followingPath ? moduleBytes(project, rom, followingPath) : undefined;
-  return { supported: true, installed: !!bytes, rows, followingModuleActive: !!following && hasHooks(following) };
+  const following = followingPath ? readCodeInjectionFile(project, rom, followingPath) : undefined;
+  return { supported: true, installed: !!bytes, ...table, followingModuleActive: !!following && hasHooks(following) };
 }
 
 /** True when Following's Options slot holds the stub because its row lives in the shared module. */
@@ -146,7 +148,7 @@ export async function reconcileOptionRows(project: ProjectState, want: Partial<R
   const followingPath = followingOptionsDllPath(version);
   if (options.verifyExisting && state.installed) {
     const installed = moduleBytes(project, rom, path)!;
-    const expected = configureOptionRowsDll(await loadBundledDll(version, options.dllOverride), state.rows);
+    const expected = configureOptionRowsDll(await loadBundledDll(version, options.dllOverride), state.rows, state.autorunBit);
     if (installed.length !== expected.length || expected.some((byte, i) => byte !== installed[i])) {
       throw new Error("The shared Options module could not be verified for removal of its Autorun row.");
     }
@@ -164,13 +166,15 @@ export async function reconcileOptionRows(project: ProjectState, want: Partial<R
   if (rows.includes("following") && state.followingModuleActive && followingPath && (version === "B2" || version === "W2")) {
     stageCodeInjectionDll(project, followingPath.slice("patches/".length), followingOptionsStub(version), "patches", project.originalRomBytes);
   }
-  const bytes = configureOptionRowsDll(await loadBundledDll(version, options.dllOverride), rows);
+  // Following-only changes must preserve the bit understood by the installed movement DLL.
+  const autorunBit = want.autorun === undefined ? state.autorunBit : undefined;
+  const bytes = configureOptionRowsDll(await loadBundledDll(version, options.dllOverride), rows, autorunBit);
   stageCodeInjectionDll(project, manifest.games[version].fileName, bytes, "patches", project.originalRomBytes);
   return rows;
 }
 
 /** Write the row table into a copy of the module. */
-export function configureOptionRowsDll(bytes: Uint8Array, rows: readonly OptionRowId[]): Uint8Array {
+export function configureOptionRowsDll(bytes: Uint8Array, rows: readonly OptionRowId[], autorunBit = ROW_SETTINGS.autorun.bit): Uint8Array {
   if (rows.length > MAX_ROWS) throw new Error("The Options screen has room for two extra rows.");
   const rpm = parseRpm(bytes, { allowedMagics: ["DLXF"] });
   const at = tableOffset(rpm.code);
@@ -181,26 +185,34 @@ export function configureOptionRowsDll(bytes: Uint8Array, rows: readonly OptionR
     const base = at + 12 + i * TABLE_ROW_BYTES;
     const id = rows[i];
     const text = id ? manifest.textIds[id] : undefined;
-    const values = id && text ? [ROW_SETTINGS[id].bit, ROW_SETTINGS[id].gate, text.label, text.on, text.off, text.help] : [0, 0, 0, 0, 0, 0];
+    const values = id && text
+      ? [id === "autorun" ? autorunBit : ROW_SETTINGS[id].bit, ROW_SETTINGS[id].gate, text.label, text.on, text.off, text.help]
+      : [0, 0, 0, 0, 0, 0];
     values.forEach((value, index) => view.setUint16(base + index * 2, value, true));
   }
   return writeRpm({ ...rpm, code }, { ident: "DLXF" });
 }
 
 export function readTable(bytes: Uint8Array): OptionRowId[] {
+  return readRowTable(bytes).rows;
+}
+
+function readRowTable(bytes: Uint8Array): Pick<OptionRowsState, "rows" | "autorunBit"> {
   const rpm = readRpm(bytes);
-  if (!rpm) return [];
+  if (!rpm) return { rows: [] };
   let at: number;
-  try { at = tableOffset(rpm.code); } catch { return []; }
+  try { at = tableOffset(rpm.code); } catch { return { rows: [] }; }
   const view = new DataView(rpm.code.buffer, rpm.code.byteOffset, rpm.code.byteLength);
   const count = Math.min(view.getUint32(at + 8, true), MAX_ROWS);
   const rows: OptionRowId[] = [];
+  let autorunBit: number | undefined;
   for (let i = 0; i < count; i++) {
     const bit = view.getUint16(at + 12 + i * TABLE_ROW_BYTES, true);
-    const id = ROW_ORDER.find((row) => ROW_SETTINGS[row].bit === bit);
+    const id = bit === LEGACY_AUTORUN_CONFIG_BIT ? "autorun" : ROW_ORDER.find((row) => ROW_SETTINGS[row].bit === bit);
     if (id) rows.push(id);
+    if (id === "autorun") autorunBit = bit;
   }
-  return rows;
+  return { rows, autorunBit };
 }
 
 /** Write Autorun's label and help text into the reserved Options entries (or restore them). */

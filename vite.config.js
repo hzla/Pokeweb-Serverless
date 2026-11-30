@@ -85,6 +85,7 @@ export default defineConfig(({ mode }) => {
           hgMoveAnimation: "hg-move-animation.html",
           testBattleEmulator: "test-battle-emulator.html",
           mastersheet: "mastersheet.html",
+          saveEditor: "save-editor.html",
         },
       },
     },

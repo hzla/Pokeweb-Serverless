@@ -394,12 +394,15 @@ const additions = [
   },
   {
     name: 'party-quick-actions', title: 'Party Menu leveling, healing, HP, XP and status toolbar',
-    artifacts: ['PartyQuickActionsB2.dll', 'PartyQuickActionsW2.dll'],
-    note: 'Independent English revision-0 BW2 PMC toolbar 0.1.6 with nine transparent bottom-bar controls, native Full Restore art with cancellable confirmation before healing non-fainted party members with the potion recovery sound, optional read-only whole-toolbar and five-section saved-flag gating, compacted left-aligned icons with matching touch/navigation, and native menu fallback, confirmed XP edging and nickname acknowledgement, L/A navigation with the native party movement sound, a one-pixel selector following the native fade, status toggles, required Infinite Candy and in-place migration from 0.1.0/0.1.1/0.1.2/0.1.3/0.1.4/0.1.5. Retail profile, compiled CPU, installer and DS emulator evidence are recorded separately. Native graphics are extracted by the builder; source exports omit ROMs, saves and emulator captures. Hardware and general hack compatibility remain unverified.',
+    artifacts: ['PartyQuickActionsB2.dll', 'PartyQuickActionsW2.dll', 'PartyQuickActionsFieldB2.dll',
+      'PartyQuickActionsFieldW2.dll', 'PartyQuickActionsB.dll', 'PartyQuickActionsW.dll'],
+    note: 'Party toolbar for US revision-0 Black, White, Black 2 and White 2. The confirmed team heal revives fainted Pokémon, clears status, and restores PP including PP Ups. The installer retains saved visibility settings when it upgrades a recognized release. BW2 uses the verified Infinite Candy item ID from its configuration. BW1 uses item 622.',
     extra: [
       file('party-quick-actions', 'integration/partyQuickActionsModel.ts', 'support-only', 'src/pokeweb/partyQuickActionsModel.ts'),
       file('party-quick-actions', 'tests/partyQuickActionsModel.test.ts', 'test', 'src/test/partyQuickActionsModel.test.ts'),
+      file('party-quick-actions', 'tests/partyQuickActionsBw1.test.ts', 'test', 'src/test/partyQuickActionsBw1.test.ts'),
       file('party-quick-actions', 'metadata/partyQuickActionsManifest.json', 'metadata', 'src/assets/codeinjection/partyQuickActionsManifest.json'),
+      file('party-quick-actions', 'metadata/partyQuickActionsBw1Manifest.json', 'metadata', 'src/assets/codeinjection/partyQuickActionsBw1Manifest.json'),
     ],
   },
   {

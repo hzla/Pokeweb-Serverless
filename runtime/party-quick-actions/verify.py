@@ -50,7 +50,7 @@ class Harness:
   for i in range(6):self.put(W+0x164+i*4,W+0x2600+i*80)
   add(0x2006254,lambda x:self.sounds.append(x[0]));add(0x2048640,self.text)
   add(0x201fe24,lambda x:self.partyCount);add(0x201ff34,lambda x:MON+x[1]*220);add(0x201cd24,self.get);add(0x201cd48,self.set)
-  add(0x201d5e0,lambda x:9261);add(0x204855c,lambda x:self.allocate([x[1],x[0]*2+8]));add(0x2048590,self.free);
+  add(0x201d1f4,self.recoverPP);add(0x201d5e0,lambda x:9261);add(0x204855c,lambda x:self.allocate([x[1],x[0]*2+8]));add(0x2048590,self.free);
   add(0x2008474,self.ownsCandy);add(0x204c150,self.showActor);add(0x204c16c,self.positionActor)
   add(0x203df28,lambda x:self.pressed);add(0x203df4c,lambda x:self.keys);add(0x203dab0,self.point)
   add(0x219b30c,self.candy);add(0x219e688,self.subtract);add(0x219f350,self.redraw);add(0x219f290,self.redraw)
@@ -102,6 +102,10 @@ class Harness:
  def queueMap(self,a):assert a[0]==0;self.mapUploads+=1
  def member(self,p):return self.members.get((p-MON)//220,self.values)
  def set(self,a):self.member(a[0])[a[1]]=a[2];self.writes.append(tuple(a[:3]))
+ def recoverPP(self,a):
+  member=self.member(a[0])
+  for slot,maximum in enumerate((56,36,25,21)):
+   if member.get(54+slot):self.set([a[0],58+slot,maximum])
  def get(self,a):
   if a[1]==0x74:
    self.u.mem_write(a[2],self.nickname[:10].encode('utf-16-le')+b'\xff\xff');return 1
@@ -348,8 +352,8 @@ def main(games=('W2','B2')):
   a.call('PaInit',W);assert a.val(a.session+4)==0 and not a.owned,'occupied palette banks must preserve native UI'
   a.put(pal+20,0x80000000)
   # Healing requires an owned, cancellable prompt from touch or L/A.
-  # Acceptance targets every non-fainted real party member without an item.
-  h=Harness(g);h.seed();h.members={i:{**h.values,160:0 if i%2==0 else i,161:30+i*10,157:i+1,8:8000+i,62:3+i} for i in range(6)}
+  # Healing revives fainted party members and invokes native PP recovery.
+  h=Harness(g);h.seed();h.members={i:{**h.values,160:0 if i%2==0 else i,161:30+i*10,157:i+1,8:8000+i,54:33,55:39,58:1,59:0,60:0,62:3,63:1} for i in range(6)}
   h.frame((40,180));assert h.val(h.session+122,1)==1
   h.frame();before=[p.copy() for p in h.members.values()];h.hasCandy=False;h.frame();h.put(W+0x30,3);h.frame((33,180))
   assert h.val(h.session+122,1)==0 and h.val(h.session+335,1)==3 and h.val(h.session+123,1)==0
@@ -362,8 +366,8 @@ def main(games=('W2','B2')):
   assert not h.owned and list(h.members.values())==before,'touch NO must not heal'
   h.frame();h.frame((33,180));h.frame(None,1,1)
   assert h.val(h.session+335,1)==0 and h.sounds[-1]==1391 and h.sounds.count(1391)==1 and h.subtractions==0 and not h.owned
-  assert all(p==(before[i] if before[i][160]==0 else {**before[i],160:p[161],157:0}) for i,p in h.members.items())
-  assert h.redraws==3 and all(h.val(W+0x2600+i*80+6,2)==0 for i in range(6)),'native reconstruction route must be used'
+  assert all(p=={**before[i],160:p[161],157:0,58:56,59:36} for i,p in h.members.items())
+  assert h.redraws==6 and all(h.val(W+0x2600+i*80+6,2)==0 for i in range(6)),'native reconstruction route must be used'
   n=len(h.sounds);writes=len(h.writes)
   for _ in range(20):h.frame(None,1)
   assert len(h.sounds)==n and len(h.writes)==writes,'held A must not activate healing twice'
@@ -382,7 +386,9 @@ def main(games=('W2','B2')):
   h.frame();h.frame(None,1,1);h.frame();h.frame(None,1,1)
   assert h.members[5][160]==h.members[5][161] and h.members[5][157]==0 and h.sounds[-1]==1391 and h.val(h.session+331,1)==1
   for p in h.members.values():p[160]=0
-  before=[p.copy() for p in h.members.values()];h.frame();h.frame((33,180));h.frame(None,1,1);assert list(h.members.values())==before,'an all-fainted team must stay unchanged'
+  before=[p.copy() for p in h.members.values()];h.frame();h.frame((33,180));h.frame(None,1,1)
+  assert all(p==(before[i] if p[76] else {**before[i],160:p[161]}) for i,p in h.members.items()),'all fainted non-Egg party members must revive'
+  before=[p.copy() for p in h.members.values()]
   h.frame();h.fail=True;h.frame((33,180));h.fail=False
   assert h.val(h.session+335,1)==0 and not h.owned and list(h.members.values())==before,'failed confirmation allocation must not heal or leak'
   h.frame();h.frame((33,180));assert h.val(h.session+335,1)==3
@@ -474,5 +480,5 @@ def main(games=('W2','B2')):
    return {(x-xmin,y-ymin):c for x,y,c in points}
   if not a.bw1:assert all(occupied(colors(prior,i))==occupied(colors(a.archive,i)) for i in range(8)),'palette remapping changed native graphics'
   restore=occupied(colors(a.archive,8));assert max(x for x,y in restore)<16 and max(y for x,y in restore)<16,'Full Restore must fit 16px'
-  print(g,'register/stack, HP bounds/repeat/lock, Heal Team confirmation/cancellation/held-input/allocation failure preserving fainted/Egg/all-fainted members and count bounds, native recovery sound, status apply/clear and HP-mode exit, XP confirmation/cancel/level guard and nickname success message, L/A navigation with native move sound and one-pixel native-color fade, fixed icon/HP colors, whole/section save-flag gating across 32 layouts with packed touch targets, hidden-action/nav suppression, live-mode cancellation, native input/prompt fallback and unchanged adjacent bits, fade-frame suppression, held touch, Candy/evolution ownership, nine uploads, repeated allocation/cleanup, palette conflicts and failure paths passed')
+  print(g,'register/stack, HP bounds/repeat/lock, Heal Team confirmation/cancellation/held-input/allocation failure reviving fainted members and restoring PP, with Egg and count guards, native recovery sound, status apply/clear and HP-mode exit, XP confirmation/cancel/level guard and nickname success message, L/A navigation with native move sound and one-pixel native-color fade, fixed icon/HP colors, whole/section save-flag gating across 32 layouts with packed touch targets, hidden-action/nav suppression, live-mode cancellation, native input/prompt fallback and unchanged adjacent bits, fade-frame suppression, held touch, Candy/evolution ownership, nine uploads, repeated allocation/cleanup, palette conflicts and failure paths passed')
 if __name__=='__main__':main()

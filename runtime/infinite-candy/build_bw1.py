@@ -75,7 +75,7 @@ def main():
   acceptance=REPO/'runtime/party-quick-actions/acceptance-bw1.json'
   if acceptance.exists():
    accepted=json.loads(acceptance.read_text());proof=accepted.get('games',{}).get(game,{})
-   profile['dsAccepted']=accepted.get('version')==VERSION and proof.get('passed',False) and proof.get('candySha256')==profile['sha256']
+   profile['dsAccepted']=proof.get('passed',False) and proof.get('candySha256')==profile['sha256']
   manifest['games'][game]=profile;print(game,params,'native item data verified;', 'DS accepted' if profile['dsAccepted'] else 'gameplay acceptance pending')
  (REPO/'src/assets/codeinjection/infiniteCandyBw1Manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
 

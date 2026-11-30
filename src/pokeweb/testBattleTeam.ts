@@ -2,6 +2,10 @@ import { NATURES, type BaseRom } from "./constants";
 import { findPokemonPersonalFormOwner, findPokemonSpeciesId, pokemonSpeciesLabel } from "./pokemonLabels";
 import { decodeRecord, type ProjectState, type RawRecord } from "./projectStore";
 import { writePk5Ability } from "./pk5AbilityPacking";
+import { decryptPk5Party, decryptPk5Stored, encryptPk5Party } from "./save/pk5";
+
+/** The PK5 codec lives in save/pk5.ts; these names stay for existing callers. */
+export { decryptPk5Party, decryptPk5Stored, encryptPk5Party };
 
 const TEST_BATTLE_PARTY_BLOCK_OFFSET = 0x18e00;
 const TEST_BATTLE_PARTY_BLOCK_LENGTH = 0x534;
@@ -18,7 +22,6 @@ const BW2_CHECKSUM_BLOCK_CHECKSUM_OFFSET = 0x25fa2;
 const BW2_SAVE_HALF_OFFSET = 0x26000;
 const PK5_PARTY_SIZE = 220;
 const PK5_STORED_SIZE = 136;
-const PK5_BLOCK_SIZE = 32;
 const PK5_NICKNAME_OFFSET = 0x48;
 const PK5_NICKNAME_BYTES = 22;
 const PK5_NICKNAME_MAX_CHARS = 10;
@@ -26,23 +29,7 @@ const PK5_STRING_TERMINATOR = 0xffff;
 const PK5_IS_NICKNAMED_FLAG = 0x80000000;
 const MAX_PARTY_SIZE = 6;
 
-const BLOCK_POSITION = [
-  0, 1, 2, 3, 0, 1, 3, 2, 0, 2, 1, 3, 0, 3, 1, 2,
-  0, 2, 3, 1, 0, 3, 2, 1, 1, 0, 2, 3, 1, 0, 3, 2,
-  2, 0, 1, 3, 3, 0, 1, 2, 2, 0, 3, 1, 3, 0, 2, 1,
-  1, 2, 0, 3, 1, 3, 0, 2, 2, 1, 0, 3, 3, 1, 0, 2,
-  2, 3, 0, 1, 3, 2, 0, 1, 1, 2, 3, 0, 1, 3, 2, 0,
-  2, 1, 3, 0, 3, 1, 2, 0, 2, 3, 1, 0, 3, 2, 1, 0,
-  0, 1, 2, 3, 0, 1, 3, 2, 0, 2, 1, 3, 0, 3, 1, 2,
-  0, 2, 3, 1, 0, 3, 2, 1, 1, 0, 2, 3, 1, 0, 3, 2,
-];
 
-const BLOCK_POSITION_INVERT = [
-  0, 1, 2, 4, 3, 5, 6, 7,
-  12, 18, 13, 19, 8, 10, 14, 20,
-  16, 22, 9, 11, 15, 21, 17, 23,
-  0, 1, 2, 4, 3, 5, 6, 7,
-];
 
 const STAT_KEYS = ["hp", "atk", "def", "spe", "spa", "spd"] as const;
 const NATURE_STAT_KEYS = ["atk", "def", "spe", "spa", "spd"] as const;
@@ -145,39 +132,6 @@ export function normalizeTestBattleSavePartyNicknames(saveBytes: Uint8Array, pro
     changed = normalizePartyNicknamesHalf(out, layout, layout.saveHalfOffset, project) || changed;
   }
   return changed ? out : saveBytes;
-}
-
-export function decryptPk5Party(encrypted: Uint8Array): Uint8Array {
-  const out = encrypted.slice(0, PK5_PARTY_SIZE);
-  const pid = readLe32(out, 0);
-  const checksum = readLe16(out, 6);
-  const shuffleValue = (pid >>> 13) & 31;
-  cryptArray(out, 8, PK5_STORED_SIZE - 8, checksum);
-  cryptArray(out, PK5_STORED_SIZE, PK5_PARTY_SIZE - PK5_STORED_SIZE, pid);
-  shuffle45(out, 8, shuffleValue);
-  return out;
-}
-
-export function decryptPk5Stored(encrypted: Uint8Array): Uint8Array {
-  const out = encrypted.slice(0, PK5_STORED_SIZE);
-  const pid = readLe32(out, 0);
-  const checksum = readLe16(out, 6);
-  const shuffleValue = (pid >>> 13) & 31;
-  cryptArray(out, 8, PK5_STORED_SIZE - 8, checksum);
-  shuffle45(out, 8, shuffleValue);
-  return out;
-}
-
-export function encryptPk5Party(decrypted: Uint8Array): Uint8Array {
-  const out = decrypted.slice(0, PK5_PARTY_SIZE);
-  writeLe16(out, 6, add16(out.subarray(8, PK5_STORED_SIZE)));
-  const pid = readLe32(out, 0);
-  const checksum = readLe16(out, 6);
-  const shuffleValue = BLOCK_POSITION_INVERT[(pid >>> 13) & 31] ?? 0;
-  shuffle45(out, 8, shuffleValue);
-  cryptArray(out, 8, PK5_STORED_SIZE - 8, checksum);
-  cryptArray(out, PK5_STORED_SIZE, PK5_PARTY_SIZE - PK5_STORED_SIZE, pid);
-  return out;
 }
 
 function parseShowdownDrafts(text: string): DraftPokemon[] {
@@ -739,29 +693,7 @@ function packIvs(ivs: Record<StatKey, number>): number {
   ) >>> 0;
 }
 
-function shuffle45(bytes: Uint8Array, offset: number, shuffleValue: number): void {
-  if (shuffleValue === 0) return;
-  const perm = [0, 1, 2, 3];
-  const slotOf = [0, 1, 2, 3];
-  const shuffleOffset = shuffleValue * 4;
-  for (let index = 0; index < 3; index += 1) {
-    const desired = BLOCK_POSITION[shuffleOffset + index] ?? index;
-    const swapSlot = slotOf[desired] ?? index;
-    if (swapSlot === index) continue;
-    swapBlocks(bytes, offset + index * PK5_BLOCK_SIZE, offset + swapSlot * PK5_BLOCK_SIZE, PK5_BLOCK_SIZE);
-    const blockAtIndex = perm[index] ?? index;
-    perm[swapSlot] = blockAtIndex;
-    slotOf[blockAtIndex] = swapSlot;
-  }
-}
 
-function swapBlocks(bytes: Uint8Array, left: number, right: number, length: number): void {
-  for (let index = 0; index < length; index += 1) {
-    const value = bytes[left + index];
-    bytes[left + index] = bytes[right + index];
-    bytes[right + index] = value;
-  }
-}
 
 function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   if (left.length !== right.length) return false;
@@ -771,14 +703,6 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   return true;
 }
 
-function cryptArray(bytes: Uint8Array, offset: number, length: number, seed: number): void {
-  let state = seed >>> 0;
-  for (let cursor = offset; cursor < offset + length; cursor += 2) {
-    state = (Math.imul(0x41c64e6d, state) + 0x6073) >>> 0;
-    const value = readLe16(bytes, cursor) ^ (state >>> 16);
-    writeLe16(bytes, cursor, value);
-  }
-}
 
 function refreshBlockChecksum(out: Uint8Array, blockOffset: number, blockLength: number, checksumOffset: number, checksumMirror: number): void {
   const checksum = crc16Ccitt(out.subarray(blockOffset, blockOffset + blockLength));
@@ -798,13 +722,6 @@ function crc16Ccitt(data: Uint8Array): number {
   return ((top << 8) | bottom) & 0xffff;
 }
 
-function add16(data: Uint8Array): number {
-  let checksum = 0;
-  for (let offset = 0; offset + 1 < data.length; offset += 2) {
-    checksum = (checksum + readLe16(data, offset)) & 0xffff;
-  }
-  return checksum;
-}
 
 function normalizeName(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/gu, "");

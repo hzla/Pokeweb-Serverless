@@ -60,8 +60,7 @@ for (let tries = 0; tries < 200 && booted < 0; tries++) {
 if (argv.includes("--vanilla")) step(300); else if (booted < 0) { await capture("boot-failed"); throw new Error("Autorun hook never ran; inspect boot-failed.png"); }
 step(60);
 if (argv.includes("--off")) {
-  // Set "Autorun off" (CONFIG bit 12) directly in the loaded save's CONFIG halfword the hook reads.
-  throw new Error("--off is checked through the Options row test; see emulator_options.ts");
+  throw new Error("--off is checked through the Options row test in runtime/option-rows/emulator.ts");
 }
 await capture("field");
 const results: Record<string, unknown>[] = [];

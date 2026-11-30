@@ -62,17 +62,18 @@ html .upload-page .home-tabs {
 
 html .upload-page #home-tab-upload { order: 1; }
 html .upload-page #home-panel-upload { order: 2; }
-html .upload-page #home-tab-repair { order: 3; }
-html .upload-page #home-panel-repair { order: 4; }
-html .upload-page #home-tab-translation { order: 5; }
-html .upload-page #home-panel-translation { order: 6; }
-html .upload-page #home-tab-changelog { order: 7; }
-html .upload-page #home-panel-changelog { order: 8; }
-html .upload-page #home-tab-about { order: 9; }
-html .upload-page #home-panel-about { order: 10; }
-html .upload-page #home-tab-ai-use-disclaimer { order: 11; }
-html .upload-page #home-panel-ai-use-disclaimer { order: 12; }
-html .upload-page .home-footer { order: 13; }
+html .upload-page #home-link-save-editor { order: 3; }
+html .upload-page #home-tab-repair { order: 4; }
+html .upload-page #home-panel-repair { order: 5; }
+html .upload-page #home-tab-translation { order: 6; }
+html .upload-page #home-panel-translation { order: 7; }
+html .upload-page #home-tab-changelog { order: 8; }
+html .upload-page #home-panel-changelog { order: 9; }
+html .upload-page #home-tab-about { order: 10; }
+html .upload-page #home-panel-about { order: 11; }
+html .upload-page #home-tab-ai-use-disclaimer { order: 12; }
+html .upload-page #home-panel-ai-use-disclaimer { order: 13; }
+html .upload-page .home-footer { order: 14; }
 
 /* ---------- Menu options ---------- */
 

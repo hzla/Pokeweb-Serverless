@@ -51,7 +51,7 @@ for (const game of ["B", "W"] as const) describe.runIf(romFixtureExists(paths[ga
     vi.restoreAllMocks();
     p.codeInjection!.modules = []; p.fileSystem!.additions = {};
     await installMenuEvolution(p);
-    expect(battleLog.getBattleLogInstallStatus(p)).toMatchObject({ upToDate: true, runtimeVersion: 8 });
+    expect(battleLog.getBattleLogInstallStatus(p)).toMatchObject({ upToDate: true, runtimeVersion: 9 });
   });
   it("preserves private text, KO edits, configured IDs, and FAT entries across updates and reopen", async () => {
     const p = await fixture(), result = await installMenuEvolution(p);
@@ -93,7 +93,7 @@ for (const game of ["B", "W"] as const) describe.runIf(romFixtureExists(paths[ga
     await expect(battleLog.installBattleLog(p)).rejects.toThrow("Dependency staging rejected");
     expect(snapshot(p)).toBe(before);
     vi.restoreAllMocks(); await installMenuEvolution(p);
-    expect(battleLog.getBattleLogInstallStatus(p)).toMatchObject({ installed: true, upToDate: true, runtimeVersion: 8 });
+    expect(battleLog.getBattleLogInstallStatus(p)).toMatchObject({ installed: true, upToDate: true, runtimeVersion: 9 });
     expect(battleLog.canUninstallBattleLog(p)).toBe(false);
     expect(() => battleLog.uninstallBattleLog(p)).toThrow("Uninstall Enhanced Party Menu");
   }, 30000);
@@ -128,7 +128,7 @@ for (const game of ["B", "W"] as const) describe.runIf(romFixtureExists(paths[ga
   it.runIf(Boolean(process.env.BW1_MENU_VALIDATION_OUTPUT))("exports a normal-installer runtime-8 gameplay candidate", async () => {
     const p = await fixture();
     await battleLog.installBattleLog(p); await installMenuEvolution(p);
-    expect(battleLog.getBattleLogInstallStatus(p)).toMatchObject({ upToDate: true, bundledRuntimeVersion: 8 });
+    expect(battleLog.getBattleLogInstallStatus(p)).toMatchObject({ upToDate: true, bundledRuntimeVersion: 9 });
     // These changes belong only to the exported fixture: Haxorus has a
     // level-one Fraxure target, and Latios learns Flamethrower at its next KO.
     const evolution = new Uint8Array(42); evolution.set([4, 0, 1, 0, 0x63, 2]);

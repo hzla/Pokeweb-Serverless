@@ -17,7 +17,9 @@ and White 2 (`IRDO`). Model: `src/pokeweb/itemExpansionModel.ts`; save formats: 
 Battle Log's `BattleLogSaveGuard{B2,W2}.dll` is a dependency: retail Wi-Fi / Pal Pad / Unity Tower code reaches save
 blocks 29–31 only through three accessors, which the guard redirects to a RAM copy that is never saved. Nothing in
 the game can then write the retail 0xd54-byte trade history into the shrunk block 31. Pal Pad, Wi-Fi friend and Unity
-Tower data stop being saved; Battle Log (which uses the real blocks) keeps working, with all 600 records.
+Tower data stop being saved. The updated Battle Log keeps all 600 records and clears only its own payload on
+initialization. Block 31 uses `0x614` of the available `0x6fc` bytes. Update older Battle Log installs before combining
+them with Item Expansion. The shared guard stays installed while either feature uses it.
 
 ## Save format
 
@@ -57,12 +59,16 @@ Add the items to the game through the usual shop or gift editors. Players use th
 The pack includes icons from the bundled pokeemerald-expansion sprite library.
 [Sprite credits](https://github.com/rh-hideout/pokeemerald-expansion/blob/master/CREDITS.md)
 
-Use **Update Training Items** to upgrade a ROM with the original pack. The upgrade keeps item IDs and text.
-Use an Ability Capsule or Ability Patch with the updated runtime to record a choice going forward.
+Use **Update Training Items** to upgrade an older ROM in place. The upgrade keeps item IDs and text. Version 2
+stored the choice at PK5 byte `0x43`, which also holds the low byte of the KO counter. The upgrade leaves that
+byte intact because the old values can be valid KO counts. Use an Ability Capsule or Ability Patch with the
+updated runtime to record a new choice. Pokeweb requires the update before exporting a ROM with both version 2
+Training Items and Battle Counters.
 
 `PokewebTrainingItems{B,W,B2,W2}.dll` carries the item IDs and dialog range, adds the party-menu actions, and
-hooks the two native ability refresh calls. The Pokémon’s chosen slot is stored in an unused byte of its
-checksummed PK5 data. The personality value and save layout stay the same.
+hooks the two native ability refresh calls. The Pokémon’s chosen slot is stored in logical PK5 byte `0x86`
+(Block D + `0x1E`). This byte is covered by the native Pokémon checksum. The personality value and save layout
+stay the same.
 Build with `python3 runtime/item-expansion/training/build.py` using the US revision-0 ROMs and the same
 symbol inputs as Item Expansion. Rebuild the icon bundle with `python3 runtime/item-expansion/training/icons.py`
 (Pillow required).

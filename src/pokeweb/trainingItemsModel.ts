@@ -5,14 +5,13 @@ import { sha256Hex } from "../nds/sha256";
 import { recordGenericChange } from "./actionChangelog";
 import { loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { NATURES } from "./constants";
-import { getRomFileBytes } from "./fileSystemModel";
 import {
   expandedItemArticle, getItemExpansionStatus, hydrateItemExpansionFromRom, ITEM_CAPACITY, itemExpansionVersion, itemFamily, materializeItemExpansionTables,
   stageItemExpansion,
 } from "./itemExpansionModel";
 import { writeExpandedItemIcons } from "./itemSpriteModel";
 import { getOverlayInfo, getOverlayWorkingBytes } from "./overlayEditModel";
-import { listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
+import { listCodeInjectionDlls, readCodeInjectionFile, stageCodeInjectionDll } from "./pmcModel";
 import { markDirty, type ProjectState } from "./projectStore";
 import { parseRpm } from "./rpm";
 import { commitTextBank, getTextBank, parseTextEntryId } from "./textModel";
@@ -42,40 +41,44 @@ const DIALOG = [
 // Keep the fixed Mega Stone region available regardless of installation order.
 const FIRST_SLOT = 781;
 const CONFIG_SIZE = 8 + TRAINING_ITEMS.length * 2;
+const RUNTIME_VERSION = 3;
 const pathOf = (profile: Profile) => `patches/${profile.fileName}`;
 const profileFor = (project: ProjectState) => {
   const version = itemExpansionVersion(project);
   return version && GAMES[version];
 };
 
-function moduleBytes(project: ProjectState, rom: NintendoDSRom, path: string): Uint8Array | undefined {
-  const addition = Object.entries(project.fileSystem?.additions ?? {}).find(([key]) => key.toLowerCase() === path.toLowerCase());
-  if (addition) return addition[1];
-  const id = rom.filenames.idOf(path);
-  return id === undefined ? undefined : getRomFileBytes(project, rom, id);
-}
-
-function configOffset(bytes: Uint8Array, version: number): number {
+function configOffset(bytes: Uint8Array): number {
   for (let offset = 0; offset <= bytes.length - CONFIG_SIZE; offset += 4) {
     if (bytes[offset] === 0x50 && bytes[offset + 1] === 0x57 && bytes[offset + 2] === 0x54
-      && bytes[offset + 3] === 0x52 && readU16(bytes, offset + 4) === version) return offset;
+      && bytes[offset + 3] === 0x52) return offset;
   }
-  throw new Error("Invalid Training Items runtime configuration.");
+  return -1;
 }
 
-const RUNTIME_VERSION = 2;
-
 function installedConfig(bytes: Uint8Array, profile: Profile) {
-  const legacy = bytes.length === profile.legacy.size;
-  const asset = legacy ? profile.legacy : profile;
-  if (bytes.length !== asset.size) return undefined;
-  const offset = configOffset(bytes, legacy ? 1 : RUNTIME_VERSION);
+  const offset = configOffset(bytes);
+  if (offset < 0) return undefined;
+  const version = readU16(bytes, offset + 4);
+  const asset = version === RUNTIME_VERSION ? profile : profile.previous.find(candidate => candidate.version === version);
+  if (!asset || bytes.length !== asset.size) return undefined;
   const ids = TRAINING_ITEMS.map((_, index) => readU16(bytes, offset + 8 + 2 * index));
   if (new Set(ids).size !== ids.length || ids.some(id => id < FIRST_SLOT || id >= ITEM_CAPACITY)) return undefined;
-  const normalized = bytes.slice();
+  const normalized = new Uint8Array(bytes);
   normalized.fill(0, offset + 6, offset + CONFIG_SIZE);
   if (sha256Hex(normalized) !== asset.sha256) return undefined;
-  return { legacy, ids, firstMessage: readU16(bytes, offset + 6) };
+  return { version, ids, firstMessage: readU16(bytes, offset + 6) };
+}
+
+/** Check the effective Training Items DLL before adding Battle Counters or exporting both. */
+export function trainingItemsCounterConflict(project: ProjectState, rom: NintendoDSRom): string | undefined {
+  const profile = profileFor(project);
+  if (!profile) return;
+  const bytes = readCodeInjectionFile(project, rom, pathOf(profile));
+  if (!bytes?.length) return;
+  const config = installedConfig(bytes, profile);
+  // v1 wrote the native ability fields only. v2 used the KO counter's low byte.
+  if (!config || config.version === 2) return "Update Training Items before using it with Battle Counters.";
 }
 
 export function getTrainingItemsStatus(project: ProjectState): "available" | "installed" | "update" | "incompatible" {
@@ -83,16 +86,36 @@ export function getTrainingItemsStatus(project: ProjectState): "available" | "in
   if (!profile || !project.originalRomBytes || project.romInfo?.idCode !== profile.rom || project.originalRomBytes[30] !== 0) return "incompatible";
   if (!listCodeInjectionDlls(project).some(module => module.path.toLowerCase() === pathOf(profile).toLowerCase())) return "available";
   try {
-    const bytes = moduleBytes(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }), pathOf(profile));
+    const bytes = readCodeInjectionFile(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }), pathOf(profile));
     const config = bytes && installedConfig(bytes, profile);
-    return config ? config.legacy ? "update" : "installed" : "incompatible";
+    return config ? config.version < RUNTIME_VERSION ? "update" : "installed" : "incompatible";
   } catch {
     return "incompatible";
   }
 }
 
+/**
+ * The installed runtime's verified configuration: its version (3 keeps the PK5 ability slot at 0x86, 2 at 0x43) and the
+ * 29 item IDs it was given. Undefined when the ROM has no recognized Training Items runtime.
+ */
+export function readInstalledTrainingItems(project: ProjectState): { version: number; ids: number[] } | undefined {
+  const profile = profileFor(project);
+  if (!profile || !project.originalRomBytes) return undefined;
+  if (!listCodeInjectionDlls(project).some(module => module.path.toLowerCase() === pathOf(profile).toLowerCase())) return undefined;
+  try {
+    const bytes = readCodeInjectionFile(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }), pathOf(profile));
+    const config = bytes && installedConfig(bytes, profile);
+    return config ? { version: config.version, ids: config.ids } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function configureRuntime(bytes: Uint8Array, ids: readonly number[], firstMessage: number): void {
-  const offset = configOffset(bytes, RUNTIME_VERSION);
+  const offset = configOffset(bytes);
+  if (offset < 0 || readU16(bytes, offset + 4) !== RUNTIME_VERSION) {
+    throw new Error("Invalid Training Items runtime configuration.");
+  }
   writeU16(bytes, offset + 6, firstMessage);
   ids.forEach((id, index) => writeU16(bytes, offset + 8 + 2 * index, id));
 }
@@ -115,7 +138,7 @@ function checkBindings(project: ProjectState, rom: NintendoDSRom, profile: Profi
   }
   for (const module of listCodeInjectionDlls(project)) {
     if (module.target !== "patches" || module.path.toLowerCase() === pathOf(profile).toLowerCase()) continue;
-    const bytes = moduleBytes(project, rom, module.path);
+    const bytes = readCodeInjectionFile(project, rom, module.path);
     if (!bytes?.length) continue;
     let rpm;
     try { rpm = parseRpm(bytes, { allowedMagics: ["DLXF"] }); } catch { continue; }
@@ -137,10 +160,10 @@ export async function stageTrainingItems(project: ProjectState): Promise<number[
     throw new Error("Training Items supports US revision-0 Black, White, Black 2 and White 2.");
   }
   const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
-  const existing = moduleBytes(project, rom, pathOf(profile));
+  const existing = readCodeInjectionFile(project, rom, pathOf(profile));
   const installed = existing?.length ? installedConfig(existing, profile) : undefined;
   if (existing?.length && !installed) throw new Error("The installed Training Items runtime is unrecognized.");
-  if (installed && !installed.legacy) return installed.ids;
+  if (installed?.version === RUNTIME_VERSION) return installed.ids;
   hydrateItemExpansionFromRom(project, rom);
   const expansion = getItemExpansionStatus(project);
   if (!expansion.compatible) throw new Error(expansion.message);
@@ -158,7 +181,7 @@ export async function stageTrainingItems(project: ProjectState): Promise<number[
   if (installed) {
     configureRuntime(bytes, installed.ids, installed.firstMessage);
     stageCodeInjectionDll(project, profile.fileName, bytes, "patches", project.originalRomBytes);
-    recordGenericChange(project, "code_injection", "Updated Training Items to preserve ability choices through evolution and form changes.", "Training Items", { key: "code-injection:training-items" });
+    recordGenericChange(project, "code_injection", "Updated Training Items to store ability choices separately from Battle Counters.", "Training Items", { key: "code-injection:training-items" });
     return installed.ids;
   }
   const store = project.narcs.items!;

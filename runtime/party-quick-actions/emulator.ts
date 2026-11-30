@@ -17,6 +17,7 @@ import { installBattleLog } from "../../src/pokeweb/battleLogModel";
 import { installMenuEvolution } from "../../src/pokeweb/menuEvolutionModel";
 import { INFINITE_CANDY_ITEM_ID, getInfiniteCandyStatus } from "../../src/pokeweb/infiniteCandyModel";
 const input=process.argv[2];if(!input) throw new Error("Pass clean B2/W2 ROM.");
+const traceOnly=process.argv.includes("--trace-only");
 const scenarioArg=process.argv.indexOf('--scenario');
 const scenario=scenarioArg<0?'hp':process.argv[scenarioArg+1];
 const sectionKeys = ['candy','heal','hp','exp','statuses'] as const;
@@ -62,6 +63,8 @@ for(const half of [0,0x26000]) {
       const at=half+0x18e08+i*220, pk=Buffer.from(decryptPk5Party(new Uint8Array(fixture.subarray(at,at+220))));
       pk.writeUInt16LE(i===0?0:Math.max(1,pk.readUInt16LE(144)-i*3),142);
       pk.writeUInt32LE([2,5,4,3,1,0][i],136);
+      pk.fill(0,48,52);
+      if (i===0) pk.set([3,1,0,2],52);
       fixture.set(encryptPk5Party(pk),at);
     }
     const partyCrc=crc(fixture.subarray(half+0x18e00,half+0x19334));fixture.writeUInt16LE(partyCrc,half+0x19336);fixture.writeUInt16LE(partyCrc,half+0x25f34);
@@ -164,9 +167,9 @@ for(let frame=0;frame<frames;frame++){
    const members=Array.from({length:m[party+4]},(_,i)=>{const pk=Buffer.from(decryptPk5Party(new Uint8Array(m.subarray(party+8+i*220,party+8+(i+1)*220))));return {hp:pk.readUInt16LE(142),max:pk.readUInt16LE(144),status:pk.readUInt32LE(136),exp:pk.readUInt32LE(16),pp:[...pk.subarray(48,52)]};});
    trace.push({sectionMask:m.readUInt16LE(s+468),visibleCount:m[s+470],members,exp:pk.readUInt32LE(16),nav:!!m[s+331],navItem:m[s+332],confirm:!!m[s+335],confirmStage:m[s+335],message:text>=0?m.subarray(text+8,text+8+m.readUInt16LE(text+2)*2).toString('utf16le'):undefined,nativeSelector:m.readUInt16LE(w+0xac),toolbarSelector:m.readUInt16LE(s+390),selectorPhase:m.readUInt16LE(w+0x106),frameHidden:!!m[s+329],species:pk.readUInt16LE(8),hp:pk.readUInt16LE(142),max:pk.readUInt16LE(144),level:pk[140],status:pk.readUInt32LE(136),candyVisible:!!m[s+330],frame,s,w,slot:m.readUInt32LE(w+0x30),fsm:[...m.subarray(w+12,w+16)],mode:m.readUInt32LE(req+0x44),result:m.readUInt32LE(req+0x50),flags:[...m.subarray(s+120,s+128)],pokemon:[...m.subarray(pokemon+0x88,pokemon+0x94)]});}
  }
- if(frame%120===0||captures.has(frame)){const png=new PNG({width:256,height:384}),fb=core._getSymbol(4)>>>0;png.data=Buffer.from(core.HEAPU8.subarray(fb,fb+256*384*4));await writeFile(new URL(`frame-${frame}.png`,out),PNG.sync.write(png));}
+ if(!traceOnly&&(frame%120===0||captures.has(frame))){const png=new PNG({width:256,height:384}),fb=core._getSymbol(4)>>>0;png.data=Buffer.from(core.HEAPU8.subarray(fb,fb+256*384*4));await writeFile(new URL(`frame-${frame}.png`,out),PNG.sync.write(png));}
 }
-await writeFile(new URL('trace.json',out),JSON.stringify(trace,null,2));await writeFile(new URL('native-trace.json',out),JSON.stringify(nativeTrace,null,2));await writeFile(new URL('test.nds',out),romBytes);await writeFile(new URL('test.sav',out),fixture);await writeFile(new URL('ram.bin',out),ram());if(scenario!=='hidden'&&!found)throw new Error('Party toolbar did not initialize');
+await writeFile(new URL('trace.json',out),JSON.stringify(trace,null,2));await writeFile(new URL('native-trace.json',out),JSON.stringify(nativeTrace,null,2));if(!traceOnly)await writeFile(new URL('test.nds',out),romBytes);await writeFile(new URL('test.sav',out),fixture);await writeFile(new URL('ram.bin',out),ram());if(scenario!=='hidden'&&!found)throw new Error('Party toolbar did not initialize');
 function check(condition:unknown,message:string){if(!condition)throw new Error(message);}
 if(scenario!=='hidden')check(trace.some(t=>t.frame===1200&&t.candyVisible===!process.argv.includes('--no-candy')),'Candy visibility did not match possession of Infinite Candy');
 if(scenario==='heal'&&frames>=2300){
@@ -179,7 +182,7 @@ if(scenario==='heal'&&frames>=2300){
  }
  for(const f of [1334,1404])check(!at(f)?.confirm&&JSON.stringify(at(f)?.members)===JSON.stringify(before),'B/touch NO healed the party');
  for(const f of [1540,1760,2190]) {
-   const t=at(f);check(t?.members?.length===6&&t.members.every((m:any,i:number)=>m.hp===(before[i].hp?m.max:0)&&m.status===(before[i].hp?0:before[i].status)&&m.exp===before[i].exp&&JSON.stringify(m.pp)===JSON.stringify(before[i].pp)),`Confirmed whole-party heal failed or changed EXP/PP at ${f}`);
+   const t=at(f);check(t?.members?.length===6&&t.members.every((m:any,i:number)=>m.hp===m.max&&m.status===0&&m.exp===before[i].exp&&JSON.stringify(m.pp)===JSON.stringify(i===0?[56,36,25,21]:[35,0,0,0])),`Confirmed whole-party heal failed to restore HP, status or PP at ${f}`);
    check(t.flags[2]===0&&!t.confirm,`Confirmed healing did not return to toolbar at ${f}`);
  }
  check(at(1614)?.navItem===8&&at(1614)?.confirmStage===3&&at(1614)?.message==='Heal Party? A:Yes B:No','L/Right/A failed to prompt for healing');

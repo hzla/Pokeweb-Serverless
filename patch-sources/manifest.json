@@ -91,22 +91,22 @@
       "artifacts": [
         {
           "name": "Black1BattleLog.dll",
-          "sha256": "fb3e13f3c9cd5e71c3fceecf14b0b809fbb34b0e82cf1ad045c503529f50686d"
+          "sha256": "2eff81fe21d4e7c76c95e13548334103306a027798a66c7590ccb490d6e61183"
         },
         {
           "name": "White1BattleLog.dll",
-          "sha256": "c4d49701700a71296a0bd74b9199ea48ea5945c824a54658566829363e0e7921"
+          "sha256": "5d4b60a6d7d57343d3c36459309a986530d9fa9e81bfdae578becd85f8e213eb"
         },
         {
           "name": "Black2UpgradeBattleLog.dll",
-          "sha256": "29c8f3a27275b35d538a3e0085dc5715b27261b1cf67162933b6ef21617f183e"
+          "sha256": "f09762f9cc134bb6f9bffad1d934c6fa59e12b85a2494eadbb6c3d8f686e831f"
         },
         {
           "name": "White2UpgradeBattleLog.dll",
-          "sha256": "b10e07cebe3ce25d9ddc4c459f33580e313391149ab5088c49ead6feae232bfe"
+          "sha256": "132e20be840853d7ee0ca1d8957be9d1878f0952f989366f2927ff51defe0be5"
         }
       ],
-      "note": "Shared B/W/B2/W2 implementation; includes direct-damage-first KO attribution using the retail damage record's persistent attacker ID, resolved-target/faint trampolines, and the save-block patch source. Target macros select each game profile.",
+      "note": "Shared B/W/B2/W2 implementation, including KO attribution, battle hooks and save-block isolation. The logger initializes only the record payload so its 600 records fit both retail and Item Expansion saves. Target macros select each game profile.",
       "status": "source-available",
       "files": [
         {
@@ -116,7 +116,7 @@
             "path": "src/battle_log/w2u_battle_log.cpp"
           },
           "kind": "source",
-          "sha256": "d3263a73feaa965c021fbdd81a37e164042c67e4f0d903ee7cb0dd51a0ad8abb",
+          "sha256": "66026a4eadfba6882233976c84f09c479b8ad7a964cac274eba8e81e9d4532a1",
           "normalized": false
         },
         {
@@ -137,6 +137,16 @@
           },
           "kind": "test",
           "sha256": "f50f2d8865567fb6143f863aad43aed20b4aab5374a29c9eb6d5903af08ca361",
+          "normalized": false
+        },
+        {
+          "path": "battle-log/verify_battle_log_storage.py",
+          "origin": {
+            "repository": "w2u-runtime",
+            "path": "tools/verify_battle_log_storage.py"
+          },
+          "kind": "test",
+          "sha256": "a54d75a5b6f7e9aedf098b2bc42e3ed9b7bdb9952c3ee1ca617d082f91a70aa7",
           "normalized": false
         },
         {
@@ -6549,7 +6559,7 @@
             "path": "runtime/infinite-candy/build_bw1.py"
           },
           "kind": "build-tool",
-          "sha256": "9d9af0e69d6d6b7f536f1c193a2e62385cead56f6b89cc908d7cc4f85b0fd4cf",
+          "sha256": "8c4790682803617fdf1318fb528cfe62cc68154331474c28ff49460b2c271120",
           "normalized": false
         },
         {
@@ -6639,7 +6649,7 @@
             "path": "src/pokeweb/infiniteCandyModel.ts"
           },
           "kind": "support-only",
-          "sha256": "fe821f827facb7d177ae90a50b01a78389bbf33aaa0ed4c973db935c193ad10c",
+          "sha256": "66b573fdf255e95a7152f9513671124f28a5c0138893e127bd38f14349ef93f5",
           "normalized": false
         },
         {
@@ -6924,24 +6934,72 @@
       "artifacts": [
         {
           "name": "PartyQuickActionsB2.dll",
-          "sha256": "563057652590bcbabea2a5a89055ca66bc0f65e1759f123799453a9b2178f8ac"
+          "sha256": "bc444a5d669a5298650b0dc86c0f04fdaf1966c7e8bbc98164d0ec7b77b0961b"
         },
         {
           "name": "PartyQuickActionsW2.dll",
-          "sha256": "ee7c2d63c68e2e2540535b948c3822934a326396032bd46911549732a01e1c8c"
+          "sha256": "dbc4b41751ff08dcc78788c3ad8e1d41a68dc50ccf40c084b5186c76e8e01b19"
         },
         {
           "name": "PartyQuickActionsFieldB2.dll",
-          "sha256": "2922c97f1cf5f1fb1fc68baaded058fd66df6c2323189df55c0208a5acc135fc"
+          "sha256": "858f9692de306d4d2f3d481df87b9c3dc0cd7ba47764c9bcb6c7dd853c707e63"
         },
         {
           "name": "PartyQuickActionsFieldW2.dll",
-          "sha256": "ab917e802329af52f7b860a924f25b54c5d1b4d117c1678d56bf9e3b2c95f1df"
+          "sha256": "15665cddb4fea733b8b4d2fd08288567edf9f56cb294f71ad2e7b4167d5bf5ea"
+        },
+        {
+          "name": "PartyQuickActionsB.dll",
+          "sha256": "45e6bb35a21fcca3c879846ca4bb61acc6a4d54bea22a458c17ef418bb805058"
+        },
+        {
+          "name": "PartyQuickActionsW.dll",
+          "sha256": "8828cd89e282c1baf1dd1964b3f30525954c288938f2f622390171d5600f999c"
         }
       ],
-      "note": "BW2 Party Toolbar uses the verified Infinite Candy item ID stored in its private configuration. The installer migrates previous versions and retains saved visibility settings. The BW1 toolbar uses the separate item 622 release.",
+      "note": "Party toolbar for US revision-0 Black, White, Black 2 and White 2. The confirmed team heal revives fainted Pokémon, clears status, and restores PP including PP Ups. The installer retains saved visibility settings when it upgrades a recognized release. BW2 uses the verified Infinite Candy item ID from its configuration. BW1 uses item 622.",
       "status": "source-available",
       "files": [
+        {
+          "path": "party-quick-actions/acceptance-bw1.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/acceptance-bw1.json"
+          },
+          "kind": "metadata",
+          "sha256": "c5c6602066d757a1ee68bd65e90fb19eacfd86b54aff182c7e0f47104fe8292a",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/adapter_bw2.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/adapter_bw2.h"
+          },
+          "kind": "source",
+          "sha256": "58176ca69e07536e0ae0847d216d533727fb4fd746d92cc3057af2c70be92ad1",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/adapter.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/adapter.h"
+          },
+          "kind": "source",
+          "sha256": "7c0d9da284cf954bd5d0d138863df5e5049219a022811fed8218281e787a48c9",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/build_bw1.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/build_bw1.py"
+          },
+          "kind": "build-tool",
+          "sha256": "f78eff7bd1cffba354a662526809432de21a5b28cde53733e3c923c96d8a893e",
+          "normalized": false
+        },
         {
           "path": "party-quick-actions/build.py",
           "origin": {
@@ -6949,7 +7007,27 @@
             "path": "runtime/party-quick-actions/build.py"
           },
           "kind": "build-tool",
-          "sha256": "e36b905966c944e517eb87d6a4d216d6a247807e0eea476bb79ea61f461bb2dd",
+          "sha256": "7a004e72ea2b0091a64a34f7cee6b031f8a0e5a53acccd55e813b1596a90fb5a",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/configure_bw1.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/configure_bw1.py"
+          },
+          "kind": "build-tool",
+          "sha256": "11bee23cd590b9baebec3b5bbbe0eed6fa5abd66b47b2053653b0e9cde3c6b41",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/emulator_bw1.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/emulator_bw1.ts"
+          },
+          "kind": "build-tool",
+          "sha256": "3155bdb8e89c202c21190508e8f88ee60100df823866b35d17b21eeb17756d80",
           "normalized": false
         },
         {
@@ -6959,7 +7037,17 @@
             "path": "runtime/party-quick-actions/emulator.ts"
           },
           "kind": "build-tool",
-          "sha256": "8c0d3fdfe13e87a4da270318981746f5baf43f87aad4bbe04622fa9c10cc701a",
+          "sha256": "20ce14aa0bfdb952f1cd497d69517d9984349dd777d65e70ed8ea33d11bd47ec",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/inventory_bw1.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/inventory_bw1.py"
+          },
+          "kind": "build-tool",
+          "sha256": "d200071925897275265b62dce1a1d70dba7fe0c0835807873b32374867e3989f",
           "normalized": false
         },
         {
@@ -6969,7 +7057,17 @@
             "path": "runtime/party-quick-actions/party_tools.cpp"
           },
           "kind": "source",
-          "sha256": "a91782f4fd2cc7e03b07fea26c74e09b1779fcfe5fb51af25ee0bfef760ab06e",
+          "sha256": "92f0913e9d46422ae6470ff9d6c8af92c5112dd24988865b22ea9b873825948c",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/previous-0.1.0-bw1.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/previous-0.1.0-bw1.json"
+          },
+          "kind": "metadata",
+          "sha256": "fe48dbdbab3a523e8f77ca8cc8b1a5d5283d23d2858c9f134cdb10bd4f7aaa27",
           "normalized": false
         },
         {
@@ -7023,63 +7121,13 @@
           "normalized": false
         },
         {
-          "path": "party-quick-actions/previous.json",
+          "path": "party-quick-actions/previous-0.1.6.json",
           "origin": {
             "repository": "pokeweb",
-            "path": "runtime/party-quick-actions/previous.json"
+            "path": "runtime/party-quick-actions/previous-0.1.6.json"
           },
           "kind": "metadata",
-          "sha256": "214cac31b972de6297d790adcfadd3ba14df5c93c223eece74a49c7d51f7ce82",
-          "normalized": false
-        },
-        {
-          "path": "party-quick-actions/runtime-notes.md",
-          "origin": {
-            "repository": "pokeweb",
-            "path": "runtime/party-quick-actions/README.md"
-          },
-          "kind": "documentation",
-          "sha256": "4103bc4632e7450d4c57e16f46c6271c3bc6ce41f4338fe2fd883c4c67f59491",
-          "normalized": false
-        },
-        {
-          "path": "party-quick-actions/verify.py",
-          "origin": {
-            "repository": "pokeweb",
-            "path": "runtime/party-quick-actions/verify.py"
-          },
-          "kind": "test",
-          "sha256": "2001e23015d1e11476e4633242b37673c095e1f66a6af3a8bcfcee877c12013d",
-          "normalized": false
-        },
-        {
-          "path": "party-quick-actions/integration/partyQuickActionsModel.ts",
-          "origin": {
-            "repository": "pokeweb",
-            "path": "src/pokeweb/partyQuickActionsModel.ts"
-          },
-          "kind": "support-only",
-          "sha256": "cc3f47f56f646c00888ba4063c30fae21f719556c4eff0440b696c505ff4f4fb",
-          "normalized": false
-        },
-        {
-          "path": "party-quick-actions/tests/partyQuickActionsModel.test.ts",
-          "origin": {
-            "repository": "pokeweb",
-            "path": "src/test/partyQuickActionsModel.test.ts"
-          },
-          "kind": "test",
-          "sha256": "6ab0cf0c11bbc570a0fb112dbb1d68c8ccc11d3e7c6e399c16ab32643604d952",
-          "normalized": false
-        },
-        {
-          "path": "party-quick-actions/metadata/partyQuickActionsManifest.json",
-          "origin": {
-            "repository": "pokeweb",
-            "path": "src/assets/codeinjection/partyQuickActionsManifest.json"
-          },
-          "kind": "metadata",
-          "sha256": "78d4cf4acd266c06a48065e8f3773562b0dea9043412b51d6edba4da2ab4a774",
+          "sha256": "6ed0b06e92dd3a8217636d76adb6a595d70f057aad283cceb4b4d9add76cd954",
           "normalized": false
         },
         {
@@ -7090,6 +7138,136 @@
           },
           "kind": "metadata",
           "sha256": "ecc7d8464f9c50ee164ba8c22e9a85b3d832568b47ab0d08eb91e3d03a87156c",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/previous-0.1.8.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/previous-0.1.8.json"
+          },
+          "kind": "metadata",
+          "sha256": "e9f24e4f1ee573dbe6e0a5d8f7eb5dbbe018f0538bc8d7a86b94f81d56e2fddf",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/previous.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/previous.json"
+          },
+          "kind": "metadata",
+          "sha256": "214cac31b972de6297d790adcfadd3ba14df5c93c223eece74a49c7d51f7ce82",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/profile-B.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/profile-B.json"
+          },
+          "kind": "metadata",
+          "sha256": "01734f6c4c94d498788c7ec193b7e60f98b90459c10414c57e14cf8b0ffc09a0",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/profile-W.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/profile-W.json"
+          },
+          "kind": "metadata",
+          "sha256": "a2bd97e20acdd669904a6a7a9d62b84bed5047816ed43d5176a30f24931a977d",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/runtime-notes.md",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/README.md"
+          },
+          "kind": "documentation",
+          "sha256": "935634dd9e0c2b27725f5b44bcade671d4a619de67194b36b286f5084b8b5e5e",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/verify_bw1.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/verify_bw1.py"
+          },
+          "kind": "test",
+          "sha256": "c75b748518bd1d8278ec95a4af3591f2821e2de232148782bf331287ea9cd6e5",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/verify_emulator_bw1.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/verify_emulator_bw1.py"
+          },
+          "kind": "test",
+          "sha256": "c18ea8613b98445021f16842a473711710e4b63538ec7fa1943a0e6d9262bc01",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/verify.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/party-quick-actions/verify.py"
+          },
+          "kind": "test",
+          "sha256": "20e4ef4c362887d7911ec2d74246ea942030eb2fb7f38a41202de6329bff6176",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/integration/partyQuickActionsModel.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "src/pokeweb/partyQuickActionsModel.ts"
+          },
+          "kind": "support-only",
+          "sha256": "babebe213e0d68b43a1e44c6776e52e5670e064735bf0578be657631054e872e",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/tests/partyQuickActionsModel.test.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "src/test/partyQuickActionsModel.test.ts"
+          },
+          "kind": "test",
+          "sha256": "3dd5b6aa75da7cebd4d85872b928a0bd08a537fa11a8aa8a06d404358ef09b6c",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/tests/partyQuickActionsBw1.test.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "src/test/partyQuickActionsBw1.test.ts"
+          },
+          "kind": "test",
+          "sha256": "00e9c92370a7d1f6d9b6075c6956ac20be0e5080e1556b088f30befbca33b599",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/metadata/partyQuickActionsManifest.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "src/assets/codeinjection/partyQuickActionsManifest.json"
+          },
+          "kind": "metadata",
+          "sha256": "cfb8425a5d45815aa642dc1aa1afd3a242c26d2c11320cb72060d6d5b878e4e9",
+          "normalized": false
+        },
+        {
+          "path": "party-quick-actions/metadata/partyQuickActionsBw1Manifest.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "src/assets/codeinjection/partyQuickActionsBw1Manifest.json"
+          },
+          "kind": "metadata",
+          "sha256": "7e97df664da9dd8c5e13fa0fbdf40614108771c5a557f63609d438d492f45f76",
           "normalized": false
         }
       ]

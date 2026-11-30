@@ -19,6 +19,11 @@ Shops; the editor filters actions for the loaded game. Designs and settings
 survive project save/reopen and ROM export/reload. Configuration and runtime
 installation are committed together; unknown hooks/resources are rejected.
 
+Retail BW2 Repel stores its preference in CONFIG bit 12. Update older Autorun
+installations to use CONFIG bit 13 before combining them with Repel. BW1
+stores Repel in the Quick Actions layout record, and White 2 Redux uses its
+existing Repel flag.
+
 For BW2 shops, use **Items → C-Gear Shops**, apply stock, then add a SHOP button.
 Uncheck **Include Pokémart** for a picker containing only custom shops. The option
 is enabled by default, including in older projects. If no shop has available

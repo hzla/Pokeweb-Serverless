@@ -9,6 +9,7 @@ import { PNG } from "pngjs";
 import { readU16, readU32, writeU16 } from "../../../src/nds/binary";
 import { NintendoDSRom } from "../../../src/nds/rom";
 import { getRomFileBytes } from "../../../src/pokeweb/fileSystemModel";
+import { installBattleLog } from "../../../src/pokeweb/battleLogModel";
 import { removeStagedCodeInjectionDll, stageCodeInjectionDll } from "../../../src/pokeweb/pmcModel";
 import { loadProjectFromRomBytes } from "../../../src/pokeweb/loader";
 import { buildQuickLaunchDownloads } from "../../../src/pokeweb/testBattle";
@@ -18,12 +19,14 @@ import { commitTextBank, getTextBank } from "../../../src/pokeweb/textModel";
 import { getTrainingItemsStatus, stageTrainingItems, TRAINING_ITEMS } from "../../../src/pokeweb/trainingItemsModel";
 import { exportModifiedRom } from "../../../src/pokeweb/exportRom";
 import { markDirty } from "../../../src/pokeweb/projectStore";
-import { decryptPk5Party, getTestBattlePersonal } from "../../../src/pokeweb/testBattleTeam";
+import { decryptPk5Party, encryptPk5Party, getTestBattlePersonal } from "../../../src/pokeweb/testBattleTeam";
 import { saveLayout, recoverSave, encodeSave } from "../../../src/pokeweb/itemSaveFormat";
 
 const argv = process.argv.slice(2);
 const romPath = argv[0];
 const variants = (argv[1] ?? "3").split(",").map(Number);
+const withCounters = argv.includes("--counters");
+const SLOT_OFFSET = 0x86;
 assert.ok(romPath && variants.every(i => TRAINING_ITEMS[i]), "Supply a US revision-0 ROM and comma-separated item indices 0–28.");
 const output = argv.includes("--captures") ? fileURLToPath(new URL(`../build/training/captures/${basename(romPath, ".nds")}/`, import.meta.url)) : undefined;
 if (output) await mkdir(output, { recursive: true });
@@ -51,19 +54,24 @@ if (legacyArgument !== -1) {
   const legacy = new Uint8Array(await readFile(argv[legacyArgument + 1]));
   const tag = Uint8Array.of(0x50, 0x57, 0x54, 0x52);
   const offset = (bytes: Uint8Array) => Buffer.from(bytes).indexOf(tag);
+  const oldVersion = readU16(legacy, offset(legacy) + 4);
   const current = project.fileSystem!.additions![`patches/${fileName}`];
   legacy.set(current.subarray(offset(current) + 6, offset(current) + 8 + ids.length * 2), offset(legacy) + 6);
   stageCodeInjectionDll(project, fileName, legacy);
   project = await open(await exportModifiedRom(project));
   assert.equal(getTrainingItemsStatus(project), "update");
+  if (withCounters && oldVersion === 2) {
+    await assert.rejects(installCodeInjectionPatch(project, installBattleLog), /Update Training Items/u);
+  }
   const rom = new NintendoDSRom(project.originalRomBytes!, { fileData: "view" });
   const textId = rom.filenames.idOf("a/0/0/2")!;
   const textBefore = getRomFileBytes(project, rom, textId).slice();
   assert.deepEqual(await installCodeInjectionPatch(project, stageTrainingItems), ids);
   assert.deepEqual(getRomFileBytes(project, rom, textId), textBefore);
   assert.equal(getTrainingItemsStatus(project), "installed");
-  console.log("Verified v1 Training Items upgrade");
+  console.log(`Verified Training Items upgrade from v${oldVersion}`);
 }
+if (withCounters) await installCodeInjectionPatch(project, installBattleLog);
 
 const formChange = argv.includes("--form");
 const evolve = argv.includes("--evolve");
@@ -128,6 +136,16 @@ otherItems.forEach(([id, quantity], index) => {
   writeU16(bag, 4 + index * 4, id);
   writeU16(bag, 6 + index * 4, quantity);
 });
+if (withCounters) {
+  const party = recovered.payloads[26];
+  const mon = decryptPk5Party(party.subarray(8, 228));
+  mon[0x43] = 0xd6; // Also a v2 ability marker. The runtime must treat it as opaque.
+  mon[0x5e] = 1;
+  writeU16(mon, 0x44, 17);
+  writeU16(mon, 0x46, 12);
+  mon[0x87] = 0x21;
+  party.set(encryptPk5Party(mon), 8);
+}
 saveBytes.set(encodeSave(raw, layout, recovered.payloads, recovered.counts, recovered.generation), 0);
 const corePath = fileURLToPath(new URL("../../../public/desmond/desmond.js", import.meta.url));
 const generated = await readFile(corePath, "utf8");
@@ -152,6 +170,7 @@ const capture = async (name: string) => { if (!output) return; const fb = core._
 
 
 const card = () => new Uint8Array(core.HEAPU8.subarray(core._savGetPointer(0), core._savGetPointer(0) + 0x80000));
+const readCounters = (mon: Uint8Array) => [mon[0x43] | (mon[0x5e] << 8), readU16(mon, 0x44), readU16(mon, 0x46)];
 const snapshot = (save: Uint8Array, item: number) => {
   const recovered = recoverSave(save, layout);
   const mon = decryptPk5Party(recovered.payloads[26].subarray(8, 228));
@@ -161,7 +180,9 @@ const snapshot = (save: Uint8Array, item: number) => {
   for (let off = 4; off + 4 <= pool.length && readU16(pool, off); off += 4) if (readU16(pool, off) === item) quantity = readU16(pool, off + 2);
   return {
     generation: recovered.generation, pid: readU32(mon, 0), species: readU16(mon, 8), nature: mon[0x41],
-    ability: mon[0x15], hidden: mon[0x42] & 1, form: mon[0x40] >> 3, slot: mon[0x43], ivs: Array.from({ length: 6 }, (_, i) => ivWord >>> (i * 5) & 31),
+    ability: mon[0x15], hidden: mon[0x42] & 1, form: mon[0x40] >> 3, slot: mon[SLOT_OFFSET],
+    counters: readCounters(mon),
+    fame: mon[0x87], ivs: Array.from({ length: 6 }, (_, i) => ivWord >>> (i * 5) & 31),
     stats: Array.from({ length: 6 }, (_, i) => readU16(mon, 0x90 + i * 2)), hp: readU16(mon, 0x8e), quantity,
   };
 };
@@ -171,6 +192,8 @@ assert.equal(before.species, species);
 assert.equal(before.ability, 7);
 assert.equal(before.nature, 0);
 assert.deepEqual(before.ivs, [2, 3, 4, 7, 5, 6]);
+assert.equal(before.slot, 0);
+if (withCounters) assert.deepEqual(before.counters, [0x1d6, 17, 12]);
 for (let i = 0; i < 80; i++) step(20, i % 3 === 0 ? KEY.a : 0);
 
 async function saveInGame(snap: (name: string) => Promise<void>) {
@@ -265,11 +288,12 @@ if (formChange || evolve) {
     const mon = decryptPk5Party(memory.subarray(offset, offset + 220));
     const checksum = Array.from({ length: 64 }, (_, i) => readU16(mon, 8 + i * 2)).reduce((a, b) => a + b, 0) & 0xffff;
     if (checksum === readU16(mon, 6) && readU16(mon, 8) === (evolve ? 510 : species)) {
-      candidates.push({ form: mon[0x40] >> 3, ability: mon[0x15], slot: mon[0x43] });
+      candidates.push({ form: mon[0x40] >> 3, ability: mon[0x15], slot: mon[SLOT_OFFSET], counters: readCounters(mon), fame: mon[0x87] });
     }
   }
   assert.ok(candidates.some(mon => mon.form === (formChange ? 1 : 0)
-    && mon.ability === expectedAbility && mon.slot === before.slot), JSON.stringify(candidates));
+    && mon.ability === expectedAbility && mon.slot === before.slot && mon.fame === before.fame
+    && mon.counters.every((counter, index) => counter === before.counters[index])), JSON.stringify(candidates));
   console.log(`${project.session.baseVersion} ${formChange ? "form change" : "evolution"} verified in DS RAM`, {
     ability: expectedAbility, slot: before.slot,
   });
@@ -282,6 +306,8 @@ if (formChange || evolve) {
     assert.equal(after.form, formChange ? 1 : 0);
     assert.equal(after.pid, before.pid);
     assert.equal(after.slot, before.slot);
+    assert.deepEqual(after.counters, before.counters);
+    assert.equal(after.fame, before.fame);
     assert.equal(after.hidden, missingSlot ? 0 : before.hidden);
     assert.equal(after.ability, expectedAbility);
   }

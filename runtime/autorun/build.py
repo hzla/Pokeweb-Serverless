@@ -35,12 +35,13 @@ def run(*args):
     subprocess.run([str(arg) for arg in args], check=True)
 
 
-def build_game(game, profile, version, testing):
+def build_game(game, profile, version, config_bit, testing):
     out = HERE / "build" / (game + ("-test" if testing else ""))
     out.mkdir(parents=True, exist_ok=True)
     overlay = profile["fieldOverlay"]
     hooks = profile["hooks"]
-    lines = [f"#define GRID_HOOK THUMB_BRANCH_{overlay}_{hooks['grid']['address']}",
+    lines = [f"#define AUTORUN_CONFIG_BIT {config_bit}",
+             f"#define GRID_HOOK THUMB_BRANCH_{overlay}_{hooks['grid']['address']}",
              f"#define NOGRID_HOOK THUMB_BRANCH_{overlay}_{hooks['nogrid']['address']}"]
     lines += [f"#define {name} {address}u" for name, address in profile["bindings"].items()]
     (out / "autorun_addr.h").write_text("\n".join(lines) + "\n")
@@ -76,7 +77,7 @@ def main():
     testing = "--test" in sys.argv
     manifest = json.loads((HERE / "games.json").read_text())
     for game, profile in manifest["games"].items():
-        dll = build_game(game, profile, manifest["version"], testing)
+        dll = build_game(game, profile, manifest["version"], manifest["configBit"], testing)
         blob = dll.read_bytes()
         if not testing:
             (REPO / "src/assets/codeinjection" / dll.name).write_bytes(blob)
@@ -85,7 +86,8 @@ def main():
     if not testing:
         shipped = {"version": manifest["version"], "configBit": manifest["configBit"],
                    "games": {game: {"idCode": p["idCode"], "fieldOverlay": p["fieldOverlay"], "fileName": f"Autorun{game}.dll",
-                                    "sha256": p["sha256"], "hooks": p["hooks"]} for game, p in manifest["games"].items()}}
+                                    "sha256": p["sha256"], "previousSha256": p["previousSha256"],
+                                    "hooks": p["hooks"]} for game, p in manifest["games"].items()}}
         (REPO / "src/assets/codeinjection/autorunManifest.json").write_text(json.dumps(shipped, indent=2) + "\n")
 
 

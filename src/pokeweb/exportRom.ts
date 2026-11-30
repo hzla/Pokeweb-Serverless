@@ -46,6 +46,7 @@ import { repairAppendedPokemonFormNames } from "./pokemonFormModel";
 import type { ProjectState } from "./projectStore";
 import { assertFrostPmcRuntimeCopiesAgree, exportFrostCompatibleRom, type FrostCompatibilityWarning } from "./frostCompatibility";
 import { hydrateKoMoveLearnsetFromRom, syncKoMoveLearnsetWithPersonal } from "./koMoveLearnsetModel";
+import { hasBattleCountersRuntime, protectExpandedItemSaveOnExport } from "./battleLogModel";
 
 export { materializeProjectEdits } from "./projectMaterialize";
 
@@ -73,6 +74,16 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   if (!originalRomBytes) throw new Error("This saved project does not include the original ROM bytes. Please load the ROM again before exporting.");
 
   const rom = new NintendoDSRom(originalRomBytes, { fileData: "view" });
+  if (hasBattleCountersRuntime(project, rom)) {
+    const { trainingItemsCounterConflict } = await import("./trainingItemsModel");
+    const conflict = trainingItemsCounterConflict(project, rom);
+    if (conflict) throw new Error(conflict);
+  }
+  if (project.session.baseRom === "BW2") {
+    const { assertCGearRepelConfigCompatible } = await import("./cgearQuickActionsModel");
+    assertCGearRepelConfigCompatible(project, rom);
+  }
+  protectExpandedItemSaveOnExport(project, rom);
   const fiveBox = fiveBoxPmcEnabled(project);
   if (fiveBox && options.forDsi === true) throw Error("Five-Box Mode requires a DS-mode export.");
   const forDsi = fiveBox ? false : options.forDsi;

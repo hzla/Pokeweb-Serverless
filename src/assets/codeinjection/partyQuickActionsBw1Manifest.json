@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0-bw1",
+  "version": "0.1.1-bw1",
   "archivePath": "party-tools/ui.narc",
   "games": {
     "B": {
@@ -47,6 +47,13 @@
           "module": "ARM9",
           "address": 33652288,
           "expectedHex": "70b5051c0c1c161c00f062ff012804d1281c211c321c01f057fa281c00f086ff",
+          "patchSize": 0
+        },
+        {
+          "label": "Native API",
+          "module": "ARM9",
+          "address": 33653144,
+          "expectedHex": "004b1847a1810102f8b5051cfff70afe00240090271c211c281c36313a1cfff7",
           "patchSize": 0
         },
         {
@@ -642,6 +649,13 @@
           "expectedHex": "70b5051c0c1c161c00f062ff012804d1281c211c321c01f057fa281c00f086ff"
         },
         {
+          "reference": "0x201d1f4",
+          "entry": 33653145,
+          "mode": "Thumb",
+          "module": "ARM9",
+          "expectedHex": "004b1847a1810102f8b5051cfff70afe00240090271c211c281c36313a1cfff7"
+        },
+        {
           "reference": "0x201d5e0",
           "entry": 33654149,
           "mode": "Thumb",
@@ -1161,9 +1175,9 @@
         }
       ],
       "segments": {
+        "ARM9": "f9cb027e4de3b4388c2ac02ae7e22aee8bf9bd25e9e7325bdf3265fec0370e92",
         "10": "003fdef42c2584b5448ff223360bf2fecb1a2bf6d36ed63a429fd1033779fda7",
-        "91": "813d39b2dd3fb1fd972f496a686201182d823e32e6a38c2d1452752b72f82f17",
-        "ARM9": "f9cb027e4de3b4388c2ac02ae7e22aee8bf9bd25e9e7325bdf3265fec0370e92"
+        "91": "813d39b2dd3fb1fd972f496a686201182d823e32e6a38c2d1452752b72f82f17"
       },
       "archiveFileName": "partyQuickActionsB.narc",
       "archiveSha256": "5d8710ce413cea76d05911c5bd9c2d1138c7d88c9665907375a582b5898def4e",
@@ -1182,8 +1196,8 @@
         "233a7573"
       ],
       "fileName": "PartyQuickActionsB.dll",
-      "sha256": "a79fab75c5eebaad03aa1bb87c681362f30dd8932a0dde79088e3ec391be2b9a",
-      "codeFingerprint": "07325a2c",
+      "sha256": "45e6bb35a21fcca3c879846ca4bb61acc6a4d54bea22a458c17ef418bb805058",
+      "codeFingerprint": "8f9e151c",
       "bssSize": 508
     },
     "W": {
@@ -1231,6 +1245,13 @@
           "module": "ARM9",
           "address": 33652316,
           "expectedHex": "70b5051c0c1c161c00f062ff012804d1281c211c321c01f057fa281c00f086ff",
+          "patchSize": 0
+        },
+        {
+          "label": "Native API",
+          "module": "ARM9",
+          "address": 33653172,
+          "expectedHex": "004b1847bd810102f8b5051cfff70afe00240090271c211c281c36313a1cfff7",
           "patchSize": 0
         },
         {
@@ -1826,6 +1847,13 @@
           "expectedHex": "70b5051c0c1c161c00f062ff012804d1281c211c321c01f057fa281c00f086ff"
         },
         {
+          "reference": "0x201d1f4",
+          "entry": 33653173,
+          "mode": "Thumb",
+          "module": "ARM9",
+          "expectedHex": "004b1847bd810102f8b5051cfff70afe00240090271c211c281c36313a1cfff7"
+        },
+        {
           "reference": "0x201d5e0",
           "entry": 33654177,
           "mode": "Thumb",
@@ -2345,9 +2373,9 @@
         }
       ],
       "segments": {
+        "ARM9": "2d36e7e501fee340e6af419492fb6e0648b8d75e872c718b450c2526dd1a681e",
         "10": "232353df8f9865a141bd81a254526d503b1e27e27cdea13460353e279bc01b51",
-        "91": "687ee398636c612b1fbdaeb891af3810ce4e46838e56d7803ed3af63c6ef6b80",
-        "ARM9": "2d36e7e501fee340e6af419492fb6e0648b8d75e872c718b450c2526dd1a681e"
+        "91": "687ee398636c612b1fbdaeb891af3810ce4e46838e56d7803ed3af63c6ef6b80"
       },
       "archiveFileName": "partyQuickActionsW.narc",
       "archiveSha256": "5d8710ce413cea76d05911c5bd9c2d1138c7d88c9665907375a582b5898def4e",
@@ -2366,8 +2394,8 @@
         "233a7573"
       ],
       "fileName": "PartyQuickActionsW.dll",
-      "sha256": "68ba0c3e89607ed8fdb0b6110aaddd3be3a2800084a4212f72ea86cf80ad336b",
-      "codeFingerprint": "b1c6ec72",
+      "sha256": "8828cd89e282c1baf1dd1964b3f30525954c288938f2f622390171d5600f999c",
+      "codeFingerprint": "4f7b6d95",
       "bssSize": 508
     }
   }

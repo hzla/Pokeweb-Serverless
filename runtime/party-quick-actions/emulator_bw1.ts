@@ -9,6 +9,8 @@ import { dirname, join } from "node:path";
 import { PNG } from "pngjs";
 import toolbar from "../../src/assets/codeinjection/partyQuickActionsBw1Manifest.json";
 import candy from "../../src/assets/codeinjection/infiniteCandyBw1Manifest.json";
+import { NintendoDSRom } from "../../src/nds/rom";
+import { NARC } from "../../src/nds/narc";
 import { loadProjectFromRomBytes } from "../../src/pokeweb/loader";
 import { buildQuickLaunchDownloads } from "../../src/pokeweb/testBattle";
 import { patchTestBattleSavePlayerParty, decryptPk5Party, encryptPk5Party } from "../../src/pokeweb/testBattleTeam";
@@ -22,6 +24,7 @@ const input = process.argv[2]; if (!input) throw new Error("Pass a clean US BW1 
 const option = (name: string, fallback: string) => { const i = process.argv.indexOf(name); return i < 0 ? fallback : process.argv[i + 1]; };
 const resume = option("--resume", ""), digest = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const scenario = option("--scenario", "hp"), frames = Number(option("--frames", "6500"));
+const traceOnly = process.argv.includes("--trace-only");
 const bagEntry = process.argv.includes("--entry-bag");
 globalThis.fetch = (async (input: RequestInfo | URL) => new Response(new Uint8Array(await readFile(input instanceof URL ? input : new URL(input instanceof Request ? input.url : String(input)))))) as typeof fetch;
 const project = await loadProjectFromRomBytes(new Uint8Array(await readFile(input)), "bw1-toolbar.nds", { selectedNarcs: [] });
@@ -60,6 +63,8 @@ for (const half of [0, 0x24000]) {
       if (scenario === "heal") {
         pk.writeUInt16LE(i === 0 ? 0 : Math.max(1, pk.readUInt16LE(144) - i * 3), 142);
         pk.writeUInt32LE([8, 64, 32, 16, 3, 8][i], 136);
+        pk.fill(0, 48, 52);
+        if (i === 0) pk.set([3, 1, 0, 2], 52);
         if (i === 2) pk.writeUInt32LE((pk.readUInt32LE(56) | 0x40000000) >>> 0, 56);
       }
       if (process.argv.includes("--companions")) { pk[67] = 30; pk[94] = 5; }
@@ -95,6 +100,10 @@ const context = vm.createContext({ Module: { noInitialRun: true, onRuntimeInitia
 vm.runInContext(source.slice(source.indexOf("var Module=typeof Module")), context); await initialized;
 const core = context.Module; core._main(0, 0);
 const rom = resume ? new Uint8Array(await readFile(join(dirname(resume), "test.nds"))) : downloads!.romBytes;
+const exported = new NintendoDSRom(rom, { fileData: "view" });
+const toolbarSha256 = digest(exported.getFileByName(`patches/${toolbar.games[game].fileName}`));
+const candySha256 = digest(exported.getFileByName(`patches/${candy.games[game].fileName}`));
+
 if (resume) {
   const parent = JSON.parse(await readFile(join(dirname(resume), "run.json"), "utf8"));
   if (parent.toolbarSha256 !== toolbar.games[game].sha256 || parent.candySha256 !== candy.games[game].sha256
@@ -306,7 +315,7 @@ for (let frame = 0; frame < frames; frame++) {
     }
     frameChecks.push({ frame, white });
   }
-  if (frame % 120 === 0 || actions.some(v => logicalFrame === v.frame + 4)) {
+  if (!traceOnly && (frame % 120 === 0 || actions.some(v => logicalFrame === v.frame + 4))) {
     const png = new PNG({ width: 256, height: 384 }), fb = core._getSymbol(4) >>> 0;
     png.data = Buffer.from(core.HEAPU8.subarray(fb, fb + 256 * 384 * 4)); await writeFile(new URL(`frame-${frame}.png`, out), PNG.sync.write(png));
   }
@@ -317,15 +326,19 @@ await writeFile(new URL("frame-checks.json", out), JSON.stringify(frameChecks, n
 await writeFile(new URL("party-trace.json", out), JSON.stringify(partyTrace, null, 2));
 await writeFile(new URL("native-trace.json", out), JSON.stringify(nativeTrace, null, 2));
 await writeFile(new URL("bag-steps.json", out), JSON.stringify(bagSteps, null, 2));
-await writeFile(new URL("test.nds", out), rom); await writeFile(new URL("test.sav", out), fixture);
-const stateLength = core._saveState(1);
-await writeFile(new URL("latest.dst", out), Buffer.from(core.HEAPU8.subarray(core._stateGetPointer(0), core._stateGetPointer(0) + stateLength)));
+if (!traceOnly) {
+  await writeFile(new URL("test.nds", out), rom);
+  await writeFile(new URL("test.sav", out), fixture);
+  const stateLength = core._saveState(1);
+  await writeFile(new URL("latest.dst", out), Buffer.from(core.HEAPU8.subarray(core._stateGetPointer(0), core._stateGetPointer(0) + stateLength)));
+}
 if (process.argv.includes("--checkpoint")) await writeFile(new URL("checkpoint.mem.gz", out), gzipSync(core.HEAPU8, { level: 1 }));
 const saveLength = core._savGetSize(), saveAt = core._savGetPointer(saveLength);
 await writeFile(new URL("saved.sav", out), Buffer.from(core.HEAPU8.subarray(saveAt, saveAt + saveLength)));
 await writeFile(new URL("run.json", out), JSON.stringify({ game, scenario, readyFrame, frames, companions: process.argv.includes("--companions"),
   sourceRomSha256: digest(await readFile(input)), romSha256: digest(rom), fixtureSha256: digest(fixture),
-  toolbarSha256: toolbar.games[game].sha256, archiveSha256: toolbar.games[game].archiveSha256, candySha256: candy.games[game].sha256,
+  toolbarSha256, archiveSha256: toolbar.games[game].archiveSha256, candySha256,
+  exportedArchiveMembers: new NARC(exported.getFileByName("party-tools/ui.narc")).files.map(digest),
   resumedFrom: resume || undefined, inputFile: script || undefined, found }, null, 2));
 if (!resume && !bagEntry && scenario !== "hidden" && !found) throw new Error("Toolbar did not initialize; inspect screenshots and native RAM.");
 console.log(game, scenario, "DS candidate run finished; acceptance assertions still required.");

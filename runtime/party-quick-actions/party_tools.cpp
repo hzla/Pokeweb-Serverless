@@ -341,9 +341,10 @@ void fullRestore(void* w){
  hpMode(false);
  u32 count=api<u32(*)(void*)>(0x201fe24)(at<void*>(request(w),0));
  for(u32 i=0;i<count&&i<6;i++){
-  void* mon=selected(w,i);if(!mon||!get(mon,160))continue;
+  void* mon=selected(w,i);if(!mon)continue;
   api<void(*)(void*,u32,u32)>(0x201cd48)(mon,160,get(mon,161));
   api<void(*)(void*,u32,u32)>(0x201cd48)(mon,157,0);
+  api<void(*)(void*)>(0x201d1f4)(mon); // Native PP recovery includes PP Ups and skips empty moves.
   void* tile=at<void*>(w,Profile::Plates+i*4);if(tile){ov<void(*)(void*,void*,void*,u32)>(0x219f290)(w,tile,mon,0);ov<void(*)(void*,void*,u32)>(0x219f008)(w,tile,i==at<u32>(w,Profile::Slot));}
  }
  api<void(*)(u32)>(0x2006254)(Profile::RecoverySound);
