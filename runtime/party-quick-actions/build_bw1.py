@@ -3,14 +3,14 @@ import hashlib,json,re,struct,subprocess
 import ndspy.narc
 from build import HERE,BUILD,ASSETS,TOOLS,JAR,run,art,fingerprint
 from configure_bw1 import configure,header,CALLS,WORDS,ICONS,BINDINGS,OVERLAY_BINDINGS
-VERSION='0.1.0-bw1'
+VERSION='0.1.1-bw1'
 ACCEPTANCE=HERE/'acceptance-bw1.json'
 
 def main():
  BUILD.mkdir(exist_ok=True);(BUILD/'adapter_bw1.generated.h').write_text(header())
  m={'version':VERSION,'archivePath':'party-tools/ui.narc','games':{}}
  # Source changes cannot accidentally call an unmapped BW2 routine.
- source=(HERE/'party_tools.cpp').read_text()
+ source=subprocess.check_output([str(TOOLS/'arm-none-eabi-g++'),'-E','-P','-DGAME_B','-I',str(BUILD),str(HERE/'party_tools.cpp')],text=True)
  api={int(v,16)for v in re.findall(r'api<[^;]*?>\((0x[\da-f]+)\)',source)}-{0x2034c80}
  ov={int(v,16)for v in re.findall(r'ov<[^;]*?>\((0x[\da-f]+)\)',source)}
  assert api<=BINDINGS.keys(),api-BINDINGS.keys()

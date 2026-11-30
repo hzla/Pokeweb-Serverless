@@ -15,7 +15,7 @@ other Party request modes retain their own controls.
 | Control | Action |
 | --- | --- |
 | Candy | Native level-up, move-learning and evolution flow; item is retained. |
-| Heal | Confirm healing of living, non-Egg party members; EXP/PP unchanged. |
+| Heal | Confirm restoring HP and move PP to full for every non-Egg party member, including fainted Pokémon. Clears status conditions. |
 | HP | Adjust selected member's HP with Left/Right, bounded by zero/max. |
 | EXP | Confirm setting EXP to one below the next level; level-100/Eggs ignored. |
 | Status | Set or clear native SLP/PSN/BRN/FRZ/PAR; new status needs positive HP. |

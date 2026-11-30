@@ -1,5 +1,5 @@
 """Check recorded retail DS runs before accepting the exact BW1 bundles."""
-import hashlib,json,struct
+import argparse,hashlib,json,struct
 from pathlib import Path
 import ndspy.rom,ndspy.narc
 from build import HERE,BUILD,ASSETS,fingerprint
@@ -25,6 +25,17 @@ def decode_pk5(record):
  assert sum(struct.unpack('<64H',body))&65535==checksum
  return record[:8]+body+tail
 
+def check_heal(first, last, game):
+ assert len(first)==len(last)==6 and first[0]['hp']==0 and first[2]['egg']
+ for i,(before,after) in enumerate(zip(first,last)):
+  assert after['exp']==before['exp'] and after['moves']==before['moves']
+  assert after['companionCounters']==before['companionCounters'] and after['checksumValid']
+  if before['egg']:assert after==before,(game,i,'Egg changed')
+  else:
+   assert after['hp']==after['max'] and after['status']==0,(game,i,'HP or status')
+   expected=[56,36,25,21] if i==0 else [35,0,0,0]
+   assert before['pp']==[0,0,0,0] and after['pp']==expected,(game,i,before['pp'],after['pp'])
+
 def check():
  toolbar=json.loads((ASSETS/'partyQuickActionsBw1Manifest.json').read_text());candy=json.loads((ASSETS/'infiniteCandyBw1Manifest.json').read_text())
  result={'version':toolbar['version'],'hardwareAccepted':False,'dsiAccepted':False,'games':{}}
@@ -36,10 +47,7 @@ def check():
   assert {0,1}==set(v['hpMode']for v in hp)
   heal,_=case('heal');first,last=heal[0]['members'],heal[-1]['members']
   assert 'Heal Party? A:Yes B:No'in {v.get('message')for v in heal}
-  for i,(before,after)in enumerate(zip(first,last)):
-   assert after['exp']==before['exp'] and after['pp']==before['pp'] and after['companionCounters']==[30,5]
-   if not before['hp']or before['egg']:assert after==before,(game,i,'fainted/Egg changed')
-   else:assert after['hp']==after['max']and after['status']==0
+  check_heal(first,last,game)
   status,_=case('status');assert set(v['members'][0]['condition']for v in status)==set(range(6))
   assert status[-1]['members'][0]['status']==0
   for raw in [3,8,16,32,64]:assert any(v['members'][0]['status']==raw and not v['hpMode']for v in status)
@@ -87,4 +95,31 @@ def check():
  (BUILD/'ds-acceptance-bw1.json').write_text(json.dumps(result,indent=2)+'\n')
  print('Both exact BW1 profiles passed the recorded DS acceptance checks, including Bag consumption, native saving/cold reload, packed visibility, companion counters and repeated entry/exit. Hardware and DSi remain untested.')
  return result
-if __name__=='__main__':check()
+def check_full_restore():
+ toolbar=json.loads((ASSETS/'partyQuickActionsBw1Manifest.json').read_text())
+ candy=json.loads((ASSETS/'infiniteCandyBw1Manifest.json').read_text())
+ result={'version':toolbar['version'],'hardwareAccepted':False,'dsiAccepted':False,'games':{}}
+ for game in ('B','W'):
+  run=f'{game}-full-restore'
+  meta=read(run,'run.json')
+  traces=[v for v in read(run,'trace.json') if v['members']]
+  assert meta['game']==game and meta['scenario']=='heal' and meta['found'] and not meta.get('resumedFrom')
+  assert meta['toolbarSha256']==toolbar['games'][game]['sha256']
+  archive_path=ASSETS/toolbar['games'][game]['archiveFileName']
+  assert meta['exportedArchiveMembers']==[sha(v) for v in ndspy.narc.NARC(archive_path.read_bytes()).files]
+  assert meta['candySha256']==candy['games'][game]['sha256']
+  first=traces[0]['members']
+  assert any(v.get('message')=='Heal Party? A:Yes B:No' for v in traces)
+  assert all(v['members']==first for v in traces if v['logicalFrame']<5440)
+  check_heal(first,traces[-1]['members'],game)
+  result['games'][game]={k:meta[k] for k in ('toolbarSha256','archiveSha256','candySha256')}
+  result['games'][game].update({'runs':[{'run':run,'romSha256':meta['romSha256']}],'passed':True})
+ (BUILD/'ds-acceptance-bw1.json').write_text(json.dumps(result,indent=2)+'\n')
+ print('Both BW1 Full Restore regressions passed on the exported DS builds.')
+ return result
+
+if __name__=='__main__':
+ parser=argparse.ArgumentParser(description=__doc__)
+ parser.add_argument('--full-restore',action='store_true',help='Verify the B/W Full Restore regression runs.')
+ if parser.parse_args().full_restore:check_full_restore()
+ else:check()

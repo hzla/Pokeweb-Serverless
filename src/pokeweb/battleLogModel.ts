@@ -2,14 +2,18 @@ import { readU16 } from "../nds/binary";
 import { decompressCode } from "../nds/codeCompression";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
+import itemExpansionManifest from "../assets/codeinjection/itemExpansionManifest.json";
 import { recordGenericChange } from "./actionChangelog";
 import { addRomFile, clearRomFileReplacement, setRomFileReplacement } from "./fileSystemModel";
 import { loadActiveRomBytes } from "./persistence";
 import {
   canRemoveStagedCodeInjectionDll,
+  codeInjectionRemovalBlocker,
   getPmcInstallStatus,
   installBundledPmc,
   listCodeInjectionDlls,
+  readCodeInjectionFile,
+  removeOwnedCodeInjectionFiles,
   removeStagedCodeInjectionDll,
   stageCodeInjectionDll,
 } from "./pmcModel";
@@ -44,8 +48,8 @@ export const WHITE1_BATTLE_LOG_SUMMARY_DLL_PATH = `patches/${WHITE1_BATTLE_LOG_S
 export const BATTLE_LOG_ANCESTRY_PATH = "battlelog/ancestry.narc";
 export const BATTLE_LOG_EVOLUTION_PATH = "a/0/1/9";
 export const BATTLE_LOG_CAPACITY = 600;
-/** Version 11 reads the persistent attacker ID from the retail damage-record layout. */
-export const BATTLE_LOG_RUNTIME_VERSION = 11;
+/** Clears only the log's payload, including on Item Expansion saves. */
+export const BATTLE_LOG_RUNTIME_VERSION = 12;
 
 const SPECIES_COUNT = 1024;
 const EVOLUTION_SLOT_SIZE = 6;
@@ -62,6 +66,7 @@ type HookSignature = {
   overlayId: number;
   address: number;
   expectedHex: string;
+  disabledHex?: string;
 };
 
 type RuntimeFingerprint = {
@@ -87,9 +92,6 @@ const BATTLE_LOG_LAYOUTS: Record<SupportedBattleLogVersion, {
     counters: RuntimeFingerprint;
     summary: RuntimeFingerprint;
   };
-  wifiAddress: number;
-  wifiOriginalHex: string;
-  wifiDisabledHex: string;
   hooks: HookSignature[];
 }> = {
   W2: {
@@ -104,17 +106,13 @@ const BATTLE_LOG_LAYOUTS: Record<SupportedBattleLogVersion, {
     summaryDllFilename: BATTLE_LOG_SUMMARY_DLL_FILENAME,
     summaryDllPath: BATTLE_LOG_SUMMARY_DLL_PATH,
     summaryDllUrl: new URL("../assets/codeinjection/White2UpgradeBattleLogSummary.dll", import.meta.url),
-    runtimeVersion: 11,
+    runtimeVersion: BATTLE_LOG_RUNTIME_VERSION,
     runtimeFingerprints: {
-      battle: { length: 2384, fnv1a: 0x8e685405 },
+      battle: { length: 2384, fnv1a: 0x0278b0b5 },
       counters: { length: 1648, fnv1a: 0xf7e99c0e },
       summary: { length: 896, fnv1a: 0x45f45047 },
     },
-    wifiAddress: 0x02009f0c,
-    wifiOriginalHex: "014a024b1847c046c40700004c890702",
-    wifiDisabledHex: "7047024b1847c046c40700004c890702",
     hooks: [
-      { label: "Pal Pad save-shadow guard", overlayId: 0, address: 0x02009f0c, expectedHex: "014a024b1847c046c40700004c890702" },
       { label: "Battle result finalization", overlayId: 167, address: 0x0219ca88, expectedHex: "024a8358072b00d18150704744040000" },
       { label: "Faint detection", overlayId: 167, address: 0x021a8a64, expectedHex: "f8b582b00f1c041c381c12f007f9061c3c482518a85d0028" },
       { label: "Resolved move targets", overlayId: 167, address: 0x021ae36c, expectedHex: "f0b585b0041c039260681f1c02910a9dedf720fd04903869" },
@@ -140,17 +138,13 @@ const BATTLE_LOG_LAYOUTS: Record<SupportedBattleLogVersion, {
     summaryDllFilename: BLACK2_BATTLE_LOG_SUMMARY_DLL_FILENAME,
     summaryDllPath: BLACK2_BATTLE_LOG_SUMMARY_DLL_PATH,
     summaryDllUrl: new URL("../assets/codeinjection/Black2UpgradeBattleLogSummary.dll", import.meta.url),
-    runtimeVersion: 11,
+    runtimeVersion: BATTLE_LOG_RUNTIME_VERSION,
     runtimeFingerprints: {
-      battle: { length: 2496, fnv1a: 0x99233906 },
+      battle: { length: 2496, fnv1a: 0x74de09c6 },
       counters: { length: 1760, fnv1a: 0x398d8ef9 },
       summary: { length: 1008, fnv1a: 0x6d26cc5f },
     },
-    wifiAddress: 0x02009f0c,
-    wifiOriginalHex: "014a024b1847c046c407000020890702",
-    wifiDisabledHex: "7047024b1847c046c407000020890702",
     hooks: [
-      { label: "Pal Pad save-shadow guard", overlayId: 0, address: 0x02009f0c, expectedHex: "014a024b1847c046c407000020890702" },
       { label: "Battle result finalization", overlayId: 167, address: 0x0219ca48, expectedHex: "024a8358072b00d18150704744040000" },
       { label: "Faint detection", overlayId: 167, address: 0x021a8a24, expectedHex: "f8b582b00f1c041c381c12f007f9061c3c482518a85d0028" },
       { label: "Resolved move targets", overlayId: 167, address: 0x021ae32c, expectedHex: "f0b585b0041c039260681f1c02910a9dedf720fd04903869" },
@@ -176,17 +170,13 @@ const BATTLE_LOG_LAYOUTS: Record<SupportedBattleLogVersion, {
     summaryDllFilename: WHITE1_BATTLE_LOG_SUMMARY_DLL_FILENAME,
     summaryDllPath: WHITE1_BATTLE_LOG_SUMMARY_DLL_PATH,
     summaryDllUrl: new URL("../assets/codeinjection/White1BattleLogSummary.dll", import.meta.url),
-    runtimeVersion: 8,
+    runtimeVersion: 9,
     runtimeFingerprints: {
-      battle: { length: 2464, fnv1a: 0x0be4b473 },
+      battle: { length: 2448, fnv1a: 0x432e2021 },
       counters: { length: 1856, fnv1a: 0xeae971a0 },
       summary: { length: 912, fnv1a: 0xfbf182f8 },
     },
-    wifiAddress: 0x020097f0,
-    wifiOriginalHex: "014a024b1847c046c40700005c2d0802",
-    wifiDisabledHex: "7047024b1847c046c40700005c2d0802",
     hooks: [
-      { label: "Pal Pad save-shadow guard", overlayId: 0, address: 0x020097f0, expectedHex: "014a024b1847c046c40700005c2d0802" },
       { label: "Battle result finalization", overlayId: 93, address: 0x021b918c, expectedHex: "024a8358072b00d18150704744040000" },
       { label: "Faint detection", overlayId: 93, address: 0x021c4f84, expectedHex: "f8b582b00f1c041c381c10f067fa061c3c482518a85d0028" },
       { label: "Resolved move targets", overlayId: 93, address: 0x021ca814, expectedHex: "f0b585b0041c039260681f1c02910a9dedf7c0fe04903869" },
@@ -209,17 +199,13 @@ const BATTLE_LOG_LAYOUTS: Record<SupportedBattleLogVersion, {
     summaryDllFilename: BLACK1_BATTLE_LOG_SUMMARY_DLL_FILENAME,
     summaryDllPath: BLACK1_BATTLE_LOG_SUMMARY_DLL_PATH,
     summaryDllUrl: new URL("../assets/codeinjection/Black1BattleLogSummary.dll", import.meta.url),
-    runtimeVersion: 8,
+    runtimeVersion: 9,
     runtimeFingerprints: {
-      battle: { length: 2464, fnv1a: 0xef39b966 },
+      battle: { length: 2448, fnv1a: 0x7772c544 },
       counters: { length: 1856, fnv1a: 0xe4220e12 },
       summary: { length: 912, fnv1a: 0xaf538970 },
     },
-    wifiAddress: 0x020097f0,
-    wifiOriginalHex: "014a024b1847c046c4070000442d0802",
-    wifiDisabledHex: "7047024b1847c046c4070000442d0802",
     hooks: [
-      { label: "Pal Pad save-shadow guard", overlayId: 0, address: 0x020097f0, expectedHex: "014a024b1847c046c4070000442d0802" },
       { label: "Battle result finalization", overlayId: 93, address: 0x021b916c, expectedHex: "024a8358072b00d18150704744040000" },
       { label: "Faint detection", overlayId: 93, address: 0x021c4f64, expectedHex: "f8b582b00f1c041c381c10f067fa061c3c482518a85d0028" },
       { label: "Resolved move targets", overlayId: 93, address: 0x021ca7f4, expectedHex: "f0b585b0041c039260681f1c02910a9dedf7c0fe" },
@@ -282,13 +268,58 @@ export type BattleLogInstallResult = {
 
 export function canUninstallBattleLog(project: ProjectState): boolean {
   const layout = battleLogLayout(project.session.baseVersion);
-  const guardPath = layout ? battleLogSaveGuard(project.session.baseVersion as BattleLogGuardVersion).path : "";
   return Boolean(layout
     && !hasMenuEvolutionCompanion(project)
     && canRemoveStagedCodeInjectionDll(project, layout.dllPath)
     && canRemoveStagedCodeInjectionDll(project, layout.counterDllPath)
     && canRemoveStagedCodeInjectionDll(project, layout.summaryDllPath)
-    && (!hasRomPath(project, guardPath) || canRemoveStagedCodeInjectionDll(project, guardPath)));
+    && (hasItemExpansionSaveRuntime(project) || canReleaseBattleLogSaveGuard(project)));
+}
+
+export function hasTrainerBattleLogRuntime(project: ProjectState): boolean {
+  const layout = battleLogLayout(project.session.baseVersion);
+  return Boolean(layout && hasRuntime(project, layout.dllPath));
+}
+
+export function hasBattleCountersRuntime(project: ProjectState, rom: NintendoDSRom): boolean {
+  const layout = battleLogLayout(project.session.baseVersion);
+  return Boolean(layout && readCodeInjectionFile(project, rom, layout.counterDllPath)?.length);
+}
+
+function hasItemExpansionSaveRuntime(project: ProjectState): boolean {
+  const version = project.session.baseVersion;
+  if (version !== "B" && version !== "W" && version !== "B2" && version !== "W2") return false;
+  return hasRuntime(project, `patches/${itemExpansionManifest.games[version].dlls.core.fileName}`);
+}
+
+function hasRuntime(project: ProjectState, path: string): boolean {
+  const bytes = effectiveRomPathBytes(project, path);
+  return bytes ? bytes.length > 0 : !project.originalRomBytes
+    && listCodeInjectionDlls(project).some(module => module.path.toLowerCase() === path.toLowerCase());
+}
+
+export function itemExpansionBattleLogConflict(project: ProjectState, rom?: NintendoDSRom): string | undefined {
+  const layout = battleLogLayout(project.session.baseVersion);
+  if (!layout) return;
+  const bytes = effectiveRomPathBytes(project, layout.dllPath, rom);
+  if (bytes?.length && !matchesRuntimeFingerprint(bytes, layout.runtimeFingerprints.battle)) {
+    return "Update Trainer Battle Log before using it with Item Expansion.";
+  }
+}
+
+/** Verify the effective binaries, including older combinations imported from a ROM. */
+export function protectExpandedItemSaveOnExport(project: ProjectState, rom: NintendoDSRom): void {
+  const version = project.session.baseVersion as SupportedBattleLogVersion;
+  if (!battleLogLayout(version)) return;
+  const core = readCodeInjectionFile(project, rom, `patches/${itemExpansionManifest.games[version].dlls.core.fileName}`);
+  if (!core?.length) return;
+  const conflict = itemExpansionBattleLogConflict(project, rom);
+  if (conflict) throw new Error(conflict);
+  const guard = readCodeInjectionFile(project, rom, battleLogSaveGuard(version).path);
+  if (!guard || !matchesRuntimeFingerprint(guard, guardFingerprint(version))) {
+    throw new Error("Update Item Expansion to restore its save guard before exporting.");
+  }
+  disableRetailWifiSaveWrites(project, rom, version);
 }
 
 export function getBattleLogInstallStatus(project: ProjectState): BattleLogInstallStatus {
@@ -400,7 +431,8 @@ export function detectBattleLogCompatibility(
     overlays = new Map();
   }
   const guard = battleLogSaveGuard(project.session.baseVersion as BattleLogGuardVersion);
-  const checks = [...layout.hooks, ...guard.hooks, ...guard.imports, guard.daily].map((signature) => {
+  const signatures: HookSignature[] = [guard.shadow, ...layout.hooks, ...guard.hooks, ...guard.imports, guard.daily];
+  const checks = signatures.map((signature) => {
     const original = signature.overlayId === 0 ? undefined : overlays.get(signature.overlayId);
     const data = signature.overlayId === 0
       ? (project.arm9.length > 0 ? project.arm9 : decompressCode(rom.arm9))
@@ -412,9 +444,7 @@ export function detectBattleLogCompatibility(
     const actual = data && offset >= 0 && offset + expected.length <= data.length
       ? data.subarray(offset, offset + expected.length)
       : undefined;
-    const disabled = signature.overlayId === 0 && signature.address === layout.wifiAddress
-      ? hexToBytes(layout.wifiDisabledHex)
-      : signature.address === guard.daily.address ? hexToBytes(guard.daily.disabledHex) : undefined;
+    const disabled = signature.disabledHex ? hexToBytes(signature.disabledHex) : undefined;
     const matched = Boolean(actual && (bytesEqual(actual, expected) || Boolean(disabled && bytesEqual(actual, disabled))));
     return {
       label: signature.label,
@@ -499,6 +529,13 @@ async function installBattleLogStaged(project: ProjectState): Promise<BattleLogI
   const compatibility = detectBattleLogCompatibility(project, romBytes);
   if (!compatibility.compatible) throw new Error(compatibility.message);
   const rom = new NintendoDSRom(romBytes);
+  // An existing combination can update its logger first, including older
+  // projects where the Item Expansion check requires that update.
+  if (!hasBattleCountersRuntime(project, rom)) {
+    const { trainingItemsCounterConflict } = await import("./trainingItemsModel");
+    const conflict = trainingItemsCounterConflict(project, rom);
+    if (conflict) throw new Error(conflict);
+  }
 
   const guard = battleLogSaveGuard(project.session.baseVersion as BattleLogGuardVersion);
   // Fetch/validate everything before staging or editing ARM9. A failed asset
@@ -522,12 +559,10 @@ async function installBattleLogStaged(project: ProjectState): Promise<BattleLogI
   // bootstrap, and merely reinstalling the battle-log DLLs would otherwise
   // leave that broken overlay in the persistent project.
   if (project.session.baseRom === "BW" || !pmcStatus.installed) await installBundledPmc(project);
-  disableWifiListSync(project, rom, project.session.baseVersion as SupportedBattleLogVersion);
-  project.arm9 = patchBattleLogGeonet(project.arm9, rom.arm9RamAddress, project.session.baseVersion as BattleLogGuardVersion);
+  stageBattleLogSaveGuard(project, rom, guardBytes!);
   stageCodeInjectionDll(project, layout.dllFilename, battleBytes!, "patches", romBytes);
   stageCodeInjectionDll(project, layout.counterDllFilename, counterBytes!, "patches", romBytes);
   stageCodeInjectionDll(project, layout.summaryDllFilename, summaryBytes!, "patches", romBytes);
-  stageCodeInjectionDll(project, guard.filename, guardBytes!, "patches", romBytes);
   // Older installer builds staged this at the NitroFS root. A root file must
   // be inserted before the root's subdirectories, which shifts existing file
   // IDs and breaks consumers that cached the original IDs. Remove an
@@ -572,15 +607,11 @@ export function uninstallBattleLog(project: ProjectState): void {
     throw new Error("Battle-log DLLs already built into the loaded ROM cannot be removed by this editor yet.");
   }
 
-  const version = project.session.baseVersion as SupportedBattleLogVersion;
-  project.arm9 = restoreBattleLogWifiListSync(project.arm9, GEN5_ARM9_RAM_ADDRESS, version);
-  if (isGeonetDisabled(project)) project.arm9 = patchBattleLogGeonet(project.arm9, GEN5_ARM9_RAM_ADDRESS, version, true);
-  project.arm9Dirty = true;
+  const keepGuard = hasItemExpansionSaveRuntime(project);
+  if (!keepGuard) releaseBattleLogSaveGuard(project);
   removeStagedCodeInjectionDll(project, layout.dllPath);
   removeStagedCodeInjectionDll(project, layout.counterDllPath);
   removeStagedCodeInjectionDll(project, layout.summaryDllPath);
-  const guardPath = battleLogSaveGuard(version).path;
-  if (canRemoveStagedCodeInjectionDll(project, guardPath)) removeStagedCodeInjectionDll(project, guardPath);
 
   const ancestry = project.codeInjection?.battleLog;
   if (ancestry?.ancestryFileId !== undefined) clearRomFileReplacement(project, ancestry.ancestryFileId);
@@ -590,7 +621,9 @@ export function uninstallBattleLog(project: ProjectState): void {
   recordGenericChange(
     project,
     "code_injection",
-    "Battle-log and save-guard DLLs removed; retail Geonet and Pal Pad routines restored. Existing save bytes were not edited, but retail Wi-Fi features may overwrite the retired log regions once logging is uninstalled.",
+    keepGuard
+      ? "Battle Log removed. Item Expansion retains the Wi-Fi and Pal Pad save guard."
+      : "Battle Log removed and retail Geonet and Pal Pad save handling restored.",
     "Battle Log",
     { key: "code-injection:battle-log" },
   );
@@ -603,9 +636,50 @@ function hasMenuEvolutionCompanion(project: ProjectState): boolean {
   });
 }
 
-function disableWifiListSync(project: ProjectState, rom: NintendoDSRom, version: SupportedBattleLogVersion): void {
+export function stageBattleLogSaveGuard(project: ProjectState, rom: NintendoDSRom, bytes: Uint8Array): void {
+  const version = project.session.baseVersion as SupportedBattleLogVersion;
+  if (!matchesRuntimeFingerprint(bytes, guardFingerprint(version))) {
+    throw new Error("The bundled save guard is invalid. Reload Pokeweb before installing.");
+  }
+  const guard = battleLogSaveGuard(version);
+  disableRetailWifiSaveWrites(project, rom, version);
+  const installed = readCodeInjectionFile(project, rom, guard.path);
+  if (!installed || !matchesRuntimeFingerprint(installed, guardFingerprint(version))) {
+    stageCodeInjectionDll(project, guard.filename, bytes, "patches", rom.data);
+  }
+}
+
+export function canReleaseBattleLogSaveGuard(project: ProjectState): boolean {
+  const version = project.session.baseVersion as SupportedBattleLogVersion;
+  const path = battleLogSaveGuard(version).path;
+  const rom = project.originalRomBytes ? new NintendoDSRom(project.originalRomBytes, { fileData: "view" }) : undefined;
+  const bytes = readCodeInjectionFile(project, rom, path);
+  if (!bytes) return !listCodeInjectionDlls(project).some(module => module.path.toLowerCase() === path.toLowerCase());
+  if (canRemoveStagedCodeInjectionDll(project, path)) return true;
+  return matchesRuntimeFingerprint(bytes, guardFingerprint(version)) && !codeInjectionRemovalBlocker(project, rom, [path]);
+}
+
+export function releaseBattleLogSaveGuard(project: ProjectState): void {
+  if (!canReleaseBattleLogSaveGuard(project)) throw new Error("The installed save guard could not be verified for removal.");
+  const version = project.session.baseVersion as SupportedBattleLogVersion;
+  const rom = project.originalRomBytes ? new NintendoDSRom(project.originalRomBytes, { fileData: "view" }) : undefined;
+  const path = battleLogSaveGuard(version).path;
+  const base = rom?.arm9RamAddress ?? GEN5_ARM9_RAM_ADDRESS;
+  const original = project.arm9.length || !rom ? project.arm9 : decompressCode(rom.arm9);
+  let arm9 = restoreBattleLogWifiListSync(original, base, version);
+  if (isGeonetDisabled(project)) arm9 = patchBattleLogGeonet(arm9, base, version, true);
+  if (canRemoveStagedCodeInjectionDll(project, path)) removeStagedCodeInjectionDll(project, path);
+  else if (readCodeInjectionFile(project, rom, path)) removeOwnedCodeInjectionFiles(project, [path], rom);
+  project.arm9 = arm9;
+  project.arm9Dirty = true;
+}
+
+function disableRetailWifiSaveWrites(project: ProjectState, rom: NintendoDSRom, version: SupportedBattleLogVersion): void {
   const arm9 = project.arm9.length > 0 ? project.arm9 : decompressCode(rom.arm9);
-  project.arm9 = patchBattleLogWifiListSync(arm9, rom.arm9RamAddress, version);
+  const withoutShadow = patchBattleLogWifiListSync(arm9, rom.arm9RamAddress, version);
+  const guarded = patchBattleLogGeonet(withoutShadow, rom.arm9RamAddress, version);
+  if (bytesEqual(arm9, guarded)) return;
+  project.arm9 = guarded;
   project.arm9Dirty = true;
 }
 
@@ -614,14 +688,14 @@ function isWifiListSyncDisabled(project: ProjectState, version: SupportedBattleL
   let arm9RamAddress = GEN5_ARM9_RAM_ADDRESS;
   try {
     if (project.originalRomBytes) {
-      const rom = new NintendoDSRom(project.originalRomBytes);
+      const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
       arm9RamAddress = rom.arm9RamAddress;
       if (arm9.length === 0) arm9 = decompressCode(rom.arm9);
     }
     if (arm9.length === 0) return false;
-    const layout = BATTLE_LOG_LAYOUTS[version];
-    const offset = layout.wifiAddress - arm9RamAddress;
-    const disabled = hexToBytes(layout.wifiDisabledHex);
+    const shadow = battleLogSaveGuard(version).shadow;
+    const offset = shadow.address - arm9RamAddress;
+    const disabled = hexToBytes(shadow.disabledHex);
     return offset >= 0
       && offset + disabled.length <= arm9.length
       && bytesEqual(arm9.subarray(offset, offset + disabled.length), disabled);
@@ -637,9 +711,10 @@ export function patchBattleLogWifiListSync(
 ): Uint8Array {
   const output = arm9.slice();
   const layout = BATTLE_LOG_LAYOUTS[version];
-  const offset = layout.wifiAddress - arm9RamAddress;
-  const original = hexToBytes(layout.wifiOriginalHex);
-  const disabled = hexToBytes(layout.wifiDisabledHex);
+  const shadow = battleLogSaveGuard(version).shadow;
+  const offset = shadow.address - arm9RamAddress;
+  const original = hexToBytes(shadow.expectedHex);
+  const disabled = hexToBytes(shadow.disabledHex);
   if (offset < 0 || offset + original.length > output.length) {
     throw new Error(`The ${layout.displayName} Wi-Fi List copy routine is outside ARM9.`);
   }
@@ -662,9 +737,10 @@ export function restoreBattleLogWifiListSync(
 ): Uint8Array {
   const output = arm9.slice();
   const layout = BATTLE_LOG_LAYOUTS[version];
-  const offset = layout.wifiAddress - arm9RamAddress;
-  const original = hexToBytes(layout.wifiOriginalHex);
-  const disabled = hexToBytes(layout.wifiDisabledHex);
+  const shadow = battleLogSaveGuard(version).shadow;
+  const offset = shadow.address - arm9RamAddress;
+  const original = hexToBytes(shadow.expectedHex);
+  const disabled = hexToBytes(shadow.disabledHex);
   if (offset < 0 || offset + original.length > output.length) {
     throw new Error(`The ${layout.displayName} Wi-Fi List copy routine is outside ARM9.`);
   }
@@ -756,7 +832,7 @@ function hasRomPath(project: ProjectState, path: string): boolean {
   if (project.fileSystem?.additions?.[path]) return true;
   if (!project.originalRomBytes) return false;
   try {
-    const rom = new NintendoDSRom(project.originalRomBytes);
+    const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
     const fileId = rom.filenames.idOf(path);
     return fileId !== undefined && Boolean(project.fileSystem?.replacements?.[fileId] ?? rom.files[fileId]);
   } catch {
@@ -792,10 +868,11 @@ function guardFingerprint(version: BattleLogGuardVersion): RuntimeFingerprint {
   return { length: 432, fnv1a: { W2: 0xa855a5c9, B2: 0x7ba8c26d, W: 0x6dc7147c, B: 0xbca020c4 }[version] };
 }
 
-function isCurrentSaveGuard(project: ProjectState): boolean {
+export function isCurrentSaveGuard(project: ProjectState): boolean {
   const version = project.session.baseVersion as BattleLogGuardVersion;
   const bytes = effectiveRomPathBytes(project, battleLogSaveGuard(version).path);
   if (bytes) return matchesRuntimeFingerprint(bytes, guardFingerprint(version));
+  if (project.originalRomBytes) return false;
   return project.codeInjection?.battleLog?.saveGuardVersion === 1
     && listCodeInjectionDlls(project).some((module) => module.path === battleLogSaveGuard(version).path);
 }
@@ -803,7 +880,7 @@ function isCurrentSaveGuard(project: ProjectState): boolean {
 function isGeonetDisabled(project: ProjectState): boolean {
   if (!battleLogLayout(project.session.baseVersion)) return false;
   try {
-    const rom = project.originalRomBytes ? new NintendoDSRom(project.originalRomBytes) : undefined;
+    const rom = project.originalRomBytes ? new NintendoDSRom(project.originalRomBytes, { fileData: "view" }) : undefined;
     const arm9 = project.arm9.length ? project.arm9 : rom ? decompressCode(rom.arm9) : new Uint8Array();
     const daily = battleLogSaveGuard(project.session.baseVersion as BattleLogGuardVersion).daily;
     const offset = daily.address - (rom?.arm9RamAddress ?? GEN5_ARM9_RAM_ADDRESS);
@@ -811,18 +888,11 @@ function isGeonetDisabled(project: ProjectState): boolean {
   } catch { return false; }
 }
 
-function effectiveRomPathBytes(project: ProjectState, path: string): Uint8Array | undefined {
-  const normalized = path.toLowerCase();
-  const additionPath = Object.keys(project.fileSystem?.additions ?? {}).find(
-    (candidate) => candidate.toLowerCase() === normalized,
-  );
-  if (additionPath) return project.fileSystem?.additions?.[additionPath];
-  if (!project.originalRomBytes) return undefined;
+function effectiveRomPathBytes(project: ProjectState, path: string, rom?: NintendoDSRom): Uint8Array | undefined {
   try {
-    const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
-    const fileId = rom.filenames.idOf(path);
-    if (fileId === undefined) return undefined;
-    return project.fileSystem?.replacements?.[fileId] ?? rom.files[fileId];
+    const known = readCodeInjectionFile(project, rom, path);
+    if (known || rom || !project.originalRomBytes) return known;
+    return readCodeInjectionFile(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }), path);
   } catch {
     return undefined;
   }

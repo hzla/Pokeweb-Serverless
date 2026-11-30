@@ -46,7 +46,7 @@ typedef struct {
     u16 firstMessage;
     u16 items[ITEM_COUNT];
 } TrainingConfig;
-__attribute__((used)) const volatile TrainingConfig TrainingItems = {0x52545750, 2, 0, {0}};
+__attribute__((used)) const volatile TrainingConfig TrainingItems = {0x52545750, 3, 0, {0}};
 
 static void *request(void *work) {
     return MEMBER(void *, work, REQUEST_OFFSET);
@@ -60,12 +60,12 @@ static unsigned trainingItem(void *work) {
     return ITEM_COUNT;
 }
 
-// PK5 block B + 0x1b is the unused high byte of the native Hidden/N flags.
-// The three values store a personal-data slot. Leave any unrelated value alone.
+// Logical PK5 byte 0x86, in Block D. The neighboring 0x87 holds Pokéstar fame.
+// Byte 0x43 belongs to the KO counter. Old slot markers there are ambiguous.
 enum { SLOT_FIRST = 0xd5, SLOT_SECOND, SLOT_HIDDEN };
 
 static u8 *slotByte(void *box) {
-    return BoxBlock(box, MEMBER(u32, box, 0), 1) + 0x1b;
+    return BoxBlock(box, MEMBER(u32, box, 0), 3) + 0x1e;
 }
 
 static u8 readSlot(void *box) {

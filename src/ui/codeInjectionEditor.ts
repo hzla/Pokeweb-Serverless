@@ -2540,7 +2540,9 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       renderCodeInjectionEditor(project, root, onDirty);
       const refreshedNote = root.querySelector<HTMLDivElement>("#battle-log-note");
       if (refreshedNote) {
-        refreshedNote.textContent = "Battle-log DLLs removed and normal Pal Pad/Wi-Fi save handling restored. Existing battle-log save records remain untouched.";
+        refreshedNote.textContent = isItemExpansionInstalled(project)
+          ? "Battle Log removed. Item Expansion still protects Pal Pad and Wi-Fi save blocks."
+          : "Battle Log removed. Retail Pal Pad and Wi-Fi save handling restored.";
       }
     } catch (error) {
       uninstallBattleLogButton.disabled = false;

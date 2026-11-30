@@ -6,7 +6,7 @@ import { recordGenericChange } from "./actionChangelog";
 import { installCodeInjectionPatch, uninstallCodeInjectionPatch } from "./codeInjectionInstall";
 import { getRomFileBytes } from "./fileSystemModel";
 import { canRemoveStagedCodeInjectionDll, codeInjectionRemovalBlocker, listCodeInjectionDlls, readCodeInjectionFile, removeOwnedCodeInjectionFiles, stageCodeInjectionDll } from "./pmcModel";
-import { assertOptionRowsCompatible, autorunOptionsTextInstalled, readOptionRowsState, reconcileOptionRows, stageAutorunOptionsText } from "./optionRowsModel";
+import { assertOptionRowsCompatible, autorunOptionsTextInstalled, LEGACY_AUTORUN_CONFIG_BIT, readOptionRowsState, reconcileOptionRows, stageAutorunOptionsText } from "./optionRowsModel";
 import type { ProjectState } from "./projectStore";
 import { parseRpm, type RpmModule } from "./rpm";
 
@@ -16,13 +16,14 @@ import { parseRpm, type RpmModule } from "./rpm";
  * AutorunB/W/B2/W2.dll replaces the field player's grid and rail movement
  * wrappers (one THUMB_BRANCH each in the field overlay) and inverts B there.
  * The in-game Options row (the shared PokewebOptionRows module) stores
- * "Autorun off" in reserved CONFIG bit 12, so existing saves start with
+ * "Autorun off" in reserved CONFIG bit 13, so existing saves start with
  * Autorun on. See runtime/autorun/README.md.
  */
 
 export type AutorunVersion = keyof typeof manifest.games;
 export const AUTORUN_VERSION = manifest.version;
 export const AUTORUN_CONFIG_BIT = manifest.configBit;
+export const AUTORUN_REPEL_CONFLICT = "Update Autorun before using it with C-Gear Repel.";
 
 const DLL_URLS: Record<AutorunVersion, URL> = {
   B: new URL("../assets/codeinjection/AutorunB.dll", import.meta.url),
@@ -58,6 +59,15 @@ export function autorunDllPath(version: AutorunVersion): string {
   return `patches/${manifest.games[version].fileName}`;
 }
 
+export function hasLegacyAutorunConfig(project: ProjectState, rom: NintendoDSRom): boolean {
+  const version = autorunVersion(project);
+  if (!version) return false;
+  const bytes = readCodeInjectionFile(project, rom, autorunDllPath(version));
+  const rpm = bytes && readRpm(bytes);
+  return Boolean(rpm && isAutorunModule(rpm, version) && rpm.metadata.PMCVersion === "1.0.0")
+    || readOptionRowsState(project, rom).autorunBit === LEGACY_AUTORUN_CONFIG_BIT;
+}
+
 export function getAutorunStatus(project: ProjectState): AutorunStatus {
   const version = autorunVersion(project);
   const state: AutorunStatus = { supported: false, installed: false, compatible: false, updateAvailable: false, canUninstall: false, optionsRow: false, sharedWithFollowing: false, message: "" };
@@ -66,7 +76,7 @@ export function getAutorunStatus(project: ProjectState): AutorunStatus {
   const path = autorunDllPath(version);
   const module = listCodeInjectionDlls(project).find((entry) => entry.path.toLowerCase() === path.toLowerCase());
   const rom = openRom(project);
-  const rows = readOptionRowsState(project);
+  const rows = readOptionRowsState(project, rom);
   state.optionsRow = rows.rows.includes("autorun") && autorunOptionsTextInstalled(project);
   state.sharedWithFollowing = rows.rows.includes("following") && rows.rows.includes("autorun");
   if (module) {
@@ -75,15 +85,18 @@ export function getAutorunStatus(project: ProjectState): AutorunStatus {
     const bytes = readCodeInjectionFile(project, rom, module.path);
     const rpm = bytes ? readRpm(bytes) : undefined;
     if (rpm && !isAutorunModule(rpm, version)) return { ...state, message: `${module.fileName} is not a recognized Autorun runtime.` };
+    const profile = manifest.games[version];
+    const hash = bytes && sha256Hex(bytes);
     state.canUninstall = !!bytes && !!rpm && (canRemoveStagedCodeInjectionDll(project, module.path)
-      || sha256Hex(bytes) === manifest.games[version].sha256)
+      || hash === profile.sha256 || hash === profile.previousSha256)
       && !codeInjectionRemovalBlocker(project, rom, [module.path]);
-    state.updateAvailable = (rpm !== undefined && rpm.metadata.PMCVersion !== manifest.version) || !state.optionsRow;
+    state.updateAvailable = (rpm !== undefined && rpm.metadata.PMCVersion !== manifest.version)
+      || !state.optionsRow || rows.autorunBit !== AUTORUN_CONFIG_BIT;
   }
   if (!rom) return { ...state, compatible: state.installed, message: state.installed ? "Autorun is installed." : "Reload the ROM to check Autorun compatibility." };
   try {
     assertCompatible(project, rom, version);
-    if (!state.optionsRow) assertOptionRowsCompatible(project);
+    if (!state.optionsRow || state.updateAvailable) assertOptionRowsCompatible(project);
   } catch (error) {
     return { ...state, message: (error as Error).message };
   }
@@ -108,7 +121,9 @@ export async function stageAutorun(project: ProjectState, options: AutorunInstal
   assertCompatible(project, rom, version);
   const bytes = options.dllOverride ?? await loadBundledDll(version);
   const rpm = readRpm(bytes);
-  if (!rpm || !isAutorunModule(rpm, version)) throw new Error("The Autorun runtime failed its integrity check.");
+  if (!rpm || !isAutorunModule(rpm, version) || rpm.metadata.PMCVersion !== AUTORUN_VERSION) {
+    throw new Error("The Autorun runtime failed its integrity check.");
+  }
   const result = stageCodeInjectionDll(project, manifest.games[version].fileName, bytes, "patches", project.originalRomBytes);
   stageAutorunOptionsText(project, true);
   const rows = await reconcileOptionRows(project, { autorun: true }, { dllOverride: options.rowsDllOverride });

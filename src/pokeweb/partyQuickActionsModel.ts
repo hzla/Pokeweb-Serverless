@@ -9,6 +9,8 @@ import previous12 from "../../runtime/party-quick-actions/previous-0.1.2.json";
 import previous13 from "../../runtime/party-quick-actions/previous-0.1.3.json";
 import previous14 from "../../runtime/party-quick-actions/previous-0.1.4.json";
 import previous15 from "../../runtime/party-quick-actions/previous-0.1.5.json";
+import previous18 from "../../runtime/party-quick-actions/previous-0.1.8.json";
+import previousBw1 from "../../runtime/party-quick-actions/previous-0.1.0-bw1.json";
 import { readU16, readU32, writeU32 } from "../nds/binary";
 import { loadOverlayTable } from "../nds/code";
 import { decompressCode } from "../nds/codeCompression";
@@ -59,7 +61,7 @@ const fieldUrls = { W2: new URL("../assets/codeinjection/PartyQuickActionsFieldW
   B2: new URL("../assets/codeinjection/PartyQuickActionsFieldB2.dll", import.meta.url) };
 const archiveUrl = new URL("../assets/codeinjection/partyQuickActions.narc", import.meta.url);
 const archiveUrls = { B: new URL("../assets/codeinjection/partyQuickActionsB.narc", import.meta.url), W: new URL("../assets/codeinjection/partyQuickActionsW.narc", import.meta.url), B2: archiveUrl, W2: archiveUrl };
-const bundles: Bundle[] = [manifest, previous, previous11, previous12, previous13, previous14, previous15, previous16, previous17, bw1Manifest];
+const bundles: Bundle[] = [manifest, previous, previous11, previous12, previous13, previous14, previous15, previous16, previous17, previous18, previousBw1, bw1Manifest];
 const currentBundle = (version: Version): Bundle => version === "B" || version === "W" ? bw1Manifest : manifest;
 const graphics = (bundle: Bundle, version: Version) => bundle.games[version]?.graphicsFingerprints ?? bundle.graphicsFingerprints ?? [];
 export const getPartyToolbarMaxSaveFlag = (version: string) => version === "B" || version === "W" ? 2911 : PARTY_QUICK_ACTIONS_MAX_SAVE_FLAG;

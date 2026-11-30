@@ -2,7 +2,7 @@
   "B": {
     "fileName": "PokewebTrainingItemsB.dll",
     "size": 2672,
-    "sha256": "7e7d34db048a62e94fb468bda3df671bf88ecfdbc71147e7f582a186d7fc1fc7",
+    "sha256": "7126867481a92dd0f0ffccd7db1983f0d9d095f0882546ad6896220fb8773e8a",
     "targets": [
       {
         "kind": "THUMB_BRANCH_LINK",
@@ -153,15 +153,23 @@
         "bytes": "f8b5051ca2200090"
       }
     ],
-    "legacy": {
-      "size": 2128,
-      "sha256": "1d1885de17d681b08263f94b26c2dfb4c3fdf87fb422109063fe50cd30ab51cb"
-    }
+    "previous": [
+      {
+        "version": 1,
+        "size": 2128,
+        "sha256": "1d1885de17d681b08263f94b26c2dfb4c3fdf87fb422109063fe50cd30ab51cb"
+      },
+      {
+        "version": 2,
+        "size": 2672,
+        "sha256": "7e7d34db048a62e94fb468bda3df671bf88ecfdbc71147e7f582a186d7fc1fc7"
+      }
+    ]
   },
   "W": {
     "fileName": "PokewebTrainingItemsW.dll",
     "size": 2672,
-    "sha256": "1efdf8c2f8ad888bafb4a8cfd97fb0cd440ca036012c331ca573e79bd0d76981",
+    "sha256": "ddf96d5477e4e034029fff68d2630f3644f51ecce1c166534abb5b8591b7eaea",
     "targets": [
       {
         "kind": "THUMB_BRANCH_LINK",
@@ -312,15 +320,23 @@
         "bytes": "f8b5051ca2200090"
       }
     ],
-    "legacy": {
-      "size": 2128,
-      "sha256": "b85fe26d1992bd3c52dcc2f50c15271ee6015da8179a654974a709db50f3c069"
-    }
+    "previous": [
+      {
+        "version": 1,
+        "size": 2128,
+        "sha256": "b85fe26d1992bd3c52dcc2f50c15271ee6015da8179a654974a709db50f3c069"
+      },
+      {
+        "version": 2,
+        "size": 2672,
+        "sha256": "1efdf8c2f8ad888bafb4a8cfd97fb0cd440ca036012c331ca573e79bd0d76981"
+      }
+    ]
   },
   "B2": {
     "fileName": "PokewebTrainingItemsB2.dll",
     "size": 2672,
-    "sha256": "a15b5687b965acb2e3e6740cfd20329a85a7505a5a27264a6cddbf4a13f63640",
+    "sha256": "5a84c4795b993b69de08298b3188e48dbe906462e85ce2ab9d68778d514c05e2",
     "targets": [
       {
         "kind": "THUMB_BRANCH_LINK",
@@ -471,15 +487,23 @@
         "bytes": "f8b5051ca2200090"
       }
     ],
-    "legacy": {
-      "size": 2128,
-      "sha256": "4732284b3b8bc846425dc728cd9ec5f680550f5ec1b0d84c8fe0146ff8b3fb28"
-    }
+    "previous": [
+      {
+        "version": 1,
+        "size": 2128,
+        "sha256": "4732284b3b8bc846425dc728cd9ec5f680550f5ec1b0d84c8fe0146ff8b3fb28"
+      },
+      {
+        "version": 2,
+        "size": 2672,
+        "sha256": "a15b5687b965acb2e3e6740cfd20329a85a7505a5a27264a6cddbf4a13f63640"
+      }
+    ]
   },
   "W2": {
     "fileName": "PokewebTrainingItemsW2.dll",
     "size": 2672,
-    "sha256": "0aac73ebd75ea806eda14dd1c1b65b105024994ec700204d0cd1537e681bf356",
+    "sha256": "43ebddb9e59f4d8b4c1fe19f02f7ee0490b843062695b545a7772129f2b36b70",
     "targets": [
       {
         "kind": "THUMB_BRANCH_LINK",
@@ -630,9 +654,17 @@
         "bytes": "f8b5051ca2200090"
       }
     ],
-    "legacy": {
-      "size": 2128,
-      "sha256": "449cad9c22957cab9bbe1b4f0633e06a289b75189633f49401a5700147966142"
-    }
+    "previous": [
+      {
+        "version": 1,
+        "size": 2128,
+        "sha256": "449cad9c22957cab9bbe1b4f0633e06a289b75189633f49401a5700147966142"
+      },
+      {
+        "version": 2,
+        "size": 2672,
+        "sha256": "0aac73ebd75ea806eda14dd1c1b65b105024994ec700204d0cd1537e681bf356"
+      }
+    ]
   }
 }

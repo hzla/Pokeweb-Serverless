@@ -8,11 +8,11 @@
  * the Options row on, B is inverted there: moving runs, holding B walks.
  * Nothing else reads the adjusted keys.
  *
- * The Options row stores "Autorun off" in reserved CONFIG bit 12 (bit 11 is
- * Following Pokemon's), so every existing save starts with Autorun on. */
+ * The Options row stores "Autorun off" in a reserved CONFIG bit, so a save
+ * without an Autorun preference starts with Autorun on. */
 
 #define CALL(address, type) ((type)(uintptr_t)(address))
-#define AUTORUN_OFF (1u << 12)
+#define AUTORUN_OFF (1u << AUTORUN_CONFIG_BIT)
 #define KEY_B 2u
 #define MOVE_FLAG_CAN_RUN 1u
 

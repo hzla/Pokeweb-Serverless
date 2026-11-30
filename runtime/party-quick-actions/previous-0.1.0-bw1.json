@@ -1,0 +1,198 @@
+{
+  "version": "0.1.0-bw1",
+  "archivePath": "party-tools/ui.narc",
+  "games": {
+    "B": {
+      "idCode": "IRBO",
+      "signatures": [
+        {
+          "label": "PaInit",
+          "module": "91",
+          "address": 35349762,
+          "expectedHex": "00f083f8",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaEnd",
+          "module": "91",
+          "address": 35349822,
+          "expectedHex": "00f06bf9",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaTick",
+          "module": "91",
+          "address": 35350008,
+          "expectedHex": "00f07af9",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaIdle",
+          "module": "91",
+          "address": 35357684,
+          "expectedHex": "00f04afb",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaPrompt",
+          "module": "91",
+          "address": 35355654,
+          "expectedHex": "03f0effd",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaSubtract",
+          "module": "91",
+          "address": 35356136,
+          "expectedHex": "02f042fc",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaRequest",
+          "module": "10",
+          "address": 35066580,
+          "expectedHex": "950a1602",
+          "patchSize": 4,
+          "patchType": "FULL_COPY"
+        },
+        {
+          "label": "PaPartyReturn",
+          "module": "10",
+          "address": 35066584,
+          "expectedHex": "890c1602",
+          "patchSize": 4,
+          "patchType": "FULL_COPY"
+        },
+        {
+          "label": "PaEvolutionReturn",
+          "module": "10",
+          "address": 35066824,
+          "expectedHex": "11161602",
+          "patchSize": 4,
+          "patchType": "FULL_COPY"
+        }
+      ],
+      "archiveSha256": "5d8710ce413cea76d05911c5bd9c2d1138c7d88c9665907375a582b5898def4e",
+      "graphicsFingerprints": [
+        "86383c72",
+        "41739f66",
+        "2664f6d5",
+        "4f35b0fc",
+        "92805a9a",
+        "6eeed89c",
+        "6433a22f",
+        "5ef4bcf3",
+        "6d62976b",
+        "87ab0d18",
+        "e755180c",
+        "233a7573"
+      ],
+      "fileName": "PartyQuickActionsB.dll",
+      "sha256": "a79fab75c5eebaad03aa1bb87c681362f30dd8932a0dde79088e3ec391be2b9a",
+      "codeFingerprint": "07325a2c",
+      "bssSize": 508
+    },
+    "W": {
+      "idCode": "IRAO",
+      "signatures": [
+        {
+          "label": "PaInit",
+          "module": "91",
+          "address": 35349794,
+          "expectedHex": "00f083f8",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaEnd",
+          "module": "91",
+          "address": 35349854,
+          "expectedHex": "00f06bf9",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaTick",
+          "module": "91",
+          "address": 35350040,
+          "expectedHex": "00f07af9",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaIdle",
+          "module": "91",
+          "address": 35357716,
+          "expectedHex": "00f04afb",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaPrompt",
+          "module": "91",
+          "address": 35355686,
+          "expectedHex": "03f0effd",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaSubtract",
+          "module": "91",
+          "address": 35356168,
+          "expectedHex": "02f042fc",
+          "patchSize": 4,
+          "patchType": "THUMB_BRANCH_LINK"
+        },
+        {
+          "label": "PaRequest",
+          "module": "10",
+          "address": 35066612,
+          "expectedHex": "b50a1602",
+          "patchSize": 4,
+          "patchType": "FULL_COPY"
+        },
+        {
+          "label": "PaPartyReturn",
+          "module": "10",
+          "address": 35066616,
+          "expectedHex": "a90c1602",
+          "patchSize": 4,
+          "patchType": "FULL_COPY"
+        },
+        {
+          "label": "PaEvolutionReturn",
+          "module": "10",
+          "address": 35066856,
+          "expectedHex": "31161602",
+          "patchSize": 4,
+          "patchType": "FULL_COPY"
+        }
+      ],
+      "archiveSha256": "5d8710ce413cea76d05911c5bd9c2d1138c7d88c9665907375a582b5898def4e",
+      "graphicsFingerprints": [
+        "86383c72",
+        "41739f66",
+        "2664f6d5",
+        "4f35b0fc",
+        "92805a9a",
+        "6eeed89c",
+        "6433a22f",
+        "5ef4bcf3",
+        "6d62976b",
+        "87ab0d18",
+        "e755180c",
+        "233a7573"
+      ],
+      "fileName": "PartyQuickActionsW.dll",
+      "sha256": "68ba0c3e89607ed8fdb0b6110aaddd3be3a2800084a4212f72ea86cf80ad336b",
+      "codeFingerprint": "b1c6ec72",
+      "bssSize": 508
+    }
+  }
+}

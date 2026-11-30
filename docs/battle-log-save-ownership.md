@@ -22,9 +22,10 @@ Neither the history record format nor the individual PK5 counter format changes.
 - All four assets are fetched and fingerprint-checked before staging. Older
   installations, even those missing the legacy copy guard, offer **Update Battle Log**.
 - Reinstall is byte-identical. Export/reload and metadata hydration retain status.
-- Staged uninstall removes the guard with the logger and restores both static
-  guards. It does not edit save files; resuming retail Wi-Fi ownership afterward
-  can overwrite former log data. Built-in DLL removal remains unsupported.
+- Staged uninstall removes the logger. When Item Expansion is active, its shared
+  save guard and ARM9 protections stay installed. When the last feature is
+  removed, retail Wi-Fi and Pal Pad routines resume and can overwrite former
+  log data. Built-in logger DLL removal remains unsupported.
 - New DLLs may renumber optional patch-directory files. Verified retail NitroFS
   IDs remain unchanged; optional files remain reachable by their original paths.
 - This isolates the audited stock users. It is not protection against arbitrary

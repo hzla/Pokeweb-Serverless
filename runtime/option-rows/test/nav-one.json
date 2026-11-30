@@ -7,5 +7,5 @@
  {"keys":"up"},{"keys":"up"},{"wait":10},{"capture":"07-back-to-row"},
  {"keys":"up"},{"wait":10},{"capture":"08-row4"},
  {"keys":"down"},{"keys":"down"},{"wait":10},{"capture":"09-confirm-again"},
- {"keys":"a"},{"wait":200},{"capture":"10-after-confirm"},
+ {"keys":"a"},{"wait":200},{"capture":"10-after-confirm"},{"keys":"b"},{"wait":100},
  {"keys":"right","frames":24},{"wait":20},{"dump":"ARUN"},{"capture":"11-field"}]

@@ -10,29 +10,30 @@ export const BOUNDLESS_BLACK_GAME_CODE = "IMWE";
 // The later shop members carry a terminator and custom prices.
 export const BOUNDLESS_BLACK_STANDARD_MART_COUNT = 80;
 
-const ARM9_SHA256 = "0878e956b9653719c84bd3345155e50145e9427b441e93538248f8fcba4d8bb6";
-const ARM9_DECOMPRESSED_SIZE = 0xc36dc;
-const ARM9_DECOMPRESSED_SHA256 = "dd882dae707ffe38663ca2826536292be8ed7e6d80f5a091c92142dcb6d1f03b";
+// Boundless Black 2 v1.0.6.
+const ARM9_SHA256 = "5ec34d9a9b99c290e1778e353d980d600c2a83ec91c55427a55c0e8b693dfa87";
+const ARM9_DECOMPRESSED_SIZE = 0xc3744;
+const ARM9_DECOMPRESSED_SHA256 = "29b5f25f16371b320b18d91dbded5a4fecb6cbcd156cd236237506c256925587";
 export const BOUNDLESS_ARM9 = {
   base: 0x02004000,
   params: 0xfb0,
-  autoload: 0xc367c,
-  nativeRowsSize: ARM9_DECOMPRESSED_SIZE - 0xc367c,
+  autoload: 0xc36e4,
+  nativeRowsSize: ARM9_DECOMPRESSED_SIZE - 0xc36e4,
   arenaLow: 0x773f0,
 };
 const { base: ARM9_BASE, params: MODULE_PARAMS, autoload: AUTOLOAD_TABLE, nativeRowsSize, arenaLow: ARENA_LO_LITERAL } = BOUNDLESS_ARM9;
 export const BOUNDLESS_BLACK_PATCHES = {
-  gear: { start: 0x0221f140, limit: 0x02221c80, path: "quick-actions/ui.narc" },
+  gear: { start: 0x0221f1c0, limit: 0x02221c80, path: "quick-actions/ui.narc" },
   party: { start: 0x02232080, limit: 0x02234100, path: "party-tools/ui.narc" },
 } as const;
 export type BoundlessBlackPatch = keyof typeof BOUNDLESS_BLACK_PATCHES;
 const ORIGINAL_CGEAR_CALLBACKS = [
-  [0xb1a18, 0x02198525], [0xb1af8, 0x0219858d],
-  [0xb1a1c, 0x0219861d], [0xb1afc, 0x0219861d],
-  [0xb1a24, 0x02198675], [0xb1b04, 0x02198675],
-  [0xb1a28, 0x021985fd], [0xb1b08, 0x021985fd],
+  [0xb1a20, 0x02198525], [0xb1b00, 0x0219858d],
+  [0xb1a24, 0x0219861d], [0xb1b04, 0x0219861d],
+  [0xb1a2c, 0x02198675], [0xb1b0c, 0x02198675],
+  [0xb1a30, 0x021985fd], [0xb1b10, 0x021985fd],
 ] as const;
-const TYPE_CHART_OFFSET = 0xadcb2;
+const TYPE_CHART_OFFSET = 0xadcb6;
 const EXPANDED_ABILITY_MARKER = 0x013242;
 const ABILITY_FIELDS = ["ability_1", "ability_2", "ability_3"] as const;
 
@@ -53,7 +54,7 @@ export function readBoundlessBlackArm9(rom: NintendoDSRom): Uint8Array | undefin
     const patched = readBoundlessBlackQuickActions(rom);
     if (patched) return patched;
   }
-  throw new Error("This Boundless Black build has an unrecognized native layout.");
+  throw new Error("This Boundless Black build is unsupported. Load Boundless Black 2 v1.0.6.");
 }
 
 function readBoundlessBlackQuickActions(rom: NintendoDSRom): Uint8Array | undefined {
@@ -124,7 +125,7 @@ export function boundlessBlackTypeChart(arm9: Uint8Array): NarcStore {
 
 export function boundlessBlackNationalNumber(arm9: Uint8Array, species: number): number {
   // The native table includes flags in its high two bits.
-  return species >= 710 && species <= 1085 ? readU16(arm9, 0xa3dd2 + (species - 710) * 2) & 0x3fff : species;
+  return species >= 710 && species <= 1085 ? readU16(arm9, 0xa3dd6 + (species - 710) * 2) & 0x3fff : species;
 }
 
 export function unpackBoundlessBlackPersonal(raw: RawRecord): void {

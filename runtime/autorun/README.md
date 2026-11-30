@@ -21,9 +21,13 @@ before calling the original target. The grid controller already passes
 `MOVE_FLAG_CAN_RUN` (Running Shoes flag `0x963`); the rail wrapper checks the
 shoes itself. Nothing else reads the adjusted keys.
 
-"Autorun off" is reserved CONFIG bit 12 (bits 11–15 are unused in both games;
-Following Pokémon uses bit 11). The row is drawn by the shared Options rows
-module, see `runtime/option-rows/README.md`.
+"Autorun off" uses reserved CONFIG bit 13. Following Pokémon uses bit 11 and
+retail BW2 C-Gear Repel uses bit 12. The shared Options rows module writes the
+Autorun bit.
+
+Use **Update Autorun** on older installations before combining them with
+retail BW2 C-Gear Repel. Older versions shared bit 12, so the update leaves that
+bit intact. If you previously turned Autorun off, set it again in Options.
 
 `games.json` holds the hook sites, their retail bytes and the native
 bindings (taken from the pokebw2 and aletheia decomps and checked against the

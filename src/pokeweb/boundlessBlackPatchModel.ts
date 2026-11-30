@@ -9,45 +9,9 @@ import type { ProjectState } from "./projectStore";
 
 type Edit = [module: "arm9" | number, offset: number, original: number, replacement: number];
 
-// Released Party payload hashes and their exact overlay writes, for upgrades.
-const LEGACY_PARTY_EDITS: Record<string, Edit[]> = {
-  "921b3fa47d0131e37da690dc0fd148fdde6895cd9339a24f4dc7b6bb00f3d67e": [
-    [12, 46138, 4197185241, 4272681174],
-    [165, 62, 4171493376, 4166906010],
-    [165, 112, 4187680768, 4167233689],
-    [165, 372, 4186763264, 4218613913],
-    [165, 1280, 4261605377, 4199084185],
-    [165, 6158, 4212649988, 4269666455],
-    [165, 6656, 4179816451, 4173394071],
-    [12, 116708, 34978253, 35858241],
-    [12, 116972, 34980773, 35858269],
-  ],
-  "a8acd103b63cfe495923d9e081f728725de66adfdaf443e4bc567e43286c1ead": [
-    [12, 46138, 4197185241, 4278448342],
-    [165, 62, 4171493376, 4291948697],
-    [165, 112, 4187680768, 4183224473],
-    [165, 372, 4186763264, 4211142809],
-    [165, 1280, 4261605377, 4190433433],
-    [165, 6158, 4212649988, 4263506071],
-    [165, 6656, 4179816451, 4182044823],
-    [165, 17446, 4228247552, 4229951636],
-    [12, 116708, 34978253, 35858677],
-    [12, 116972, 34980773, 35858705],
-  ],
-};
-
-function legacyPartyEdits(code: Uint8Array | undefined): Edit[] | undefined {
-  return code && LEGACY_PARTY_EDITS[sha256Hex(code)];
-}
-
-export function canUpdateBoundlessBlackParty(code: Uint8Array | undefined): boolean {
-  return legacyPartyEdits(code) !== undefined;
-}
-
 export function setBoundlessBlackPatch(project: ProjectState, id: BoundlessBlackPatch, queued: boolean): void {
   if (project.session.romProfile !== "boundlessBlack") throw new Error("Load a supported Boundless Black ROM.");
-  const installed = boundlessBlackPatchRows(project.arm9)?.get(id);
-  if (installed && (id !== "party" || !canUpdateBoundlessBlackParty(installed.code))) return;
+  if (boundlessBlackPatchRows(project.arm9)?.has(id)) return;
   const pending = new Set(project.session.pendingBoundlessBlackPatches ?? []);
   if (queued) pending.add(id);
   else pending.delete(id);
@@ -68,8 +32,7 @@ export async function prepareBoundlessBlackPatches(
 ) {
   const installed = boundlessBlackPatchRows(arm9);
   if (!installed) throw new Error("Unrecognized Boundless Black ARM9 autoload table.");
-  const legacyParty = legacyPartyEdits(installed.get("party")?.code);
-  const requested = [...new Set(pending)].filter((id) => !installed.has(id) || (id === "party" && legacyParty));
+  const requested = [...new Set(pending)].filter((id) => !installed.has(id));
   if (!requested.length) return undefined;
   const [{ default: bundle }, { originalGraphics, packNativeGraphics, spriteBudget }, { NARC, replaceNarcMembers }] =
     await Promise.all([
@@ -84,9 +47,7 @@ export async function prepareBoundlessBlackPatches(
   const files = new Map<number, Uint8Array>();
   const additions = new Map<string, Uint8Array>();
   const edits = requested.flatMap((id) => bundle.patches[id].edits);
-  const installedEdits = [...installed.keys()].flatMap((id) =>
-    id === "party" && legacyParty ? legacyParty : bundle.patches[id].edits,
-  );
+  const installedEdits = [...installed.keys()].flatMap((id) => bundle.patches[id].edits);
   const modules = new Set(edits.flatMap(([module]) => module === "arm9" ? [] : [module]));
   for (const module of modules) {
     const reference = bundle.overlays[module];
@@ -129,7 +90,7 @@ export async function prepareBoundlessBlackPatches(
   for (const id of requested) {
     const recipe = bundle.patches[id];
     payloads.set(id, { code: decode(recipe.code), bss: recipe.bss });
-    if (!installed.has(id)) additions.set(BOUNDLESS_BLACK_PATCHES[id].path, decode(recipe.archive));
+    additions.set(BOUNDLESS_BLACK_PATCHES[id].path, decode(recipe.archive));
   }
   const table = autoload + [...payloads.values()].reduce((sum, payload) => sum + payload.code.length, 0);
   const expanded = new Uint8Array(table + nativeRowsSize + payloads.size * 16);

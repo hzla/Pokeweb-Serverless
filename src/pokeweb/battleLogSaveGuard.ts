@@ -10,6 +10,7 @@ const urls = {
 export function battleLogSaveGuard(version: BattleLogGuardVersion) {
   const bw2 = version.endsWith("2");
   const filename = `BattleLogSaveGuard${version}.dll`;
+  const shadowTail = "024b1847c046c4070000" + { B: "442d0802", W: "5c2d0802", B2: "20890702", W2: "4c890702" }[version];
   return {
     filename, path: `patches/${filename}`, url: urls[version],
     // One lazily allocated root-application-heap buffer; no extra flash writes.
@@ -28,6 +29,12 @@ export function battleLogSaveGuard(version: BattleLogGuardVersion) {
         address: bw2 ? 0x0200a5e4 : 0x02009ec8,
         expectedHex: bw2 ? "014b1f211847c04649740002" : "014b1f211847c046cd710002" },
     ],
+    shadow: {
+      label: "Pal Pad save-shadow guard", overlayId: 0,
+      address: bw2 ? 0x02009f0c : 0x020097f0,
+      expectedHex: "014a" + shadowTail,
+      disabledHex: "7047" + shadowTail,
+    },
     daily: {
       label: "Disable daily Geonet rewrite", overlayId: 0,
       address: bw2 ? 0x02009c48 : 0x0200952c,

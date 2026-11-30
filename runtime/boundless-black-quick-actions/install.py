@@ -24,18 +24,19 @@ RUNTIME = Path(__file__).resolve().parents[1]
 ASSETS = RUNTIME.parent / "src/assets/codeinjection"
 ARM9_BASE = 0x02004000
 MODULE_PARAMS = 0xFB0
-AUTOLOAD_TABLE = 0xC367C
-GEAR_START = 0x0221F140
+AUTOLOAD_TABLE = 0xC36E4
+# Align the injection after the enlarged native autoload payload.
+GEAR_START = 0x0221F1C0
 GEAR_END = 0x02221C80
 PARTY_START = 0x02232080
 PARTY_END = 0x02234100
 ARENA_LO_LITERAL = 0x773F0
-ARM9_HASH = "0878e956b9653719c84bd3345155e50145e9427b441e93538248f8fcba4d8bb6"
+ARM9_HASH = "5ec34d9a9b99c290e1778e353d980d600c2a83ec91c55427a55c0e8b693dfa87"
 OVERLAY_HASHES = {
-    12: "70a27fda7038358be03b95382ec613eb6f43d97cae26cf544ae2465f223f1e26",
-    36: "1426ce904c0810edb46aa14b214704afd2ef7ce1de2d78b7f1b5c3c60897474f",
+    12: "1bc3025fcc751b972ec8eb0bdf8d71ee2f317127af1d1cc6236fd7e59a58baec",
+    36: "fbd51a8c14bdf60d8b9727482ea5184fa9301cfe6f2dee0cdc7214906edfccb0",
     79: "973f65187b3c9f60dff0df31fd96dfcee1baaeb57b510df0c22f3fddfd7d7ad2",
-    165: "1a05c5ddef4403abe67eff869de389149cc19eadbfffe03e187452385a82ad67",
+    165: "12291bf6e08ac6d11d25874ec13e096361e0278058eed3b43d6ce9ff17365cdd",
 }
 GEAR_CALLS = {
     "QaInput", "QaButtonHit", "QaGearUnit", "QaGearEnd", "QaRepelStep", "QaRepelDepleted",
@@ -46,10 +47,10 @@ GEAR_WORDS = {
 BOUNDLESS_REPEL_HOOK = 0x01FFFCC4
 # Boundless dispatches through its own copies of both powered C-Gear rows.
 GEAR_CALLBACKS = [
-    ("QaCGearInit", 0xB1A18, 0x02198525), ("QaCGearResumeInit", 0xB1AF8, 0x0219858D),
-    ("QaCGearUpdate", 0xB1A1C, 0x0219861D), ("QaCGearUpdate", 0xB1AFC, 0x0219861D),
-    ("QaCGearEvent", 0xB1A24, 0x02198675), ("QaCGearEvent", 0xB1B04, 0x02198675),
-    ("QaCGearExit", 0xB1A28, 0x021985FD), ("QaCGearExit", 0xB1B08, 0x021985FD),
+    ("QaCGearInit", 0xB1A20, 0x02198525), ("QaCGearResumeInit", 0xB1B00, 0x0219858D),
+    ("QaCGearUpdate", 0xB1A24, 0x0219861D), ("QaCGearUpdate", 0xB1B04, 0x0219861D),
+    ("QaCGearEvent", 0xB1A2C, 0x02198675), ("QaCGearEvent", 0xB1B0C, 0x02198675),
+    ("QaCGearExit", 0xB1A30, 0x021985FD), ("QaCGearExit", 0xB1B10, 0x021985FD),
 ]
 
 
@@ -156,7 +157,8 @@ def build_arm9(arm9, overlays, directory, compiler, recipes=None):
     (directory / "pc.generated.h").write_text(
         "#pragma once\nconstexpr u32 PC_SCRIPT_SIZE = 1632, PC_SCRIPT_HASH = 0x71419fa9;\n"
     )
-    party_calls = [(name, module, site - 64, target - (64 if target >= 0x2150000 else 44))
+    party_calls = [(name, module, site - 64, 0x022003AC if name == "PaSubtract" else
+                    target - (64 if target >= 0x2150000 else 44))
                    for name, module, site, target in party["CALLS"]]
     party_calls.append(("PaCandyRemaining", 165, 0x0219DE26, 0x0219E634))
     party_words = [(name, 12, site - 64, expected - 64) for name, site, expected in party["WORDS"]]
@@ -176,6 +178,10 @@ def build_arm9(arm9, overlays, directory, compiler, recipes=None):
     table = arm9[AUTOLOAD_TABLE:]
     require(len(table) == 6 * 16 and word(arm9, MODULE_PARAMS) == ARM9_BASE + AUTOLOAD_TABLE
             and word(arm9, ARENA_LO_LITERAL) == PARTY_START, "Unexpected ARM9 memory map.")
+    for name, start, limit in [("C-Gear", GEAR_START, GEAR_END), ("Party", PARTY_START, PARTY_END)]:
+        require(all(dest + size + bss <= start or dest >= limit
+                    for dest, size, _, bss in struct.iter_unpack("<4I", table)),
+                f"The {name} payload overlaps a native ARM9 segment.")
     code = bytearray(arm9[:AUTOLOAD_TABLE])
     rows = bytearray(table)
     for name, source, extra, calls, words, stubs, start, limit in [
@@ -309,7 +315,7 @@ def install(source, output, compiler, web_bundle=False):
         put(packed_arm9, MODULE_PARAMS + 0x14, ARM9_BASE + len(packed_arm9))
         require(decompress(packed_arm9) == arm9, "Could not repack ARM9 losslessly.")
 
-        cursor = max(word(header, 0x80), arm9_at + arm9_size,
+        cursor = max(word(header, 0x80), word(rom, 0x210), arm9_at + arm9_size,
                      *(end for _, end in struct.iter_unpack("<2I", fat)))
         original_end = cursor
         writes = []

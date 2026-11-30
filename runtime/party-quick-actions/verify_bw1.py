@@ -22,7 +22,7 @@ def crypt(data,key):
 def record(order,encrypted,egg=False,hp=10):
  logical=bytearray((i*37+11)&255 for i in range(128))
  struct.pack_into('<H',logical,0,25);struct.pack_into('<I',logical,8,8000)
- struct.pack_into('<4H',logical,32,1,2,3,4);struct.pack_into('<I',logical,48,(1<<30)if egg else 0)
+ struct.pack_into('<4H',logical,32,33,39,55,0);logical[40:48]=bytes([0,1,3,0,3,1,0,0]);struct.pack_into('<I',logical,48,(1<<30)if egg else 0)
  logical[55]=logical[56]=0;logical[59]=30;logical[86]=0
  nickname='Aster'.encode('utf-16-le')+b'\xff\xff'*6;logical[64:86]=nickname
  payload=bytearray(128)
@@ -38,11 +38,13 @@ def record(order,encrypted,egg=False,hp=10):
 def native_checks(game):
  rom=ndspy.rom.NintendoDSRom.fromFile(str(WS/'cleanblack.nds'if game=='B'else Path.home()/'Downloads/cleanroms/cleanwhite.nds'))
  arm=bytes(ndspy.codeCompression.decompress(rom.arm9));personal=ndspy.narc.NARC(rom.getFileByName('a/0/1/6'));experience=ndspy.narc.NARC(rom.getFileByName('a/0/1/7'))
+ moves=ndspy.narc.NARC(rom.getFileByName('a/0/2/1'))
+ archives={16:personal,17:experience,21:moves}
  index=0 if game=='B'else 1
  for order in range(32):
   for encrypted in (False,True):
    h=Harness(game);h.instructionLimit=1000000;h.u.mem_write(rom.arm9RamAddress,arm)
-   for reference in [0x201cd24,0x201cd48]:h.functions.pop(BINDINGS[reference][index]&~1)
+   for reference in [0x201cd24,0x201cd48,0x201d1f4]:h.functions.pop(BINDINGS[reference][index]&~1)
    h.functions.pop(BINDINGS[0x201d5e0][index]&~1)
    # Only the archive boundary is instrumented: the retail threshold routine
    # and growth table execute, using this ROM's Pikachu growth classification.
@@ -51,8 +53,8 @@ def native_checks(game):
     return personal.files[25][21]
    h.functions[0x2019c90 if game=='B'else 0x2019cac]=growth
    def load_exp(args):
-    assert args[1] in (16,17),args
-    archive=personal if args[1]==16 else experience
+    assert args[1] in archives,args
+    archive=archives[args[1]]
     assert args[2]<len(archive.files),args
     h.u.mem_write(args[0],bytes(archive.files[args[2]]))
    h.functions[0x2048f4c if game=='B'else 0x2048f64]=load_exp
@@ -69,14 +71,17 @@ def native_checks(game):
    assert h.call('_Z3getPvj',MON,8)==9260 and h.printed[-1]=="Aster's xp was edged!"
    h.frame();h.frame(None,1,1);h.frame();h.frame((33,180));h.frame(None,1,1)
    assert h.call('_Z3getPvj',MON,160)==20
-   assert h.call('_Z3getPvj',MON+220,160)==0 and h.call('_Z3getPvj',MON+440,160)==10
+   assert h.call('_Z3getPvj',MON+220,160)==20 and h.call('_Z3getPvj',MON+440,160)==10
+   for member in (0,1):
+    assert [h.call('_Z3getPvj',MON+member*220,f) for f in range(58,62)]==[56,36,25,0]
+   assert [h.call('_Z3getPvj',MON+440,f) for f in range(58,62)]==[0,1,3,0]
    # Check the encrypted stored body and counter sentinels after XP writes.
    raw=bytes(h.u.mem_read(MON,220));payload=bytearray(raw[8:136])
    if not(struct.unpack_from('<H',raw,4)[0]&2):crypt(payload,struct.unpack_from('<H',raw,6)[0])
    assert payload[ORDERS[order][1]*32+27]==30 and payload[ORDERS[order][2]*32+22]==0
    if encrypted:assert sum(struct.unpack('<64H',payload))&65535==struct.unpack_from('<H',raw,6)[0]
    h.call('PaEnd',0x2200000);assert not h.owned
- print(game,'retail PK5 access/writes, HP/status/EXP/nickname, fainted/Egg healing, encrypted checksums and companion counter bytes passed for all 32 block orders and both storage states')
+ print(game,'retail PK5 access/writes, HP/status/EXP/nickname, fainted revival, native PP restoration and Egg protection, encrypted checksums and companion counter bytes passed for all 32 block orders and both storage states')
 
 def candy_checks(game):
  rom=ndspy.rom.NintendoDSRom.fromFile(str(WS/'cleanblack.nds'if game=='B'else Path.home()/'Downloads/cleanroms/cleanwhite.nds'))

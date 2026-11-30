@@ -48,6 +48,13 @@
     {
       "label": "Native API",
       "module": "ARM9",
+      "address": 33653172,
+      "expectedHex": "004b1847bd810102f8b5051cfff70afe00240090271c211c281c36313a1cfff7",
+      "patchSize": 0
+    },
+    {
+      "label": "Native API",
+      "module": "ARM9",
       "address": 33654176,
       "expectedHex": "10b5141c172201f081fb211c01f008fb10bd0000004b1847bd85010208b57021",
       "patchSize": 0
@@ -638,6 +645,13 @@
       "expectedHex": "70b5051c0c1c161c00f062ff012804d1281c211c321c01f057fa281c00f086ff"
     },
     {
+      "reference": "0x201d1f4",
+      "entry": 33653173,
+      "mode": "Thumb",
+      "module": "ARM9",
+      "expectedHex": "004b1847bd810102f8b5051cfff70afe00240090271c211c281c36313a1cfff7"
+    },
+    {
       "reference": "0x201d5e0",
       "entry": 33654177,
       "mode": "Thumb",
@@ -1178,7 +1192,7 @@
     "233a7573"
   ],
   "fileName": "PartyQuickActionsW.dll",
-  "sha256": "68ba0c3e89607ed8fdb0b6110aaddd3be3a2800084a4212f72ea86cf80ad336b",
-  "codeFingerprint": "b1c6ec72",
+  "sha256": "8828cd89e282c1baf1dd1964b3f30525954c288938f2f622390171d5600f999c",
+  "codeFingerprint": "4f7b6d95",
   "bssSize": 508
 }

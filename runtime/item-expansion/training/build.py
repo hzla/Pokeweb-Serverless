@@ -12,13 +12,22 @@ sys.path.insert(0, str(EXPANSION))
 from build import WORKSPACE, REPO, Symbols, compile_unit, describe, hook_name, link_dll
 from build_bw1 import Inputs, bw1
 
-# Shipped v1 artifacts accepted by the in-place updater.
-LEGACY = {
-    "B": {"size": 2128, "sha256": "1d1885de17d681b08263f94b26c2dfb4c3fdf87fb422109063fe50cd30ab51cb"},
-    "W": {"size": 2128, "sha256": "b85fe26d1992bd3c52dcc2f50c15271ee6015da8179a654974a709db50f3c069"},
-    "B2": {"size": 2128, "sha256": "4732284b3b8bc846425dc728cd9ec5f680550f5ec1b0d84c8fe0146ff8b3fb28"},
-    "W2": {"size": 2128, "sha256": "449cad9c22957cab9bbe1b4f0633e06a289b75189633f49401a5700147966142"},
+# Shipped artifacts recognized for in-place updates.
+PREVIOUS = {
+    1: {
+        "B": "1d1885de17d681b08263f94b26c2dfb4c3fdf87fb422109063fe50cd30ab51cb",
+        "W": "b85fe26d1992bd3c52dcc2f50c15271ee6015da8179a654974a709db50f3c069",
+        "B2": "4732284b3b8bc846425dc728cd9ec5f680550f5ec1b0d84c8fe0146ff8b3fb28",
+        "W2": "449cad9c22957cab9bbe1b4f0633e06a289b75189633f49401a5700147966142",
+    },
+    2: {
+        "B": "7e7d34db048a62e94fb468bda3df671bf88ecfdbc71147e7f582a186d7fc1fc7",
+        "W": "1efdf8c2f8ad888bafb4a8cfd97fb0cd440ca036012c331ca573e79bd0d76981",
+        "B2": "a15b5687b965acb2e3e6740cfd20329a85a7505a5a27264a6cddbf4a13f63640",
+        "W2": "0aac73ebd75ea806eda14dd1c1b65b105024994ec700204d0cd1537e681bf356",
+    },
 }
+PREVIOUS_SIZE = {1: 2128, 2: 2672}
 
 BW1_APIS = {
     "RetailSelect": "POKELIST_ApplySelection",
@@ -136,7 +145,7 @@ def build(game, rom_path, output):
     source = "".join(f"#define {name} {symbol}\n" for name, symbol in symbols.items()) + source
     obj = compile_unit(work, "training", source, [work], [])
     dll, dump = link_dll(work, f"PokewebTrainingItems{game}", [obj], list(symbols.values()), LinkedSymbols(aliases),
-                         [overlay, "ARM9"], game, "2.0.0", [overlay, "ARM9"])
+                         [overlay, "ARM9"], game, "3.0.0", [overlay, "ARM9"])
     result = describe(dll, dump, [], binaries.read)
     if len(result["targets"]) != len(hooks) or any(row["kind"] != "THUMB_BRANCH_LINK" for row in result["targets"]):
         raise ValueError(f"Unexpected relocations: {result['targets']}")
@@ -146,7 +155,10 @@ def build(game, rom_path, output):
         *[{"segment": segment, "address": addr, "bytes": binaries.read(segment, addr, min(8, size)).hex()}
           for segment, (addr, _, _, size) in aliases.values()],
     ]
-    result["legacy"] = LEGACY[game]
+    result["previous"] = [
+        {"version": version, "size": PREVIOUS_SIZE[version], "sha256": hashes[game]}
+        for version, hashes in PREVIOUS.items()
+    ]
     return result, dll
 
 

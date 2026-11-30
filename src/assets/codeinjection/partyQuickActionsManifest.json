@@ -1,12 +1,12 @@
 {
-  "version": "0.1.8",
+  "version": "0.1.9",
   "archivePath": "party-tools/ui.narc",
   "games": {
     "W2": {
       "idCode": "IRDO",
       "fileName": "PartyQuickActionsW2.dll",
-      "sha256": "ee7c2d63c68e2e2540535b948c3822934a326396032bd46911549732a01e1c8c",
-      "codeFingerprint": "d51c8aec",
+      "sha256": "dbc4b41751ff08dcc78788c3ad8e1d41a68dc50ccf40c084b5186c76e8e01b19",
+      "codeFingerprint": "fbc85a60",
       "bssSize": 480,
       "signatures": [
         {
@@ -437,6 +437,13 @@
           "patchSize": 0
         },
         {
+          "label": "Native API",
+          "module": "ARM9",
+          "address": 33673716,
+          "expectedHex": "004b1847fdd10102",
+          "patchSize": 0
+        },
+        {
           "label": "Native palette replacement",
           "module": "ARM9",
           "address": 33865020,
@@ -692,7 +699,7 @@
       "exports": [],
       "field": {
         "fileName": "PartyQuickActionsFieldW2.dll",
-        "sha256": "ab917e802329af52f7b860a924f25b54c5d1b4d117c1678d56bf9e3b2c95f1df",
+        "sha256": "15665cddb4fea733b8b4d2fd08288567edf9f56cb294f71ad2e7b4167d5bf5ea",
         "codeFingerprint": "e71971e8",
         "bssSize": 12,
         "exports": [
@@ -705,8 +712,8 @@
     "B2": {
       "idCode": "IREO",
       "fileName": "PartyQuickActionsB2.dll",
-      "sha256": "563057652590bcbabea2a5a89055ca66bc0f65e1759f123799453a9b2178f8ac",
-      "codeFingerprint": "0d0a0aad",
+      "sha256": "bc444a5d669a5298650b0dc86c0f04fdaf1966c7e8bbc98164d0ec7b77b0961b",
+      "codeFingerprint": "e6a573ea",
       "bssSize": 480,
       "signatures": [
         {
@@ -1137,6 +1144,13 @@
           "patchSize": 0
         },
         {
+          "label": "Native API",
+          "module": "ARM9",
+          "address": 33673672,
+          "expectedHex": "004b1847d1d10102",
+          "patchSize": 0
+        },
+        {
           "label": "Native palette replacement",
           "module": "ARM9",
           "address": 33864976,
@@ -1392,7 +1406,7 @@
       "exports": [],
       "field": {
         "fileName": "PartyQuickActionsFieldB2.dll",
-        "sha256": "2922c97f1cf5f1fb1fc68baaded058fd66df6c2323189df55c0208a5acc135fc",
+        "sha256": "858f9692de306d4d2f3d481df87b9c3dc0cd7ba47764c9bcb6c7dd853c707e63",
         "codeFingerprint": "f974c50d",
         "bssSize": 12,
         "exports": [
