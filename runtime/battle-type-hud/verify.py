@@ -94,6 +94,20 @@ def paint_expected(data,pair,p,t,origin=None):
                 else:color=2
                 setpixel(data,left+x,18+y,color)
         return
+    if ASSETS.get('variant')=='chips':
+        # Dual: first type's chip 4 px right of the second, sharing row 23.
+        positions=[(base+ASSETS['monoDx'],ASSETS['monoTop'],a)] if a==b else [(base+4,15,a),(base,23,b)]
+        width=ASSETS['iconWidth']
+        for kind,(left,top,typ) in enumerate(positions):
+            for y in range(ASSETS['iconHeight']):
+                for x in range(width):
+                    mask=(1<<(width-1))>>x
+                    if not ASSETS['outline'][y]&mask:continue
+                    inside=ASSETS['fill'][y]&mask
+                    white=inside and ASSETS['symbols'][typ][y]&mask
+                    color=1 if white else (4 if kind==0 else 15) if inside else 2
+                    setpixel(data,left+x,top+y,color)
+        return
     positions=[(base+2,17,a)] if a==b else [(base,15,a),(base+5,21,b)]
     for kind,(left,top,typ) in enumerate(positions):
         for y in range(ASSETS['iconHeight']):
@@ -104,13 +118,19 @@ def paint_expected(data,pair,p,t,origin=None):
                 white=inside and ASSETS['symbols'][typ][y]&mask
                 color=1 if white else (4 if kind==0 else 15) if inside else 2
                 setpixel(data,left+x,top+y,color)
+# These styles move the native status label onto the HP tag, so their icons
+# stay painted while a status condition is shown.
+STATUS_ON_HP_TAG=('circular','chips')
+def keeps_icons():return ASSETS.get('variant') in STATUS_ON_HP_TAG
+NATIVE_STATUS_OFFSETS=struct.pack('<4h',-30,8,-38,8)
+MOVED_STATUS_OFFSETS=struct.pack('<4h',-12,8,-20,8)
 def normalized(data): return bytes((2 if v&15 in (4,15) else v&15)|((2 if v>>4 in (4,15) else v>>4)<<4) for v in data)
 def blend(c,t,e):
     return sum((((c>>s)&31)+(((((t>>s)&31)-((c>>s)&31))*e)>>4))<<s for s in (0,5,10))
 
 class Harness:
     def __init__(self,game,module="TypeIcons"):
-        self.game=game;self.profile=json.loads((HERE/f'profile-{game}.json').read_text())
+        self.game=game;self.module=module;self.profile=json.loads((HERE/f'profile-{game}.json').read_text())
         self.c=Uc(UC_ARCH_ARM,UC_MODE_ARM);self.c.ctl_set_cpu_model(UC_CPU_ARM_946)
         for start,size in [(0x02000000,0x1000000),(0x04000000,0x10000),(0x05000000,0x1000),(0x06400000,0x10000)]:self.c.mem_map(start,size)
         _,blobs=load(game)
@@ -220,12 +240,16 @@ class Harness:
     def hpImage(self,p):
         cell=self.get(G+0x40+p*0x84+4)
         return bytes(self.c.mem_read(0x06400000+self.get(cell+0x20),256))
-    def check(self,p,pair,t=0,status=False):
+    def statusOffsets(self):
+        at=self.profile['data']['StatusOffsets']['address']
+        return bytes(self.c.mem_read(at,8))
+    def check(self,p,pair,t=0,status=False,painted=None):
         expected=bytearray(normalized(self.raw[(2 if t==2 else 0,p&1)]));a,b=pair
         origin=None
         if p&1:enemy_header(expected,p)
         elif t==0:origin=player_header(expected)
-        if not status:paint_expected(expected,pair,p,t,origin)
+        if painted is None:painted=not status or keeps_icons()
+        if painted:paint_expected(expected,pair,p,t,origin)
         if p&1 and p in self.caught:caught_ball(expected,False)
         assert self.image(p,t)==expected,(self.game,p,pair,t,status,self.c.mem_read(self.state+360,1)[0])
         assert self.c.mem_read(self.state+360,1)[0]==0,('runtime compatibility failure',self.c.mem_read(self.state+360,1)[0])
@@ -309,7 +333,8 @@ def test(game):
             assert h.hpImage(p)==(h.hpRaw if p&1 else h.hpExpected)
             h.writes.clear();h.invoke('Main',G);assert not h.writes
             h.invoke('Status',G,0,p);h.check(p,pair,2)
-    checks.append('all six native status IDs hide/restore the whole icon area on all six panels')
+    assert h.statusOffsets()==NATIVE_STATUS_OFFSETS
+    checks.append('all six native status IDs hide/restore the whole icon area on all six panels; the status label keeps its native position')
     h.invoke('Release',G)
     for p,pair in [(2,(12,12)),(3,(9,2)),(4,(7,14)),(5,(10,11)),(6,(0,8)),(7,(17,17))]:h.check(p,pair,2,status=True)
     assert all(h.get(h.state+i*60)==0 for i in range(6))

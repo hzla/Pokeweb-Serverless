@@ -1,5 +1,6 @@
 import letters from "../../runtime/battle-type-hud/assets.json";
 import circular from "../../runtime/battle-type-hud/assets-circular.json";
+import chips from "../../runtime/battle-type-hud/assets-chips.json";
 
 export const DEFAULT_TYPE_ICON_BORDER = "#101010";
 export const DEFAULT_BW1_TYPE_ICON_BORDER = "#212121";
@@ -11,16 +12,19 @@ export function typeIconBorderRgb555(color: string): number {
 export function typeIconBorderHex(value: number): string {
   return "#" + [0, 5, 10].map(shift => { const c = (value >>> shift) & 31; return ((c << 3) | (c >>> 2)).toString(16).padStart(2, "0"); }).join("");
 }
-/** The same masks and RGB555 colors used by the native renderer. */
-export function typeIconPreview(variant: "letters" | "circular", borderColor: string): string {
-  const asset = variant === "letters" ? letters : circular;
-  const border = typeIconBorderHex(typeIconBorderRgb555(borderColor));
+/** The same masks and RGB555 colors used by the native renderer. Italic
+ * chips have no configurable outline; they always use the HUD's black. */
+export function typeIconPreview(variant: "letters" | "circular" | "chips", borderColor: string): string {
+  const asset = variant === "letters" ? letters : variant === "circular" ? circular : chips;
+  const width = asset.iconWidth, height = asset.iconHeight, cellW = width + 4, cellH = height + 4;
+  const border = variant === "chips" ? DEFAULT_TYPE_ICON_BORDER : typeIconBorderHex(typeIconBorderRgb555(borderColor));
   const pixels: string[] = [];
-  for (let type = 0; type < 18; ++type) for (let y = 0; y < 11; ++y) for (let x = 0; x < 12; ++x) {
-    const mask = 2048 >>> x;
+  for (let type = 0; type < 18; ++type) for (let y = 0; y < height; ++y) for (let x = 0; x < width; ++x) {
+    const mask = (1 << (width - 1)) >>> x;
     if (!(asset.outline[y]! & mask)) continue;
     const color = !(asset.fill[y]! & mask) ? border : asset.symbols[type]![y]! & mask ? "#f7f7f7" : typeIconBorderHex(asset.rgb555[type]!);
-    pixels.push(`<rect x="${(type % 6) * 16 + x + 2}" y="${Math.floor(type / 6) * 15 + y + 2}" width="1" height="1" fill="${color}"/>`);
+    pixels.push(`<rect x="${(type % 6) * cellW + x + 2}" y="${Math.floor(type / 6) * cellH + y + 2}" width="1" height="1" fill="${color}"/>`);
   }
-  return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="768" height="360" viewBox="0 0 96 45" shape-rendering="crispEdges"><rect width="96" height="45" fill="#303030"/>${pixels.join("")}</svg>`);
+  const w = 6 * cellW, h = 3 * cellH;
+  return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w * 8}" height="${h * 8}" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges"><rect width="${w}" height="${h}" fill="#303030"/>${pixels.join("")}</svg>`);
 }

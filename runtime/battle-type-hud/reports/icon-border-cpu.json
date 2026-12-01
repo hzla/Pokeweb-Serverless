@@ -8,7 +8,7 @@
       "typedPanels": 324,
       "privateBankRestored": true,
       "nativeHudColorsUnchanged": true,
-      "statusHideAndReturn": true,
+      "statusLabel": "hidden and restored",
       "fadeAndReturn": true,
       "stableFramesDoNotWriteGraphics": true,
       "configuredRgb555": 22197,
@@ -22,12 +22,12 @@
       "typedPanels": 324,
       "privateBankRestored": true,
       "nativeHudColorsUnchanged": true,
-      "statusHideAndReturn": true,
+      "statusLabel": "icons and outline stay; label on the HP tag",
       "fadeAndReturn": true,
       "stableFramesDoNotWriteGraphics": true,
       "configuredRgb555": 22197,
       "abiRegistersAndStack": true,
-      "dllSha256": "8c8ce47f7b5ecfcf343267dec45fe6b10dd84322b479fc171dbf35ffe3fb8176"
+      "dllSha256": "ac2654fd5f2ebf9afdee61053ed8663bb9613cdda7ec15dbb35c331444d65280"
     },
     {
       "game": "W2",
@@ -36,7 +36,7 @@
       "typedPanels": 324,
       "privateBankRestored": true,
       "nativeHudColorsUnchanged": true,
-      "statusHideAndReturn": true,
+      "statusLabel": "hidden and restored",
       "fadeAndReturn": true,
       "stableFramesDoNotWriteGraphics": true,
       "configuredRgb555": 22197,
@@ -50,12 +50,12 @@
       "typedPanels": 324,
       "privateBankRestored": true,
       "nativeHudColorsUnchanged": true,
-      "statusHideAndReturn": true,
+      "statusLabel": "icons and outline stay; label on the HP tag",
       "fadeAndReturn": true,
       "stableFramesDoNotWriteGraphics": true,
       "configuredRgb555": 22197,
       "abiRegistersAndStack": true,
-      "dllSha256": "1f1dfcd58bc46babeedbf78dd81315974eb88b81ee6a4f4caa311348c7f56c45"
+      "dllSha256": "21175016b5226cfba2e45f29c00b0a51f837f15125135fbdb9e1e50484e25189"
     },
     {
       "game": "W2",
@@ -64,7 +64,7 @@
       "typedPanels": 324,
       "privateBankRestored": true,
       "nativeHudColorsUnchanged": true,
-      "statusHideAndReturn": true,
+      "statusLabel": "hidden and restored",
       "fadeAndReturn": true,
       "stableFramesDoNotWriteGraphics": true,
       "configuredRgb555": 22197,
@@ -78,12 +78,12 @@
       "typedPanels": 324,
       "privateBankRestored": true,
       "nativeHudColorsUnchanged": true,
-      "statusHideAndReturn": true,
+      "statusLabel": "icons and outline stay; label on the HP tag",
       "fadeAndReturn": true,
       "stableFramesDoNotWriteGraphics": true,
       "configuredRgb555": 22197,
       "abiRegistersAndStack": true,
-      "dllSha256": "9d624f1928d846b5762215411a89175ae98f38ef5e3d174f5d4b821c03b114c2"
+      "dllSha256": "646dce42594cf00c4fdd6fdaf83b5bba1592022a93b0e605b0043dfdfea99a03"
     }
   ],
   "gameplayTested": false

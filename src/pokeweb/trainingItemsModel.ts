@@ -164,11 +164,14 @@ export async function stageTrainingItems(project: ProjectState): Promise<number[
   const installed = existing?.length ? installedConfig(existing, profile) : undefined;
   if (existing?.length && !installed) throw new Error("The installed Training Items runtime is unrecognized.");
   if (installed?.version === RUNTIME_VERSION) return installed.ids;
-  hydrateItemExpansionFromRom(project, rom);
-  const expansion = getItemExpansionStatus(project);
-  if (!expansion.compatible) throw new Error(expansion.message);
-  if (!expansion.installed || !expansion.complete || expansion.updateAvailable) await stageItemExpansion(project);
-  loadCodeInjectionNarcs(project, rom, ["items", "message_texts"]);
+  // Updates reuse the existing item data, dialogue and icons. Only a fresh pack needs Item Expansion staging.
+  if (!installed) {
+    hydrateItemExpansionFromRom(project, rom);
+    const expansion = getItemExpansionStatus(project);
+    if (!expansion.compatible) throw new Error(expansion.message);
+    if (!expansion.installed || !expansion.complete || expansion.updateAvailable) await stageItemExpansion(project);
+    loadCodeInjectionNarcs(project, rom, ["items", "message_texts"]);
+  }
   checkBindings(project, rom, profile);
 
   const [response, iconResponse] = await Promise.all([

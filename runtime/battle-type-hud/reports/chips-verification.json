@@ -1,0 +1,31 @@
+{
+  "compiled_arm_checks": {
+    "B2": [
+      "all 18 hand-drawn 8x7 chip symbols fit the interior of 12-wide chips leaning one pixel per two rows",
+      "the widest chip stack needs 94 of the 144 one-bit checker backups",
+      "all 18 type IDs draw as mono/dual icons in all player and enemy slots",
+      "the native status label moves onto the HP tag; all six statuses keep the icons and preserve the native caught marker",
+      "an unrecognized status label table is never rewritten; icons then step aside for the label",
+      "a native write inside the chips is preserved and every later pixel restores from its own backup bit",
+      "live type changes repaint once; unchanged frames perform no video writes",
+      "teardown restores every panel and marker byte"
+    ],
+    "W2": [
+      "all 18 hand-drawn 8x7 chip symbols fit the interior of 12-wide chips leaning one pixel per two rows",
+      "the widest chip stack needs 94 of the 144 one-bit checker backups",
+      "all 18 type IDs draw as mono/dual icons in all player and enemy slots",
+      "the native status label moves onto the HP tag; all six statuses keep the icons and preserve the native caught marker",
+      "an unrecognized status label table is never rewritten; icons then step aside for the label",
+      "a native write inside the chips is preserved and every later pixel restores from its own backup bit",
+      "live type changes repaint once; unchanged frames perform no video writes",
+      "teardown restores every panel and marker byte"
+    ]
+  },
+  "release_sha256": {
+    "B2": "74706ca6238738318508f6abb6a8bec73cfae6f080fa7368f245d4419b42616f",
+    "W2": "a96d3a276e05bf89a73d35d7ff9a2ae594536d316b32e264dd4fd61d092b8a63"
+  },
+  "writable_state_bytes": 364,
+  "allocation_calls_from_module": 0,
+  "emulator_frames_executed": false
+}

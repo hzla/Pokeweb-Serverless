@@ -4,6 +4,8 @@ import argparse
 import hashlib, json, os, subprocess
 HERE=Path(__file__).resolve().parent
 ROOT=Path(os.environ.get("BTH_WORKSPACE_ROOT",HERE.parents[2] if HERE.parent.name=="runtime" else HERE.parents[1]))
+# Repository root: __FILE__ and any debug info keep only repo-relative paths.
+REPO=HERE.parents[1] if HERE.parent.name=="runtime" else HERE
 TOOLS=Path(os.environ.get('BTH_TOOLCHAIN_BIN',ROOT/'toolchains/arm-gnu-toolchain-14.2.rel1-darwin-arm64-arm-none-eabi/bin'))
 JAR=Path(os.environ.get('BTH_CTRMAP_JAR',ROOT/'White2Upgrade/CTRMap.jar'))
 from rpm_read import read_rpm
@@ -31,8 +33,9 @@ def main():
     reports={}
     modules=(
         ('TypeIcons','battle_type_hud.cpp',364,17,None,'0.3.18'),
-        ('TypeIconsCircular','battle_type_hud.cpp',364,17,'ICON_VARIANT_CIRCULAR','0.3.18-circular'),
+        ('TypeIconsCircular','battle_type_hud.cpp',364,17,'ICON_VARIANT_CIRCULAR','0.3.25-circular'),
         ('TypeIconsSolid','battle_type_hud.cpp',364,17,'ICON_VARIANT_SOLID','0.3.24-solid'),
+        ('TypeIconsChips','battle_type_hud.cpp',364,17,'ICON_VARIANT_CHIPS','0.3.25-chips'),
         ('MoveEffectiveness','move_effectiveness.cpp',24,6,None,'0.4.7'),
     )
     if options.moves:
@@ -45,7 +48,8 @@ def main():
     if options.bw1:
         modules=tuple((module,'battle_type_hud_bw1.cpp',796,hooks,variant,
                        '0.1.3-bw1'+('-circular' if variant=='ICON_VARIANT_CIRCULAR' else '-solid' if variant else '')+'-candidate')
-                      for module,_,_,hooks,variant,_ in modules if module.startswith('TypeIcons'))
+                      for module,_,_,hooks,variant,_ in modules
+                      if module.startswith('TypeIcons') and variant!='ICON_VARIANT_CHIPS')
     if options.bw1_moves or options.bw1_moves_trace:
         assert not options.bw1, 'Select one BW1 component at a time.'
         modules=(('MoveEffectivenessTrace' if options.bw1_moves_trace else 'MoveEffectiveness',
@@ -65,7 +69,8 @@ def main():
         compile_args=[TOOLS/'arm-none-eabi-g++','-std=c++14','-mthumb','-march=armv5t',
             '-mno-thumb-interwork','-mno-long-calls','-Os','-Wall','-Wextra','-Werror',
             '-ffreestanding','-fno-builtin','-fno-jump-tables','-fvisibility=hidden','-fno-exceptions','-fno-rtti','-fstack-usage',
-            '-fno-unwind-tables','-fno-asynchronous-unwind-tables','-DGAME_'+game,
+            '-fno-unwind-tables','-fno-asynchronous-unwind-tables',
+            f'-fmacro-prefix-map={REPO}=.',f'-fdebug-prefix-map={REPO}=.','-DGAME_'+game,
             '-c',HERE/source,'-o',obj]
         if variant_define: compile_args.insert(-4,'-D'+variant_define)
         if redux: compile_args.insert(-4,'-DBATTLE_HUD_REDUX')
@@ -93,7 +98,7 @@ def main():
                 fixed_state_bytes=rpm['bss'],expanded_rpm_bytes=rpm['expanded_size'],
                 retained_rpm_after_internal_fix_bytes=rpm['internal_fixed_size'],
                 rpm_metadata_overhead_bytes=rpm['expanded_size']-len(rpm['code'])-rpm['bss'],
-                icon_constants_bytes=324 if module=='TypeIconsSolid' else 476 if module.startswith('TypeIcons') else 0,
+                icon_constants_bytes=324 if module=='TypeIconsSolid' else 396 if module=='TypeIconsChips' else 476 if module.startswith('TypeIcons') else 0,
                 caught_marker_constants_bytes=0,
                 external_hook_count=len(external),external_modules=[overlay],
                 pmc_module_state_bytes=36,pmc_overlay_list_bytes=8,pmc_extern_list_bytes=8,

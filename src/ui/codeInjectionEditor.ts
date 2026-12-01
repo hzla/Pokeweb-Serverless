@@ -100,7 +100,7 @@ import { abilityExpansionRows, canUseAbilityExpansionInstaller, getAbilityExpans
 import { downloadBytes } from "../pokeweb/fileSystemModel";
 import { getIntroSkipStatus, stageIntroSkip, uninstallIntroSkip } from "../pokeweb/introSkipModel";
 import { TESTING_PATCHES, getTestingPatchStatus, installTestingPatch, uninstallTestingPatch, type TestingPatchId } from "../pokeweb/testingPatchesModel";
-import { getBattleTypeHudStatus, installBattleTypeHud, uninstallBattleTypeHud, getMoveEffectivenessStatus, installMoveEffectiveness, uninstallMoveEffectiveness, DEFAULT_MOVE_HIGHLIGHT_COLORS, moveHighlightRgb555, type MoveHighlightColors, type TypeIconVariant } from "../pokeweb/battleTypeHudModel";
+import { getBattleTypeHudStatus, installBattleTypeHud, uninstallBattleTypeHud, getMoveEffectivenessStatus, installMoveEffectiveness, uninstallMoveEffectiveness, DEFAULT_MOVE_HIGHLIGHT_COLORS, moveHighlightRgb555, typeIconVariantHasBorder, type MoveHighlightColors, type TypeIconVariant } from "../pokeweb/battleTypeHudModel";
 import { getQuickPokeBallStatus, installQuickPokeBall, uninstallQuickPokeBall } from "../pokeweb/quickPokeBallModel";
 import { detectAnimStreamsCompatibility } from "../pokeweb/animStreamsModel";
 import {
@@ -146,7 +146,17 @@ const typeIconBattlePreviews = {
     singles: new URL("../assets/codeinjection/showcase/type-icons-solid-singles.png", import.meta.url).href,
     triples: new URL("../assets/codeinjection/showcase/type-icons-solid-triples.png", import.meta.url).href,
   },
+  chips: {
+    singles: new URL("../assets/codeinjection/showcase/type-icons-chips-singles.png", import.meta.url).href,
+    triples: new URL("../assets/codeinjection/showcase/type-icons-chips-triples.png", import.meta.url).href,
+  },
 };
+const TYPE_ICON_STYLES: readonly (readonly [TypeIconVariant, string, string])[] = [
+  ["letters", "Hexagonal letters", "All 18 lettered hexagonal type icons"],
+  ["circular", "Circular icons", "All 18 circular symbol type icons"],
+  ["solid", "Angular HUD wedges", "Angular dual-type HUD wedge examples"],
+  ["chips", "Italic chips", "All 18 italic chip type icons"],
+];
 const summaryShowcase = [
   [new URL("../assets/codeinjection/showcase/summary-ivs.png", import.meta.url).href, "White 2 Summary IVs with the six stored individual values", 256, 132],
   [new URL("../assets/codeinjection/showcase/summary-evs.png", import.meta.url).href, "White 2 Summary EVs with the six stored effort values", 256, 132],
@@ -339,6 +349,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const nuzlockeStatus = getNuzlockeEncountersStatus(project);
   const summaryStatStatus = getSummaryStatViewerStatus(project);
   const battleHudStatus = getBattleTypeHudStatus(project);
+  const typeIconStyles = TYPE_ICON_STYLES.filter(([variant]) => !battleHudStatus.iconVariants || battleHudStatus.iconVariants.includes(variant));
   const typeIconSettings = pendingTypeIcons.get(project) ?? {
     variant: battleHudStatus.iconVariant ?? "letters",
     borderColor: battleHudStatus.borderColor ?? (project.session.baseRom === "BW" ? DEFAULT_BW1_TYPE_ICON_BORDER : DEFAULT_TYPE_ICON_BORDER),
@@ -396,12 +407,12 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           ${card.id === "battle-hud" ? `<div class="type-icon-variant-picker">
             <div class="code-injection-facts"><div><span>Graphics profile</span><strong>${battleHudStatus.graphicsProfile === "redux" ? "Redux" : "Original"}</strong></div></div>
             <div class="type-icon-variant-previews" role="group" aria-label="Type icon style">
-              ${([['letters', 'Hexagonal letters'], ['circular', 'Circular icons'], ['solid', 'Angular HUD wedges']] as const).map(([variant, label]) => `<button type="button" class="type-icon-variant-preview ${typeIconSettings.variant === variant ? "is-selected" : ""}" data-type-icon-variant-card="${variant}" aria-pressed="${typeIconSettings.variant === variant}">
+              ${typeIconStyles.map(([variant, label, alt]) => `<button type="button" class="type-icon-variant-preview ${typeIconSettings.variant === variant ? "is-selected" : ""}" data-type-icon-variant-card="${variant}" aria-pressed="${typeIconSettings.variant === variant}">
                 <span class="type-icon-variant-caption">${label}</span>
-                <img src="${variant === "solid" ? typeIconSolidPreview : typeIconPreview(variant, typeIconSettings.borderColor)}" alt="${variant === "solid" ? "Angular dual-type HUD wedge examples" : `All 18 ${variant === "letters" ? "lettered hexagonal" : "circular symbol"} type icons`}" loading="lazy">
+                <img src="${variant === "solid" ? typeIconSolidPreview : typeIconPreview(variant, typeIconSettings.borderColor)}" alt="${alt}" loading="lazy">
               </button>`).join("")}
             </div>
-            <label class="type-icon-border-color" ${typeIconSettings.variant === "solid" ? "hidden" : ""}><span>Border color</span><input id="type-icon-border-color" type="color" value="${escapeHtml(typeIconSettings.borderColor)}" aria-label="Type icon border color"></label>
+            <label class="type-icon-border-color" ${typeIconVariantHasBorder(typeIconSettings.variant) ? "" : "hidden"}><span>Border color</span><input id="type-icon-border-color" type="color" value="${escapeHtml(typeIconSettings.borderColor)}" aria-label="Type icon border color"></label>
             <div class="type-icon-battle-previews" role="group" aria-label="Type icons in battle">
               <p>White 2 · Default border</p>
               ${([["singles", "Singles"], ["triples", "Triples"]] as const).map(([format, label]) => `<figure>
@@ -627,8 +638,8 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             ${!itemExpansionStatus.installed && trainingItemsStatus === "available" ? `
               <label><input type="checkbox" id="include-training-items" ${itemExpansionStatus.compatible ? "" : "disabled"}> Include Training Items</label>
             ` : ""}
-            ${itemExpansionStatus.installed ? `
-              <button class="btn -default" id="install-training-items-btn" type="button" ${itemExpansionStatus.compatible && (trainingItemsStatus === "available" || trainingItemsStatus === "update") ? "" : "disabled"}>
+            ${itemExpansionStatus.installed || trainingItemsStatus === "update" ? `
+              <button class="btn -default" id="install-training-items-btn" type="button" ${trainingItemsStatus === "update" || (itemExpansionStatus.compatible && trainingItemsStatus === "available") ? "" : "disabled"}>
                 ${trainingItemsStatus === "installed" ? "Training Items Installed" : trainingItemsStatus === "update" ? "Update Training Items" : "Add Training Items"}
               </button>
             ` : ""}
@@ -2643,7 +2654,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           } else if (id === "move-effectiveness" && verb === "uninstall") {
             await withProjectMutationLock(project, () => uninstallMoveEffectiveness(project));
           } else if (id === "battle-hud" && verb === "install") {
-            await install(candidate => installBattleTypeHud(candidate, typeIconSettings.variant, typeIconSettings.variant === "solid" ? undefined : typeIconSettings.borderColor));
+            await install(candidate => installBattleTypeHud(candidate, typeIconSettings.variant, typeIconVariantHasBorder(typeIconSettings.variant) ? typeIconSettings.borderColor : undefined));
             pendingTypeIcons.delete(project);
           } else await action(project);
           onDirty(); renderCodeInjectionEditor(project, root, onDirty);
@@ -2660,7 +2671,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       card.setAttribute("aria-pressed", String(selected));
     });
     const picker = root.querySelector<HTMLElement>(".type-icon-border-color");
-    if (picker) picker.hidden = typeIconSettings.variant === "solid";
+    if (picker) picker.hidden = !typeIconVariantHasBorder(typeIconSettings.variant);
     root.querySelectorAll<HTMLImageElement>("[data-type-icon-battle-preview]").forEach(image => {
       const format = image.dataset.typeIconBattlePreview;
       if (format === "singles" || format === "triples") image.src = typeIconBattlePreviews[typeIconSettings.variant][format];

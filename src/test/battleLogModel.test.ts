@@ -72,6 +72,16 @@ describe("trainer battle log", () => {
     expect(() => buildBattleLogAncestryNarc([new Uint8Array(42), new Uint8Array(48)])).toThrow(/expected 42/u);
   });
 
+  it("keeps species indexes when an evolution archive has empty members", () => {
+    const evolutions = [new Uint8Array(42), new Uint8Array(), new Uint8Array(42)];
+    setEvolution(evolutions[2]!, 0, 4, 3);
+
+    const archive = new NARC(buildBattleLogAncestryNarc(evolutions));
+
+    expect(readAncestryMember(archive.files[1]!)).toEqual([1]);
+    expect(readAncestryMember(archive.files[3]!)).toEqual([2, 3]);
+  });
+
   it("handles cyclic evolution mappings without duplicating family members", () => {
     const evolutions = [new Uint8Array(42), new Uint8Array(42), new Uint8Array(42)];
     setEvolution(evolutions[1]!, 0, 4, 2);

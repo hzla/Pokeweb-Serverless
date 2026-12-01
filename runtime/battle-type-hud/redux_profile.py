@@ -74,6 +74,9 @@ def prepare(path):
     header += 'constexpr u8 PanelBackground[4][221] = {\n'
     header += ''.join('  {' + ','.join(map(str, b)) + '},\n' for b in backgrounds) + '};\n'
     (HERE / 'redux-background.h').write_text(header)
+    from chips_assets import background_table, BACK_WIDTH, BACK_TOP, BACK_HEIGHT
+    (HERE / 'redux-background-chips.h').write_text(background_table(raw,
+        f'// White 2 Redux: checked x=0..{BACK_WIDTH - 1}, y={BACK_TOP}..{BACK_TOP + BACK_HEIGHT - 1} panel samples.'))
     profile = dict(id='redux', label='Redux', game='W2', romCode='IRDO', revision=0,
                    graphicsArchive='a/0/1/1', resources=resources, panelExpansion=expansion)
     (HERE / 'redux-profile.json').write_text(json.dumps(profile, indent=2) + '\n')
@@ -81,13 +84,18 @@ def prepare(path):
 def bundle():
     assets = HERE.parents[1] / 'src/assets/codeinjection'
     manifest = json.loads((HERE / 'redux-profile.json').read_text())
-    manifest['games'] = {'W2': dict(variants={}, builds={})}
+    # Keep every earlier build so an installed older Redux DLL is still
+    # recognized and offered the update.
+    current = assets / 'battleTypeHudReduxManifest.json'
+    previous = json.loads(current.read_text())['games']['W2']['builds'] if current.exists() else {}
+    manifest['games'] = {'W2': dict(variants={}, builds=dict(previous))}
     game = manifest['games']['W2']
     types = ['NULL', 'VALUE', 'FUNCTION_ARM', 'FUNCTION_THM', 'SECTION']
     for module, variant, version, label in (
         ('TypeIcons', 'letters', '0.3.18-redux', 'Hexagonal letters'),
-        ('TypeIconsCircular', 'circular', '0.3.18-circular-redux', 'Circular icons'),
+        ('TypeIconsCircular', 'circular', '0.3.25-circular-redux', 'Circular icons'),
         ('TypeIconsSolid', 'solid', '0.3.24-solid-redux', 'Angular HUD wedges'),
+        ('TypeIconsChips', 'chips', '0.3.25-chips-redux', 'Italic chips'),
     ):
         name = f'{module}ReduxW2.dll'
         data = (HERE / 'build' / name).read_bytes()

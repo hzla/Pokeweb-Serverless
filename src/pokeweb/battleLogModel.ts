@@ -806,7 +806,8 @@ function validateEvolutionMembers(members: Uint8Array[]): void {
     throw new Error(`Evolution member 0 is ${memberSize} bytes; expected 42 or 48.`);
   }
   members.forEach((member, index) => {
-    if (member.length !== memberSize) {
+    // A sparse member contributes no evolution edges but still occupies its species index.
+    if (member.length !== 0 && member.length !== memberSize) {
       throw new Error(`Evolution member ${index} is ${member.length} bytes; expected ${memberSize}.`);
     }
   });

@@ -29,7 +29,7 @@ await installInfiniteCandy(project, itemId);
 const unpack = (data: Uint8Array) => data[0] === 0x10 || data[0] === 0x11 ? decompressNitro(data) : data;
 const nativeBattle = new NARC(original.getFileByName(redux.graphicsArchive));
 let exported: Uint8Array | undefined;
-for (const variant of ["letters", "circular", "solid"] as TypeIconVariant[]) {
+for (const variant of ["letters", "circular", "solid", "chips"] as TypeIconVariant[]) {
   await installBattleTypeHud(project, variant);
   const status = getBattleTypeHudStatus(project);
   assert.equal(status.graphicsProfile, "redux"); assert.equal(status.iconVariant, variant); assert.equal(status.updateAvailable, false);

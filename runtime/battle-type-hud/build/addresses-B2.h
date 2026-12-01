@@ -47,3 +47,4 @@ constexpr unsigned NativeGaugePosition = 0x021f06cd;
 constexpr unsigned NativeSpriteInit = 0x0204d139;
 constexpr unsigned NativeCellInit = 0x0204d22d;
 constexpr unsigned NativeCellSelect = 0x02061159;
+constexpr unsigned StatusOffsetTable = 0x021f3da4;

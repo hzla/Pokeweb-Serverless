@@ -58,7 +58,8 @@ def high_globals():
         for name, value in previous.items(): setattr(verify, name, value)
 
 def test(game, module):
-    assets = 'assets-solid.json' if module == 'TypeIconsSolid' else 'assets-circular.json' if module == 'TypeIconsCircular' else 'assets.json'
+    assets = {'TypeIconsSolid': 'assets-solid.json', 'TypeIconsCircular': 'assets-circular.json',
+              'TypeIconsChips': 'assets-chips.json'}.get(module, 'assets.json')
     verify.ASSETS = json.loads((HERE/assets).read_text())
     h = verify.Harness(game, module)
     for mode in (0, 1):
@@ -111,7 +112,7 @@ def test(game, module):
     return checks
 
 def main():
-    modules = ('TypeIcons', 'TypeIconsCircular', 'TypeIconsSolid', 'MoveEffectiveness')
+    modules = ('TypeIcons', 'TypeIconsCircular', 'TypeIconsSolid', 'TypeIconsChips', 'MoveEffectiveness')
     checks = {game: {module: test(game, module) for module in modules} for game in ('B2','W2')}
     report = dict(compiled_arm_checks=checks,
                   release_sha256={game: {module: hashlib.sha256((HERE/'build'/f'{module}{game}.dll').read_bytes()).hexdigest() for module in modules} for game in ('B2','W2')},

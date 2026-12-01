@@ -51,6 +51,13 @@
     "CellInit": 33870424,
     "CellSelect": 33952132
   },
+  "data": {
+    "StatusOffsets": {
+      "segment": 168,
+      "address": 35601892,
+      "bytes": "e2ff0800daff0800"
+    }
+  },
   "signatures": [
     {
       "name": "IsDsi",
