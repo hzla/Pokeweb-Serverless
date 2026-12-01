@@ -4,7 +4,7 @@ import { readU16, readU32, writeU16 } from "../nds/binary";
 import { decompressCodeWithKnownSize } from "../nds/codeCompression";
 import { NARC, replaceNarcMembers } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
-import { boundlessBlackPatchRows, packedBoundlessBlackPersonalField, unpackBoundlessBlackPersonal } from "../pokeweb/boundlessBlack";
+import { boundlessBlackNationalNumber, boundlessBlackPatchRows, packedBoundlessBlackPersonalField, unpackBoundlessBlackPersonal } from "../pokeweb/boundlessBlack";
 import { setBoundlessBlackPatch } from "../pokeweb/boundlessBlackPatchModel";
 import { supportsDexAreas } from "../pokeweb/dexAreaModel";
 import { getEncounterRecord, syncEncountersToDexHabitats, updateEncounterField } from "../pokeweb/encounterModel";
@@ -20,6 +20,7 @@ import {
 import { getTextBank, updateTextEntry } from "../pokeweb/textModel";
 import { getTrainerRecord, updateTrainerField, updateTrainerPokemonField } from "../pokeweb/trainerModel";
 import { getTrainerTextLines, updateTrainerText } from "../pokeweb/trainerTextModel";
+import { getTypeChartValue } from "../pokeweb/typeChartModel";
 
 describe("Boundless Black", () => {
   it("uses the ROM's expected RAM size to decode a zero-padded BLZ footer", () => {
@@ -102,11 +103,14 @@ describe("Boundless Black", () => {
     expect(project.session.romProfile).toBe("boundlessBlack");
     expect(project.session.fairy).toBe(true);
     expect(project.narcs.type_chart?.rawFiles[0]).toHaveLength(324);
+    expect(getTypeChartValue(project, 17, 15)).toBe(8);
+    expect(getTypeChartValue(project, 15, 17)).toBe(0);
     expect(project.overlays[167]).toHaveLength(268096);
     expect(project.tms?.readable.tm_1).toBe("Hone Claws");
     expect(supportsDexAreas(project)).toBe(false);
     await expect(syncEncountersToDexHabitats(project)).rejects.toThrow(/unavailable for Boundless Black/);
     expect(getPokemonSummaryRecord(project, 809).gen).toBe(6);
+    expect([710, 809, 1085].map((species) => boundlessBlackNationalNumber(project.arm9, species))).toEqual([656, 650, 1025]);
     expect(getPokemonSummaryRecord(project, 1085).rawPersonal.ability_1).toBe(307);
     expect(getEncounterRecord(project, 27).raw.winter_grass_slot_8).toBe(1028);
     expect(getMartCount(project)).toBe(80);

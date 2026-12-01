@@ -89,6 +89,7 @@ import { getAutorunStatus, stageAutorun, uninstallAutorun } from "../pokeweb/aut
 import { getItemExpansionStatus, isItemExpansionInstalled, stageItemExpansion, uninstallItemExpansion } from "../pokeweb/itemExpansionModel";
 import { getTrainingItemsStatus, stageTrainingItems } from "../pokeweb/trainingItemsModel";
 import { addFairyTypeSupport, addMoveExpansion, detectFairyTypePatch, detectForgettableHmPatch, makeHmsForgettable, type RomPatchApplyResult } from "../pokeweb/romPatchModel";
+import { getSeasonPolicyStatus, LOCKED_SEASONS, setSeasonPolicy, type SeasonPolicy } from "../pokeweb/seasonPolicyModel";
 import { getCascadePersonalMigrationStatus, migrateCascadePersonalData } from "../pokeweb/cascadeWhitePersonalModel";
 import { detectMoveExpansionPatch } from "../pokeweb/moveExpansionPatch";
 import moveAnimationCredits from "../assets/data/white2upgradeGen6MoveAnimationsCredits.json";
@@ -265,6 +266,8 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const bgmToggleStatus = detectBundledBgmToggleDll(project);
   const bgmToggleSupported = bgmToggleStatus !== "unsupported";
   const forgettableHmsStatus = getForgettableHmsPmcStatus(project);
+  const seasonStatus = getSeasonPolicyStatus(project);
+  const activeLockedSeason = LOCKED_SEASONS.find(season => season === seasonStatus.policy);
   const shinyOddsStatus = getShinyOddsStatus(project);
   const challengeStats = getChallengeModeStatsStatus(project);
   const bw2ApFix = getBw2ApFixStatus(project);
@@ -900,6 +903,26 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
         </section>
         </section>
         <section class="code-injection-tab-panel" id="code-injection-panel-quality-of-life" role="tabpanel" aria-labelledby="code-injection-tab-quality-of-life" tabindex="0" ${activeTab === "quality-of-life" ? "" : "hidden"}>
+        <section class="code-injection-panel" ${patchVisibility(seasonStatus.supported)}>
+          <div class="code-injection-panel__header">
+            <div><h2>Season</h2><p>Real-world seasons follow the Northern Hemisphere calendar.</p></div>
+          </div>
+          ${renderSupportedRoms(US_GEN5_REV0)}
+          <div class="code-injection-actions">
+            <label>Cycle <select id="season-policy-mode" ${seasonStatus.policy === undefined ? "disabled" : ""}>
+              <option value="original">Original cycle</option>
+              <option value="real-world" ${seasonStatus.policy === "real-world" ? "selected" : ""}>Real-world seasons</option>
+              <option value="locked" ${activeLockedSeason ? "selected" : ""}>Locked</option>
+            </select></label>
+            <label id="season-policy-lock-label" ${activeLockedSeason ? "" : "hidden"}>Season <select id="season-policy-lock" ${activeLockedSeason ? "" : "disabled"}>
+              ${LOCKED_SEASONS.map(season => `<option ${season === activeLockedSeason ? "selected" : ""}>${season}</option>`).join("")}
+            </select></label>
+            <button class="btn -primary" id="apply-season-policy-btn" type="button" disabled>Apply</button>
+            <div class="code-injection-note" id="season-policy-note" aria-live="polite">${seasonStatus.conflict
+              ? `Conflicts with ${escapeHtml(seasonStatus.conflict)}.`
+              : seasonStatus.supported && seasonStatus.policy === undefined ? "Unrecognized ARM9 season routine." : ""}</div>
+          </div>
+        </section>
         <section class="code-injection-panel" ${patchVisibility(quickPokeBall.supported)}>
           <div class="code-injection-panel__header">
             <div><h2>Quick Poké Ball</h2><p>Wild singles only. Tap L to throw. Hold L + D-pad to cycle. Press B while holding L to cancel.</p></div>
@@ -1771,6 +1794,32 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       }
     });
   };
+  const seasonMode = root.querySelector<HTMLSelectElement>("#season-policy-mode");
+  const seasonLock = root.querySelector<HTMLSelectElement>("#season-policy-lock");
+  const seasonLockLabel = root.querySelector<HTMLElement>("#season-policy-lock-label");
+  const seasonApply = root.querySelector<HTMLButtonElement>("#apply-season-policy-btn");
+  const selectedSeasonPolicy = (): SeasonPolicy | undefined => {
+    const mode = seasonMode?.value;
+    if (mode === "original" || mode === "real-world") return mode;
+    return LOCKED_SEASONS.find(season => season === seasonLock?.value);
+  };
+  const refreshSeasonControls = () => {
+    const locked = seasonMode?.value === "locked";
+    if (seasonLockLabel) seasonLockLabel.hidden = !locked;
+    if (seasonLock) seasonLock.disabled = !locked || seasonStatus.policy === undefined;
+    const selected = selectedSeasonPolicy();
+    if (seasonApply) {
+      seasonApply.disabled = seasonStatus.policy === undefined || selected === undefined
+        || selected === seasonStatus.policy || (selected !== "original" && Boolean(seasonStatus.conflict));
+    }
+  };
+  seasonMode?.addEventListener("change", refreshSeasonControls);
+  seasonLock?.addEventListener("change", refreshSeasonControls);
+  romPatchButton("apply-season-policy-btn", "season-policy-note", undefined, async () => {
+    const policy = selectedSeasonPolicy();
+    if (policy === undefined || !setSeasonPolicy(project, policy)) return { status: "already-applied" };
+    return { status: "applied" };
+  });
   romPatchButton("apply-bw2-ap-fix-btn", "bw2-ap-fix-note", undefined,
     () => setBw2ApFix(project, bw2ApFix !== "enabled"));
   romPatchButton("apply-challenge-stats-btn", "challenge-stats-note", undefined, () => applyChallengeModeStatsFix(project));

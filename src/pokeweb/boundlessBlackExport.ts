@@ -51,7 +51,7 @@ export async function exportBoundlessBlack(
   fat.set(source.subarray(fatAt, fatAt + fatSize));
   const used = readU32(source, 0x80);
   const nativeEnd = readU32(source, 0x20) + rom.arm9.length;
-  // v1.0.6 keeps its TWL binaries and digest data after the DS filesystem.
+  // Boundless Black keeps its TWL binaries and digest data after the DS filesystem.
   // Append beyond the full TWL image so those bytes stay in place.
   let end = Math.max(used, nativeEnd, readU32(source, 0x210));
   for (let id = 0; id < rom.files.length; id++) end = Math.max(end, readU32(source, fatAt + id * 8 + 4));

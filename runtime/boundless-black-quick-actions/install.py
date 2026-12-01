@@ -1,4 +1,4 @@
-"""Install the Party and C-Gear quick actions on the supported Boundless Black ROM."""
+"""Install the Party and C-Gear quick actions on Boundless Black 2 v1.0.8."""
 
 import argparse
 from base64 import b64encode
@@ -24,19 +24,19 @@ RUNTIME = Path(__file__).resolve().parents[1]
 ASSETS = RUNTIME.parent / "src/assets/codeinjection"
 ARM9_BASE = 0x02004000
 MODULE_PARAMS = 0xFB0
-AUTOLOAD_TABLE = 0xC36E4
+AUTOLOAD_TABLE = 0xC3754
 # Align the injection after the enlarged native autoload payload.
-GEAR_START = 0x0221F1C0
+GEAR_START = 0x0221F220
 GEAR_END = 0x02221C80
 PARTY_START = 0x02232080
 PARTY_END = 0x02234100
 ARENA_LO_LITERAL = 0x773F0
-ARM9_HASH = "5ec34d9a9b99c290e1778e353d980d600c2a83ec91c55427a55c0e8b693dfa87"
+ARM9_HASH = "c8ee4b6473736583cd237675370b974bdc7d1cd4ea92034c53bf15c63432726f"
 OVERLAY_HASHES = {
-    12: "1bc3025fcc751b972ec8eb0bdf8d71ee2f317127af1d1cc6236fd7e59a58baec",
-    36: "fbd51a8c14bdf60d8b9727482ea5184fa9301cfe6f2dee0cdc7214906edfccb0",
+    12: "48f1f1a4e7302cc8508ae81448f59bc8ca1f0808d49b7806b8a19ae7491cd049",
+    36: "b961c7eec51a7ef939ee9ea6aa2027c2802ef1d49c3ae4a408ca93ff91a4d4b7",
     79: "973f65187b3c9f60dff0df31fd96dfcee1baaeb57b510df0c22f3fddfd7d7ad2",
-    165: "12291bf6e08ac6d11d25874ec13e096361e0278058eed3b43d6ce9ff17365cdd",
+    165: "04afb4e9cbeb2c570dcaf2a4eaa00396079b02b67bc67446f19a851fa2c30af5",
 }
 GEAR_CALLS = {
     "QaInput", "QaButtonHit", "QaGearUnit", "QaGearEnd", "QaRepelStep", "QaRepelDepleted",
@@ -47,10 +47,10 @@ GEAR_WORDS = {
 BOUNDLESS_REPEL_HOOK = 0x01FFFCC4
 # Boundless dispatches through its own copies of both powered C-Gear rows.
 GEAR_CALLBACKS = [
-    ("QaCGearInit", 0xB1A20, 0x02198525), ("QaCGearResumeInit", 0xB1B00, 0x0219858D),
-    ("QaCGearUpdate", 0xB1A24, 0x0219861D), ("QaCGearUpdate", 0xB1B04, 0x0219861D),
-    ("QaCGearEvent", 0xB1A2C, 0x02198675), ("QaCGearEvent", 0xB1B0C, 0x02198675),
-    ("QaCGearExit", 0xB1A30, 0x021985FD), ("QaCGearExit", 0xB1B10, 0x021985FD),
+    ("QaCGearInit", 0xB1A90, 0x02198525), ("QaCGearResumeInit", 0xB1B70, 0x0219858D),
+    ("QaCGearUpdate", 0xB1A94, 0x0219861D), ("QaCGearUpdate", 0xB1B74, 0x0219861D),
+    ("QaCGearEvent", 0xB1A9C, 0x02198675), ("QaCGearEvent", 0xB1B7C, 0x02198675),
+    ("QaCGearExit", 0xB1AA0, 0x021985FD), ("QaCGearExit", 0xB1B80, 0x021985FD),
 ]
 
 
