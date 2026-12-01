@@ -3,21 +3,23 @@
     "B2": [
       "all 18 approved circular symbols fit their outlined transparent masks",
       "all 18 type IDs draw as mono/dual icons in all player and enemy slots",
-      "all six status labels restore the circular variant and preserve the native caught marker",
+      "the native status label moves onto the HP tag; all six statuses keep the icons and preserve the native caught marker",
+      "an unrecognized status label table is never rewritten; icons then step aside for the label",
       "live type changes repaint once; unchanged frames perform no video writes",
       "teardown restores every panel and marker byte"
     ],
     "W2": [
       "all 18 approved circular symbols fit their outlined transparent masks",
       "all 18 type IDs draw as mono/dual icons in all player and enemy slots",
-      "all six status labels restore the circular variant and preserve the native caught marker",
+      "the native status label moves onto the HP tag; all six statuses keep the icons and preserve the native caught marker",
+      "an unrecognized status label table is never rewritten; icons then step aside for the label",
       "live type changes repaint once; unchanged frames perform no video writes",
       "teardown restores every panel and marker byte"
     ]
   },
   "release_sha256": {
-    "B2": "1eb5bd8a916979b945babcb40793cdfcb4b7ef4858b02fe469f8d5aa30536102",
-    "W2": "9c9eccebf0625babea538729493f1baeba481b3137f923c291dae4b56ec5192d"
+    "B2": "3277fa4c7549c2f9c028dd9277f7d7851ec52858f1b6d2ce6c8f769f15712b15",
+    "W2": "7e7e03bad48b46915a2328f0c1559836c647a51c6d3f8836b474de727e899463"
   },
   "writable_state_bytes": 364,
   "allocation_calls_from_module": 0,

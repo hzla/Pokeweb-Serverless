@@ -4,6 +4,8 @@
 #endif
 #ifdef ICON_VARIANT_CIRCULAR
 #include "assets-circular.h"
+#elif defined(ICON_VARIANT_CHIPS)
+#include "assets-chips.h"
 #elif defined(ICON_VARIANT_SOLID)
 #include "assets-solid.h"
 #else
@@ -11,8 +13,25 @@
 #endif
 #ifdef BATTLE_HUD_REDUX
 #undef PanelBackground
+#ifdef ICON_VARIANT_CHIPS
+#include "redux-background-chips.h"
+#else
 #include "redux-background.h"
 #endif
+#endif
+#if defined(ICON_VARIANT_CIRCULAR) || defined(ICON_VARIANT_CHIPS)
+// These styles keep their icons while a Pokémon has a status condition: the
+// native status label moves onto the HP tag instead (statusOnHpTag).
+#define STATUS_ON_HP_TAG
+#endif
+#ifdef ICON_VARIANT_CHIPS
+#define ICON_WIDTH 16u
+#define BACK_WIDTH 30u
+#else
+#define ICON_WIDTH 12u
+#define BACK_WIDTH 26u
+#endif
+#define ICON_BIT(x) ((1u<<(ICON_WIDTH-1))>>(x))
 
 namespace {
 struct Record {
@@ -72,6 +91,12 @@ bool mono(const Record& r) { return (r.types>>8)==(r.types&255); }
 bool solidCompact(const Record& r) { return (r.pos&1)||r.layout>=2; }
 #define ICON_COUNT(r) 1u
 #define ICON_HEIGHT(r) (solidCompact(r)?7u:11u)
+#elif defined(ICON_VARIANT_CHIPS)
+// Two 16x9 chips: the first type's chip sits four pixels right of the second
+// and the two share one outline row (y=23), so y=15..31 holds the stack. A
+// monotype is one chip centered on the stack.
+#define ICON_COUNT(r) (mono(r)?1u:2u)
+#define ICON_HEIGHT(r) 9u
 #else
 // Two 12x11 rhombuses use a five-pixel right and six-pixel down step.
 // y=15..31 stays inside the native 128x32 HUD pieces. A monotype is centered
@@ -82,12 +107,14 @@ bool solidCompact(const Record& r) { return (r.pos&1)||r.layout>=2; }
 unsigned iconY(const Record& r,unsigned kind) {
 #ifdef ICON_VARIANT_SOLID
     (void)r;(void)kind;return 18;
+#elif defined(ICON_VARIANT_CHIPS)
+    return mono(r)?19:15+8*kind;
 #else
     return 15+(mono(r)?2:6*kind);
 #endif
 }
 unsigned panelBack(const Record& r,unsigned x,unsigned y) {
-    const unsigned i=(y-15)*26+x;
+    const unsigned i=(y-15)*BACK_WIDTH+x;
     return (PanelBackground[(r.layout>=2?2:0)+(r.pos&1)][i/2]>>((i&1)*4))&15;
 }
 unsigned nativeBack(const Record& r,unsigned x,unsigned y) {
@@ -107,6 +134,8 @@ unsigned iconLeft(const Record& r,unsigned kind) {
     (void)kind;
     if(!(r.pos&1)) return r.layout>=2?9:7;
     return r.layout>=2?12:11;
+#elif defined(ICON_VARIANT_CHIPS)
+    return stackLeft(r)+(mono(r)?2:kind?0:4);
 #else
     return stackLeft(r)+(mono(r)?2:5*kind);
 #endif
@@ -214,6 +243,13 @@ bool ink(const Record& r,unsigned x,unsigned y) {
 bool backedInk(const Record& r,unsigned x,unsigned y) { return ink(r,x,y); }
 #define ICON_INK(r,x,y) ink(r,x,y)
 #define ICON_BACKED_INK(r,x,y) backedInk(r,x,y)
+#elif defined(ICON_VARIANT_CHIPS)
+bool ink(unsigned x,unsigned y) { return Outline[y]&ICON_BIT(x); }
+#define ICON_INK(r,x,y) ink(x,y)
+// Only pixels on the native gray checker (3/13) can differ from the sampled
+// table, and only by phase. Each takes one bit, numbered in paint order; every
+// other ink pixel restores from the table. The widest stack needs 94 bits.
+bool checker(unsigned c) { return c==3||c==13; }
 #else
 bool ink(unsigned x,unsigned y) { return Outline[y]&(2048u>>x); }
 bool backedInk(unsigned x,unsigned y) {
@@ -231,6 +267,31 @@ bool backedInk(unsigned x,unsigned y) {
 #define ICON_INK(r,x,y) ink(x,y)
 #define ICON_BACKED_INK(r,x,y) backedInk(x,y)
 #endif
+#ifdef ICON_VARIANT_CHIPS
+// The native pixel under ink (x,y), advancing the backup slot in paint order.
+unsigned back(const Record& r,unsigned kind,unsigned x,unsigned y,unsigned& slot) {
+    const unsigned c=nativeBack(r,iconLeft(r,kind)+x,iconY(r,kind)+y);
+    if(!checker(c)) return c;
+    const unsigned i=slot++;
+    return (r.background[i/8]>>(i&7))&1 ? 13 : 3;
+}
+bool snapshot(Record& r) {
+    for(unsigned i=0;i<18;++i) r.background[i]=0;
+    unsigned slot=0;
+    for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
+        for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
+            if(!ICON_INK(r,x,y)) continue;
+            const unsigned c=pixel(r,iconLeft(r,kind)+x,iconY(r,kind)+y);
+            const unsigned want=nativeBack(r,iconLeft(r,kind)+x,iconY(r,kind)+y);
+            if(checker(want)) {
+                if(!checker(c)||slot>=144) {fail(BadLayout);return false;}
+                r.background[slot/8]|=static_cast<u8>((c==13)<<(slot&7));
+                ++slot;
+            } else if(c!=want) {fail(BadLayout);return false;}
+        }
+    return true;
+}
+#else
 unsigned backIndex(const Record& r,unsigned kind,unsigned x,unsigned y) {
     // Only the native gray checker phase can vary, so one bit per backed pixel
     // is sufficient.
@@ -282,8 +343,9 @@ bool snapshot(Record& r) {
         }
     return true;
 }
+#endif
 unsigned expected(const Record& r,unsigned kind,unsigned x,unsigned y) {
-    const unsigned mask=2048u>>x;
+    const unsigned mask=ICON_BIT(x);
 #ifdef ICON_VARIANT_SOLID
     (void)kind;
     const bool compact=solidCompact(r);
@@ -313,6 +375,18 @@ unsigned expected(const Record& r,unsigned kind,unsigned x,unsigned y) {
 }
 void restore(Record& r) {
     if(!r.valid||!r.painted) return;
+#ifdef ICON_VARIANT_CHIPS
+    unsigned slot=0;
+    for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
+        for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
+            if(!ICON_INK(r,x,y)) continue;
+            const unsigned left=iconLeft(r,kind),top=iconY(r,kind);
+            // Read the slot even when a native write replaced our pixel, so
+            // later pixels keep their own bits.
+            const unsigned native=back(r,kind,x,y,slot);
+            if(pixel(r,left+x,top+y)==expected(r,kind,x,y)) pixel(r,left+x,top+y,native);
+        }
+#else
     for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
         for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<12;++x) {
             if(!ICON_INK(r,x,y)) continue;
@@ -321,6 +395,7 @@ void restore(Record& r) {
             if(pixel(r,left+x,iconY(r,kind)+y)==expected(r,kind,x,y))
                 pixel(r,left+x,iconY(r,kind)+y,back(r,kind,x,y));
         }
+#endif
     r.painted=0;
 }
 u32 checksum(const Record& r) {
@@ -478,11 +553,35 @@ bool types(Record& r,u16& pair) {
     if((pair>>8)>17 || (pair&255)>17) {fail(BadTypes);return false;}
     return true;
 }
+#ifdef STATUS_ON_HP_TAG
+// GaugePosition places each status label OBJ at the gauge position plus an
+// overlay-168 table: {-30,8} for player panels and {-38,8} for enemy panels.
+// Moving both 18 pixels right puts the label exactly over the panel's HP tag,
+// so the type icons and the condition show together. Overlay 168 reloads the
+// native table whenever it loads, and this module loads and unloads with it.
+// An unrecognized table (another patch) keeps the native label position, and
+// the icons then step aside for it as before.
+bool statusOnHpTag() {
+    volatile u16* table=reinterpret_cast<volatile u16*>(StatusOffsetTable);
+    static constexpr u16 native[4]={0xffe2,8,0xffda,8}, moved[4]={0xfff4,8,0xffec,8};
+    bool isNative=true,isMoved=true;
+    for(unsigned i=0;i<4;++i) {
+        if(table[i]!=native[i]) isNative=false;
+        if(table[i]!=moved[i]) isMoved=false;
+    }
+    if(isNative) for(unsigned i=0;i<4;++i) table[i]=moved[i];
+    return isNative||isMoved;
+}
+bool iconsHidden(const Record& r) { return r.status && !statusOnHpTag(); }
+#define ICONS_HIDDEN(r) iconsHidden(r)
+#else
+#define ICONS_HIDDEN(r) (r).status
+#endif
 bool layoutBackground(const Record& r) {
     if(besideName(r)) {
         for(unsigned i=1024;i<1152;++i) if(r.graphics[i]) return false;
     }
-    if(r.status) return true; // the native label legitimately occupies this region
+    if(ICONS_HIDDEN(r)) return true; // the native label legitimately occupies this region
 #ifdef ICON_VARIANT_SOLID
     // Validate only the native light face that this style replaces. The mask
     // never includes the panel's black outer edge, bottom shadow or background.
@@ -492,6 +591,18 @@ bool layoutBackground(const Record& r) {
         if(c==4||c==15) c=2;
         if(c!=nativeBack(r,iconLeft(r,0)+x,iconY(r,0)+y)) return false;
     }
+#elif defined(ICON_VARIANT_CHIPS)
+    // Both dual-type chips and the centered monotype chip must sit on the
+    // exact sampled panel before any palette entry is reclaimed.
+    for(unsigned kind=0;kind<3;++kind)
+        for(unsigned y=0;y<9;++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
+            if(!ICON_INK(r,x,y)) continue;
+            const unsigned left=stackLeft(r)+(kind==2?2:kind?0:4);
+            const unsigned top=kind==2?19:15+8*kind;
+            unsigned c=pixel(r,left+x,top+y);
+            if(c==4||c==15) c=2;
+            if(c!=nativeBack(r,left+x,top+y)) return false;
+        }
 #else
     // Validate both dual-type locations and the centered monotype location
     // before reclaiming palette entries. Checking the exact three masks keeps
@@ -577,7 +688,7 @@ void update(Record& r) {
         ||f->source[r.bank*16+15]!=(pair>>8==(pair&255)?BorderColors[pair&255]:Colors[pair&255]);
 #endif
     const u32 hash=checksum(r);
-    if(pair==r.types && hash==r.hash && r.painted==!r.status && (r.status || !paletteDirty)) {
+    if(pair==r.types && hash==r.hash && r.painted==!ICONS_HIDDEN(r) && (ICONS_HIDDEN(r) || !paletteDirty)) {
 #ifdef ICON_BORDER_CUSTOM
         if(!borderPaint(r)){fail(SharedPalette);forget(r);}
 #endif
@@ -594,11 +705,11 @@ void update(Record& r) {
     restore(r);reclaim(r);
     r.types=pair;
     if(!prepareHeader(r)) {forget(r);return;}
-    if(!r.status&&!snapshot(r)) {palette(r,true);r.gauge=nullptr;r.valid=0;return;}
-    if(!r.status && palette(r)) {
+    if(!ICONS_HIDDEN(r)&&!snapshot(r)) {palette(r,true);r.gauge=nullptr;r.valid=0;return;}
+    if(!ICONS_HIDDEN(r) && palette(r)) {
         r.painted=1;
         for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
-            for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<12;++x) {
+            for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
                 if(!ICON_INK(r,x,y)) continue;
                 const unsigned left=iconLeft(r,kind),top=iconY(r,kind);
                 const unsigned c=expected(r,kind,x,y);
@@ -625,6 +736,10 @@ void clear(void* g,unsigned p) {
 // unloads this module with overlay 168. Five Add arguments obey the Thumb ABI.
 static void HudAdd(void* g,void* m,void* b,unsigned t,unsigned p) {
     Record* r=record(p); if(r && r->gauge) forget(*r);
+#ifdef STATUS_ON_HP_TAG
+    // Move the label table before the native gauge first places its sprites.
+    if(r && t<=2 && ram(g) && ((field<u32>(g,0x460)>>24)&3)!=2) statusOnHpTag();
+#endif
     reinterpret_cast<void(*)(void*,void*,void*,unsigned,unsigned)>(NativeAdd)(g,m,b,t,p);
     if(!r || t>2) return;
     if(!ram(g)||!ram(b)) {fail(BadPointer);return;}

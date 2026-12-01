@@ -39,7 +39,7 @@ afterEach(() => {
   vi.unstubAllGlobals(); manifest.games.B.dsAccepted = acceptance.B; manifest.games.W.dsAccepted = acceptance.W;
   manifest.moveGames.B.dsAccepted = moveAcceptance.B; manifest.moveGames.W.dsAccepted = moveAcceptance.W;
 });
-const variantSuffix: Record<TypeIconVariant, string> = { letters: "", circular: "Circular", solid: "Solid" };
+const variantSuffix: Record<TypeIconVariant, string> = { letters: "", circular: "Circular", solid: "Solid", chips: "Chips" };
 const dll = (v: string, variant: TypeIconVariant = "letters") => new Uint8Array(readFileSync(new URL(
   `../assets/codeinjection/TypeIcons${variantSuffix[variant]}${v}.dll`, import.meta.url)));
 function assets() {
@@ -51,7 +51,7 @@ describe("Battle HUD bundled installer", () => {
     const archive = new NARC(new NintendoDSRom(p.originalRomBytes!).getFileByName("a/0/1/1"));
     archive.files[430] = new TextEncoder().encode("REDUX_PLTT");
     p.fileSystem = { replacements: { 344: archive.save() } };
-    for (const [variant, suffix] of [["letters", ""], ["circular", "Circular"], ["solid", "Solid"]] as const) {
+    for (const [variant, suffix] of [["letters", ""], ["circular", "Circular"], ["solid", "Solid"], ["chips", "Chips"]] as const) {
       await installBattleTypeHud(p, variant);
       expect(getBattleTypeHudStatus(p)).toMatchObject({ installed: true, compatible: true, graphicsProfile: "redux", iconVariant: variant, updateAvailable: false });
       const exported = new NintendoDSRom(await exportModifiedRom(p));
@@ -130,15 +130,23 @@ describe("Battle HUD bundled installer", () => {
     expect(getBattleTypeHudStatus(p)).toMatchObject({ installed: true, compatible: true, updateAvailable: false, iconVariant: "solid" });
     deepStrictEqual(p.fileSystem!.additions![`patches/TypeIcons${v}.dll`], dll(v, "solid"));
     deepStrictEqual(Object.keys(p.fileSystem!.additions!).filter(path => path.endsWith(".dll")), [`patches/TypeIcons${v}.dll`]);
+    await installBattleTypeHud(p, "chips", "#ff0000");
+    expect(getBattleTypeHudStatus(p)).toMatchObject({ installed: true, compatible: true, updateAvailable: false, iconVariant: "chips",
+      iconVariants: ["letters", "circular", "solid", "chips"] });
+    expect(getBattleTypeHudStatus(p).borderColor).toBeUndefined();
+    deepStrictEqual(p.fileSystem!.additions![`patches/TypeIcons${v}.dll`], dll(v, "chips"));
+    const reopened = new NintendoDSRom(await exportModifiedRom(p));
+    expect(getBattleTypeHudStatus(project(v, reopened.data))).toMatchObject({ installed: true, iconVariant: "chips", updateAvailable: false });
     await installBattleTypeHud(p, "letters");
     expect(getBattleTypeHudStatus(p)).toMatchObject({ installed: true, compatible: true, updateAvailable: false, iconVariant: "letters" });
     deepStrictEqual(p.fileSystem!.additions![`patches/TypeIcons${v}.dll`], dll(v, "letters"));
     deepStrictEqual(Object.keys(p.fileSystem!.additions!).filter(path => path.endsWith(".dll")), [`patches/TypeIcons${v}.dll`]);
   });
-  it.each((["B2", "W2"] as const).flatMap(v => (["circular", "solid"] as const).map(variant => [v, variant] as const)))("verifies the distributed %s %s DLL against its manifest", (v, variant) => {
+  it.each((["B2", "W2"] as const).flatMap(v => (["circular", "solid", "chips"] as const).map(variant => [v, variant] as const)))("verifies the distributed %s %s DLL against its manifest", (v, variant) => {
     const bytes = dll(v, variant); const rpm = parseRpm(bytes, { allowedMagics: ["DLXF"] });
-    expect(createHash("sha256").update(bytes).digest("hex")).toBe(manifest.games[v].variants[variant].dllSha256);
-    expect(rpm.metadata.PMCVersion).toBe(manifest.games[v].variants[variant].version);
+    const entry = (manifest.games[v].variants as Record<string, { dllSha256: string; version: string }>)[variant]!;
+    expect(createHash("sha256").update(bytes).digest("hex")).toBe(entry.dllSha256);
+    expect(rpm.metadata.PMCVersion).toBe(entry.version);
     expect(rpm.bssSize).toBe(364);
     expect(rpm.relocations.filter(r => r.target.module !== "base").every(r => r.target.module === "168")).toBe(true);
   });
@@ -368,6 +376,12 @@ describe.each(["B", "W"] as const)("BW1 Type Icons candidate %s", { timeout: 200
     p.originalRomBytes![0x1e] = 1;
     await expect(installBattleTypeHud(p)).rejects.toThrow(/revision 0/u);
     expect(getMoveEffectivenessStatus(project(v)).supported).toBe(moveSupported);
+  });
+  it("does not offer italic chips, which are Black 2/White 2 only", async () => {
+    manifest.games.B.dsAccepted = manifest.games.W.dsAccepted = true;
+    const p = project(v); assets();
+    expect(getBattleTypeHudStatus(p).iconVariants).toEqual(["letters", "circular", "solid"]);
+    await expect(installBattleTypeHud(p, "chips")).rejects.toThrow(/no chips style/u);
   });
   it.each(["letters", "circular", "solid"] as const)("installs %s with native BW1 resources and preserves it after reopening", async variant => {
     const p = project(v); assets(); const original = new NintendoDSRom(p.originalRomBytes!);

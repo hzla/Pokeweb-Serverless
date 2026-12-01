@@ -98,7 +98,7 @@ bool borderPaint(const Record& r) {
         reinterpret_cast<volatile u16*>(0x05000200)[at]=f->transfer[at];
     volatile u16* image=r.graphics+borderBytes(r)/2;
     attrs[1]=0x8000|448;attrs[2]=static_cast<u16>((((borderState.bank-r.bank)&15)<<12)|(borderBytes(r)/64));
-    if(r.status){borderHide(r);borderState.paintedStatus=r.status;return true;}
+    if(ICONS_HIDDEN(r)){borderHide(r);borderState.paintedStatus=r.status;return true;}
 #ifdef ICON_VARIANT_CIRCULAR
     const unsigned tip=4;
 #else

@@ -11,12 +11,13 @@ const wedge=a.previewMode==='split-wedge';
 const iw=stacked?a.iconWidth+a.stackDx:a.iconWidth;
 const ih=stacked?a.iconHeight+a.stackDy:a.iconHeight;
 const cellW=iw+4,cellH=ih+4;
+const top=1<<(a.iconWidth-1); // leftmost mask bit: 2048 for 12-wide icons
 const sheet=new PNG({width:6*cellW,height:3*cellH});
 for(let t=0;t<18;t++){
   const p=new PNG({width:iw,height:ih}),color=a.rgb555[t];
   for(let y=0;y<ih;y++)for(let x=0;x<iw;x++){
     const at=(rows,ox,oy)=>x>=ox&&x<ox+a.iconWidth&&y>=oy&&y<oy+a.iconHeight
-      &&(rows[y-oy]&(2048>>(x-ox)));
+      &&(rows[y-oy]&(top>>(x-ox)));
     const i=(y*iw+x)*4;
     const visible=stacked?(at(a.outline,0,0)||at(a.outline,a.stackDx,a.stackDy))
       :at(a.outline,0,0);
@@ -51,3 +52,4 @@ console.log(out);
 render('assets.json','icons');
 render('assets-circular.json','icons-circular');
 render('assets-solid.json','icons-solid');
+render('assets-chips.json','icons-chips');

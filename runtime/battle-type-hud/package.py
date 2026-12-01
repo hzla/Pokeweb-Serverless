@@ -9,7 +9,8 @@ def main():
     alignment=json.loads((HERE/'build/player-alignment-verification.json').read_text())
     verified={module:json.loads((HERE/'build'/name).read_text()) for module,name in
               (('TypeIcons','verification.json'),('TypeIconsCircular','circular-verification.json'),
-               ('TypeIconsSolid','solid-verification.json'),('MoveEffectiveness','move-verification.json'))}
+               ('TypeIconsSolid','solid-verification.json'),('TypeIconsChips','chips-verification.json'),
+               ('MoveEffectiveness','move-verification.json'))}
     enemy_names=json.loads((HERE/'build/enemy-name-verification.json').read_text())
     dsi=json.loads((HERE/'build/dsi-verification.json').read_text())
     dist=HERE/'dist';dist.mkdir(exist_ok=True);files={}
@@ -18,7 +19,7 @@ def main():
             files[path.name]=path
     for game in ('B2','W2'):
         files[f'build/addresses-{game}.h']=HERE/'build'/f'addresses-{game}.h'
-        for module in ('TypeIcons','TypeIconsCircular','TypeIconsSolid','MoveEffectiveness'):
+        for module in ('TypeIcons','TypeIconsCircular','TypeIconsSolid','TypeIconsChips','MoveEffectiveness'):
             for suffix in ('','.debug'):
                 name=f'{module}{game}{suffix}.dll';path=HERE/'build'/name
                 assert sha(path.read_bytes())==memory[name]['sha256']
@@ -35,7 +36,7 @@ def main():
                 files[f'reports/{game}-{name}']=path
         if f'reports/{game}-native-move-integration.json' in files:
             for name in ('screen.png','move-colors.png'):files[f'previews/{game}-{name}']=live/name
-    for name in ('memory-report.json','verification.json','circular-verification.json','solid-verification.json','move-verification.json','dsi-verification.json','compatibility-tests.json','pokeweb-install-verification.json','layout-verification.json','player-alignment-verification.json','enemy-name-verification.json'):
+    for name in ('memory-report.json','verification.json','circular-verification.json','solid-verification.json','chips-verification.json','move-verification.json','dsi-verification.json','compatibility-tests.json','pokeweb-install-verification.json','layout-verification.json','player-alignment-verification.json','enemy-name-verification.json'):
         files['reports/'+name]=HERE/'build'/name
     capture=HERE/'build/dsi-captured-state-verification.json'
     if capture.exists() and json.loads(capture.read_text()).get('release_sha256')==memory['TypeIconsSolidW2.dll']['sha256']:
@@ -45,6 +46,7 @@ def main():
     for path in (HERE/'build/icons').glob('*.png'):files['previews/icons/'+path.name]=path
     for path in (HERE/'build/icons-circular').glob('*.png'):files['previews/icons-circular/'+path.name]=path
     for path in (HERE/'build/icons-solid').glob('*.png'):files['previews/icons-solid/'+path.name]=path
+    for path in (HERE/'build/icons-chips').glob('*.png'):files['previews/icons-chips/'+path.name]=path
     manifest={name:dict(bytes=p.stat().st_size,sha256=sha(p.read_bytes())) for name,p in sorted(files.items())}
     target=dist/f'BattleHudPatches-{VERSION}.zip'
     with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as z:

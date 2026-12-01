@@ -67,10 +67,10 @@ for (let member = 0; member < before.files.length; member++) {
 const reopened = await loadProjectFromRomBytes(output, "localized-hud-check.nds", { selectedNarcs: [] });
 assert(getBattleTypeHudStatus(reopened).installed && getBattleTypeHudStatus(reopened).compatible);
 assert(getMoveEffectivenessStatus(reopened).installed && getMoveEffectivenessStatus(reopened).compatible);
-for (const variant of ["circular", "solid", "letters"] as const) {
+for (const variant of ["circular", "solid", "chips", "letters"] as const) {
   await installBattleTypeHud(reopened, variant);
   const rom = new NintendoDSRom(await exportModifiedRom(reopened), { fileData: "view" });
-  const filename = variant === "letters" ? `TypeIcons${version}.dll` : variant === "circular" ? `TypeIconsCircular${version}.dll` : `TypeIconsSolid${version}.dll`;
+  const filename = `TypeIcons${{ letters: "", circular: "Circular", solid: "Solid", chips: "Chips" }[variant]}${version}.dll`;
   assert.deepEqual(rom.getFileByName(getBattleTypeHudStatus(reopened).dllPath!), new Uint8Array(await readFile(new URL(`../src/assets/codeinjection/${filename}`, import.meta.url))));
   assert.deepEqual(rom.getFileByName("a/0/1/1"), exported.getFileByName("a/0/1/1"), "Reinstall expanded a panel twice");
 }
@@ -83,6 +83,6 @@ const damaged = new NARC(original.getFileByName("a/0/1/1")); damaged.files[434] 
 edited.fileSystem ??= {}; edited.fileSystem.replacements = { [original.fileId("a/0/1/1")]: damaged.save() };
 await assert.rejects(() => installBattleTypeHud(edited), /434/u);
 assert.equal(sha(new Uint8Array(await readFile(inputPath))), originalHash);
-const report = { version, sourceSha256: originalHash, followingUsProfile: { compatible: following.compatible, checksPassed: following.checks.length, persistedRomInstall: true, baseAndRidingVariants: true, reinstallExportReloadRemove: true }, battleHud: { regionalHashesAndExpansion: true, stockUsDlls: true, movePreviewCoexistence: true, exportReload: true, threeVariantsAndIdempotence: true, uninstallRestoresRegionalArt: true, unknownEditedArtRejected: true }, sourceUnchanged: true };
+const report = { version, sourceSha256: originalHash, followingUsProfile: { compatible: following.compatible, checksPassed: following.checks.length, persistedRomInstall: true, baseAndRidingVariants: true, reinstallExportReloadRemove: true }, battleHud: { regionalHashesAndExpansion: true, stockUsDlls: true, movePreviewCoexistence: true, exportReload: true, allVariantsAndIdempotence: true, uninstallRestoresRegionalArt: true, unknownEditedArtRejected: true }, sourceUnchanged: true };
 await writeFile(reportPath, JSON.stringify(report, null, 2) + "\n", { flag: "wx" });
 console.log(JSON.stringify(report));

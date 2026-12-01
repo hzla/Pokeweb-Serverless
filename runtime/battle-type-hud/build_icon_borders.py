@@ -5,7 +5,7 @@ OBJ palette bank. The original HUD graphics and palette colors are retained.
 """
 from pathlib import Path
 import argparse, hashlib, json, os, subprocess, struct, sys
-from build import HERE, ROOT, TOOLS, JAR, run
+from build import HERE, ROOT, REPO, TOOLS, JAR, run
 from rpm_read import read_rpm
 from analyze import ROMS
 import ndspy.rom, ndspy.narc, ndspy.codeCompression, ndspy.lz10
@@ -22,6 +22,9 @@ def main():
     assets=HERE.parents[1]/'src/assets/codeinjection'
     run('javac','-cp',JAR,'-d',out,HERE/'Compact.java')
     result=dict(games={},bw1={},resources={})
+    # Earlier border builds stay recognizable, so their installs show an update.
+    current=assets/'typeIconBorderManifest.json'
+    earlier=json.loads(current.read_text())['games'] if current.exists() else {}
     images={}
     types=['NULL','VALUE','FUNCTION_ARM','FUNCTION_THM','SECTION']
     for game in ('B2','W2'):
@@ -34,13 +37,15 @@ def main():
         for name,address,size in [('BorderPaletteContext',0x204bdc8,36),('BorderPaletteFree',0x204bcfc,64),('BorderPaletteReserve',0x204da20,320)]:
             at=address-delta-base;signatures.append(dict(name=name,segment=0,address=address-delta,bytes=arm[at:at+size].hex()))
         assert struct.unpack_from('<I',arm,0x204bde8-delta-base)[0]==(0x214193c if game=='B2' else 0x214197c)
-        result['games'][game]=dict(signatures=signatures,variants={})
+        history=dict(earlier.get(game,{}).get('history',{}))
+        for old in earlier.get(game,{}).get('variants',{}).values():history[old['version']]=old['build']
+        result['games'][game]=dict(signatures=signatures,variants={},history=history)
         for redux in (False,True) if game=='W2' else (False,):
             for variant,define in [('letters',None),('circular','ICON_VARIANT_CIRCULAR')]:
                 name='TypeIconsBorder'+('Circular' if variant=='circular' else '')+('Redux' if redux else '')+game
-                version='0.3.19-border'+('-circular' if define else '')+('-redux' if redux else '')
+                version=('0.3.19-border' if not define else '0.3.25-border-circular')+('-redux' if redux else '')
                 obj=out/(name+'.o');elf=out/(name+'.elf')
-                flags=['-std=c++14','-mthumb','-march=armv5t','-mno-thumb-interwork','-mno-long-calls','-Os','-Wall','-Wextra','-Werror','-ffreestanding','-fno-builtin','-fno-jump-tables','-fvisibility=hidden','-fno-exceptions','-fno-rtti','-fno-unwind-tables','-fno-asynchronous-unwind-tables','-DGAME_'+game,'-DICON_BORDER_CUSTOM']
+                flags=['-std=c++14','-mthumb','-march=armv5t','-mno-thumb-interwork','-mno-long-calls','-Os','-Wall','-Wextra','-Werror','-ffreestanding','-fno-builtin','-fno-jump-tables','-fvisibility=hidden','-fno-exceptions','-fno-rtti','-fno-unwind-tables','-fno-asynchronous-unwind-tables',f'-fmacro-prefix-map={REPO}=.',f'-fdebug-prefix-map={REPO}=.','-DGAME_'+game,'-DICON_BORDER_CUSTOM']
                 if define:flags+=['-D'+define]
                 if redux:flags+=['-DBATTLE_HUD_REDUX']
                 run(TOOLS/'arm-none-eabi-g++',*flags,'-c',HERE/'battle_type_hud.cpp','-o',obj)
@@ -105,6 +110,8 @@ def main():
             patched=apply_edits(raw,edits)
             assert apply_edits(patched,edits,True)==raw
             result['resources'][key][str(member)]=dict(edits=edits,originalSha256=hashlib.sha256(raw).hexdigest(),patchedSha256=hashlib.sha256(patched).hexdigest())
+    for game in result['games'].values():
+        for value in game['variants'].values():game['history'].pop(value['version'],None)
     (assets/'typeIconBorderManifest.json').write_text(json.dumps(result,indent=2)+'\n')
     print('Bundled six optional BW2 border renderers and audited BW1 outline literals.')
 if __name__=='__main__':main()

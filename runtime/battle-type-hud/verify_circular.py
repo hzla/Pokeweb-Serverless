@@ -6,6 +6,33 @@ import verify
 HERE=Path(__file__).resolve().parent
 verify.ASSETS=json.loads((HERE/'assets-circular.json').read_text())
 
+def status_label_checks(h,checks,positions,pair):
+    # The circular and chip styles move the native status label onto the HP
+    # tag (overlay-168 offsets {-30,8},{-38,8} -> {-12,8},{-20,8}) and keep
+    # their icons while a condition is shown.
+    assert h.statusOffsets()==verify.MOVED_STATUS_OFFSETS
+    for p,layout in positions:
+        h.add(p,pair,layout,caught=bool(p&1))
+        for status in range(1,7):
+            h.invoke('Status',verify.G,status,p);h.check(p,pair,layout,status=True)
+            h.writes.clear();h.invoke('Main',verify.G);assert not h.writes
+            h.invoke('Status',verify.G,0,p);h.check(p,pair,layout)
+        h.invoke('Del',verify.G,p)
+    checks.append('the native status label moves onto the HP tag; all six statuses keep the icons and preserve the native caught marker')
+    # Another patch's offsets are left alone; the icons then make room for the
+    # label at its unknown position, as the other styles do.
+    other=verify.Harness(h.game,h.module)
+    at=other.profile['data']['StatusOffsets']['address']
+    foreign=bytes.fromhex('e2ff0900daff0900')
+    other.c.mem_write(at,foreign)
+    for p,layout in positions[:4]:
+        other.add(p,pair,layout)
+        other.invoke('Status',verify.G,3,p);other.check(p,pair,layout,status=True,painted=False)
+        other.invoke('Status',verify.G,0,p);other.check(p,pair,layout)
+        other.invoke('Del',verify.G,p)
+    assert other.statusOffsets()==foreign
+    checks.append('an unrecognized status label table is never rewritten; icons then step aside for the label')
+
 def test(game):
     h=verify.Harness(game,'TypeIconsCircular');checks=[]
     a=verify.ASSETS
@@ -24,13 +51,7 @@ def test(game):
         h.invoke('Del',verify.G,p)
     checks.append('all 18 type IDs draw as mono/dual icons in all player and enemy slots')
 
-    for p,layout in positions:
-        pair=(9,2);h.add(p,pair,layout,caught=bool(p&1))
-        for status in range(1,7):
-            h.invoke('Status',verify.G,status,p);h.check(p,pair,layout,status=True)
-            h.invoke('Status',verify.G,0,p);h.check(p,pair,layout)
-        h.invoke('Del',verify.G,p)
-    checks.append('all six status labels restore the circular variant and preserve the native caught marker')
+    status_label_checks(h,checks,positions,(9,2))
 
     for p,layout in positions:
         h.add(p,(17,17),layout,caught=bool(p&1))

@@ -14,7 +14,9 @@ def main():
     args=parser.parse_args()
     text=(HERE/'verify.py').read_text();prefix,marker,_=text.partition('\ndef test(game):')
     assert marker
-    prefix=prefix.replace("rpm['bss']==debug['bss']==(364 if module.startswith('TypeIcons') else 20)","rpm['bss']==debug['bss']")
+    native_bss="rpm['bss']==debug['bss']==(364 if module.startswith('TypeIcons') else 24)"
+    assert native_bss in prefix
+    prefix=prefix.replace(native_bss,"rpm['bss']==debug['bss']")
     fixture=types.ModuleType('border_fixture');fixture.__file__=str(HERE/'verify.py');exec(compile(prefix,fixture.__file__,'exec'),fixture.__dict__)
     metadata=json.loads((HERE.parents[1]/'src/assets/codeinjection/typeIconBorderManifest.json').read_text())
     roms={g:ndspy.rom.NintendoDSRom.fromFile(path) for g,path in [('B2',args.black2),('W2',args.white2)]}
@@ -116,7 +118,10 @@ def main():
                             assert bytes(h.c.mem_read(fixture.PAL+nativebank*32+index*2,2))==original[nativebank*32+index*2:nativebank*32+index*2+2]
                         h.writes.clear();h.invoke('Main',fixture.G);assert not h.writes,'stable border frame rewrote graphics'
                         if typ==0:
-                            h.invoke('Status',fixture.G,1,p);assert struct.unpack('<H',h.c.mem_read(data+8,2))[0]==0xc0
+                            # Circular keeps its icons and outline while the label sits on the HP tag.
+                            h.invoke('Status',fixture.G,1,p)
+                            assert struct.unpack('<H',h.c.mem_read(data+8,2))[0]==(255 if style=='circular' else 0xc0)
+                            h.check(p,pair,layout,status=True)
                             h.invoke('Status',fixture.G,0,p);h.check(p,pair,layout)
                             h.setfade(nativebank,0,8);h.invoke('Main',fixture.G)
                             assert struct.unpack('<H',h.c.mem_read(0x05000200+32*bank+2,2))[0]==fixture.blend(0x56b5,0,8)
@@ -125,7 +130,7 @@ def main():
                         h.invoke('Del',fixture.G,p)
             assert len(reserved)==len(freed) and not set(reserved)-set(freed)
             assert bytes(h.c.mem_read(fixture.PAL+320,192))==original[320:]
-            checks.append(dict(game=game,style=key,passed=True,typedPanels=324,privateBankRestored=True,nativeHudColorsUnchanged=True,statusHideAndReturn=True,fadeAndReturn=True,stableFramesDoNotWriteGraphics=True,configuredRgb555=0x56b5,abiRegistersAndStack=True,dllSha256=variant['dllSha256']))
+            checks.append(dict(game=game,style=key,passed=True,typedPanels=324,privateBankRestored=True,nativeHudColorsUnchanged=True,statusLabel='icons and outline stay; label on the HP tag' if style=='circular' else 'hidden and restored',fadeAndReturn=True,stableFramesDoNotWriteGraphics=True,configuredRgb555=0x56b5,abiRegistersAndStack=True,dllSha256=variant['dllSha256']))
             print(game,key,'passed',flush=True)
     report=dict(passed=True,checks=checks,gameplayTested=False)
     (HERE/'build/icon-borders/verification.json').write_text(json.dumps(report,indent=2)+'\n')

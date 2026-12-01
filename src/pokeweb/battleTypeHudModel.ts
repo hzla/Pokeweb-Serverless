@@ -21,12 +21,14 @@ import { parseRpm, type RpmModule } from "./rpm";
 
 type Version = "B" | "W" | "B2" | "W2";
 type Component = "icons" | "moves";
-export type TypeIconVariant = "letters" | "circular" | "solid";
+export type TypeIconVariant = "letters" | "circular" | "solid" | "chips";
+/** Styles without a configurable outline color. */
+export const typeIconVariantHasBorder = (variant: TypeIconVariant) => variant === "letters" || variant === "circular";
 type Build = ConfigurableBuild & { codeHex: string; symbols: Pick<RpmModule["symbols"][number], "address" | "type" | "attributes">[];
   relocations: { module: string; address: number; type: string; symbol: number }[] };
 type HudProfile = { rom_code: string; revision: number; overlay_id: number; overlay_base: number; graphicsArchive: string;
   dsAccepted?: boolean; version: string; dllSha256: string; builds: Record<string, Build>;
-  variants: Record<TypeIconVariant, { label: string; version: string; dllSha256: string }>;
+  variants: Partial<Record<TypeIconVariant, { label: string; version: string; dllSha256: string }>>;
   signatures: { name: string; segment: number; address: number; bytes: string }[];
   hooks: { name: string; address: number; bytes: string }[]; resources: Record<string, string> };
 const manifest = manifestData as unknown as { version: string; games: Record<Version, HudProfile>; moveGames: Partial<Record<Version, HudProfile>> };
@@ -38,7 +40,9 @@ const ICON_URLS = {
   letters: { B2: new URL("../assets/codeinjection/TypeIconsB2.dll", import.meta.url), W2: new URL("../assets/codeinjection/TypeIconsW2.dll", import.meta.url), B: new URL("../assets/codeinjection/TypeIconsB.dll", import.meta.url), W: new URL("../assets/codeinjection/TypeIconsW.dll", import.meta.url) },
   circular: { B2: new URL("../assets/codeinjection/TypeIconsCircularB2.dll", import.meta.url), W2: new URL("../assets/codeinjection/TypeIconsCircularW2.dll", import.meta.url), B: new URL("../assets/codeinjection/TypeIconsCircularB.dll", import.meta.url), W: new URL("../assets/codeinjection/TypeIconsCircularW.dll", import.meta.url) },
   solid: { B2: new URL("../assets/codeinjection/TypeIconsSolidB2.dll", import.meta.url), W2: new URL("../assets/codeinjection/TypeIconsSolidW2.dll", import.meta.url), B: new URL("../assets/codeinjection/TypeIconsSolidB.dll", import.meta.url), W: new URL("../assets/codeinjection/TypeIconsSolidW.dll", import.meta.url) },
-};
+  // Black 2 and White 2 only.
+  chips: { B2: new URL("../assets/codeinjection/TypeIconsChipsB2.dll", import.meta.url), W2: new URL("../assets/codeinjection/TypeIconsChipsW2.dll", import.meta.url) },
+} as Record<TypeIconVariant, Partial<Record<Version, URL>>>;
 const BORDER_URLS = {
   B2: { letters: new URL("../assets/codeinjection/TypeIconsBorderB2.dll", import.meta.url), circular: new URL("../assets/codeinjection/TypeIconsBorderCircularB2.dll", import.meta.url) },
   W2: { letters: new URL("../assets/codeinjection/TypeIconsBorderW2.dll", import.meta.url), circular: new URL("../assets/codeinjection/TypeIconsBorderCircularW2.dll", import.meta.url), "letters-redux": new URL("../assets/codeinjection/TypeIconsBorderReduxW2.dll", import.meta.url), "circular-redux": new URL("../assets/codeinjection/TypeIconsBorderCircularReduxW2.dll", import.meta.url) },
@@ -47,6 +51,7 @@ const REDUX_ICON_URLS = {
   letters: new URL("../assets/codeinjection/TypeIconsReduxW2.dll", import.meta.url),
   circular: new URL("../assets/codeinjection/TypeIconsCircularReduxW2.dll", import.meta.url),
   solid: new URL("../assets/codeinjection/TypeIconsSolidReduxW2.dll", import.meta.url),
+  chips: new URL("../assets/codeinjection/TypeIconsChipsReduxW2.dll", import.meta.url),
 };
 type ReduxResource = { nativeSha256: string; nativeFingerprint: string; expandedSha256?: string; expandedFingerprint?: string };
 const reduxResources: Record<string, ReduxResource> = reduxManifest.resources;
@@ -109,7 +114,9 @@ function matchesCode(rpm: RpmModule, build: ConfigurableBuild & { codeHex: strin
 }
 export type BattleTypeHudStatus = { supported: boolean; compatible: boolean; checked: boolean; installed: boolean;
   updateAvailable: boolean; canUninstall: boolean; pmcInstalled: boolean; message: string; dllPath?: string; legacyCombined?: boolean;
-  borderColor?: string; colors?: MoveHighlightColors; iconVariant?: TypeIconVariant; graphicsProfile?: "retail" | "redux" };
+  borderColor?: string; colors?: MoveHighlightColors; iconVariant?: TypeIconVariant; graphicsProfile?: "retail" | "redux";
+  /** Icon styles offered for this ROM, in display order. */
+  iconVariants?: TypeIconVariant[] };
 const hex = (bytes: Uint8Array) => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
 const hash = async (bytes: Uint8Array) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))));
 function hookSize(rpm: RpmModule, r: RpmModule["relocations"][number]) {
@@ -119,7 +126,13 @@ function hookSize(rpm: RpmModule, r: RpmModule["relocations"][number]) {
 function borderBuilds(version: Version): Record<string, Build> {
   if (version === "B" || version === "W") return Object.fromEntries(Object.entries(manifest.games[version].builds).map(([key, value]) =>
     [key, { ...value, borderColorOffset: borderManifest.bw1[version][key as keyof typeof borderManifest.bw1.B] }]));
-  return Object.fromEntries(Object.values(borderManifest.games[version].variants).map(value => [value.version, value.build as unknown as Build]));
+  // Earlier border builds stay recognizable so their installs are offered the update.
+  const game = borderManifest.games[version] as typeof borderManifest.games.W2 & { history?: Record<string, unknown> };
+  return { ...Object.fromEntries(Object.entries(game.history ?? {}).map(([key, build]) => [key, build as Build])),
+    ...Object.fromEntries(Object.values(game.variants).map(value => [value.version, value.build as unknown as Build])) };
+}
+function currentBorderVersions(version: Version): Set<string> {
+  return version === "B2" || version === "W2" ? new Set(Object.values(borderManifest.games[version].variants).map(value => value.version)) : new Set();
 }
 function knownBuild(rpm: RpmModule, version: Version, kind: Component): string | undefined {
   if (rpm.metadata.PMCGameID !== version || rpm.symbols.some(s => s.attributes & 2)) return;
@@ -137,8 +150,7 @@ function knownBuild(rpm: RpmModule, version: Version, kind: Component): string |
 function iconVariantForBuild(version: Version, build: string): TypeIconVariant | undefined {
   const variants = manifest.games[version].variants;
   if (version === "B2" || version === "W2") {
-    const border = Object.entries(borderManifest.games[version].variants).find(([, value]) => value.version === build);
-    if (border) return border[0].startsWith("letters") ? "letters" : "circular";
+    if (Object.hasOwn(borderBuilds(version), build)) return build.includes("-circular") ? "circular" : "letters";
   }
   if (version === "W2") {
     const reduxVariant = (Object.entries(reduxManifest.games.W2.variants) as [TypeIconVariant, { version: string }][]).find(([, value]) => value.version === build);
@@ -148,6 +160,7 @@ function iconVariantForBuild(version: Version, build: string): TypeIconVariant |
   if (current) return current;
   if (/^0\.3\.\d+-solid$/u.test(build)) return "solid";
   if (/^0\.3\.\d+-circular$/u.test(build)) return "circular";
+  if (/^0\.3\.\d+-chips$/u.test(build)) return "chips";
   const historical = /^0\.3\.(\d+)$/u.exec(build);
   if (historical) return Number(historical[1]) <= 11 ? "circular" : "letters";
   return build === "0.1.0" || build === "0.2.0" ? "circular" : undefined;
@@ -167,7 +180,8 @@ function getStatus(project: ProjectState, kind: Component, bytes = project.origi
   }
   status.supported = true;
   if (kind === "icons") status.graphicsProfile = v === "W2" && rom && hasReduxGraphics(project, rom) ? "redux" : "retail";
-  const variants = status.graphicsProfile === "redux" ? reduxManifest.games.W2.variants : manifest.games[v].variants;
+  const variants: HudProfile["variants"] = status.graphicsProfile === "redux" ? reduxManifest.games.W2.variants : manifest.games[v].variants;
+  if (kind === "icons") status.iconVariants = (["letters", "circular", "solid", "chips"] as const).filter(variant => variants[variant] && (status.graphicsProfile === "redux" || ICON_URLS[variant][v]));
   let customBorder = false;
   for (const entry of listCodeInjectionDlls(project)) {
     const added = Object.keys(project.fileSystem?.additions ?? {}).find(p => p.toLowerCase() === entry.path.toLowerCase());
@@ -190,7 +204,7 @@ function getStatus(project: ProjectState, kind: Component, bytes = project.origi
         if (at !== undefined) { status.borderColor = typeIconBorderHex(readU32(rpm.code, at)); customBorder = v === "B2" || v === "W2"; }
       }
       status.updateAvailable = kind === "icons"
-        ? !Object.values(variants).some(variant => variant.version === build) && !Object.hasOwn(borderBuilds(v), build)
+        ? !Object.values(variants).some(variant => variant?.version === build) && !currentBorderVersions(v).has(build)
         : build !== profile.version;
       status.canUninstall = !status.legacyCombined && entry.target === "patches"
         && (kind === "moves" || !!rom) && !codeInjectionRemovalBlocker(project, rom, [entry.path]);
@@ -204,7 +218,7 @@ function getStatus(project: ProjectState, kind: Component, bytes = project.origi
       continue;
     }
     if (iconBuild || moveBuild) continue; // Independently installed companion has disjoint hooks.
-    if (/^(?:BattleTypeHud|TypeIcons(?:Circular|Solid)?|MoveEffectiveness)(?:B2|W2|B|W)(?:\.debug)?\.dll$/iu.test(entry.fileName)) return { ...status, message: `Unrecognized Battle HUD build: ${entry.path}.` };
+    if (/^(?:BattleTypeHud|TypeIcons(?:Circular|Solid|Chips)?|MoveEffectiveness)(?:B2|W2|B|W)(?:\.debug)?\.dll$/iu.test(entry.fileName)) return { ...status, message: `Unrecognized Battle HUD build: ${entry.path}.` };
     if (rpm.relocations.some(r => r.target.module !== "base" && profile.hooks.some(h => r.target.module === String(profile.overlay_id)
       && r.target.address < h.address + 4 && r.target.address + hookSize(rpm, r) > h.address))) {
       return { ...status, message: `Battle HUD conflicts with ${entry.path}. A required battle hook is already claimed.` };
@@ -248,7 +262,7 @@ function getStatus(project: ProjectState, kind: Component, bytes = project.origi
   status.message = status.legacyCombined ? `The combined patch is installed. Replace it with ${title(kind)} only, then install the other patch separately if wanted.`
     : status.updateAvailable ? `A ${title(kind)} update is available.`
     : status.installed ? kind === "icons" && status.iconVariant
-      ? `${title(kind)} (${variants[status.iconVariant].label}) is installed.`
+      ? `${title(kind)} (${variants[status.iconVariant]?.label ?? status.iconVariant}) is installed.`
       : `${title(kind)} is installed.`
       : `${title(kind)} installs independently. PMC is installed automatically if needed.`;
   return status;
@@ -262,8 +276,10 @@ async function installHud(project: ProjectState, kind: Component, colors?: MoveH
   if (!status.supported || !status.compatible) throw new Error(status.message);
   const v = project.session.baseVersion as Version; const profile = profileFor(v, kind)!;
   const redux = kind === "icons" && status.graphicsProfile === "redux";
-  const variants = redux ? reduxManifest.games.W2.variants : manifest.games[v].variants;
-  const selectedBorder = iconVariant === "solid" ? undefined : borderColor ?? status.borderColor;
+  const variants: HudProfile["variants"] = redux ? reduxManifest.games.W2.variants : manifest.games[v].variants;
+  const variant = kind === "icons" ? variants[iconVariant] : undefined;
+  if (kind === "icons" && !variant) throw new Error(`${title(kind)} has no ${iconVariant} style for this ROM.`);
+  const selectedBorder = typeIconVariantHasBorder(iconVariant) ? borderColor ?? status.borderColor : undefined;
   const borderKey = iconVariant + (redux ? "-redux" : "");
   const extra = kind === "icons" && selectedBorder !== undefined && typeIconBorderRgb555(selectedBorder) !== 0x0842 && (v === "B2" || v === "W2")
     ? (borderManifest.games[v].variants as Record<string, typeof borderManifest.games.W2.variants.letters>)[borderKey] : undefined;
@@ -317,8 +333,8 @@ async function installHud(project: ProjectState, kind: Component, colors?: MoveH
   const response = await fetch(assetUrl);
   if (!response.ok) throw new Error(`Could not load Battle HUD (${response.status}).`);
   const dll = new Uint8Array(await response.arrayBuffer());
-  const expectedVersion = extra?.version ?? (kind === "icons" ? variants[iconVariant].version : profile.version);
-  const expectedHash = extra?.dllSha256 ?? (kind === "icons" ? variants[iconVariant].dllSha256 : profile.dllSha256);
+  const expectedVersion = extra?.version ?? variant?.version ?? profile.version;
+  const expectedHash = extra?.dllSha256 ?? variant?.dllSha256 ?? profile.dllSha256;
   if (await hash(dll) !== expectedHash || knownBuild(parseRpm(dll, { allowedMagics: ["DLXF"] }), v, kind) !== expectedVersion) throw new Error("The bundled Battle HUD DLL failed verification.");
   if (kind === "icons" && selectedBorder !== undefined && (v === "B" || v === "W" || extra)) {
     const build = borderBuilds(v)[expectedVersion];
@@ -347,7 +363,7 @@ async function installHud(project: ProjectState, kind: Component, colors?: MoveH
   const result = stageCodeInjectionDll(staged, name, dll, "patches", bytes);
   const rom = new NintendoDSRom(bytes);
   for (const edit of panelEdits) replaceNarcFile(staged, rom, edit.fileId, edit.member, edit.bytes);
-  const detail = kind === "icons" ? ` (${variants[iconVariant].label}${redux ? "; Redux" : ""})` : "";
+  const detail = variant ? ` (${variant.label}${redux ? "; Redux" : ""})` : "";
   recordGenericChange(staged, "code_injection", `${title(kind)}${detail} installed.`, title(kind), { key: `code-injection:${kind}` });
   Object.assign(project, { originalRomBytes: bytes, arm9: staged.arm9, arm9Dirty: staged.arm9Dirty, overlays: staged.overlays,
     fileSystem: staged.fileSystem, codeInjection: staged.codeInjection, patches: staged.patches, actionChangelog: staged.actionChangelog });

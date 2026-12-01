@@ -16,6 +16,11 @@
         "gauge, battlers, cells, cell attributes, Pokemon records and fade buffers exclusively in extended RAM; player/enemy single/double/triple pixels, types, status, fade, unchanged-frame suppression and cleanup match",
         "DS-mode high addresses fail closed before a binding; accepted DSi addresses do not weaken DS validation"
       ],
+      "TypeIconsChips": [
+        "actual native mode getter gates aligned 4 MB DS / 16 MB DSi bounds; endpoints and invalid pointers rejected; ABI preserved",
+        "gauge, battlers, cells, cell attributes, Pokemon records and fade buffers exclusively in extended RAM; player/enemy single/double/triple pixels, types, status, fade, unchanged-frame suppression and cleanup match",
+        "DS-mode high addresses fail closed before a binding; accepted DSi addresses do not weaken DS validation"
+      ],
       "MoveEffectiveness": [
         "actual native mode getter gates aligned 4 MB DS / 16 MB DSi bounds; endpoints and invalid pointers rejected; ABI preserved"
       ]
@@ -36,6 +41,11 @@
         "gauge, battlers, cells, cell attributes, Pokemon records and fade buffers exclusively in extended RAM; player/enemy single/double/triple pixels, types, status, fade, unchanged-frame suppression and cleanup match",
         "DS-mode high addresses fail closed before a binding; accepted DSi addresses do not weaken DS validation"
       ],
+      "TypeIconsChips": [
+        "actual native mode getter gates aligned 4 MB DS / 16 MB DSi bounds; endpoints and invalid pointers rejected; ABI preserved",
+        "gauge, battlers, cells, cell attributes, Pokemon records and fade buffers exclusively in extended RAM; player/enemy single/double/triple pixels, types, status, fade, unchanged-frame suppression and cleanup match",
+        "DS-mode high addresses fail closed before a binding; accepted DSi addresses do not weaken DS validation"
+      ],
       "MoveEffectiveness": [
         "actual native mode getter gates aligned 4 MB DS / 16 MB DSi bounds; endpoints and invalid pointers rejected; ABI preserved"
       ]
@@ -44,15 +54,17 @@
   "release_sha256": {
     "B2": {
       "TypeIcons": "2ef06fca00da5a1e9d7a99baa33dc6f7fbe994322efcae37edf715a531bbe037",
-      "TypeIconsCircular": "1eb5bd8a916979b945babcb40793cdfcb4b7ef4858b02fe469f8d5aa30536102",
+      "TypeIconsCircular": "3277fa4c7549c2f9c028dd9277f7d7851ec52858f1b6d2ce6c8f769f15712b15",
       "TypeIconsSolid": "710665ad2326598a694d07afb798263e1e76e10e6c80bd93750d7da5f1a60e85",
-      "MoveEffectiveness": "8cb285aea96c8d85ea3ba778ed8334be57654f2270f15466eabc0d9384e22795"
+      "TypeIconsChips": "74706ca6238738318508f6abb6a8bec73cfae6f080fa7368f245d4419b42616f",
+      "MoveEffectiveness": "4496c36117485118caabb355689b8c15f1768ef3f116c538f3c1f0d2101fc345"
     },
     "W2": {
       "TypeIcons": "c2cf8cd5bd50ca7c99fa616cb1d883c6512f05182265e4b773c091b9442019fe",
-      "TypeIconsCircular": "9c9eccebf0625babea538729493f1baeba481b3137f923c291dae4b56ec5192d",
+      "TypeIconsCircular": "7e7e03bad48b46915a2328f0c1559836c647a51c6d3f8836b474de727e899463",
       "TypeIconsSolid": "6958865aa62c7882edc60c823977221f9706d352ec7055322b31741a5d00d214",
-      "MoveEffectiveness": "bd9b562a681bc876fe092e4e3f2c2e51512deff4916e69e4edb019e3653d97a6"
+      "TypeIconsChips": "a96d3a276e05bf89a73d35d7ff9a2ae594536d316b32e264dd4fd61d092b8a63",
+      "MoveEffectiveness": "8e9cd7f2e849bef83c7a4f6fb730253350f39099526b7f402d709f5b108d3293"
     }
   },
   "emulator_frames_executed": false,

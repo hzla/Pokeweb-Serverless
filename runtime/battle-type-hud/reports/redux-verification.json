@@ -18,7 +18,7 @@
       "guardedVramWrites": true
     },
     "TypeIconsCircularReduxW2.dll": {
-      "sha256": "d516cdde65ea410f9101d480f9be49df3851900b8ed73925f968a93a3e2ac609",
+      "sha256": "efb2dcc528e806ec1d49dd5619662d159abd8463e6af0042ebbc7afc9d4d3688",
       "passed": true,
       "typeAndLayoutCases": 216,
       "statuses": 6,
@@ -33,6 +33,20 @@
     },
     "TypeIconsSolidReduxW2.dll": {
       "sha256": "a9d1e9299627feea0dcc2204366604e8db3646dcb44929fbc797feab9d7150dd",
+      "passed": true,
+      "typeAndLayoutCases": 216,
+      "statuses": 6,
+      "fadeSteps": [
+        0,
+        8,
+        16
+      ],
+      "exactImageComparison": true,
+      "abiRegistersAndStack": true,
+      "guardedVramWrites": true
+    },
+    "TypeIconsChipsReduxW2.dll": {
+      "sha256": "5990ad6cb35fe86f08a705a7fd8cadf6a4ec4ddfcb713399354efc0b0aa13874",
       "passed": true,
       "typeAndLayoutCases": 216,
       "statuses": 6,

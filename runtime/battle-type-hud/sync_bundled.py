@@ -8,7 +8,7 @@ APP=ROOT/'Pokeweb-Serverless';ASSETS=APP/'src/assets/codeinjection';RUNTIME=APP/
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--moves',action='store_true',help='Sync only BW2 Move Effectiveness.')
 options=parser.parse_args()
-version='0.4.30'
+version='0.4.31'
 manifest=json.loads((ASSETS/'battleTypeHudManifest.json').read_text())
 manifest['version']=version;manifest.setdefault('moveGames',{})
 memory=json.loads((HERE/'build/memory-report.json').read_text())
@@ -21,6 +21,7 @@ if not options.moves:
  enemy_names=json.loads((HERE/'build/enemy-name-verification.json').read_text())
  circular_verified=json.loads((HERE/'build/circular-verification.json').read_text())
  solid_verified=json.loads((HERE/'build/solid-verification.json').read_text())
+ chips_verified=json.loads((HERE/'build/chips-verification.json').read_text())
  modules.insert(0,('TypeIcons','games',364,17,'0.3.18'))
 icon_names={'IsDsi','Add','AddPP','Main','Del','Release','Status','GetPfd','GetRule','GetProxy','PalAddr','PPGet','EffectiveTypes','ViewSrc','HpNumberBinding','NameDraw','SexDraw','LevelDraw','GaugePosition','EnemyPositions','EnemyTriplePositions','SpriteInit','CellInit','CellSelect'}
 for game in ('B2','W2'):
@@ -49,33 +50,23 @@ for game in ('B2','W2'):
    assert all(r['module']!='base' or not at<=r['address']<at+6 for r in rpm['relocations'])
    build['colorOffset']=at
   else:
-   circular_version='0.3.18-circular';circular_name=f'TypeIconsCircular{game}.dll'
-   circular_data=(HERE/'build'/circular_name).read_bytes();circular_rpm=read_rpm(circular_data)
-   circular_digest=hashlib.sha256(circular_data).hexdigest()
-   assert circular_rpm['bss']==state and len([r for r in circular_rpm['relocations'] if r['module']!='base'])==hooks
-   assert all(r['module'] in ('base','168') for r in circular_rpm['relocations']) and all(not s['attributes']&2 for s in circular_rpm['symbols'])
-   assert circular_digest==memory[circular_name]['sha256']==circular_verified['release_sha256'][game]
-   assert circular_digest==dsi_verified['release_sha256'][game]['TypeIconsCircular']
-   circular_build={'codeHex':circular_rpm['code'].hex(),'relocations':circular_rpm['relocations'],'bssSize':circular_rpm['bss'],
-    'symbols':[dict(address=s['address'],type=types[s['type']],attributes=s['attributes']) for s in circular_rpm['symbols']]}
-   profile['builds'][circular_version]=circular_build
-   profile['variants']={
-    'letters':{'label':'Hexagonal letters','version':component_version,'dllSha256':digest},
-    'circular':{'label':'Circular icons','version':circular_version,'dllSha256':circular_digest},
-    'solid':{'label':'Angular HUD wedges','version':'0.3.24-solid','dllSha256':hashlib.sha256((HERE/'build'/f'TypeIconsSolid{game}.dll').read_bytes()).hexdigest()},
-   }
-   (ASSETS/circular_name).write_bytes(circular_data)
-   solid_name=f'TypeIconsSolid{game}.dll';solid_data=(HERE/'build'/solid_name).read_bytes();solid_rpm=read_rpm(solid_data)
-   solid_digest=hashlib.sha256(solid_data).hexdigest();solid_version='0.3.24-solid'
-   assert solid_rpm['bss']==state and len([r for r in solid_rpm['relocations'] if r['module']!='base'])==hooks
-   assert all(r['module'] in ('base','168') for r in solid_rpm['relocations']) and all(not s['attributes']&2 for s in solid_rpm['symbols'])
-   assert solid_digest==memory[solid_name]['sha256']==solid_verified['release_sha256'][game]
-   assert solid_digest==dsi_verified['release_sha256'][game]['TypeIconsSolid']
-   solid_build={'codeHex':solid_rpm['code'].hex(),'relocations':solid_rpm['relocations'],'bssSize':solid_rpm['bss'],
-    'symbols':[dict(address=s['address'],type=types[s['type']],attributes=s['attributes']) for s in solid_rpm['symbols']]}
-   profile['builds'][solid_version]=solid_build
-   profile['variants']['solid']['dllSha256']=solid_digest
-   (ASSETS/solid_name).write_bytes(solid_data)
+   # Each style is its own DLL; letters is the profile's default build.
+   profile['variants']={'letters':{'label':'Hexagonal letters','version':component_version,'dllSha256':digest}}
+   for variant,module_name,variant_version,label,checked in (
+     ('circular','TypeIconsCircular','0.3.25-circular','Circular icons',circular_verified),
+     ('solid','TypeIconsSolid','0.3.24-solid','Angular HUD wedges',solid_verified),
+     ('chips','TypeIconsChips','0.3.25-chips','Italic chips',chips_verified)):
+    variant_name=f'{module_name}{game}.dll';variant_data=(HERE/'build'/variant_name).read_bytes()
+    variant_rpm=read_rpm(variant_data);variant_digest=hashlib.sha256(variant_data).hexdigest()
+    assert variant_rpm['bss']==state and len([r for r in variant_rpm['relocations'] if r['module']!='base'])==hooks
+    assert all(r['module'] in ('base','168') for r in variant_rpm['relocations']) and all(not s['attributes']&2 for s in variant_rpm['symbols'])
+    assert variant_rpm['metadata']['PMCVersion']==variant_version
+    assert variant_digest==memory[variant_name]['sha256']==checked['release_sha256'][game]
+    assert variant_digest==dsi_verified['release_sha256'][game][module_name]
+    profile['builds'][variant_version]={'codeHex':variant_rpm['code'].hex(),'relocations':variant_rpm['relocations'],'bssSize':variant_rpm['bss'],
+     'symbols':[dict(address=s['address'],type=types[s['type']],attributes=s['attributes']) for s in variant_rpm['symbols']]}
+    profile['variants'][variant]={'label':label,'version':variant_version,'dllSha256':variant_digest}
+    (ASSETS/variant_name).write_bytes(variant_data)
   profile['builds'][component_version]=build
   manifest[key][game]=profile;(ASSETS/name).write_bytes(data)
 (ASSETS/'battleTypeHudManifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
@@ -99,14 +90,16 @@ if HERE!=RUNTIME:
    for name in (f'hooks-{module}-{game}.h',f'{module}{game}.dll',f'{module}{game}.debug.dll'):
     shutil.copyfile(HERE/'build'/name,RUNTIME/'build'/name)
   for name in (f'TypeIconsCircular{game}.dll',f'TypeIconsCircular{game}.debug.dll',
-               f'TypeIconsSolid{game}.dll',f'TypeIconsSolid{game}.debug.dll'):
+               f'TypeIconsSolid{game}.dll',f'TypeIconsSolid{game}.debug.dll',
+               f'TypeIconsChips{game}.dll',f'TypeIconsChips{game}.debug.dll'):
    shutil.copyfile(HERE/'build'/name,RUNTIME/'build'/name)
  shutil.copyfile(HERE/'build/memory-report.json',RUNTIME/'build/memory-report.json')
 (ASSETS/'type-icons-letters-preview.png').write_bytes((HERE/'build/icons/preview-8x.png').read_bytes())
 (ASSETS/'type-icons-circular-preview.png').write_bytes((HERE/'build/icons-circular/preview-8x.png').read_bytes())
 (ASSETS/'type-icons-solid-preview.png').write_bytes((HERE/'build/icons-solid/preview-8x.png').read_bytes())
+(ASSETS/'type-icons-chips-preview.png').write_bytes((HERE/'build/icons-chips/preview-8x.png').read_bytes())
 (RUNTIME/'reports').mkdir(exist_ok=True)
-for name in ('memory-report.json','verification.json','circular-verification.json','solid-verification.json','move-verification.json','dsi-verification.json','compatibility-tests.json','pokeweb-install-verification.json','layout-verification.json','player-alignment-verification.json','enemy-name-verification.json'):
+for name in ('memory-report.json','verification.json','circular-verification.json','solid-verification.json','chips-verification.json','move-verification.json','dsi-verification.json','compatibility-tests.json','pokeweb-install-verification.json','layout-verification.json','player-alignment-verification.json','enemy-name-verification.json'):
  if (HERE/'build'/name).exists():shutil.copyfile(HERE/'build'/name,RUNTIME/'reports'/name)
 capture=HERE/'build/dsi-captured-state-verification.json'
 if capture.exists() and json.loads(capture.read_text()).get('release_sha256')==memory['TypeIconsSolidW2.dll']['sha256']:

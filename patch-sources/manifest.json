@@ -2396,11 +2396,11 @@
         },
         {
           "name": "TypeIconsCircularB2.dll",
-          "sha256": "1eb5bd8a916979b945babcb40793cdfcb4b7ef4858b02fe469f8d5aa30536102"
+          "sha256": "3277fa4c7549c2f9c028dd9277f7d7851ec52858f1b6d2ce6c8f769f15712b15"
         },
         {
           "name": "TypeIconsCircularW2.dll",
-          "sha256": "9c9eccebf0625babea538729493f1baeba481b3137f923c291dae4b56ec5192d"
+          "sha256": "7e7e03bad48b46915a2328f0c1559836c647a51c6d3f8836b474de727e899463"
         },
         {
           "name": "TypeIconsSolidB2.dll",
@@ -2411,12 +2411,20 @@
           "sha256": "6958865aa62c7882edc60c823977221f9706d352ec7055322b31741a5d00d214"
         },
         {
+          "name": "TypeIconsChipsB2.dll",
+          "sha256": "74706ca6238738318508f6abb6a8bec73cfae6f080fa7368f245d4419b42616f"
+        },
+        {
+          "name": "TypeIconsChipsW2.dll",
+          "sha256": "a96d3a276e05bf89a73d35d7ff9a2ae594536d316b32e264dd4fd61d092b8a63"
+        },
+        {
           "name": "MoveEffectivenessB2.dll",
-          "sha256": "8cb285aea96c8d85ea3ba778ed8334be57654f2270f15466eabc0d9384e22795"
+          "sha256": "4496c36117485118caabb355689b8c15f1768ef3f116c538f3c1f0d2101fc345"
         },
         {
           "name": "MoveEffectivenessW2.dll",
-          "sha256": "bd9b562a681bc876fe092e4e3f2c2e51512deff4916e69e4edb019e3653d97a6"
+          "sha256": "8e9cd7f2e849bef83c7a4f6fb730253350f39099526b7f402d709f5b108d3293"
         },
         {
           "name": "TypeIconsB.dll",
@@ -2432,7 +2440,7 @@
         },
         {
           "name": "MoveEffectivenessB.dll",
-          "sha256": "f3d3d00679078d8846905da9ff30e2a43d88f2db7fe025c37878dfad31d3765c"
+          "sha256": "4e4c8ef6905793cb76aabcb233d3ccb12dd365683e1a4d9bf4ae0ad59a0d070a"
         },
         {
           "name": "TypeIconsW.dll",
@@ -2448,10 +2456,10 @@
         },
         {
           "name": "MoveEffectivenessW.dll",
-          "sha256": "f021d83f005b920190446d04bf97cb6cbfb5a5a9b4af5b2cb8a0fe5449a83a5f"
+          "sha256": "30deca0f3084be8cf3315cfebfe29f38d899460617200017f8934cad4ef995ed"
         }
       ],
-      "note": "Independent overlay-168 Type Icons 0.3.18, Circular 0.3.18-circular, Solid 0.3.24-solid, and Move Effectiveness 0.4.1 modules, catalog 0.4.24. BW1 icons and move preview use overlay 94 and independent native profiles. Icons: US revision-0 BW1 DS gameplay and visual acceptance is recorded for the exact bundled builds; live DSi acceptance remains pending. Move preview: US revision-0 BW1 DS gameplay and visual acceptance is recorded for the exact bundled builds; live DSi acceptance remains pending. Includes generated address/hook headers, reversible panel geometry, and isolated DS/extended-RAM checks. Canonical source is runtime/battle-type-hud; no emulator captures or build binaries are copied.",
+      "note": "Independent overlay-168 Type Icons 0.3.18, Circular 0.3.25-circular, Solid 0.3.24-solid, Italic chips 0.3.25-chips, and Move Effectiveness 0.4.7 modules, catalog 0.4.31. BW1 icons and move preview use overlay 94 and independent native profiles. Icons: US revision-0 BW1 DS gameplay and visual acceptance is recorded for the exact bundled builds; live DSi acceptance remains pending. Move preview: US revision-0 BW1 DS gameplay and visual acceptance is recorded for the exact bundled builds; live DSi acceptance remains pending. Includes generated address/hook headers, reversible panel geometry, and isolated DS/extended-RAM checks. Canonical source is runtime/battle-type-hud; no emulator captures or build binaries are copied.",
       "status": "source-available",
       "files": [
         {
@@ -2472,6 +2480,26 @@
           },
           "kind": "metadata",
           "sha256": "d661c513e47d0b7d80ba41e6f28ed11b68b13f37552ef5781869ed9b27a75cd9",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/assets-chips.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/assets-chips.h"
+          },
+          "kind": "source",
+          "sha256": "c5423f0e5237b389179ca7111099a224b1b3d3f16062e3a0b0f3277326b1ca46",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/assets-chips.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/assets-chips.json"
+          },
+          "kind": "metadata",
+          "sha256": "b779abb234650118682f5185afe85781270c0653c5587d8ec6c3b57686f87369",
           "normalized": false
         },
         {
@@ -2551,7 +2579,17 @@
             "path": "runtime/battle-type-hud/battle_type_hud.cpp"
           },
           "kind": "source",
-          "sha256": "47347dc7f6f603355ebde77fe7ee86abbd37f6414598a6cd5def686c6d68a020",
+          "sha256": "c9d19a1a3b48259b61509ec09196cf649668d506e5b1e49ca4e430e60e316c91",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/build_icon_borders.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/build_icon_borders.py"
+          },
+          "kind": "build-tool",
+          "sha256": "8476619273614c78c1a5fe201a6009dd03e5a07998198b577f9a2208677b9127",
           "normalized": false
         },
         {
@@ -2561,7 +2599,7 @@
             "path": "runtime/battle-type-hud/build.py"
           },
           "kind": "build-tool",
-          "sha256": "7414759d250b753bba87c16210ae5a85b949dbe1e11cac26950bfaa90449c566",
+          "sha256": "f449a3a8c2cb4818e65cd02ed948940fd92730d568dea3117fbd5a7920d18ee4",
           "normalized": false
         },
         {
@@ -2571,7 +2609,27 @@
             "path": "runtime/battle-type-hud/bundle_bw1_candidates.py"
           },
           "kind": "build-tool",
-          "sha256": "25fabf8d2928a0bfcb11293a0d3d931d1e9a278087de9b92f523f9344dd809e1",
+          "sha256": "08a13dbc92131e605fd110c798b85cc90e9d8b21b15c2d3d30c5bd06f80ca99a",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/chip-symbols.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/chip-symbols.json"
+          },
+          "kind": "metadata",
+          "sha256": "934bc4a450a42a6e91b0af4ca5f7c062a70402ab9893e4288f490b7fcbe05a9b",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/chips_assets.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/chips_assets.py"
+          },
+          "kind": "build-tool",
+          "sha256": "96af009f236706948e762ee07f2d07bc0e5705a00ad2d31fae0f68496a9f7cc7",
           "normalized": false
         },
         {
@@ -2611,7 +2669,7 @@
             "path": "runtime/battle-type-hud/configure_bw1_moves.py"
           },
           "kind": "build-tool",
-          "sha256": "bf99d01b181efed5b71726ef69a99a91277722f8e70fb94865c591239fde9b67",
+          "sha256": "28126adc8648e997f8e696ff9ab0b26d59e5abf17923280c83ea328daef57374",
           "normalized": false
         },
         {
@@ -2631,7 +2689,7 @@
             "path": "runtime/battle-type-hud/configure.py"
           },
           "kind": "build-tool",
-          "sha256": "faf4628f05ab2b10d192fa8eca71855f6011372992eb8741910fb9a30f8229db",
+          "sha256": "4742b56e6fe1ed4a102f735a08bc25baa0274e91c31b8e183478a2c329e637a4",
           "normalized": false
         },
         {
@@ -2671,7 +2729,7 @@
             "path": "runtime/battle-type-hud/live.py"
           },
           "kind": "build-tool",
-          "sha256": "cdd8e2a6bc26ea8ef72dea5f25b7b750042c6c235f013bdc8c5788b58a59f3d5",
+          "sha256": "94a78853e1b8290facf628cbb81798f11aaa682e1700c0d4cc093d00501716f3",
           "normalized": false
         },
         {
@@ -2691,7 +2749,7 @@
             "path": "runtime/battle-type-hud/move_colors.h"
           },
           "kind": "source",
-          "sha256": "b79993e021e65e59dd4a56d71c8647bc89a7fb02dcee38e80baad3006e5432e2",
+          "sha256": "475f0e8ddc1bb736effaea0bc58046e6a02e971355a04ea835b258120bd4058f",
           "normalized": false
         },
         {
@@ -2711,7 +2769,7 @@
             "path": "runtime/battle-type-hud/move_immunity.h"
           },
           "kind": "source",
-          "sha256": "b60d212d6a654059c350bc751c79a6228deffc8771c3401af17be5fb6f1232ec",
+          "sha256": "22b60e39a0ef640e14ab220a2f3c0bb4dd5ace6d5e2ae651552d6b0d65ecf3ae",
           "normalized": false
         },
         {
@@ -2741,7 +2799,7 @@
             "path": "runtime/battle-type-hud/native_move_integration.py"
           },
           "kind": "test",
-          "sha256": "222f04c05261584d66021ab4d9c9c309ae1c87f4ba15344a74d151f9216b9c4b",
+          "sha256": "60b6081819a86fab920f1e29b24c5beb39684e89778234fd5d7d3545a27eedf1",
           "normalized": false
         },
         {
@@ -2751,7 +2809,7 @@
             "path": "runtime/battle-type-hud/package.py"
           },
           "kind": "build-tool",
-          "sha256": "c8f8d32cfd498175babbfdb306b158aa30d3b5873dae4e6e7056dc69b59c7ca7",
+          "sha256": "d615d3f618aaa5d55670c4d0e170807379dedb218f52d3fd28c6d377a145c23b",
           "normalized": false
         },
         {
@@ -2811,7 +2869,7 @@
             "path": "runtime/battle-type-hud/preview.cjs"
           },
           "kind": "build-tool",
-          "sha256": "d5e420fae22a32ab7d1b317f7ad4d0d09b05fd940bf8765707d9759c3c5d4c62",
+          "sha256": "1438a947c7b00d113c220c6178e4daf29e77255e1216f395623ed2f8cb033c66",
           "normalized": false
         },
         {
@@ -2821,7 +2879,7 @@
             "path": "runtime/battle-type-hud/profile-B2.json"
           },
           "kind": "metadata",
-          "sha256": "00f404ddf2e7f13f984cb86894b291f421e98da42f44b141f9e141a907368c03",
+          "sha256": "0f37dd489aaeca812b023359a36156b48eed31c1f997f08b177dfcd4c0ab15c7",
           "normalized": false
         },
         {
@@ -2831,7 +2889,7 @@
             "path": "runtime/battle-type-hud/profile-MoveEffectiveness-B.json"
           },
           "kind": "metadata",
-          "sha256": "12609a0c54e5a1d4558e0859789c846ac9c13c61732f5e38c2b143fe1da1e26f",
+          "sha256": "2e8583391f4fa7b6ea6be6650400d5fefc361b5c47cf9da960de5ae14453a614",
           "normalized": false
         },
         {
@@ -2841,7 +2899,7 @@
             "path": "runtime/battle-type-hud/profile-MoveEffectiveness-B2.json"
           },
           "kind": "metadata",
-          "sha256": "6c9d1f7432c4e0651a1e7804e5511e8a566441befd31ec924fa83c50df97723a",
+          "sha256": "de76bb0560407fc6ee21433daca368a45e18455f84c693d496b4b084651ac46a",
           "normalized": false
         },
         {
@@ -2851,7 +2909,7 @@
             "path": "runtime/battle-type-hud/profile-MoveEffectiveness-W.json"
           },
           "kind": "metadata",
-          "sha256": "0c8893d0c3763e3d8391585c2699d9f66c09d1043877ee31cc21252748c52d5c",
+          "sha256": "cc4575242355dc8d30b9c5b746f9b5e1fb39e5252f62eee1ba33b90c3f50284a",
           "normalized": false
         },
         {
@@ -2861,7 +2919,7 @@
             "path": "runtime/battle-type-hud/profile-MoveEffectiveness-W2.json"
           },
           "kind": "metadata",
-          "sha256": "b0fc30d7fec1965028514e69f0ccdfb242295ec7e3ba6900b6ddd08534d36f4a",
+          "sha256": "2a8ba9e25b4735beb7cba0bde08d00cba1a48c29ea521163a6e8a6af79aaee08",
           "normalized": false
         },
         {
@@ -2911,7 +2969,7 @@
             "path": "runtime/battle-type-hud/profile-W2.json"
           },
           "kind": "metadata",
-          "sha256": "ad06bb55e8301d66f5b66c47d4ade5a9f7f6f7a19d1bacdc43a8aacc3ca9f144",
+          "sha256": "9a3c2f33a2c352529cf13a1bd8cc8acd5174b1a0ba8527677e60e44363abcb7a",
           "normalized": false
         },
         {
@@ -2921,7 +2979,47 @@
             "path": "runtime/battle-type-hud/README.md"
           },
           "kind": "documentation",
-          "sha256": "7bd057e2dc94a6cba12f8be3c2373d45af7fbb7f54198b450822f3604811ebff",
+          "sha256": "1597ad9f13a26f47dbf976094dc3a07a7758111d0ea270b83b3f6dfb462bf86e",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/redux_profile.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/redux_profile.py"
+          },
+          "kind": "build-tool",
+          "sha256": "48a0e754d975a313cf559a0f591701580de69665768b5d8ddf9d9334f92fe62c",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/redux-background-chips.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/redux-background-chips.h"
+          },
+          "kind": "source",
+          "sha256": "e8be278268a0d011b823c0d572f83daa32f1155627760e173bc6a43a8b01cefb",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/redux-background.h",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/redux-background.h"
+          },
+          "kind": "source",
+          "sha256": "a84964a36761649aa6295f46db715cb5698a604e6a5c1a5f36ebd3744daceecd",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/redux-profile.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/redux-profile.json"
+          },
+          "kind": "metadata",
+          "sha256": "1acce0130042de02a5af8f903bd95540e121e4c53a79e696ffaf6f9179d2d7c0",
           "normalized": false
         },
         {
@@ -2951,7 +3049,7 @@
             "path": "runtime/battle-type-hud/sync_bundled.py"
           },
           "kind": "build-tool",
-          "sha256": "0d4e60feab3fe479fca59b4b0ec9d981d8ce34aebb2946997c575a326637617d",
+          "sha256": "fa910578e71ca1293d0f7e101b4eae3a40d99611b575dcc50cd7018ad6ad0a5e",
           "normalized": false
         },
         {
@@ -2971,7 +3069,7 @@
             "path": "runtime/battle-type-hud/verify_bw1_moves.py"
           },
           "kind": "test",
-          "sha256": "346ab1fd1fb369d2dddc94607b27bcacdf277ef006bff1deffbc67196a55e8a8",
+          "sha256": "d3989982a5cda69fa3b468c608ebecd135b1e38181d381d50c078ac4d0e156b1",
           "normalized": false
         },
         {
@@ -2985,13 +3083,23 @@
           "normalized": false
         },
         {
+          "path": "battle-type-hud/verify_chips.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/verify_chips.py"
+          },
+          "kind": "test",
+          "sha256": "7d4ccffe2253461a01298b0c96d47d0f4b3fc9a6bf4b0d62f5c7060422130382",
+          "normalized": false
+        },
+        {
           "path": "battle-type-hud/verify_circular.py",
           "origin": {
             "repository": "pokeweb",
             "path": "runtime/battle-type-hud/verify_circular.py"
           },
           "kind": "test",
-          "sha256": "60dd6d58ef819429a10cad6b54539de257116f0a4262e2140943fda26289802c",
+          "sha256": "3f0dc47925ed16b2f53ccfcbd85544f063001699021fd5c1021855aad7632ed9",
           "normalized": false
         },
         {
@@ -3001,7 +3109,7 @@
             "path": "runtime/battle-type-hud/verify_dsi.py"
           },
           "kind": "test",
-          "sha256": "70ed43e2cfb2b002bf595f78f080585751b02b03c7a31a6b201c474390ccf190",
+          "sha256": "144b126266d71b716ca62c771c8c6268950e603a41db44775ecb0996eec611b0",
           "normalized": false
         },
         {
@@ -3022,6 +3130,46 @@
           },
           "kind": "test",
           "sha256": "b567ced8b023cf7c6ffd9ae151a120c864def8413272f302585b199d7fcfe1b5",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/verify_icon_border_emulator.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/verify_icon_border_emulator.py"
+          },
+          "kind": "test",
+          "sha256": "05a7505576d2ee75183b3c6bcd37f8f9c9ecfa3a3cbb6778852dbc97203099fd",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/verify_icon_border_install.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/verify_icon_border_install.ts"
+          },
+          "kind": "test",
+          "sha256": "cb14a4c86c8a1feb00b227496319e8ea5fa5fbbfaa3417cac29076df13d9c365",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/verify_icon_borders_bw1.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/verify_icon_borders_bw1.py"
+          },
+          "kind": "test",
+          "sha256": "9a408629f27203278732896a982a3a8ed7d0678a928ef89f445787d81d17fd17",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/verify_icon_borders.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/verify_icon_borders.py"
+          },
+          "kind": "test",
+          "sha256": "219a6871bd4ceba98c8f970e363ad4606cbda8168e4be51dca180245f9a5c56c",
           "normalized": false
         },
         {
@@ -3051,7 +3199,27 @@
             "path": "runtime/battle-type-hud/verify_moves.py"
           },
           "kind": "test",
-          "sha256": "16539602736861875f48539437647c3197970727e3b8feb5d49e571ac0234328",
+          "sha256": "fb7c99e2f6c7e55cc2ac6d92059b4d111f5e294da4e76d5437939f6ccf8a0f4f",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/verify_pokeweb_redux.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/verify_pokeweb_redux.ts"
+          },
+          "kind": "test",
+          "sha256": "ade47a977348fc1b73fdf9d576e1d9b3ae01acac30f5d6b2255c00153e7c7404",
+          "normalized": false
+        },
+        {
+          "path": "battle-type-hud/verify_redux.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/battle-type-hud/verify_redux.py"
+          },
+          "kind": "test",
+          "sha256": "754a90f8510558bf8f67784e6efa86fcca0d30264cfb6ea6759127103ccff861",
           "normalized": false
         },
         {
@@ -3071,7 +3239,7 @@
             "path": "runtime/battle-type-hud/verify.py"
           },
           "kind": "test",
-          "sha256": "553d594845cd5bed51f563187d823e35cdf320b9112d83c5b3608ba0396c3fed",
+          "sha256": "f09f3953fe6f858efb7879c1228c08a7592cca113da72b3e37b1679e7f070c21",
           "normalized": false
         },
         {
@@ -3081,7 +3249,7 @@
             "path": "runtime/battle-type-hud/build/addresses-B2.h"
           },
           "kind": "generated-header",
-          "sha256": "4c4143819e9d6e37d28d6c32e6ac3f56610199cec9ab16fe5e70340368936d69",
+          "sha256": "44f5e24fb637fb872ed83f054cc4288546ff2ed17f5ef5a7e6d29019762d0aba",
           "normalized": false
         },
         {
@@ -3101,7 +3269,7 @@
             "path": "runtime/battle-type-hud/build/hooks-MoveEffectiveness-B2.h"
           },
           "kind": "generated-header",
-          "sha256": "b88229aded1f03abb8ece7958abf10dfdfc57db38fbf75a8bfdd4b33914cfaef",
+          "sha256": "cb76aa277ad339cd31dc7822b31abea862fa668a1a71106d4c676a29251d0479",
           "normalized": false
         },
         {
@@ -3111,7 +3279,7 @@
             "path": "runtime/battle-type-hud/build/addresses-W2.h"
           },
           "kind": "generated-header",
-          "sha256": "663da6ea43a1c77510e3b5a95b3e6cbbb986386b87dc4b34a3229c5c06642d17",
+          "sha256": "c88a9311e56ba3810aa184638a15395c7c0f57854783d5bd0c0851fef08aa43d",
           "normalized": false
         },
         {
@@ -3131,7 +3299,7 @@
             "path": "runtime/battle-type-hud/build/hooks-MoveEffectiveness-W2.h"
           },
           "kind": "generated-header",
-          "sha256": "48b952f609b94fc9f01b245c63a9242abad641f8a816797d6d929656241b5934",
+          "sha256": "57d20b412c7f41ffe9ac1b0e4456f6b741791144d9394d4c751b057768ea322c",
           "normalized": false
         },
         {
@@ -3161,7 +3329,7 @@
             "path": "runtime/battle-type-hud/build/addresses-MoveEffectiveness-B.h"
           },
           "kind": "generated-header",
-          "sha256": "034c5c5b8107e39a7c7a4fcf18ccd3f4c0c0ed74647d96718a76c9a4159e5d84",
+          "sha256": "fa28c4715a177af1f298dce387a6d79ea4984f13d83a558a3643af0346ff16d5",
           "normalized": false
         },
         {
@@ -3171,7 +3339,7 @@
             "path": "runtime/battle-type-hud/build/hooks-MoveEffectiveness-B.h"
           },
           "kind": "generated-header",
-          "sha256": "8cb9e76528fb0e95d29a77e00cbac386b8c4d61d873ce46540018cff25ec0760",
+          "sha256": "40f271a0bd8ed6bffe54781e465cace8122e350e682593eabcfa7860f39f8131",
           "normalized": false
         },
         {
@@ -3201,7 +3369,7 @@
             "path": "runtime/battle-type-hud/build/addresses-MoveEffectiveness-W.h"
           },
           "kind": "generated-header",
-          "sha256": "cf1a35c754b52a12a6b52c0c647d9a5dc385e0ef31e9e02afcca4c6f526c5e4c",
+          "sha256": "fecd0101344ed1954cfa4af766ca45bb10d317c7ce99e57968e2919a74dd2560",
           "normalized": false
         },
         {
@@ -3211,7 +3379,7 @@
             "path": "runtime/battle-type-hud/build/hooks-MoveEffectiveness-W.h"
           },
           "kind": "generated-header",
-          "sha256": "b9f8c72c43125b43b1253d0dbeb3b93dddcff9b54f38286acfcaf0e576d5ba10",
+          "sha256": "867033d42918ee69b828b1f8370ab2231a7019d9a2ad630dd73decfe86606a32",
           "normalized": false
         },
         {
@@ -3221,7 +3389,7 @@
             "path": "src/assets/codeinjection/battleTypeHudManifest.json"
           },
           "kind": "metadata",
-          "sha256": "dde09283602bbdd73988f9530f08844cbba8a5c0fb2c7457fb1e1afef2d4f35a",
+          "sha256": "2487178dd10f8a9922f29d7aebbf4ad63c7ba0d99656964b74875825c6c6621c",
           "normalized": false
         },
         {
@@ -3231,7 +3399,7 @@
             "path": "src/assets/codeinjection/battleTypeHudPanelExpansion.json"
           },
           "kind": "metadata",
-          "sha256": "8f352a8e30a246ba50dbfcf7819d503c49c162278781747c9589c347ca61eb7f",
+          "sha256": "50dde5c6c53982f0440936df13aa3effb380ee0b766c2e488ab32cde7d87c970",
           "normalized": false
         },
         {
@@ -3241,7 +3409,7 @@
             "path": "src/pokeweb/battleTypeHudModel.ts"
           },
           "kind": "support-only",
-          "sha256": "c26eda8961e0c85517f2c5313e617c2aa0c5776c58ea2c976c46698ebb78d2fd",
+          "sha256": "4b37d84832f4bb3d5d456a61813220214e88c6d938ffa81d51a5c9c6789499ac",
           "normalized": false
         },
         {
@@ -3251,7 +3419,7 @@
             "path": "src/test/battleTypeHudModel.test.ts"
           },
           "kind": "test",
-          "sha256": "42d200776e7f51ef9dec33f3e85a3472d754da23fa2c747358affd104f66cbd7",
+          "sha256": "d6f399a76ea9398eb9758dd7e613ff47f12968e4a20afa9c244ac6ab2d0e9ead",
           "normalized": false
         },
         {
@@ -3261,7 +3429,7 @@
             "path": "src/pokeweb/battleTypeHudResources.ts"
           },
           "kind": "support-only",
-          "sha256": "7a7b6fcbdbc84e6247e97a02b6c06a2c4e65367e88c7492f2c76e61159a2e005",
+          "sha256": "3bfbb763f6e401191e550f2d049a2687565462db7cd9da3c8f07cbea5805918a",
           "normalized": false
         },
         {
@@ -3271,7 +3439,7 @@
             "path": "src/test/battleTypeHudResources.test.ts"
           },
           "kind": "test",
-          "sha256": "981aa180260d68509ea112a7284ff46c6d70485611b1d253636f687e417627b9",
+          "sha256": "44e1e77341f281d2e9b1bc5373b4625ebac87cfccbdf20286a8f7f630ba75d56",
           "normalized": false
         },
         {

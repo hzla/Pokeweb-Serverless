@@ -9,6 +9,8 @@ import * as battleLog from "../pokeweb/battleLogModel";
 import * as candyModel from "../pokeweb/infiniteCandyModel";
 import * as levelCapsModel from "../pokeweb/levelCapsModel";
 import * as trainerLevelCapsModel from "../pokeweb/trainerLevelCapsModel";
+import * as itemExpansionModel from "../pokeweb/itemExpansionModel";
+import * as trainingItemsModel from "../pokeweb/trainingItemsModel";
 import * as pmcModel from "../pokeweb/pmcModel";
 import { FIVE_BOX_PMC_VERSION } from "../pokeweb/pmcFiveBoxRuntime";
 import * as megaEvolutionModel from "../pokeweb/megaEvolutionModel";
@@ -107,6 +109,19 @@ describe("optional PMC heap expansion", () => {
   });
 });
 
+describe("Training Items updates", () => {
+  it("allows an existing Training Items update when legacy C-Gear blocks Item Expansion installation", () => {
+    vi.spyOn(itemExpansionModel, "getItemExpansionStatus").mockReturnValue({
+      supported: true, installed: true, complete: true, updateAvailable: false, compatible: false,
+      canUninstall: false, authoredExtraItems: 29, message: "Update C-Gear Quick Actions before installing Item Expansion.",
+    });
+    const training = vi.spyOn(trainingItemsModel, "getTrainingItemsStatus").mockReturnValue("update");
+    expect(renderFixture("B2", true)).toMatch(/id="install-training-items-btn" type="button"\s*>\s*Update Training Items/u);
+    training.mockReturnValue("available");
+    expect(renderFixture("B2", true)).toMatch(/id="install-training-items-btn" type="button" disabled>\s*Add Training Items/u);
+  });
+});
+
 describe("Hard Level Caps updates", () => {
   it("installs the optional trainer companion only from its own button", async () => {
     vi.spyOn(trainerLevelCapsModel, "getTrainerLevelCapsStatus").mockReturnValue({
@@ -139,7 +154,7 @@ describe("Type Icons appearance picker", () => {
       installed: false, updateAvailable: false, canUninstall: false, pmcInstalled: false, message: "Ready" });
     const listeners = new Map<string, () => void>(), picker = { hidden: false };
     const input = { value: "#d6d6d6", addEventListener: (event: string, fn: () => void) => listeners.set(event, fn) };
-    const cards = ["letters", "circular", "solid"].map(variant => ({
+    const cards = ["letters", "circular", "solid", "chips"].map(variant => ({
       dataset: { typeIconVariantCard: variant }, image: { src: "" }, selected: false, pressed: "",
       classList: { toggle: (_name: string, value: boolean) => { cards.find(c => c.dataset.typeIconVariantCard === variant)!.selected = value; } },
       setAttribute: (_name: string, value: string) => { cards.find(c => c.dataset.typeIconVariantCard === variant)!.pressed = value; },
@@ -152,6 +167,7 @@ describe("Type Icons appearance picker", () => {
     const project = makeProject("W2"); renderCodeInjectionEditor(project, root as unknown as HTMLElement, () => {});
     expect(root.innerHTML).not.toContain('<select id="type-icon-variant"');
     expect(root.innerHTML).toContain('data-type-icon-variant-card="circular"');
+    expect(root.innerHTML).toContain('data-type-icon-variant-card="chips"');
     expect(root.innerHTML).toMatch(/data-type-icon-battle-preview="singles"[^>]+type-icons-letters-singles\.png[^>]+loading="lazy"/u);
     expect(root.innerHTML).toMatch(/data-type-icon-battle-preview="triples"[^>]+type-icons-letters-triples\.png[^>]+loading="lazy"/u);
     listeners.get("circular")!(); expect(cards[1]!.selected).toBe(true); expect(cards[1]!.pressed).toBe("true"); expect(picker.hidden).toBe(false);
@@ -161,6 +177,8 @@ describe("Type Icons appearance picker", () => {
     expect(cards[1]!.image.src).toBe(typeIconPreview("circular", "#d6d6d6")); expect(cards[2]!.image.src).toBe("");
     listeners.get("solid")!(); expect(picker.hidden).toBe(true);
     expect(previews.map(({ src }) => src)).toEqual([expect.stringMatching(/type-icons-solid-singles\.png$/u), expect.stringMatching(/type-icons-solid-triples\.png$/u)]);
+    listeners.get("chips")!(); expect(picker.hidden).toBe(true); expect(cards[3]!.selected).toBe(true);
+    expect(previews.map(({ src }) => src)).toEqual([expect.stringMatching(/type-icons-chips-singles\.png$/u), expect.stringMatching(/type-icons-chips-triples\.png$/u)]);
     listeners.get("letters")!(); expect(picker.hidden).toBe(false);
     renderCodeInjectionEditor(project, root as unknown as HTMLElement, () => {});
     expect(root.innerHTML).toContain('value="#d6d6d6"');
