@@ -2,7 +2,12 @@ import type { ProjectState } from "../pokeweb/projectStore";
 import type { DescriptionKind } from "../pokeweb/descriptionPreview";
 import "../styles/descriptionPreview.css";
 
-export const descriptionPreviewMarkup = `<details class="description-preview" data-description-preview><summary>In-game preview</summary><div data-description-preview-body></div></details>`;
+function previewMarkup(label: string, open = false): string {
+  return `<details class="description-preview" data-description-preview${open ? " open" : ""}><summary>${label}</summary><div data-description-preview-body></div></details>`;
+}
+
+export const descriptionPreviewMarkup = previewMarkup("In-game preview");
+export const bagDescriptionPreviewMarkup = previewMarkup("Bag preview", true);
 
 /** No renderer import, ROM resource reads or canvas until the disclosure opens. */
 export function installLazyDescriptionPreview(project: ProjectState, root: HTMLDetailsElement, kind: DescriptionKind, text: () => string, name: () => string = () => "") {
@@ -11,18 +16,21 @@ export function installLazyDescriptionPreview(project: ProjectState, root: HTMLD
   async function paint() {
     if (stopped || !root.open || !root.isConnected) return;
     const current = ++serial;
-    if (!host.children.length) host.textContent = "Loading the ROM’s font and Summary graphics…";
+    if (!host.children.length) host.textContent = `Loading the ROM’s font and ${kind === "item" ? "Bag" : "Summary"} graphics…`;
     try {
       const model = await import("../pokeweb/descriptionPreview");
       if (stopped || !root.open || !root.isConnected || current !== serial) return;
-      const assets = await model.loadDescriptionAssets(project);
+      // Read the current draft after the ROM resources finish loading.
+      const render = kind === "item"
+        ? await model.loadBagDescriptionAssets(project).then(assets => () => model.renderBagDescriptionPreview(assets, text()))
+        : await model.loadDescriptionAssets(project).then(assets => () => model.renderDescriptionPreview(assets, kind, text(), name()));
       if (stopped || !root.open || !root.isConnected || current !== serial) return;
-      const result = model.renderDescriptionPreview(assets, kind, text(), name());
+      const result = render();
       let canvas = host.querySelector("canvas");
       if (!canvas) {
         host.replaceChildren();
         canvas = document.createElement("canvas");
-        canvas.setAttribute("aria-label", `${kind === "move" ? "Move" : "Ability"} description in the ROM’s game font`);
+        canvas.setAttribute("aria-label", kind === "item" ? "Item description in the Bag" : `${kind === "move" ? "Move" : "Ability"} description in the ROM’s game font`);
         canvas.setAttribute("role", "img");
         const status = document.createElement("p"); status.className = "description-preview-warnings"; status.setAttribute("role", "status");
         host.append(canvas, status);
