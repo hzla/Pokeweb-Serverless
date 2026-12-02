@@ -35,6 +35,34 @@ function printableRuns(bytes: Uint8Array) {
   return runs;
 }
 
+const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+
+/** Check PNG metadata and trailing bytes without interpreting compressed pixels as text. */
+function* pathAuditSections(bytes: Buffer): Iterable<Buffer> {
+  if (!bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    yield bytes;
+    return;
+  }
+  let at = 8;
+  while (at + 12 <= bytes.length) {
+    const size = bytes.readUInt32BE(at);
+    const end = at + 12 + size;
+    if (end > bytes.length) break;
+    const type = bytes.toString("ascii", at + 4, at + 8);
+    if (type !== "IDAT" && type !== "fdAT") yield bytes.subarray(at + 8, end - 4);
+    at = end;
+    if (type === "IEND") break;
+  }
+  if (at < bytes.length) yield bytes.subarray(at);
+}
+
+function hasMachinePath(bytes: Buffer): boolean {
+  for (const section of pathAuditSections(bytes)) {
+    if (printableRuns(section).some(run => MACHINE_PATH.test(run))) return true;
+  }
+  return false;
+}
+
 const RUNTIME = join(ROOT, "runtime");
 const runtimeDirs = readdirSync(RUNTIME).map(name => join(RUNTIME, name)).filter(path => statSync(path).isDirectory());
 
@@ -53,10 +81,23 @@ describe("built binaries", () => {
 
   it("hold no absolute paths, usernames or home folders", () => {
     expect(binaries.length).toBeGreaterThan(0);
-    const leaks = binaries.filter(path => printableRuns(readFileSync(path)).some(run => MACHINE_PATH.test(run)))
+    const leaks = binaries.filter(path => hasMachinePath(readFileSync(path)))
       .map(path => relative(ROOT, path));
     // Fix the build script's path flags and rebuild; never patch the binary by hand.
     expect(leaks).toEqual([]);
+  });
+
+  it("checks paths in PNG metadata without scanning image data as text", () => {
+    const payload = Buffer.from("Source\0/home/fictional/build.png");
+    const chunk = (type: string) => {
+      const bytes = Buffer.alloc(12 + payload.length);
+      bytes.writeUInt32BE(payload.length);
+      bytes.write(type, 4, "ascii");
+      payload.copy(bytes, 8);
+      return bytes;
+    };
+    expect(hasMachinePath(Buffer.concat([PNG_SIGNATURE, chunk("IDAT")]))).toBe(false);
+    expect(hasMachinePath(Buffer.concat([PNG_SIGNATURE, chunk("tEXt")]))).toBe(true);
   });
 });
 

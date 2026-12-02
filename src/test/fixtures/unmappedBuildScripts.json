@@ -4,8 +4,6 @@
   "runtime/autorun/build.py",
   "runtime/autosave/build.py",
   "runtime/battle-harness/build.py",
-  "runtime/battle-type-hud/build.py",
-  "runtime/battle-type-hud/build_icon_borders.py",
   "runtime/bgm-toggle/build.py",
   "runtime/bgm-toggle/build_bw1.py",
   "runtime/cgear-quick-actions/build.py",

@@ -8,7 +8,7 @@ import { PokemonStorage } from "../pokeweb/save/storage";
 import { bagProblems, isFree, readBag, RETAIL_POCKETS, setFree, writeBag } from "../pokeweb/save/bag";
 import { EventWork, EVENT_LAYOUTS } from "../pokeweb/save/eventWork";
 import { KLOG, LOG_CAPACITY, readBattleLog, writeBattleLog, type BattleRecord } from "../pokeweb/save/battleLog";
-import { itemsForShortcut, readQuickActions, readYButton, shortcutForItem, writeQuickActions, writeYButton } from "../pokeweb/save/cgear";
+import { itemsForShortcut, readQuickActions, readYButton, shortcutForItem, writeQuickActions, writeYButton, Y_LAYOUTS } from "../pokeweb/save/cgear";
 import { Trainer } from "../pokeweb/save/trainer";
 import { Pokedex } from "../pokeweb/save/pokedex";
 import { put16, put32, u16 } from "../pokeweb/save/bytes";
@@ -284,4 +284,18 @@ it("maps key items to Y button codes per family", () => {
   expect(shortcutForItem(628, "BW2")).toBe(7);
   expect(itemsForShortcut(28, "BW2")).toEqual([621, 626]);
   expect(itemsForShortcut(28, "BW1")).toEqual([]);
+});
+
+it("shows repeated Y button codes once and preserves them until the list is edited", () => {
+  const doc = SaveDocument.open(expandedW2());
+  const { block, at, length, empty } = Y_LAYOUTS.BW2;
+  const shortcuts = doc.block(block).subarray(at, at + length);
+  shortcuts.fill(0);
+  expect(readYButton(doc)).toEqual([0]);
+  expect([...shortcuts]).toEqual(Array(length).fill(0));
+
+  shortcuts.set([0, 12, 0, 12, empty, 18]);
+  expect(readYButton(doc)).toEqual([0, 12]);
+  writeYButton(doc, [...readYButton(doc), 18]);
+  expect([...shortcuts]).toEqual([0, 12, 18, ...Array(length - 3).fill(empty)]);
 });

@@ -54,7 +54,8 @@ def build(game, cfg):
     (work / "hooks.h").write_text(header)
     obj = work / "regional.o"
     flags = ["-DPW_BW1"] if is_bw1 else []
-    items.run(items.tool("arm-none-eabi-gcc"), *bw1.CFLAGS, *flags, "-I", work, "-c", HERE / "regional.c", "-o", obj)
+    items.run(items.tool("arm-none-eabi-gcc"), *bw1.CFLAGS, f"-ffile-prefix-map={REPO}/=", *flags,
+              "-I", work, "-c", HERE / "regional.c", "-o", obj)
     dll, _ = items.link_dll(work, f"PokewebRegionalDex{game}", [obj], names, symbols, ["ARM9"], game, "1.0.0", ["ARM9"])
     guards = [[site, binaries.read("ARM9", site, 8).hex()] for _, site in targets]
     return dll, guards
