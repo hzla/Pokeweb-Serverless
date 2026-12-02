@@ -16,6 +16,8 @@ import { parseRpm, writeRpm } from "../pokeweb/rpm";
 import { buttonFont, buttonItems } from "./cgearButtonsFixture";
 import { parseNitroCellImage } from "../pokeweb/nitroCell";
 import { bw1PoseColours } from "../cgearButtons/bw1Graphics";
+import { stageBattleLogSaveGuard } from "../pokeweb/battleLogModel";
+import { battleLogSaveGuard } from "../pokeweb/battleLogSaveGuard";
 afterEach(()=>vi.unstubAllGlobals());
 it("matches decoded BW1 OAM artwork across native shapes and appearance states",()=>{
  const bytes=new Uint8Array(readFileSync(new URL("../assets/codeinjection/cgearQuickActionsBw1.narc",import.meta.url))),arc=new NARC(bytes);
@@ -90,6 +92,12 @@ describe.each(["B","W"]as const)("BW1 C-Gear %s",game=>{
   const core=new Uint8Array(readFileSync(new URL(`../assets/codeinjection/${name}`,import.meta.url)));
   p.fileSystem={replacements:{},additions:{[path]:core}};
   await installCGearQuickActions(p);
+  const rom = new NintendoDSRom(p.originalRomBytes!, { fileData: "view" });
+  const guard = battleLogSaveGuard(game);
+  for (const routine of [guard.shadow, guard.daily]) {
+    p.arm9.set(Buffer.from(routine.expectedHex, "hex"), routine.address - rom.arm9RamAddress);
+  }
+  stageBattleLogSaveGuard(p, rom, new Uint8Array(readFileSync(new URL(guard.url))));
   expect(getCGearQuickActionsStatus(project(game,await exportModifiedRom(p)))).toMatchObject({compatible:true,installed:true});
   const changed=core.slice();changed[changed.length-1]^=1;
   p.fileSystem.additions![path]=changed;

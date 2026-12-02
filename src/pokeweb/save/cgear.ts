@@ -94,9 +94,13 @@ export const BW2_ITEM_SHORTCUTS: ReadonlyArray<[number, number[]]> = [
 export function readYButton(doc: SaveDocument): number[] {
   const layout = Y_LAYOUTS[doc.family];
   const bytes = doc.block(layout.block).subarray(layout.at, layout.at + layout.length);
-  const codes: number[] = [];
-  for (const code of bytes) { if (code === layout.empty) break; codes.push(code); }
-  return codes;
+  // Native registration allows each code once. Keep the first occurrence without changing the save.
+  const codes = new Set<number>();
+  for (const code of bytes) {
+    if (code === layout.empty) break;
+    codes.add(code);
+  }
+  return [...codes];
 }
 
 export function writeYButton(doc: SaveDocument, codes: number[]): void {

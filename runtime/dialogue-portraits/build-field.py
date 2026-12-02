@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory(prefix="dialogue-portraits-") as temp:
         runtime, hooks = work / runtime.name, work / hooks.name
     run(tools / "arm-none-eabi-gcc", "-mthumb", "-mcpu=arm946e-s", "-Os", "-std=c11", "-Wall", "-Wextra", "-Werror",
         "-ffreestanding", "-fno-builtin", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
+        f"-ffile-prefix-map={REPO}/=", f"-ffile-prefix-map={work}/=",
         "-c", runtime, "-o", c)
     run(tools / "arm-none-eabi-as", hooks, "-o", asm)
     run(tools / "arm-none-eabi-ld", "-r", c, asm, "-o", elf)
