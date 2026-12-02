@@ -185,7 +185,11 @@ export function isVerifiedAbilityClientTrapImport(project: ProjectState, path: s
         const c = getAbilityRuntimeContext(project), bytes = c.files.get(path);
         if (!bytes || parseRpm(bytes, { allowedMagics: ["DLXF"] }).metadata.PokewebAbilityClientTraps !== 1) return false;
         const service = c.resolver.resolve("IsMonTrapped");
-        return service.address === address && service.code.length === size && readVerifiedAbilityRules(c).size > 0;
+        if (service.address !== address || service.code.length !== size) return false;
+        // Check the trap adapter independently while its callers are being verified.
+        c.files.delete("patches/MoveEffects.dll");
+        c.files.delete("patches/ItemEffects.dll");
+        return readVerifiedAbilityRules(c, { verifyItemPeer: false }).size > 0;
     } catch { return false; }
 }
 /** Peer runtimes may call the weather query through the verified ability adapter. */
