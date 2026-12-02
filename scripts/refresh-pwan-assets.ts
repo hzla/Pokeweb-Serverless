@@ -129,7 +129,7 @@ if (args.has('--resume')) {
   await mkdir(output); // Refuse accidental reuse/overwrite of an earlier comparison.
   await mkdir(path.join(output,'backup'));
   await cp(path.join(upgrade,'assets/pokeweb_pwan'), path.join(output,'backup/w2u-pwan'), {recursive:true});
-  await cp(path.join(ROOT,'src/assets/pwan/library'), path.join(output,'backup/pokeweb-library'), {recursive:true});
+  await cp(path.join(ROOT,'runtime/anim-streams/build/pwan-library'), path.join(output,'backup/pokeweb-library'), {recursive:true});
   await copyFile(inputRom, path.join(output,'backup/White2Upgrade-before-refresh.nds'));
 }
 const rom = new NintendoDSRom(romBytes,{fileData:'view'});
@@ -237,7 +237,7 @@ await writeFile(path.join(output,'index.html'),preset==='gen5'?comparisonHtml.re
   'The refreshed ROM/library use the Gen 5 preset with 15 visible colors. A3I5 remains comparison-only.') : comparisonHtml);
 // Publication happens only after every conversion and the full library validate.
 for(const [id,bytes] of fileBytes) await writeFile(path.join(upgrade,'assets/pokeweb_pwan',`${id}.pwan`),bytes);
-const libraryDir=path.join(ROOT,'src/assets/pwan/library');
+const libraryDir=path.join(ROOT,'runtime/anim-streams/build/pwan-library');
 const distribution=await writeBundledPwanArchive(libraryDir,archiveBytes);await json(path.join(libraryDir,'manifest.json'),manifest);
 await json(path.join(libraryDir,'build-report.json'),{format:'pokeweb-pwan-library-build-report-v2',sourceRom:path.basename(inputRom),iconSourceRom:path.basename(inputRom),archivePath:manifest.archivePath,archiveBytes:manifest.archiveBytes,entryCount:manifest.entryCount,sideCount:manifest.sideCount,iconCount:manifest.iconCount,missingIcons:[],oneSidedEntries:libraryEntries.filter(e=>e.hasFront!==e.hasBack).map(e=>e.id),missingCredits:[],trackerReportMismatches:[],distribution,refresh:{sourceRomSha256:hash(romBytes),priorityOrder:SPRITE_PRIORITIES,preset,importedSides:report.importedSides,preservedSides:report.preservedSides}});
 await json(path.join(upgrade,'assets/pokeweb_pwan/sprite_refresh_report.json'),report);

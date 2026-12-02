@@ -144,7 +144,7 @@ battles (a rotation on the same turn moves the fight into a new action word), ha
 
 `src/pokeweb/megaContentModel.ts`, installed by the card's one **Install Mega Evolution** button, which also installs
 Move Expansion, Item Expansion, the PWAN runtime and this runtime when missing. From `src/assets/data/megaContent.json` + `src/assets/mega/megaContent.zip`
-(built by `content/build_content.py` from pokebw2's `res/w2u` data, Pokeweb's PWAN library and White2Upgrade's item
+(built by `content/build_content.py` from pokebw2's `res/w2u` data and White2Upgrade's item
 icons and animation):
 
 - 71 Mega forms of species 1-649 (`addPokemonForm`, then stats, types, abilities, height, weight from pokebw2's
@@ -153,13 +153,7 @@ icons and animation):
   (Mega Rayquaza keeps its base ability). Fairy needs Fairy Type Support, which the install adds first; without it the base type stays.
 - Mega Stones at their pokebw2 IDs (657-780, Item Expansion): White2Upgrade's item data (no price, no effect),
   names, plurals, articles, a description, White2Upgrade's icons (the Legends Z-A stones use the Mega Ring icon).
-- Animated sprites and icons: every Mega's PWAN library entry, credited per side (the card lists them). White2Upgrade's
-  `assets/pokeweb_pwan` files at the old supplement asset numbers (724, 727, 742, 778, 787, 788, 797 and the backs at
-  729, 776, 782, 817) were Gen 7/8 Pokémon (Decidueye, Incineroar, Cutiefly, Mimikyu...), and the library's Mega
-  Slowbro was Galarian Slowbro, so `scripts/patch-pwan-library-megas.ts` rebuilt those sprites from the priority
-  sources in `~/Repos/Port-Pokeweb/sprites` (aranousqui20-newmegas preferred, essentials_gifs otherwise: Venusaur,
-  Blastoise, Slowbro (`SLOWBRO_2`; `_1` is Galarian), Sceptile, Sharpedo, Camerupt, Metagross, Gallade's back) and added
-  the seven Megas the library lacked with White2Upgrade's icons (pokebw2 `sourceIconFile` / `iconPalette`).
+- New forms copy the base Pokémon's sprites and icon. Import replacement GIFs in Animated Sprites.
 - Battle messages (bank 18, player / wild / foe triplets): "reacting to [trainer]'s Mega Ring", "has Mega Evolved",
   the fervent wish.
 - Hibiki's transformation animation (White2Upgrade's script 622 and SPAs 765, 767, 770, 771, 783). Without Move
@@ -175,8 +169,6 @@ icons and animation):
   from 740 (the package's range above its own stones), else from 781. They use the generic stone icon. Projects whose
   Mega Pokémon predate them get them with Update Mega Evolution.
 - With the card's **Include G-Max Megas** checkbox (unchecked by default), 13 G-Max Megas (`GMAX_MEGAS`).
-  - **Source:** White2Upgrade's import of the G-Max artwork, the PWAN library's `GMAX_MEGA_` entries of species
-    1-649.
   - **Stats:** the base form's stats, types and abilities (White2Upgrade's policy; `addPokemonForm` copies the base
     record).
   - **Names and stones:** a species that already has a Mega gets "-Mega-G" and "<its stone> G" with that stone's

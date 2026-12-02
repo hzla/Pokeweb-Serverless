@@ -15,7 +15,7 @@ forms that are missing. The forms are found by their names ("Rattata-Alola").
   - TM and tutor compatibility (White2Upgrade keeps retail's TM and tutor layouts)
   - level-up moves
   - evolutions
-- **From the PWAN library:** the animated sprites and icon (`src/assets/pwan/library`, the "regional form" entries).
+- New forms copy the base Pokémon's sprites and icon. Import replacement GIFs in Animated Sprites.
 - **A name:** "Rattata-Alola" or "Tauros-Paldea-Combat", in the Pokémon name bank at the form's personal record.
 
 ## Dependencies, installed first
@@ -69,7 +69,8 @@ Darmanitan, which is Darmanitan's form 2. A target that is a regional form names
 
     python3 runtime/regional-forms/content/build_content.py --w2u <White2Upgrade-w2-integration>
 
-This writes `src/assets/data/regionalForms.json`.
+The generator reads regional form names and IDs from a local PWAN manifest at
+`runtime/anim-streams/build/pwan-library/manifest.json` and writes `src/assets/data/regionalForms.json`.
 
 ## Emulator check
 

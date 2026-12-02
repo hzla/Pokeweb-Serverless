@@ -53,7 +53,7 @@ Black and White share many formats with Black 2 and White 2, but not every edito
 | Core Pokemon, moves, items, trainers, encounters, headers, overworlds, text | BW and BW2, when required data is loaded |
 | Marts, Hidden Grottos, Battle Facilities, Type Chart editor | BW2-focused |
 | PMC code injection | BW2 only |
-| PWAN GIF animation injection | Full split runtime and bundled community assets for White 2 and clean US Black 2 |
+| PWAN GIF animation injection | Sprite streaming runtime and manual GIF imports |
 | Fairy Type Support patch | Black 2 and White 2 only |
 | Forgettable HMs patch | Black and White (ARM9 edit); Black 2 and White 2 (PMC DLL) |
 | Autorun | US Black, White, Black 2 and White 2 (PMC DLL and Options row) |

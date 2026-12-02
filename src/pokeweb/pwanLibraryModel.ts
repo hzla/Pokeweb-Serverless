@@ -10,7 +10,7 @@ import {
   resolvePwanSpeciesTarget,
   upsertPwanOverride,
 } from "./pwanAnimationModel";
-import { applyPwanCarrierPatch, loadBundledPwanCarrierTemplate, type PwanCarrierTemplate } from "./pwanCarrierPatch";
+import { applyPwanCarrierPatch, type PwanCarrierTemplate } from "./pwanCarrierPatch";
 import { installPokemonIconPayload, resolvePokemonIconAddress, type PokemonIconPayload } from "./pokemonSpriteModel";
 import { parseFullSizeMani } from "./animStreamsFullSize";
 import type { ProjectState, PwanAnimationOverride, PwanOverrideSide } from "./projectStore";
@@ -79,48 +79,13 @@ export type LoadedPwanLibrary = {
   iconsByEntryId: Map<string, PokemonIconPayload>;
 };
 
-export type ImportPwanLibraryEntryOptions = {
-  resetNaturePalettes?: boolean;
-  library?: LoadedPwanLibrary;
-  carrier?: PwanCarrierTemplate;
-};
-
-const PWAN_LIBRARY_MANIFEST_URL = new URL("../assets/pwan/library/manifest.json", import.meta.url);
-const PWAN_LIBRARY_ARCHIVE_URL = new URL("../assets/pwan/library/pwan.narc.gz", import.meta.url);
-
-let loadedPwanLibraryPromise: Promise<LoadedPwanLibrary> | undefined;
-
-export async function loadPwanLibrary(): Promise<LoadedPwanLibrary> {
-  loadedPwanLibraryPromise ??= fetchPwanLibrary();
-  return loadedPwanLibraryPromise;
-}
-
-export function resetPwanLibraryCacheForTests(): void {
-  loadedPwanLibraryPromise = undefined;
-}
-
-export function listLoadedPwanLibraryEntries(library: LoadedPwanLibrary): PwanLibraryEntry[] {
-  return library.entries;
-}
-
-export async function importPwanLibraryEntry(
-  project: ProjectState,
-  targetSpeciesId: number,
-  libraryEntryId: string,
-  options: ImportPwanLibraryEntryOptions = {},
-): Promise<PwanAnimationOverride> {
-  const library = options.library ?? await loadPwanLibrary();
-  const carrier = options.carrier ?? await loadBundledPwanCarrierTemplate(project.session.baseVersion === "B2" ? "B2" : "W2");
-  return importPwanLibraryEntryFromLoadedLibrary(project, targetSpeciesId, libraryEntryId, library, carrier, options);
-}
-
 export function importPwanLibraryEntryFromLoadedLibrary(
   project: ProjectState,
   targetSpeciesId: number,
   libraryEntryId: string,
   library: LoadedPwanLibrary,
   carrier: PwanCarrierTemplate,
-  options: Pick<ImportPwanLibraryEntryOptions, "resetNaturePalettes"> = {},
+  options: { resetNaturePalettes?: boolean } = {},
 ): PwanAnimationOverride {
   if (!project.narcs.pokemon_sprites) throw new Error("Pokemon Sprites must be loaded before importing community PWAN assets.");
   const entry = library.entries.find((candidate) => candidate.id === libraryEntryId);
@@ -180,15 +145,6 @@ export function parsePwanLibraryArchive(manifest: PwanLibraryManifest, archiveBy
     overridesByEntryId,
     iconsByEntryId,
   };
-}
-
-async function fetchPwanLibrary(): Promise<LoadedPwanLibrary> {
-  const manifestResponse = await fetch(PWAN_LIBRARY_MANIFEST_URL);
-  if (!manifestResponse.ok) throw new Error(`Could not load PWAN library manifest (${manifestResponse.status})`);
-  const manifest = await manifestResponse.json() as PwanLibraryManifest;
-  const archiveResponse = await fetch(PWAN_LIBRARY_ARCHIVE_URL);
-  if (!archiveResponse.ok) throw new Error(`Could not load PWAN community asset archive (${archiveResponse.status})`);
-  return parsePwanLibraryArchive(manifest, decodePwanLibraryPayload(new Uint8Array(await archiveResponse.arrayBuffer()), manifest.archiveBytes));
 }
 
 /** Accept raw bytes too: an HTTP server can transparently decode Content-Encoding. */

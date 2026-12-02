@@ -32,7 +32,7 @@ const rows = parseSpriteConfig(config);
 check(hash(config) === comparisonBackup.configSha256, 'Reviewed sprite mappings no longer match');
 check(JSON.stringify(report.priorityOrder) === JSON.stringify(SPRITE_PRIORITIES), 'Unreviewed priority order');
 check(report.failures.length === 0 && report.preservedSides === 0, 'Only a fully imported comparison can be promoted');
-const libraryDir = path.join(ROOT, 'src/assets/pwan/library');
+const libraryDir = path.join(ROOT, 'runtime/anim-streams/build/pwan-library');
 const manifest: PwanLibraryManifest = JSON.parse(await readFile(path.join(libraryDir, 'manifest.json'), 'utf8'));
 const previousBytes = await readBundledPwanArchive(libraryDir), archive = new NARC(previousBytes);
 parsePwanLibraryArchive(manifest, previousBytes);

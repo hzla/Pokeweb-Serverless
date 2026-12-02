@@ -16,7 +16,7 @@ const write = async (p: string, d: unknown) => writeFile(p, JSON.stringify(d, nu
 const moves: TrackerMove[] = await json(path.join(tracker, 'data/moves.gen6.json'));
 const pokemon: any[] = await json(path.join(tracker, 'data/pokemon.gen6.json'));
 const progress = await json(path.join(tracker, 'data/published-progress.json'));
-const library = await json(path.join(repo, 'src/assets/pwan/library/manifest.json'));
+const library = await json(path.join(repo, 'runtime/anim-streams/build/pwan-library/manifest.json'));
 const gmax: any[] = await json(path.join(repo, 'src/assets/pwan/gmax-mega-forms.json'));
 const registry = await json(path.join(upgrade, 'src/pokeweb_gameplay/battle_modules/registry.json'));
 const defines = await readFile(path.join(upgrade, 'include/moves.h'), 'utf8');

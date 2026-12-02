@@ -37,13 +37,6 @@ import {
   type PwanSide,
 } from "../pokeweb/pwanAnimationModel";
 import {
-  importPwanLibraryEntry,
-  listLoadedPwanLibraryEntries,
-  loadPwanLibrary,
-  type LoadedPwanLibrary,
-  type PwanLibraryEntry,
-} from "../pokeweb/pwanLibraryModel";
-import {
   PWAN_HEIGHT,
   PWAN_WIDTH,
   parsePwanHeader,
@@ -102,14 +95,6 @@ type PwanImportFormOptions = PwanAnimationEditorOptions & {
 };
 
 const pwanOverlaySettings: { enabled: boolean; speciesId?: number } = { enabled: false };
-const pwanLibraryUiState: {
-  status: "idle" | "loading" | "ready" | "error";
-  library?: LoadedPwanLibrary;
-  selectedEntryId?: string;
-  message?: string;
-  messageError?: boolean;
-  importing?: boolean;
-} = { status: "idle" };
 const PWAN_OVERLAY_ALPHA = 0.45;
 
 export function renderPwanAnimationEditor(project: ProjectState, root: HTMLElement, options: PwanAnimationEditorOptions = {}): void {
@@ -177,7 +162,7 @@ function renderSpeciesEditor(project: ProjectState, speciesId: number): string {
           ${renderOverlayControls(project)}
           ${renderDetectedArchiveSummary(project)}
         </div>
-        ${renderPwanLibraryPanel(project)}
+        ${renderPwanSourcePanel()}
       </aside>
       <main class="pwan-species-main">
         <div class="pwan-species-header">
@@ -1437,101 +1422,20 @@ function renderOverlaySpeciesSelectOptions(project: ProjectState, selectedSpecie
   return rows.join("");
 }
 
-function renderPwanLibraryPanel(project: ProjectState): string {
-  if (pwanLibraryUiState.status === "ready" && pwanLibraryUiState.library) {
-    const entries = listLoadedPwanLibraryEntries(pwanLibraryUiState.library);
-    const selectedEntry = selectedPwanLibraryEntry(entries);
-    const missingSprites = !project.narcs.pokemon_sprites;
-    const missingIcons = Boolean(selectedEntry?.icon) && !project.narcs.pokemon_icons;
-    const canImport = !missingSprites && !missingIcons;
-    return `
-      <div class="pwan-panel pwan-library-panel">
-        <div class="pwan-section-title">
-          <h2>Hzla's PWAN Library</h2>
-          <span>${entries.length} assets</span>
-        </div>
-        <label>
-          <span>Community Asset</span>
-          <select id="pwan-library-entry-select">
-            ${entries.map((entry) => renderPwanLibraryOption(entry, selectedEntry?.id)).join("")}
-          </select>
-        </label>
-        ${selectedEntry ? renderPwanLibraryEntryDetails(selectedEntry) : `<div class="pwan-empty">No community PWAN assets found.</div>`}
-        <button class="btn -default pwan-library-import-button" id="pwan-library-import" type="button" ${!selectedEntry || !canImport || pwanLibraryUiState.importing ? "disabled" : ""}>${
-          pwanLibraryUiState.importing ? "Importing..." : "Import"
-        }</button>
-        ${
-          canImport
-            ? ""
-            : `<div class="pwan-library-message -error">${missingSprites ? "Pokemon Sprites" : "Pokemon Icons"} must be loaded before importing this community asset.</div>`
-        }
-        ${pwanLibraryUiState.message ? `<div class="pwan-library-message ${pwanLibraryUiState.messageError ? "-error" : ""}">${escapeHtml(pwanLibraryUiState.message)}</div>` : ""}
-      </div>
-    `;
-  }
+function renderPwanSourcePanel(): string {
   return `
-    <div class="pwan-panel pwan-library-panel">
-      <div class="pwan-section-title">
-        <h2>Hzla's PWAN Library</h2>
-        <span>Community</span>
-      </div>
-      <button class="btn -default pwan-library-fetch-button" id="pwan-library-fetch" type="button" ${pwanLibraryUiState.status === "loading" ? "disabled" : ""}>${
-        pwanLibraryUiState.status === "loading" ? "Fetching..." : "Fetch Community Assets"
-      }</button>
-      <div class="pwan-library-message ${pwanLibraryUiState.status === "error" || pwanLibraryUiState.messageError ? "-error" : ""}">
-        ${escapeHtml(pwanLibraryUiState.message ?? "Loads the bundled PWAN archive on demand.")}
-      </div>
+    <div class="pwan-panel pwan-source-panel">
+      <h3>Pokémon GIF sources</h3>
+      <p>Pokemon Gifs can be found from these sources, remember to credit appropriately if used</p>
+      <ul>
+        <li><a href="https://docs.google.com/spreadsheets/d/1Gn0UORn-unvcbUeQhQdEBz0ADNcH49BZZqQ1dpXm9eo/edit?gid=1197499454#gid=1197499454" target="_blank" rel="noopener noreferrer">Gen 6</a></li>
+        <li><a href="https://docs.google.com/spreadsheets/d/1FMcHbSKEWZc7v2Ur4cyJjT_NhO0gqXyU9kDhsOQhlBQ/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">Gen 7</a></li>
+        <li><a href="https://docs.google.com/spreadsheets/d/1acgzAjh0dnFRQnjZu8kSjS177rKCzpFfEHRLtwuuXRU/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">Gen 8</a></li>
+        <li><a href="https://docs.google.com/spreadsheets/u/0/d/1MCjDktTOOFjLKM5C-RW6SfBQGkjlxDSCZAZDma_ItuA/edit" target="_blank" rel="noopener noreferrer">Gen 9</a></li>
+        <li><a href="https://eeveeexpo.com/resources/1544/" target="_blank" rel="noopener noreferrer">Eevee Expo</a></li>
+      </ul>
     </div>
   `;
-}
-
-function renderPwanLibraryOption(entry: PwanLibraryEntry, selectedEntryId: string | undefined): string {
-  const selected = entry.id === selectedEntryId ? "selected" : "";
-  return `<option value="${escapeHtml(entry.id)}" ${selected}>${escapeHtml(pwanLibraryEntryLabel(entry))}</option>`;
-}
-
-function renderPwanLibraryEntryDetails(entry: PwanLibraryEntry): string {
-  return `
-    <div class="pwan-library-details">
-      <div class="pwan-library-side-row">
-        <span class="pwan-side-badge ${entry.hasFront ? "-front" : "-missing"}">F</span>
-        <span class="pwan-side-badge ${entry.hasBack ? "-back" : "-missing"}">B</span>
-        <span>Asset ${entry.assetIndex}</span>
-        ${entry.icon ? `<span>Icon included</span>` : ""}
-      </div>
-      <div><strong>Credits</strong><span>${entry.credits ? creditHtml(entry.credits) : "Missing credit"}</span></div>
-      ${pwanLibraryFullSizeText(entry) ? `<div><strong>Full size</strong><span>${escapeHtml(pwanLibraryFullSizeText(entry))}</span></div>` : ""}
-      ${entry.notes ? `<div><strong>Notes</strong><span>${escapeHtml(entry.notes)}</span></div>` : ""}
-    </div>
-  `;
-}
-
-/** "Front 128x118, back 128x115 with the streaming runtime (96x96 otherwise)", or "" for 96x96 entries. */
-function pwanLibraryFullSizeText(entry: PwanLibraryEntry): string {
-  const sides = (["front", "back"] as const).flatMap((side) => {
-    const record = entry.fullSize?.[side];
-    return record ? [`${side} ${record.width}x${record.height}`] : [];
-  });
-  if (!sides.length) return "";
-  const text = sides.join(", ");
-  return `${text[0]!.toUpperCase()}${text.slice(1)} with the streaming runtime (96x96 otherwise)`;
-}
-
-function selectedPwanLibraryEntry(entries: PwanLibraryEntry[]): PwanLibraryEntry | undefined {
-  const selected = entries.find((entry) => entry.id === pwanLibraryUiState.selectedEntryId) ?? entries[0];
-  pwanLibraryUiState.selectedEntryId = selected?.id;
-  return selected;
-}
-
-function pwanLibraryEntryLabel(entry: PwanLibraryEntry): string {
-  return `${entry.name} #${entry.speciesId}${entry.formIndex > 0 ? ` Form ${entry.formIndex}` : ""} ${pwanLibrarySideText(entry)}`;
-}
-
-function pwanLibrarySideText(entry: PwanLibraryEntry): string {
-  if (entry.hasFront && entry.hasBack) return "[F/B]";
-  if (entry.hasFront) return "[F]";
-  if (entry.hasBack) return "[B]";
-  return "[none]";
 }
 
 function renderPwanPixelEditorControls(side: PwanSide, data: PwanOverrideSide): string {
@@ -1702,57 +1606,6 @@ function installSpeciesPwanEvents(project: ProjectState, root: HTMLElement, spec
     pwanOverlaySettings.enabled = !pwanOverlaySettings.enabled;
     refresh();
   });
-  root.querySelector<HTMLButtonElement>("#pwan-library-fetch")?.addEventListener("click", async () => {
-    pwanLibraryUiState.status = "loading";
-    pwanLibraryUiState.message = "Fetching community PWAN assets...";
-    pwanLibraryUiState.messageError = false;
-    refresh();
-    try {
-      const library = await loadPwanLibrary();
-      pwanLibraryUiState.status = "ready";
-      pwanLibraryUiState.library = library;
-      pwanLibraryUiState.selectedEntryId ??= library.entries[0]?.id;
-      pwanLibraryUiState.message = `Loaded ${library.entries.length} community PWAN assets.`;
-      pwanLibraryUiState.messageError = false;
-    } catch (error) {
-      pwanLibraryUiState.status = "error";
-      pwanLibraryUiState.message = error instanceof Error ? error.message : String(error);
-      pwanLibraryUiState.messageError = true;
-    }
-    refresh();
-  });
-  root.querySelector<HTMLSelectElement>("#pwan-library-entry-select")?.addEventListener("change", (event) => {
-    pwanLibraryUiState.selectedEntryId = (event.currentTarget as HTMLSelectElement).value;
-    pwanLibraryUiState.message = undefined;
-    pwanLibraryUiState.messageError = false;
-    refresh();
-  });
-  root.querySelector<HTMLButtonElement>("#pwan-library-import")?.addEventListener("click", async () => {
-    if (!pwanLibraryUiState.library || !pwanLibraryUiState.selectedEntryId || pwanLibraryUiState.importing) return;
-    const entry = pwanLibraryUiState.library.entries.find((candidate) => candidate.id === pwanLibraryUiState.selectedEntryId);
-    pwanLibraryUiState.importing = true;
-    pwanLibraryUiState.message = entry ? `Importing ${entry.name}...` : "Importing community asset...";
-    pwanLibraryUiState.messageError = false;
-    refresh();
-    try {
-      try {
-        await importPwanLibraryEntry(project, speciesId, pwanLibraryUiState.selectedEntryId, { library: pwanLibraryUiState.library });
-      } catch (error) {
-        if (!(error instanceof NaturePaletteReplacementError) || !window.confirm(`${error.message} Replace and reset?`)) throw error;
-        await importPwanLibraryEntry(project, speciesId, pwanLibraryUiState.selectedEntryId, { library: pwanLibraryUiState.library, resetNaturePalettes: true });
-      }
-      pwanLibraryUiState.message = entry ? `Imported ${entry.name}${entry.icon ? " with its icon" : ""}.` : "Imported community asset.";
-      pwanLibraryUiState.messageError = false;
-      options.onDirty?.();
-    } catch (error) {
-      pwanLibraryUiState.message = error instanceof Error ? error.message : String(error);
-      pwanLibraryUiState.messageError = true;
-    } finally {
-      pwanLibraryUiState.importing = false;
-    }
-    refresh();
-  });
-
   for (const side of ["front", "back"] as const) installPwanSideDropzone(project, root, speciesId, side, options);
 
   installPwanLivePreviews(project, root, speciesId, options);

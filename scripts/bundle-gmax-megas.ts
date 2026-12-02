@@ -14,7 +14,7 @@ for(let i=2;i<process.argv.length;i++){
   args.set(key,['--repair-metadata','--refresh-new-sprites'].includes(key)?'true':process.argv[++i]!);
 }
 const required=(key:string)=>{const v=args.get(key);if(!v)throw new Error(`Missing ${key}`);return path.resolve(v);};
-const upgrade=required('--upgrade'),library=path.join(root,'src/assets/pwan/library');
+const upgrade=required('--upgrade'),library=path.join(root,'runtime/anim-streams/build/pwan-library');
 const report=JSON.parse(await readFile(path.join(upgrade,'assets/pokeweb_pwan/gmax_mega_import_report.json'),'utf8'));
 const original:PwanLibraryManifest=JSON.parse(await readFile(path.join(library,'manifest.json'),'utf8'));
 if(args.has('--refresh-new-sprites')){

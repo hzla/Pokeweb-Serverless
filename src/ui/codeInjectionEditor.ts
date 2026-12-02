@@ -94,7 +94,7 @@ import { getCascadePersonalMigrationStatus, migrateCascadePersonalData } from ".
 import { detectMoveExpansionPatch } from "../pokeweb/moveExpansionPatch";
 import moveAnimationCredits from "../assets/data/white2upgradeGen6MoveAnimationsCredits.json";
 import { MEGA_CREDITS, canUseMegaEvolutionInstaller, getMegaEvolutionStatus, setMegaEvolutionConfig, stageMegaEvolution, uninstallMegaEvolution, type MegaRoute } from "../pokeweb/megaEvolutionModel";
-import { GMAX_MEGAS, MEGA_RING_ITEM, UNIVERSAL_STONES, getMegaContentStatus, installMegaContent, megaSpriteCredits, stageMegaAnimation, stageMegaExtras, stageMegaRing } from "../pokeweb/megaContentModel";
+import { GMAX_MEGAS, MEGA_RING_ITEM, UNIVERSAL_STONES, getMegaContentStatus, installMegaContent, stageMegaAnimation, stageMegaExtras, stageMegaRing } from "../pokeweb/megaContentModel";
 import { REGIONAL_FORMS, getRegionalFormsStatus, installRegionalForms, regionalFamilies } from "../pokeweb/regionalFormsModel";
 import { canUseSpeciesExpansionInstaller, getSpeciesExpansionStatus, installSpeciesExpansion, speciesExpansionFamilies } from "../pokeweb/speciesExpansionModel";
 import { abilityExpansionRows, canUseAbilityExpansionInstaller, getAbilityExpansionStatus, stageAbilityExpansion } from "../pokeweb/abilityExpansionModel";
@@ -295,6 +295,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const abilityStatus = canUseAbilityExpansionInstaller() ? getAbilityExpansionStatus(project) : undefined;
   const abilityRows = abilityStatus?.supported ? abilityExpansionRows(project) : [];
   const megaConfig = project.codeInjection?.megaEvolution;
+  const megaSpriteCredits = megaConfig?.content?.forms.flatMap(({ name, credits }) => credits ? [{ name, ...credits }] : []) ?? [];
   // One button: Item Expansion, the PWAN runtime, the Mega runtime, the Mega Pokémon and their stones and routes.
   const megaNeedsUpdate = megaStatus.updateAvailable || megaContentStatus.animationMissing || megaContentStatus.ringMissing || megaContentStatus.universalMissing;
   const gmaxComplete = megaContentStatus.gmaxForms >= GMAX_MEGAS.length;
@@ -1229,6 +1230,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div><span>Turn order</span><strong>Generation 7</strong></div>
             <div><span>Dependencies</span><strong>Item Expansion, PWAN GIF Support, Fairy Type Support, Move Expansion (installed with it)</strong></div>
             <div><span>Mega Pokémon</span><strong>${megaContentStatus.installed ? `${megaContentStatus.forms} installed` : megaContentStatus.ready ? "Ready" : "—"}</strong></div>
+            <div><span>Sprites</span><strong>Placeholders for new forms. Import GIFs in Sprites.</strong></div>
             <div><span>Universal stones</span><strong>${UNIVERSAL_STONES.map((stone) => escapeHtml(stone.name)).join(", ")}</strong></div>
             <div><span>Credits</span><strong>${MEGA_CREDITS.map((credit) => `${escapeHtml(credit.name)} (${escapeHtml(credit.role)})`).join("; ")}</strong></div>
           </div>
@@ -1254,15 +1256,15 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <label><span>Key item needed</span><input id="mega-ring-item" type="number" min="0" max="1023" value="${megaConfig.ringItem ?? 0}" title="The player Mega Evolves only with this item in the bag (the Mega Ring, ${MEGA_RING_ITEM}); 0: no item needed"></label>
             </div>
           </details>` : ""}
-          ${megaContentStatus.supported ? `<details class="code-injection-mega-credits">
+          ${megaSpriteCredits.length ? `<details class="code-injection-mega-credits">
             <summary>Mega sprite credits</summary>
             <table class="code-injection-table">
               <thead><tr><th>Mega</th><th>Front</th><th>Back</th></tr></thead>
-              <tbody>${megaSpriteCredits().map((credit) => `<tr><td>${escapeHtml(credit.name)}</td><td>${creditHtml(credit.front)}</td><td>${creditHtml(credit.back)}</td></tr>`).join("")}</tbody>
+              <tbody>${megaSpriteCredits.map((credit) => `<tr><td>${escapeHtml(credit.name)}</td><td>${creditHtml(credit.front)}</td><td>${creditHtml(credit.back)}</td></tr>`).join("")}</tbody>
             </table>
           </details>` : ""}
           <div class="code-injection-actions">
-            <label class="code-injection-mega-gmax" title="G-Max artwork as Megas, with the base form's stats, types and abilities: ${GMAX_MEGAS.length} Pokémon, each with its own stone (Venusaurite G, Butterfreeite ...)">
+            <label class="code-injection-mega-gmax" title="Mega forms with the base form's stats, types and abilities. ${GMAX_MEGAS.length} Pokémon, each with its own stone (Venusaurite G, Butterfreeite ...)">
               <input type="checkbox" id="mega-gmax" ${gmaxComplete ? "checked disabled" : ""} ${megaContentStatus.supported ? "" : "disabled"}> Include G-Max Megas${megaContentStatus.gmaxForms ? ` (${megaContentStatus.gmaxForms} installed)` : ""}
             </label>
             <button class="btn -primary" id="install-mega-btn" type="button" ${megaInstallEnabled ? "" : "disabled"}${megaInstallEnabled || !megaContentStatus.message ? "" : ` title="${escapeHtml(megaContentStatus.message)}"`}>
@@ -1279,7 +1281,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           <div class="code-injection-panel__header">
             <div>
               <h2>Regional Forms</h2>
-              <p>Adds regional forms of Gen 1-5 Pokémon as alt forms including: stats, types, abilities, level-up moves, TM and tutor moves, evolutions, animated sprites and icons.</p>
+              <p>Adds regional forms of Gen 1-5 Pokémon as alternate forms with stats, types, abilities, level-up moves, TM and tutor moves, and evolutions.</p>
             </div>
             ${renderInlineStatus(!regionalStatus.supported ? "Unsupported" : regionalStatus.installedForms ? regionalStatus.installedForms >= REGIONAL_FORMS.length ? "Installed" : "Partly Installed" : "Ready", { className: "code-injection-status" })}
           </div>
@@ -1288,7 +1290,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div><span>Forms</span><strong>${REGIONAL_FORMS.length} in ${families.length} families</strong></div>
             <div><span>Installed</span><strong>${regionalStatus.installedForms || "—"}</strong></div>
             <div><span>Dependencies</span><strong>Fairy Type Support, Move Expansion, PWAN GIF Support, Added-Form Evolution Support (installed with it)</strong></div>
-            <div><span>Sprites</span><strong>PWAN library</strong></div>
+            <div><span>Sprites</span><strong>Placeholders. Import GIFs in Sprites.</strong></div>
           </div>
           <details class="code-injection-regional-families" open>
             <summary>Families (${families.filter((family) => family.installed.length < family.forms.length).length} to install)</summary>
@@ -1310,7 +1312,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           <div class="code-injection-panel__header">
             <div>
               <h2>Species Expansion</h2>
-              <p>Adds the Pokémon after Genesect (national 650 onward) as new species including: stats, types, abilities, level-up moves, TM and tutor moves, evolutions, animated sprites, icons and Pokédex entries. Experimental: available only when Pokeweb runs locally.</p>
+              <p>Adds the Pokémon after Genesect (national 650 onward) as new species with stats, types, abilities, level-up moves, TM and tutor moves, evolutions, and Pokédex entries. Experimental and available only when Pokeweb runs locally.</p>
             </div>
             ${renderInlineStatus(!speciesStatus.supported ? "Unsupported" : !speciesStatus.installed ? "Ready" : speciesStatus.ready ? "Partly Installed" : "Installed", { className: "code-injection-status" })}
           </div>
@@ -1319,7 +1321,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div><span>Installed</span><strong>${speciesStatus.installed ? `${speciesStatus.count} of ${speciesTotal} species` : "—"}</strong></div>
             <div><span>Numbering</span><strong>ROM species = national + 37 (Chespin is 687), installed or not; summaries and the PC show national numbers</strong></div>
             <div><span>Dependencies</span><strong>Fairy Type Support, Move Expansion, PWAN GIF Support (installed with it)</strong></div>
-            <div><span>Sprites</span><strong>PWAN library</strong></div>
+            <div><span>Sprites</span><strong>Placeholders. Import GIFs in Sprites.</strong></div>
             <div><span>Cries</span><strong>Reused from similar Pokémon</strong></div>
           </div>
           ${speciesFamilies.length ? `<details class="code-injection-species-picker"${speciesStatus.ready ? " open" : ""}>
@@ -2273,7 +2275,6 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
         report.movesLeftOut.length ? `Moves left out: ${report.movesLeftOut.join(", ")}.` : "",
         report.evolutionsLeftOut.length ? `Evolutions left out: ${report.evolutionsLeftOut.join("; ")}.` : "",
         report.evolutionsWaiting?.length ? `Evolutions waiting for species you left out: ${report.evolutionsWaiting.join("; ")}.` : "",
-        report.spriteStandIns.length ? `${report.spriteStandIns.join("; ")}.` : "",
       ].filter(Boolean);
       const refreshed = root.querySelector<HTMLDivElement>("#species-expansion-note");
       if (refreshed) refreshed.textContent = notes.join(" ");
