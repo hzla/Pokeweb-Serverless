@@ -5,7 +5,9 @@ import { readU16, readU32 } from "../nds/binary";
 import { ABILITY_IMPORT_LIBRARY, abilityImport } from "../pokeweb/abilityLibrary";
 import { ABILITY_RULE_PRESETS, validateAbilityRule } from "../pokeweb/abilityRules";
 import { ABILITY_EFFECTS_DLL_PATH, buildAbilityRuleModule, hydrateAbilityEffectsSource, inspectAbilityEffects, isVerifiedAbilityClientTrapImport } from "../pokeweb/abilityEffectsModel";
-import { buildItemRuleModule } from "../pokeweb/itemEffectsModel";
+import { buildAbilityDll } from "../pokeweb/abilityDllBuilder";
+import { getAbilityRuntimeContext } from "../pokeweb/abilityRuntimeContext";
+import { buildItemRuleModule, inspectItemEffect, ITEM_EFFECTS_DLL_PATH } from "../pokeweb/itemEffectsModel";
 import { BATTLE_RUNTIME_SIGNATURES, battleRuntimeResolver } from "../pokeweb/battleRuntimeBindings";
 import { isVerifiedBattleCounterImport } from "../pokeweb/battleLogModel";
 import { parseRpm, writeRpm } from "../pokeweb/rpm";
@@ -60,6 +62,25 @@ describe("ability compatibility with battle counters and Fairy", () => {
     project.fileSystem!.additions![ABILITY_EFFECTS_DLL_PATH] = writeRpm(rpm, { ident: "DLXF" });
     expect(isVerifiedAbilityClientTrapImport(project, ABILITY_EFFECTS_DLL_PATH, address, size)).toBe(false);
     expect(() => buildItemRuleModule(project, itemRules)).toThrow(/Conflicting/u);
+  });
+
+  it("verifies custom item rules alongside a chained Magnet Pull adapter", () => {
+    const { project } = fixture("B2", true);
+    const abilityRules = new Map([
+      [42, validateAbilityRule({ effects: [{ kind: "nativeAbility:42", value: -1 }], conditions: { kind: "group", mode: "all", children: [] } })],
+      [234, abilityImport(234).rule],
+    ]);
+    const ability = buildAbilityDll(getAbilityRuntimeContext(project), abilityRules, { ownsMoveParamHook: true });
+    const itemRules = new Map([[85, { effects: [{ kind: "specialDefense" as const, value: 1.5 }], conditions: { kind: "group" as const, mode: "all" as const, children: [] }, consumable: false }]]);
+    const additions = project.fileSystem!.additions!;
+    additions[ABILITY_EFFECTS_DLL_PATH] = writeRpm(ability, { ident: "DLXF" });
+    const item = buildItemRuleModule(project, itemRules, 6, { chainFollower: true });
+    additions[ITEM_EFFECTS_DLL_PATH] = writeRpm(item, { ident: "DLXF" });
+
+    expect(inspectItemEffect(project, 85)).toMatchObject({ editable: true, rules: itemRules.get(85) });
+    expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules: abilityRules });
+    delete additions[ITEM_EFFECTS_DLL_PATH];
+    expect(inspectAbilityEffects(project).message).toMatch(/provider is missing/u);
   });
 
   it.each(["B2", "W2"] as const)("builds every template with the %s counter and Fairy patches", version => {

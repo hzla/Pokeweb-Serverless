@@ -667,7 +667,9 @@ export function isVerifiedItemSelectionImport(project:ProjectState,path:string,b
   try {
     const module=parseRpm(bytes,{allowedMagics:["DLXF"]});
     if(!["7.0.0","8.0.0","9.0.0"].includes(String(module.metadata.PMCVersion)))return false;
-    const rules=project.session.baseRom==="BW"?readBw1ItemRules(project):readGenericRules(nativeContext(project));
+    // Move verification can run while the ability owner is being checked. Verify
+    // the item DLL and its selection hooks without re-entering that owner's check.
+    const rules=project.session.baseRom==="BW"?readBw1ItemRules(project):readGenericRules(nativeContext(project),false);
     if(!rules||!hasItemSelection(rules))return false;
     const targets=module.relocations.filter(r=>r.target.module===(project.session.baseRom==="BW"?"93":"167")&&r.target.type==="THUMB_BRANCH_LINK"&&module.symbols[r.sourceSymbolIndex]?.name==="RuleItemSelect");
     return targets.length===5&&targets.some(r=>r.target.address===address);

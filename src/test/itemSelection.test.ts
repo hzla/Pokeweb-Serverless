@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import selection from "../assets/data/moveHistorySelectBindings.json";
 import callers from "../assets/data/itemSelectionCallBindings.json";
 import { writeU16 } from "../nds/binary";
-import { buildItemRuleModule, inspectItemEffect, ITEM_EFFECTS_DLL_PATH } from "../pokeweb/itemEffectsModel";
+import { buildItemRuleModule, inspectItemEffect, isVerifiedItemSelectionImport, ITEM_EFFECTS_DLL_PATH } from "../pokeweb/itemEffectsModel";
 import { ITEM_RECIPE_TEMPLATE_IDS, itemRulePreset } from "../pokeweb/itemRulePresets";
 import { writeRpm } from "../pokeweb/rpm";
 import { makeItemEffectsProject } from "./fixtures/itemEffectsProject";
@@ -35,7 +35,16 @@ describe("item move-selection hook", () => {
     project.fileSystem.additions![ITEM_EFFECTS_DLL_PATH]=writeRpm(upgraded,{ident:"DLXF"});
     expect(inspectItemEffect(project,85).rules).toEqual(rules.get(85));
     expect(inspectItemEffect(project,86).rules).toEqual(rules.get(86));
+
+    const follower = buildItemRuleModule(project, new Map([[85, rules.get(85)!]]), 7, { chainFollower: true });
+    const followerBytes = writeRpm(follower, { ident: "DLXF" });
+    project.fileSystem.additions![ITEM_EFFECTS_DLL_PATH] = followerBytes;
+    expect(inspectItemEffect(project, 85).message).toMatch(/owner is missing/);
+    expect(isVerifiedItemSelectionImport(project, ITEM_EFFECTS_DLL_PATH, followerBytes, hooks[0].target.address)).toBe(true);
+
     overlay[sites[0]-2]^=1;
-    expect(inspectItemEffect(project,85).editable).toBe(false);
+    expect(isVerifiedItemSelectionImport(project, ITEM_EFFECTS_DLL_PATH, followerBytes, hooks[0].target.address)).toBe(false);
+    project.fileSystem.additions![ITEM_EFFECTS_DLL_PATH] = writeRpm(upgraded, { ident: "DLXF" });
+    expect(inspectItemEffect(project, 85).editable).toBe(false);
   });
 });
