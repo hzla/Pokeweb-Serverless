@@ -52,7 +52,7 @@ export type MegaEvolutionConfig = {
   /** Set by the Mega content package (megaContentModel). */
   content?: {
     version: number;
-    forms: Array<{ key: string; name: string; species: number; form: number; credits: { front: string; back: string } }>;
+    forms: Array<{ key: string; name: string; species: number; form: number; credits?: { front: string; back: string } }>;
     stones: number[];
   };
 };

@@ -89,7 +89,7 @@ export function defaultBuildPwanLibraryOptions(): BuildPwanLibraryOptions {
     iconRomPath: path.join(W2U_ORIGINAL_ROOT, "build", "White2Upgrade.nds"),
     trackerPath: path.join(WORKSPACE_ROOT, "White2Expansion", "data", "pokemon.gen6.json"),
     reportsDir: path.join(WORKSPACE_ROOT, "White2Upgrade", "assets", "pokeweb_pwan"),
-    outDir: path.join(REPO_ROOT, "src", "assets", "pwan", "library"),
+    outDir: path.join(REPO_ROOT, "runtime/anim-streams/build/pwan-library"),
   };
 }
 
@@ -489,7 +489,7 @@ function parseArgs(argv: string[]): BuildPwanLibraryOptions {
 }
 
 function printHelp(): void {
-  console.log(`Build Hzla's bundled PWAN library.
+  console.log(`Build a local PWAN archive for development.
 
 Usage:
   npm run pwan:library -- [--rom ../White2Upgrade/White2Upgrade.nds] [--icon-rom ../../White2Upgrade-Original-pokeweb/build/White2Upgrade.nds] [--tracker ../White2Expansion/data/pokemon.gen6.json] [--reports-dir ../White2Upgrade/assets/pokeweb_pwan]

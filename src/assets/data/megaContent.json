@@ -49,18 +49,7 @@
    "abilityDescriptions": {},
    "height": 240,
    "weight": 1555,
-   "stone": 657,
-   "library": "3-1-706",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 657
   },
   {
    "key": "MEGA_CHARIZARD_X",
@@ -92,18 +81,7 @@
    },
    "height": 170,
    "weight": 1105,
-   "stone": 659,
-   "library": "6-1-725",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 659
   },
   {
    "key": "MEGA_CHARIZARD_Y",
@@ -131,18 +109,7 @@
    "abilityDescriptions": {},
    "height": 170,
    "weight": 1005,
-   "stone": 660,
-   "library": "6-2-726",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 660
   },
   {
    "key": "MEGA_BLASTOISE",
@@ -174,18 +141,7 @@
    },
    "height": 160,
    "weight": 1011,
-   "stone": 662,
-   "library": "9-1-722",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 662
   },
   {
    "key": "MEGA_BEEDRILL",
@@ -213,18 +169,7 @@
    "abilityDescriptions": {},
    "height": 140,
    "weight": 405,
-   "stone": 665,
-   "library": "15-1-728",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; arinoelle"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Ghasty001"
-    }
-   }
+   "stone": 665
   },
   {
    "key": "MEGA_PIDGEOT",
@@ -252,18 +197,7 @@
    "abilityDescriptions": {},
    "height": 220,
    "weight": 505,
-   "stone": 666,
-   "library": "18-1-729",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 666
   },
   {
    "key": "MEGA_ZA_RAICHU_X",
@@ -291,18 +225,7 @@
    "abilityDescriptions": {},
    "height": 80,
    "weight": 300,
-   "stone": 668,
-   "library": "26-1-1097",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 668
   },
   {
    "key": "MEGA_ZA_RAICHU_Y",
@@ -330,18 +253,7 @@
    "abilityDescriptions": {},
    "height": 80,
    "weight": 300,
-   "stone": 669,
-   "library": "26-2-1098",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 669
   },
   {
    "key": "MEGA_ZA_CLEFABLE",
@@ -369,14 +281,7 @@
    "abilityDescriptions": {},
    "height": 130,
    "weight": 400,
-   "stone": 670,
-   "library": "36-1-1040",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    }
-   }
+   "stone": 670
   },
   {
    "key": "MEGA_ALAKAZAM",
@@ -404,18 +309,7 @@
    "abilityDescriptions": {},
    "height": 120,
    "weight": 480,
-   "stone": 672,
-   "library": "65-1-736",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 672
   },
   {
    "key": "MEGA_ZA_VICTREEBEL",
@@ -443,18 +337,7 @@
    "abilityDescriptions": {},
    "height": 170,
    "weight": 155,
-   "stone": 674,
-   "library": "71-1-1041",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 674
   },
   {
    "key": "MEGA_SLOWBRO",
@@ -482,18 +365,7 @@
    "abilityDescriptions": {},
    "height": 200,
    "weight": 1200,
-   "stone": 675,
-   "library": "80-1-1117",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 675
   },
   {
    "key": "MEGA_GENGAR",
@@ -521,18 +393,7 @@
    "abilityDescriptions": {},
    "height": 140,
    "weight": 405,
-   "stone": 676,
-   "library": "94-1-738",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 676
   },
   {
    "key": "MEGA_KANGASKHAN",
@@ -564,18 +425,7 @@
    },
    "height": 220,
    "weight": 1000,
-   "stone": 679,
-   "library": "115-1-739",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 679
   },
   {
    "key": "MEGA_ZA_STARMIE",
@@ -603,18 +453,7 @@
    "abilityDescriptions": {},
    "height": 110,
    "weight": 800,
-   "stone": 680,
-   "library": "121-1-1042",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 680
   },
   {
    "key": "MEGA_PINSIR",
@@ -646,18 +485,7 @@
    },
    "height": 170,
    "weight": 590,
-   "stone": 681,
-   "library": "127-1-740",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 681
   },
   {
    "key": "MEGA_GYARADOS",
@@ -685,18 +513,7 @@
    "abilityDescriptions": {},
    "height": 650,
    "weight": 3050,
-   "stone": 682,
-   "library": "130-1-741",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 682
   },
   {
    "key": "MEGA_AERODACTYL",
@@ -728,18 +545,7 @@
    },
    "height": 210,
    "weight": 790,
-   "stone": 685,
-   "library": "142-1-723",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 685
   },
   {
    "key": "MEGA_ZA_DRAGONITE",
@@ -767,18 +573,7 @@
    "abilityDescriptions": {},
    "height": 220,
    "weight": 2100,
-   "stone": 687,
-   "library": "149-1-1043",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "RetroNC"
-    }
-   }
+   "stone": 687
   },
   {
    "key": "MEGA_MEWTWO_X",
@@ -806,18 +601,7 @@
    "abilityDescriptions": {},
    "height": 230,
    "weight": 1270,
-   "stone": 688,
-   "library": "150-1-743",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 688
   },
   {
    "key": "MEGA_MEWTWO_Y",
@@ -845,18 +629,7 @@
    "abilityDescriptions": {},
    "height": 150,
    "weight": 330,
-   "stone": 689,
-   "library": "150-2-744",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 689
   },
   {
    "key": "MEGA_ZA_MEGANIUM",
@@ -884,18 +657,7 @@
    "abilityDescriptions": {},
    "height": 180,
    "weight": 1005,
-   "stone": 690,
-   "library": "154-1-1044",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 690
   },
   {
    "key": "MEGA_ZA_FERALIGATR",
@@ -923,18 +685,7 @@
    "abilityDescriptions": {},
    "height": 230,
    "weight": 888,
-   "stone": 691,
-   "library": "160-1-1045",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 691
   },
   {
    "key": "MEGA_AMPHAROS",
@@ -962,18 +713,7 @@
    "abilityDescriptions": {},
    "height": 140,
    "weight": 615,
-   "stone": 692,
-   "library": "181-1-745",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 692
   },
   {
    "key": "MEGA_STEELIX",
@@ -1001,18 +741,7 @@
    "abilityDescriptions": {},
    "height": 1050,
    "weight": 7400,
-   "stone": 693,
-   "library": "208-1-773",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 693
   },
   {
    "key": "MEGA_SCIZOR",
@@ -1040,18 +769,7 @@
    "abilityDescriptions": {},
    "height": 200,
    "weight": 1250,
-   "stone": 694,
-   "library": "212-1-774",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 694
   },
   {
    "key": "MEGA_HERACROSS",
@@ -1079,18 +797,7 @@
    "abilityDescriptions": {},
    "height": 170,
    "weight": 625,
-   "stone": 695,
-   "library": "214-1-775",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 695
   },
   {
    "key": "MEGA_ZA_SKARMORY",
@@ -1118,18 +825,7 @@
    "abilityDescriptions": {},
    "height": 170,
    "weight": 505,
-   "stone": 696,
-   "library": "227-1-1046",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 696
   },
   {
    "key": "MEGA_HOUNDOOM",
@@ -1157,18 +853,7 @@
    "abilityDescriptions": {},
    "height": 190,
    "weight": 495,
-   "stone": 697,
-   "library": "229-1-776",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 697
   },
   {
    "key": "MEGA_TYRANITAR",
@@ -1196,18 +881,7 @@
    "abilityDescriptions": {},
    "height": 250,
    "weight": 2550,
-   "stone": 698,
-   "library": "248-1-777",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    }
-   }
+   "stone": 698
   },
   {
    "key": "MEGA_SCEPTILE",
@@ -1235,18 +909,7 @@
    "abilityDescriptions": {},
    "height": 190,
    "weight": 552,
-   "stone": 699,
-   "library": "254-1-724",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 699
   },
   {
    "key": "MEGA_BLAZIKEN",
@@ -1274,18 +937,7 @@
    "abilityDescriptions": {},
    "height": 190,
    "weight": 520,
-   "stone": 700,
-   "library": "257-1-779",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 700
   },
   {
    "key": "MEGA_SWAMPERT",
@@ -1313,18 +965,7 @@
    "abilityDescriptions": {},
    "height": 190,
    "weight": 1020,
-   "stone": 701,
-   "library": "260-1-780",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 701
   },
   {
    "key": "MEGA_GARDEVOIR",
@@ -1356,18 +997,7 @@
    },
    "height": 160,
    "weight": 484,
-   "stone": 702,
-   "library": "282-1-781",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 702
   },
   {
    "key": "MEGA_SABLEYE",
@@ -1395,18 +1025,7 @@
    "abilityDescriptions": {},
    "height": 50,
    "weight": 1610,
-   "stone": 703,
-   "library": "302-1-782",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 703
   },
   {
    "key": "MEGA_MAWILE",
@@ -1434,18 +1053,7 @@
    "abilityDescriptions": {},
    "height": 100,
    "weight": 235,
-   "stone": 704,
-   "library": "303-1-783",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 704
   },
   {
    "key": "MEGA_AGGRON",
@@ -1473,18 +1081,7 @@
    "abilityDescriptions": {},
    "height": 220,
    "weight": 3950,
-   "stone": 705,
-   "library": "306-1-784",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 705
   },
   {
    "key": "MEGA_MEDICHAM",
@@ -1512,18 +1109,7 @@
    "abilityDescriptions": {},
    "height": 130,
    "weight": 315,
-   "stone": 706,
-   "library": "308-1-785",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 706
   },
   {
    "key": "MEGA_MANECTRIC",
@@ -1551,18 +1137,7 @@
    "abilityDescriptions": {},
    "height": 180,
    "weight": 440,
-   "stone": 707,
-   "library": "310-1-786",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 707
   },
   {
    "key": "MEGA_SHARPEDO",
@@ -1594,18 +1169,7 @@
    },
    "height": 250,
    "weight": 1303,
-   "stone": 708,
-   "library": "319-1-727",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 708
   },
   {
    "key": "MEGA_CAMERUPT",
@@ -1633,18 +1197,7 @@
    "abilityDescriptions": {},
    "height": 250,
    "weight": 3205,
-   "stone": 709,
-   "library": "323-1-730",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 709
   },
   {
    "key": "MEGA_ALTARIA",
@@ -1676,18 +1229,7 @@
    },
    "height": 150,
    "weight": 206,
-   "stone": 710,
-   "library": "334-1-789",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Ghasty001"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Ghasty001"
-    }
-   }
+   "stone": 710
   },
   {
    "key": "MEGA_BANETTE",
@@ -1715,18 +1257,7 @@
    "abilityDescriptions": {},
    "height": 120,
    "weight": 130,
-   "stone": 711,
-   "library": "354-1-793",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 711
   },
   {
    "key": "MEGA_ZA_CHIMECHO",
@@ -1754,18 +1285,7 @@
    "abilityDescriptions": {},
    "height": 60,
    "weight": 10,
-   "stone": 712,
-   "library": "358-1-1047",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 712
   },
   {
    "key": "MEGA_ABSOL",
@@ -1793,18 +1313,7 @@
    "abilityDescriptions": {},
    "height": 120,
    "weight": 490,
-   "stone": 713,
-   "library": "359-1-1048",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 713
   },
   {
    "key": "MEGA_ZA_ABSOL_Z",
@@ -1832,18 +1341,7 @@
    "abilityDescriptions": {},
    "height": 120,
    "weight": 470,
-   "stone": 714,
-   "library": "359-2-1049",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 714
   },
   {
    "key": "MEGA_GLALIE",
@@ -1875,18 +1373,7 @@
    },
    "height": 210,
    "weight": 3502,
-   "stone": 715,
-   "library": "362-1-795",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; arinoelle"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; arinoelle"
-    }
-   }
+   "stone": 715
   },
   {
    "key": "MEGA_SALAMENCE",
@@ -1918,18 +1405,7 @@
    },
    "height": 180,
    "weight": 1126,
-   "stone": 716,
-   "library": "373-1-796",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 716
   },
   {
    "key": "MEGA_METAGROSS",
@@ -1961,18 +1437,7 @@
    },
    "height": 250,
    "weight": 9429,
-   "stone": 717,
-   "library": "376-1-731",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 717
   },
   {
    "key": "MEGA_LATIAS",
@@ -2000,18 +1465,7 @@
    "abilityDescriptions": {},
    "height": 180,
    "weight": 520,
-   "stone": 718,
-   "library": "380-1-798",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 718
   },
   {
    "key": "MEGA_LATIOS",
@@ -2039,18 +1493,7 @@
    "abilityDescriptions": {},
    "height": 230,
    "weight": 700,
-   "stone": 719,
-   "library": "381-1-799",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 719
   },
   {
    "key": "MEGA_RAYQUAZA",
@@ -2085,17 +1528,6 @@
    "move": {
     "id": 620,
     "name": "Dragon Ascent"
-   },
-   "library": "384-1-802",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
    }
   },
   {
@@ -2124,18 +1556,7 @@
    "abilityDescriptions": {},
    "height": 120,
    "weight": 249,
-   "stone": 720,
-   "library": "398-1-1050",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 720
   },
   {
    "key": "MEGA_LOPUNNY",
@@ -2163,18 +1584,7 @@
    "abilityDescriptions": {},
    "height": 130,
    "weight": 283,
-   "stone": 721,
-   "library": "428-1-813",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 721
   },
   {
    "key": "MEGA_GARCHOMP",
@@ -2202,18 +1612,7 @@
    "abilityDescriptions": {},
    "height": 190,
    "weight": 950,
-   "stone": 722,
-   "library": "445-1-1051",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project; hexagonereal"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 722
   },
   {
    "key": "MEGA_ZA_GARCHOMP_Z",
@@ -2241,18 +1640,7 @@
    "abilityDescriptions": {},
    "height": 190,
    "weight": 950,
-   "stone": 723,
-   "library": "445-2-1052",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 723
   },
   {
    "key": "MEGA_LUCARIO",
@@ -2280,18 +1668,7 @@
    "abilityDescriptions": {},
    "height": 130,
    "weight": 575,
-   "stone": 724,
-   "library": "448-1-1053",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 724
   },
   {
    "key": "MEGA_ZA_LUCARIO_Z",
@@ -2319,18 +1696,7 @@
    "abilityDescriptions": {},
    "height": 120,
    "weight": 540,
-   "stone": 725,
-   "library": "448-2-1054",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 725
   },
   {
    "key": "MEGA_ABOMASNOW",
@@ -2358,18 +1724,7 @@
    "abilityDescriptions": {},
    "height": 270,
    "weight": 1850,
-   "stone": 726,
-   "library": "460-1-816",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon Sprite Project"
-    }
-   }
+   "stone": 726
   },
   {
    "key": "MEGA_GALLADE",
@@ -2397,18 +1752,7 @@
    "abilityDescriptions": {},
    "height": 160,
    "weight": 564,
-   "stone": 727,
-   "library": "475-1-817",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 727
   },
   {
    "key": "MEGA_ZA_FROSLASS",
@@ -2436,18 +1780,7 @@
    "abilityDescriptions": {},
    "height": 130,
    "weight": 266,
-   "stone": 728,
-   "library": "478-1-1055",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 728
   },
   {
    "key": "MEGA_ZA_HEATRAN",
@@ -2475,18 +1808,7 @@
    "abilityDescriptions": {},
    "height": 170,
    "weight": 4300,
-   "stone": 729,
-   "library": "485-1-1056",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 729
   },
   {
    "key": "MEGA_ZA_DARKRAI",
@@ -2514,18 +1836,7 @@
    "abilityDescriptions": {},
    "height": 150,
    "weight": 505,
-   "stone": 730,
-   "library": "491-1-1057",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 730
   },
   {
    "key": "MEGA_ZA_EMBOAR",
@@ -2553,18 +1864,7 @@
    "abilityDescriptions": {},
    "height": 160,
    "weight": 1500,
-   "stone": 731,
-   "library": "500-1-1058",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 731
   },
   {
    "key": "MEGA_ZA_EXCADRILL",
@@ -2592,18 +1892,7 @@
    "abilityDescriptions": {},
    "height": 70,
    "weight": 404,
-   "stone": 732,
-   "library": "530-1-1059",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 732
   },
   {
    "key": "MEGA_AUDINO",
@@ -2631,18 +1920,7 @@
    "abilityDescriptions": {},
    "height": 150,
    "weight": 320,
-   "stone": 733,
-   "library": "531-1-825",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 733
   },
   {
    "key": "MEGA_ZA_SCOLIPEDE",
@@ -2670,18 +1948,7 @@
    "abilityDescriptions": {},
    "height": 250,
    "weight": 2005,
-   "stone": 734,
-   "library": "545-1-1060",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 734
   },
   {
    "key": "MEGA_ZA_SCRAFTY",
@@ -2709,18 +1976,7 @@
    "abilityDescriptions": {},
    "height": 110,
    "weight": 300,
-   "stone": 735,
-   "library": "560-1-1061",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 735
   },
   {
    "key": "MEGA_ZA_EELEKTROSS",
@@ -2748,18 +2004,7 @@
    "abilityDescriptions": {},
    "height": 210,
    "weight": 805,
-   "stone": 737,
-   "library": "604-1-1062",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 737
   },
   {
    "key": "MEGA_ZA_CHANDELURE",
@@ -2787,18 +2032,7 @@
    "abilityDescriptions": {},
    "height": 100,
    "weight": 343,
-   "stone": 738,
-   "library": "609-1-1063",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Smogon/Sprites Animados Contributors"
-    }
-   }
+   "stone": 738
   },
   {
    "key": "MEGA_ZA_GOLURK",
@@ -2826,18 +2060,7 @@
    "abilityDescriptions": {},
    "height": 280,
    "weight": 3300,
-   "stone": 739,
-   "library": "623-1-1064",
-   "sprites": {
-    "front": {
-     "source": "library",
-     "credits": "RetroNC"
-    },
-    "back": {
-     "source": "library",
-     "credits": "Aronousqui20"
-    }
-   }
+   "stone": 739
   }
  ],
  "stones": [

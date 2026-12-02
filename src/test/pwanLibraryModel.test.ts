@@ -1,41 +1,21 @@
-import { statSync, readFileSync } from "node:fs";
-import { gzipSync, gunzipSync } from 'node:zlib';
-import { createHash } from 'node:crypto';
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { gzipSync } from 'node:zlib';
+import { describe, expect, it } from "vitest";
 import { writeU32 } from "../nds/binary";
 import { NARC } from "../nds/narc";
 import { buildPwanArchive } from "../pokeweb/pwanAnimationModel";
 import { PWAN_CARRIER_METADATA_OFFSETS, PWAN_FRONT_NCEC_Y, type PwanCarrierTemplate } from "../pokeweb/pwanCarrierPatch";
 import { PWAN_FRAME_BYTES, PWAN_HEIGHT, PWAN_PALETTE_COLORS, PWAN_WIDTH, pwanPalette } from "../pokeweb/pwanCompiler";
 import { compressLz11Literal } from "../pokeweb/pokemonSpriteModel";
-import { compileFramesToFullSizeStream, parseFullSizeMani } from "../pokeweb/animStreamsFullSize";
-import { importPwanLibraryEntry, importPwanLibraryEntryFromLoadedLibrary, parsePwanLibraryArchive, decodePwanLibraryPayload, loadPwanLibrary, resetPwanLibraryCacheForTests, type PwanLibraryManifest } from "../pokeweb/pwanLibraryModel";
+import { compileFramesToFullSizeStream } from "../pokeweb/animStreamsFullSize";
+import { importPwanLibraryEntryFromLoadedLibrary, parsePwanLibraryArchive, decodePwanLibraryPayload, type PwanLibraryManifest } from "../pokeweb/pwanLibraryModel";
 import type { NarcStore, ProjectState, PwanAnimationOverride } from "../pokeweb/projectStore";
 
 describe("pwanLibraryModel", () => {
-  afterEach(() => {vi.unstubAllGlobals(); resetPwanLibraryCacheForTests();});
-
-  it('fetches and decodes the compressed library once while preserving archive bytes', async () => {
-    const source = makeOverride(4, makePwanBytes(2), makePwanBytes(3));
-    const bytes = buildPwanArchive([source]);
-    const manifest = makeManifest([makeEntry('4-0-4', 4, 0, 4, true, true)]);
-    manifest.archiveBytes = bytes.length;
-    const compressed = gzipSync(bytes);
-    const fetchMock = vi.fn(async (url: URL) => String(url).endsWith('manifest.json')
-      ? {ok: true, json: async () => manifest}
-      : {ok: true, arrayBuffer: async () => compressed.buffer.slice(compressed.byteOffset, compressed.byteOffset + compressed.byteLength)});
-    vi.stubGlobal('fetch', fetchMock);
-    const library = await loadPwanLibrary();
-    expect(await loadPwanLibrary()).toBe(library);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(fetchMock.mock.calls[1]![0])).toContain('pwan.narc.gz');
-    expect(library.overridesByEntryId.get('4-0-4')?.front?.pwanBytes).toEqual(source.front?.pwanBytes);
-    expect(decodePwanLibraryPayload(bytes, bytes.length)).toEqual(bytes);
-  });
-
-  it('rejects truncated or mismatched compressed payloads', () => {
+  it('decodes raw and compressed payloads and rejects invalid archives', () => {
     const bytes = buildPwanArchive([makeOverride(4, makePwanBytes(2), makePwanBytes(3))]);
     const compressed = new Uint8Array(gzipSync(bytes));
+    expect(decodePwanLibraryPayload(bytes, bytes.length)).toEqual(bytes);
+    expect(decodePwanLibraryPayload(compressed, bytes.length)).toEqual(bytes);
     expect(() => decodePwanLibraryPayload(compressed, bytes.length + 1)).toThrow('size mismatch');
     expect(() => decodePwanLibraryPayload(compressed.subarray(0, 10), bytes.length)).toThrow('size mismatch');
     expect(() => decodePwanLibraryPayload(bytes.subarray(0, 4), bytes.length)).toThrow('Invalid');
@@ -131,96 +111,6 @@ describe("pwanLibraryModel", () => {
 
     entry.fullSize = { front: { memberId: entry.fullSize.front!.memberId, width: 96, height: 100 } };
     expect(() => parsePwanLibraryArchive(makeManifest([entry]), archive.save())).toThrow("not 96x100");
-  });
-
-  it("uses the Black 2 carrier set for bundled community imports", async () => {
-    const source = makeOverride(4, makePwanBytes(2), makePwanBytes(3));
-    const entry = makeEntry("4-0-4", 4, 0, 4, true, true);
-    const library = parsePwanLibraryArchive(makeManifest([entry]), buildPwanArchive([source]));
-    const project = makeProject();
-    project.session.baseVersion = "B2";
-    project.romInfo.idCode = "IREO";
-    const carrier = makeCarrier();
-    const requestedUrls: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      const url = new URL(input instanceof Request ? input.url : String(input));
-      requestedUrls.push(url.pathname);
-      const match = /file(\d+)\.bin$/u.exec(url.pathname);
-      const offset = Number(match?.[1]);
-      const bytes = new Uint8Array(carrier[offset]?.length ?? 0);
-      if (carrier[offset]) bytes.set(carrier[offset]);
-      return new Response(bytes.buffer);
-    }));
-
-    const saved = await importPwanLibraryEntry(project, 2, entry.id, { library });
-
-    expect(saved).toMatchObject({ speciesId: 2, formIndex: 0 });
-    expect(requestedUrls).toHaveLength(PWAN_CARRIER_METADATA_OFFSETS.length);
-    expect(requestedUrls.every((url) => url.includes("/pwan/carrier-b2/"))).toBe(true);
-  });
-
-  it("keeps the generated W2U library manifest in sync with the bundled archive", () => {
-    const manifest = JSON.parse(readFileSync(new URL("../assets/pwan/library/manifest.json", import.meta.url), "utf8")) as PwanLibraryManifest;
-    const archiveUrl = new URL("../assets/pwan/library/pwan.narc.gz", import.meta.url);
-    const archive = statSync(archiveUrl);
-    const archiveBytes = decodePwanLibraryPayload(new Uint8Array(readFileSync(archiveUrl)), manifest.archiveBytes);
-    const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
-    expect(digest(archiveBytes)).toBe(digest(gunzipSync(readFileSync(archiveUrl))));
-    const loaded = parsePwanLibraryArchive(manifest, archiveBytes);
-    const missingCredits = manifest.entries.filter((entry) => entry.credits.trim().length === 0);
-
-    expect(manifest.format).toBe("pokeweb-pwan-library-v2");
-    expect(manifest.entryCount).toBe(603);
-    expect(manifest.iconCount).toBe(603);
-    expect(manifest.sideCount).toEqual({ front: 603, back: 598, total: 1201 });
-    expect(manifest.entries).toHaveLength(603);
-    expect(manifest.entries.every((entry) => entry.icon)).toBe(true);
-    expect(loaded.iconsByEntryId.size).toBe(603);
-    const megaCharizardX = manifest.entries.find((entry) => entry.key === "MEGA_CHARIZARD_X");
-    const litten = manifest.entries.find((entry) => entry.key === "SPECIES_725");
-    expect(megaCharizardX?.icon?.sourceArchiveIndex).toBe(3024);
-    expect(litten?.icon?.sourceArchiveIndex).toBe(1910);
-    expect(loaded.iconsByEntryId.get(megaCharizardX!.id)?.male).not.toEqual(loaded.iconsByEntryId.get(litten!.id)?.male);
-    const samurott = manifest.entries.find(entry => entry.key === 'REGIONAL_HISUI_SAMUROTT')!;
-    const garchompZ = manifest.entries.find(entry => entry.key === 'MEGA_ZA_GARCHOMP_Z')!;
-    expect(samurott.icon?.sourcePng).toBe('essentials_pngs/Icons/SAMUROTT_1.png');
-    expect(samurott.icon?.sourceArchiveIndex).toBeUndefined();
-    expect(digest(loaded.iconsByEntryId.get(samurott.id)!.male)).not.toBe(digest(loaded.iconsByEntryId.get(garchompZ.id)!.male));
-    expect(manifest.entries.filter((entry) => entry.hasFront !== entry.hasBack)).toHaveLength(5);
-    expect(new Set(manifest.entries.map(entry => `${entry.speciesId}:${entry.formIndex}`)).size).toBe(603);
-    expect(manifest.entries.find(entry => entry.speciesId === 718 && entry.formIndex === 1)?.name).toBe('Zygarde 10%');
-    expect(manifest.entries.find(entry => entry.speciesId === 658 && entry.formIndex === 2)?.name).toBe('Ash-Greninja');
-    expect(missingCredits).toEqual([]);
-    expect(manifest.entries.every(entry => entry.notes?.includes('Gen 5 preset enabled'))).toBe(true);
-    expect(manifest.entries.every(entry => entry.spriteSources?.length === Number(entry.hasFront) + Number(entry.hasBack))).toBe(true);
-    expect(manifest.entries.flatMap(entry => entry.spriteSources ?? []).every(source =>
-      source.credits.length > 0 && source.creditBasis.length > 0 && !source.source.startsWith('/') && !source.source.includes('..'))).toBe(true);
-    expect(megaCharizardX?.spriteSources?.find(source => source.side === 'front')?.credits).toBe('Smogon Sprite Project; hexagonereal');
-    expect(megaCharizardX?.credits).not.toContain('diegotoon20');
-    // Sides whose source art is over 96x96 (Gen 7+ and the new Megas) stream at full size; pixel art upscaled to a
-    // larger canvas (retromc's 5x GIFs) does not.
-    const fullSides = manifest.entries.flatMap(entry => (["front", "back"] as const).filter(side => entry.fullSize?.[side]).map(side => ({ entry, side })));
-    expect(fullSides).toHaveLength(94);
-    for (const { entry, side } of fullSides) {
-      const record = entry.fullSize![side]!;
-      const data = loaded.overridesByEntryId.get(entry.id)![side]!;
-      const info = parseFullSizeMani(data.fullSizeMani!);
-      expect([info.width, info.height]).toEqual([record.width, record.height]);
-      expect(Math.max(info.width, info.height)).toBeGreaterThan(96);
-      expect(Math.max(info.width, info.height)).toBeLessThanOrEqual(128);
-      expect(Array.from(info.palette.subarray(1))).toEqual(Array.from(pwanPalette(data.pwanBytes).subarray(1)));
-      expect(entry.notes).toContain(`${side} ${record.width}x${record.height}`);
-    }
-    const gyarados = manifest.entries.find(entry => entry.name === 'Mega Gyarados')!;
-    expect(gyarados.fullSize).toMatchObject({ front: { width: 128, height: 118 }, back: { width: 128, height: 115 } });
-    expect(fullSides.filter(({ entry, side }) => entry.spriteSources?.find(source => source.side === side)?.source.startsWith('retromc/'))).toEqual([]);
-    const report = JSON.parse(readFileSync(new URL('../assets/pwan/library/build-report.json', import.meta.url), 'utf8'));
-    expect(report.fullSize).toMatchObject({ preset: 'gen5', fullSizeSides: 94, ownSizePwanSides: 8 });
-    expect(report.refresh).toMatchObject({preset: 'gen5', textureFormat: 'TEX4', visibleColors: 15});
-    expect(report.credits.perSideSources).toBe(true);
-    expect(archiveBytes.length).toBe(manifest.archiveBytes);
-    expect(archive.size).toBe(report.distribution.compressedBytes);
-    expect(report.distribution.encoding).toBe('gzip');
   });
 });
 

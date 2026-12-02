@@ -261,7 +261,7 @@ export type CodeInjectionState = {
     /** The Mega content package (megaContentModel): the forms and stones it added. */
     content?: {
       version: number;
-      forms: Array<{ key: string; name: string; species: number; form: number; credits: { front: string; back: string } }>;
+      forms: Array<{ key: string; name: string; species: number; form: number; credits?: { front: string; back: string } }>;
       stones: number[];
     };
   };

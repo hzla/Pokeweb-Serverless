@@ -2,17 +2,12 @@
  "format": "pokeweb-species-expansion-v1",
  "first": 650,
  "last": 1023,
- "source": "White2Upgrade data/pml; PWAN library sprites and icons",
+ "source": "White2Upgrade data/pml",
  "species": [
   {
    "national": 650,
    "name": "Chespin",
    "family": 650,
-   "library": "650-0-650",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 252,
    "personal": {
     "stats": [
@@ -149,11 +144,6 @@
    "national": 651,
    "name": "Quilladin",
    "family": 650,
-   "library": "651-0-651",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 2,
    "personal": {
     "stats": [
@@ -294,11 +284,6 @@
    "national": 652,
    "name": "Chesnaught",
    "family": 650,
-   "library": "652-0-652",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 254,
    "personal": {
     "stats": [
@@ -463,11 +448,6 @@
    "national": 653,
    "name": "Fennekin",
    "family": 653,
-   "library": "653-0-653",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 4,
    "personal": {
     "stats": [
@@ -612,11 +592,6 @@
    "national": 654,
    "name": "Braixen",
    "family": 653,
-   "library": "654-0-654",
-   "credits": {
-    "front": "Smogon Sprite Project; Claire Starsword",
-    "back": "Smogon Sprite Project; Claire Starsword"
-   },
    "cry": 219,
    "personal": {
     "stats": [
@@ -761,11 +736,6 @@
    "national": 655,
    "name": "Delphox",
    "family": 653,
-   "library": "655-0-655",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 6,
    "personal": {
     "stats": [
@@ -934,11 +904,6 @@
    "national": 656,
    "name": "Froakie",
    "family": 656,
-   "library": "656-0-656",
-   "credits": {
-    "front": "Smogon Sprite Project; N-Kin, seleccion (back)",
-    "back": "Smogon Sprite Project; N-Kin, seleccion (back)"
-   },
    "cry": 7,
    "personal": {
     "stats": [
@@ -1075,11 +1040,6 @@
    "national": 657,
    "name": "Frogadier",
    "family": 656,
-   "library": "657-0-657",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 8,
    "personal": {
     "stats": [
@@ -1216,11 +1176,6 @@
    "national": 658,
    "name": "Greninja",
    "family": 656,
-   "library": "658-0-658",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 9,
    "personal": {
     "stats": [
@@ -1384,11 +1339,6 @@
    "national": 659,
    "name": "Bunnelby",
    "family": 659,
-   "library": "659-0-659",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 263,
    "personal": {
     "stats": [
@@ -1533,11 +1483,6 @@
    "national": 660,
    "name": "Diggersby",
    "family": 659,
-   "library": "660-0-660",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 264,
    "personal": {
     "stats": [
@@ -1693,11 +1638,6 @@
    "national": 661,
    "name": "Fletchling",
    "family": 661,
-   "library": "661-0-661",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 287,
    "personal": {
     "stats": [
@@ -1834,11 +1774,6 @@
    "national": 662,
    "name": "Fletchindr",
    "family": 661,
-   "library": "662-0-662",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 5,
    "personal": {
     "stats": [
@@ -1979,11 +1914,6 @@
    "national": 663,
    "name": "Talonflame",
    "family": 661,
-   "library": "663-0-663",
-   "credits": {
-    "front": "Smogon Sprite Project; princessofmusic",
-    "back": "Smogon Sprite Project; princessofmusic"
-   },
    "cry": 78,
    "personal": {
     "stats": [
@@ -2130,11 +2060,6 @@
    "national": 664,
    "name": "Scatterbug",
    "family": 664,
-   "library": "664-0-664",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 10,
    "personal": {
     "stats": [
@@ -2227,11 +2152,6 @@
    "national": 665,
    "name": "Spewpa",
    "family": 664,
-   "library": "665-0-665",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 11,
    "personal": {
     "stats": [
@@ -2316,11 +2236,6 @@
    "national": 666,
    "name": "Vivillon",
    "family": 664,
-   "library": "666-0-666",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 12,
    "personal": {
     "stats": [
@@ -2458,11 +2373,6 @@
    "national": 667,
    "name": "Litleo",
    "family": 667,
-   "library": "667-0-667",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 240,
    "personal": {
     "stats": [
@@ -2600,11 +2510,6 @@
    "national": 668,
    "name": "Pyroar",
    "family": 667,
-   "library": "668-0-668",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 38,
    "personal": {
     "stats": [
@@ -2740,11 +2645,6 @@
    "national": 669,
    "name": "Flabébé",
    "family": 669,
-   "library": "669-0-669",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "diegotoon20"
-   },
    "cry": 209,
    "personal": {
     "stats": [
@@ -2888,11 +2788,6 @@
    "national": 670,
    "name": "Floette",
    "family": 669,
-   "library": "670-0-670",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 176,
    "personal": {
     "stats": [
@@ -3036,11 +2931,6 @@
    "national": 671,
    "name": "Florges",
    "family": 669,
-   "library": "671-0-671",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 468,
    "personal": {
     "stats": [
@@ -3171,11 +3061,6 @@
    "national": 672,
    "name": "Skiddo",
    "family": 672,
-   "library": "672-0-672",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 331,
    "personal": {
     "stats": [
@@ -3320,11 +3205,6 @@
    "national": 673,
    "name": "Gogoat",
    "family": 672,
-   "library": "673-0-673",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 465,
    "personal": {
     "stats": [
@@ -3475,11 +3355,6 @@
    "national": 674,
    "name": "Pancham",
    "family": 674,
-   "library": "674-0-674",
-   "credits": {
-    "front": "Smogon Sprite Project; N-Kin, back and shinies by arinoelle",
-    "back": "Smogon Sprite Project; N-Kin, back and shinies by arinoelle"
-   },
    "cry": 619,
    "personal": {
     "stats": [
@@ -3613,11 +3488,6 @@
    "national": 675,
    "name": "Pangoro",
    "family": 674,
-   "library": "675-0-675",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 620,
    "personal": {
     "stats": [
@@ -3765,11 +3635,6 @@
    "national": 676,
    "name": "Furfrou",
    "family": 676,
-   "library": "676-0-676",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 573,
    "personal": {
     "stats": [
@@ -3897,11 +3762,6 @@
    "national": 677,
    "name": "Espurr",
    "family": 677,
-   "library": "677-0-677",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 605,
    "personal": {
     "stats": [
@@ -4015,11 +3875,6 @@
    "national": 678,
    "name": "Meowstic",
    "family": 677,
-   "library": "678-0-678",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 178,
    "personal": {
     "stats": [
@@ -4176,11 +4031,6 @@
    "national": 679,
    "name": "Honedge",
    "family": 679,
-   "library": "679-0-679",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 304,
    "personal": {
     "stats": [
@@ -4317,11 +4167,6 @@
    "national": 680,
    "name": "Doublade",
    "family": 679,
-   "library": "680-0-680",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 600,
    "personal": {
     "stats": [
@@ -4458,11 +4303,6 @@
    "national": 681,
    "name": "Aegislash",
    "family": 679,
-   "library": "681-0-681",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 601,
    "personal": {
     "stats": [
@@ -4594,11 +4434,6 @@
    "national": 682,
    "name": "Spritzee",
    "family": 682,
-   "library": "682-0-682",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 209,
    "personal": {
     "stats": [
@@ -4748,11 +4583,6 @@
    "national": 683,
    "name": "Aromatisse",
    "family": 682,
-   "library": "683-0-683",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 210,
    "personal": {
     "stats": [
@@ -4913,11 +4743,6 @@
    "national": 684,
    "name": "Swirlix",
    "family": 684,
-   "library": "684-0-684",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 209,
    "personal": {
     "stats": [
@@ -5066,11 +4891,6 @@
    "national": 685,
    "name": "Slurpuff",
    "family": 684,
-   "library": "685-0-685",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 210,
    "personal": {
     "stats": [
@@ -5213,11 +5033,6 @@
    "national": 686,
    "name": "Inkay",
    "family": 686,
-   "library": "686-0-686",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 509,
    "personal": {
     "stats": [
@@ -5367,11 +5182,6 @@
    "national": 687,
    "name": "Malamar",
    "family": 686,
-   "library": "687-0-687",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 560,
    "personal": {
     "stats": [
@@ -5523,11 +5333,6 @@
    "national": 688,
    "name": "Binacle",
    "family": 688,
-   "library": "688-0-688",
-   "credits": {
-    "front": "Smogon Sprite Project; hexagonereal",
-    "back": "Smogon Sprite Project; hexagonereal"
-   },
    "cry": 74,
    "personal": {
     "stats": [
@@ -5672,11 +5477,6 @@
    "national": 689,
    "name": "Barbaracle",
    "family": 688,
-   "library": "689-0-689",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 139,
    "personal": {
     "stats": [
@@ -5831,11 +5631,6 @@
    "national": 690,
    "name": "Skrelp",
    "family": 690,
-   "library": "690-0-690",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 88,
    "personal": {
     "stats": [
@@ -5976,11 +5771,6 @@
    "national": 691,
    "name": "Dragalge",
    "family": 690,
-   "library": "691-0-691",
-   "credits": {
-    "front": "Smogon Sprite Project; hexagonereal",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 110,
    "personal": {
     "stats": [
@@ -6131,11 +5921,6 @@
    "national": 692,
    "name": "Clauncher",
    "family": 692,
-   "library": "692-0-692",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 170,
    "personal": {
     "stats": [
@@ -6268,11 +6053,6 @@
    "national": 693,
    "name": "Clawitzer",
    "family": 692,
-   "library": "693-0-693",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 211,
    "personal": {
     "stats": [
@@ -6427,11 +6207,6 @@
    "national": 694,
    "name": "Helioptile",
    "family": 694,
-   "library": "694-0-694",
-   "credits": {
-    "front": "Smogon Sprite Project; hexagonereal",
-    "back": "Smogon Sprite Project; hexagonereal"
-   },
    "cry": 309,
    "personal": {
     "stats": [
@@ -6562,11 +6337,6 @@
    "national": 695,
    "name": "Heliolisk",
    "family": 694,
-   "library": "695-0-695",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 101,
    "personal": {
     "stats": [
@@ -6668,11 +6438,6 @@
    "national": 696,
    "name": "Tyrunt",
    "family": 696,
-   "library": "696-0-696",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 138,
    "personal": {
     "stats": [
@@ -6813,11 +6578,6 @@
    "national": 697,
    "name": "Tyrantrum",
    "family": 696,
-   "library": "697-0-697",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 476,
    "personal": {
     "stats": [
@@ -6968,11 +6728,6 @@
    "national": 698,
    "name": "Amaura",
    "family": 698,
-   "library": "698-0-698",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 138,
    "personal": {
     "stats": [
@@ -7125,11 +6880,6 @@
    "national": 699,
    "name": "Aurorus",
    "family": 698,
-   "library": "699-0-699",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 566,
    "personal": {
     "stats": [
@@ -7286,11 +7036,6 @@
    "national": 700,
    "name": "Sylveon",
    "family": 133,
-   "library": "700-0-700",
-   "credits": {
-    "front": "Smogon Sprite Project; Claire Starsword",
-    "back": "Smogon Sprite Project; Claire Starsword"
-   },
    "cry": 210,
    "personal": {
     "stats": [
@@ -7430,11 +7175,6 @@
    "national": 701,
    "name": "Hawlucha",
    "family": 701,
-   "library": "701-0-701",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 620,
    "personal": {
     "stats": [
@@ -7574,11 +7314,6 @@
    "national": 702,
    "name": "Dedenne",
    "family": 702,
-   "library": "702-0-702",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 587,
    "personal": {
     "stats": [
@@ -7720,11 +7455,6 @@
    "national": 703,
    "name": "Carbink",
    "family": 703,
-   "library": "703-0-703",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 566,
    "personal": {
     "stats": [
@@ -7860,11 +7590,6 @@
    "national": 704,
    "name": "Goomy",
    "family": 704,
-   "library": "704-0-704",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 147,
    "personal": {
     "stats": [
@@ -7989,11 +7714,6 @@
    "national": 705,
    "name": "Sliggoo",
    "family": 704,
-   "library": "705-0-705",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 148,
    "personal": {
     "stats": [
@@ -8118,12 +7838,6 @@
    "national": 706,
    "name": "Goodra",
    "family": 704,
-   "library": "705-0-705",
-   "spriteStandIn": 705,
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 149,
    "personal": {
     "stats": [
@@ -8262,11 +7976,6 @@
    "national": 707,
    "name": "Klefki",
    "family": 707,
-   "library": "707-0-707",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 227,
    "personal": {
     "stats": [
@@ -8410,11 +8119,6 @@
    "national": 708,
    "name": "Phantump",
    "family": 708,
-   "library": "708-0-708",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 92,
    "personal": {
     "stats": [
@@ -8549,11 +8253,6 @@
    "national": 709,
    "name": "Trevenant",
    "family": 708,
-   "library": "709-0-709",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 563,
    "personal": {
     "stats": [
@@ -8690,11 +8389,6 @@
    "national": 710,
    "name": "Pumpkaboo",
    "family": 710,
-   "library": "710-0-710",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 425,
    "personal": {
     "stats": [
@@ -8834,11 +8528,6 @@
    "national": 711,
    "name": "Gourgeist",
    "family": 710,
-   "library": "711-0-711",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 429,
    "personal": {
     "stats": [
@@ -8999,11 +8688,6 @@
    "national": 712,
    "name": "Bergmite",
    "family": 712,
-   "library": "712-0-712",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 238,
    "personal": {
     "stats": [
@@ -9140,11 +8824,6 @@
    "national": 713,
    "name": "Avalugg",
    "family": 712,
-   "library": "713-0-713",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 471,
    "personal": {
     "stats": [
@@ -9295,11 +8974,6 @@
    "national": 714,
    "name": "Noibat",
    "family": 714,
-   "library": "714-0-714",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -9440,11 +9114,6 @@
    "national": 715,
    "name": "Noivern",
    "family": 714,
-   "library": "715-0-715",
-   "credits": {
-    "front": "diegotoon20",
-    "back": "diegotoon20"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -9605,11 +9274,6 @@
    "national": 716,
    "name": "Xerneas",
    "family": 716,
-   "library": "716-0-716",
-   "credits": {
-    "front": "Smogon Sprite Project; SelenaArmorclaw",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 468,
    "restricted": true,
    "personal": {
@@ -9760,11 +9424,6 @@
    "national": 717,
    "name": "Yveltal",
    "family": 717,
-   "library": "717-0-717",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "restricted": true,
    "personal": {
@@ -9914,11 +9573,6 @@
    "national": 718,
    "name": "Zygarde",
    "family": 718,
-   "library": "718-0-718",
-   "credits": {
-    "front": "Smogon Sprite Project; hexagonereal",
-    "back": "Smogon Sprite Project; hexagonereal"
-   },
    "cry": 149,
    "restricted": true,
    "personal": {
@@ -10069,11 +9723,6 @@
    "national": 719,
    "name": "Diancie",
    "family": 719,
-   "library": "719-0-719",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 248,
    "restricted": true,
    "mythical": true,
@@ -10216,11 +9865,6 @@
    "national": 720,
    "name": "Hoopa",
    "family": 720,
-   "library": "720-0-720",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "diegotoon20"
-   },
    "cry": 151,
    "restricted": true,
    "mythical": true,
@@ -10380,11 +10024,6 @@
    "national": 721,
    "name": "Volcanion",
    "family": 721,
-   "library": "721-0-721",
-   "credits": {
-    "front": "Smogon Sprite Project; hexagonereal",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 485,
    "restricted": true,
    "mythical": true,
@@ -10523,11 +10162,6 @@
    "national": 722,
    "name": "Rowlet",
    "family": 722,
-   "library": "722-0-1200",
-   "credits": {
-    "front": "Smogon Sprite Project; NoelleMBrooks, arinoelle (back and shiny)",
-    "back": "Smogon Sprite Project; NoelleMBrooks, arinoelle (back and shiny)"
-   },
    "cry": 43,
    "personal": {
     "stats": [
@@ -10664,11 +10298,6 @@
    "national": 723,
    "name": "Dartrix",
    "family": 722,
-   "library": "723-0-1201",
-   "credits": {
-    "front": "snivy101",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 192,
    "personal": {
     "stats": [
@@ -10805,11 +10434,6 @@
    "national": 724,
    "name": "Decidueye",
    "family": 722,
-   "library": "724-0-1202",
-   "credits": {
-    "front": "selenaff",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 254,
    "personal": {
     "stats": [
@@ -10940,11 +10564,6 @@
    "national": 725,
    "name": "Litten",
    "family": 725,
-   "library": "725-0-1203",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 513,
    "personal": {
     "stats": [
@@ -11077,11 +10696,6 @@
    "national": 726,
    "name": "Torracat",
    "family": 725,
-   "library": "726-0-1204",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 499,
    "personal": {
     "stats": [
@@ -11214,11 +10828,6 @@
    "national": 727,
    "name": "Incineroar",
    "family": 725,
-   "library": "727-0-1205",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant, uppa",
-    "back": "Smogon Sprite Project; Antiant, uppa"
-   },
    "cry": 257,
    "personal": {
     "stats": [
@@ -11345,11 +10954,6 @@
    "national": 728,
    "name": "Popplio",
    "family": 728,
-   "library": "728-0-1206",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 54,
    "personal": {
     "stats": [
@@ -11486,11 +11090,6 @@
    "national": 729,
    "name": "Brionne",
    "family": 728,
-   "library": "729-0-1207",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 502,
    "personal": {
     "stats": [
@@ -11627,11 +11226,6 @@
    "national": 730,
    "name": "Primarina",
    "family": 728,
-   "library": "730-0-1208",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 9,
    "personal": {
     "stats": [
@@ -11762,11 +11356,6 @@
    "national": 731,
    "name": "Pikipek",
    "family": 731,
-   "library": "731-0-1209",
-   "credits": {
-    "front": "Smogon Sprite Project; DanEx",
-    "back": "Smogon Sprite Project; DanEx"
-   },
    "cry": 519,
    "personal": {
     "stats": [
@@ -11899,11 +11488,6 @@
    "national": 732,
    "name": "Trumbeak",
    "family": 731,
-   "library": "732-0-1210",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 83,
    "personal": {
     "stats": [
@@ -12036,11 +11620,6 @@
    "national": 733,
    "name": "Toucannon",
    "family": 731,
-   "library": "733-0-1211",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 398,
    "personal": {
     "stats": [
@@ -12167,11 +11746,6 @@
    "national": 734,
    "name": "Yungoos",
    "family": 734,
-   "library": "734-0-1212",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 19,
    "personal": {
     "stats": [
@@ -12310,11 +11884,6 @@
    "national": 735,
    "name": "Gumshoos",
    "family": 734,
-   "library": "735-0-1213",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 264,
    "personal": {
     "stats": [
@@ -12447,11 +12016,6 @@
    "national": 736,
    "name": "Grubbin",
    "family": 736,
-   "library": "736-0-1214",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 48,
    "personal": {
     "stats": [
@@ -12584,11 +12148,6 @@
    "national": 737,
    "name": "Charjabug",
    "family": 736,
-   "library": "737-0-1215",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 313,
    "personal": {
     "stats": [
@@ -12725,11 +12284,6 @@
    "national": 738,
    "name": "Vikavolt",
    "family": 736,
-   "library": "738-0-1216",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 542,
    "personal": {
     "stats": [
@@ -12856,11 +12410,6 @@
    "national": 739,
    "name": "Crabrawler",
    "family": 739,
-   "library": "739-0-1217",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 619,
    "personal": {
     "stats": [
@@ -12993,11 +12542,6 @@
    "national": 740,
    "name": "Crabminabl",
    "family": 739,
-   "library": "740-0-1218",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 297,
    "personal": {
     "stats": [
@@ -13124,11 +12668,6 @@
    "national": 741,
    "name": "Oricorio",
    "family": 741,
-   "library": "741-0-1219",
-   "credits": {
-    "front": "Ghasty001",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 555,
    "personal": {
     "stats": [
@@ -13259,11 +12798,6 @@
    "national": 742,
    "name": "Cutiefly",
    "family": 742,
-   "library": "742-0-1220",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 48,
    "personal": {
     "stats": [
@@ -13400,11 +12934,6 @@
    "national": 743,
    "name": "Ribombee",
    "family": 742,
-   "library": "743-0-1221",
-   "credits": {
-    "front": "Smogon Sprite Project; MallowOut",
-    "back": "Smogon Sprite Project; MallowOut"
-   },
    "cry": 205,
    "personal": {
     "stats": [
@@ -13535,11 +13064,6 @@
    "national": 744,
    "name": "Rockruff",
    "family": 744,
-   "library": "744-0-1222",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 524,
    "personal": {
     "stats": [
@@ -13672,11 +13196,6 @@
    "national": 745,
    "name": "Lycanroc",
    "family": 744,
-   "library": "745-0-1223",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 139,
    "personal": {
     "stats": [
@@ -13803,11 +13322,6 @@
    "national": 746,
    "name": "Wishiwashi",
    "family": 746,
-   "library": "746-0-1224",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 183,
    "personal": {
     "stats": [
@@ -13938,11 +13452,6 @@
    "national": 747,
    "name": "Mareanie",
    "family": 747,
-   "library": "747-0-1225",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 316,
    "personal": {
     "stats": [
@@ -14079,11 +13588,6 @@
    "national": 748,
    "name": "Toxapex",
    "family": 747,
-   "library": "748-0-1226",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 89,
    "personal": {
     "stats": [
@@ -14214,11 +13718,6 @@
    "national": 749,
    "name": "Mudbray",
    "family": 749,
-   "library": "749-0-1227",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 111,
    "personal": {
     "stats": [
@@ -14355,11 +13854,6 @@
    "national": 750,
    "name": "Mudsdale",
    "family": 749,
-   "library": "750-0-1228",
-   "credits": {
-    "front": "Smogon Sprite Project; hexagonereal",
-    "back": "Smogon Sprite Project; hexagonereal"
-   },
    "cry": 232,
    "personal": {
     "stats": [
@@ -14490,11 +13984,6 @@
    "national": 751,
    "name": "Dewpider",
    "family": 751,
-   "library": "751-0-1229",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 278,
    "personal": {
     "stats": [
@@ -14631,11 +14120,6 @@
    "national": 752,
    "name": "Araquanid",
    "family": 751,
-   "library": "752-0-1230",
-   "credits": {
-    "front": "Smogon Sprite Project; Uppa",
-    "back": "Smogon Sprite Project; Uppa"
-   },
    "cry": 119,
    "personal": {
     "stats": [
@@ -14766,11 +14250,6 @@
    "national": 753,
    "name": "Fomantis",
    "family": 753,
-   "library": "753-0-1231",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 187,
    "personal": {
     "stats": [
@@ -14903,11 +14382,6 @@
    "national": 754,
    "name": "Lurantis",
    "family": 753,
-   "library": "754-0-1232",
-   "credits": {
-    "front": "Smogon Sprite Project; MallowOut",
-    "back": "Smogon Sprite Project; MallowOut"
-   },
    "cry": 547,
    "personal": {
     "stats": [
@@ -15034,11 +14508,6 @@
    "national": 755,
    "name": "Morelull",
    "family": 755,
-   "library": "755-0-1233",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 406,
    "personal": {
     "stats": [
@@ -15171,11 +14640,6 @@
    "national": 756,
    "name": "Shiinotic",
    "family": 755,
-   "library": "756-0-1234",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 2,
    "personal": {
     "stats": [
@@ -15302,11 +14766,6 @@
    "national": 757,
    "name": "Salandit",
    "family": 757,
-   "library": "757-0-1235",
-   "credits": {
-    "front": "snivy101",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 88,
    "personal": {
     "stats": [
@@ -15443,11 +14902,6 @@
    "national": 758,
    "name": "Salazzle",
    "family": 757,
-   "library": "758-0-1236",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 435,
    "personal": {
     "stats": [
@@ -15578,11 +15032,6 @@
    "national": 759,
    "name": "Stufful",
    "family": 759,
-   "library": "759-0-1237",
-   "credits": {
-    "front": "Smogon Sprite Project; MallowOut",
-    "back": "Smogon Sprite Project; MallowOut"
-   },
    "cry": 585,
    "personal": {
     "stats": [
@@ -15719,11 +15168,6 @@
    "national": 760,
    "name": "Bewear",
    "family": 759,
-   "library": "760-0-1238",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 217,
    "personal": {
     "stats": [
@@ -15854,11 +15298,6 @@
    "national": 761,
    "name": "Bounsweet",
    "family": 761,
-   "library": "761-0-1239",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle, HM100 (shiny)",
-    "back": "Smogon Sprite Project; arinoelle, HM100 (shiny)"
-   },
    "cry": 273,
    "personal": {
     "stats": [
@@ -15995,11 +15434,6 @@
    "national": 762,
    "name": "Steenee",
    "family": 761,
-   "library": "762-0-1240",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 188,
    "personal": {
     "stats": [
@@ -16136,11 +15570,6 @@
    "national": 763,
    "name": "Tsareena",
    "family": 761,
-   "library": "763-0-1241",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 407,
    "personal": {
     "stats": [
@@ -16273,11 +15702,6 @@
    "national": 764,
    "name": "Comfey",
    "family": 764,
-   "library": "764-0-1242",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 210,
    "personal": {
     "stats": [
@@ -16410,11 +15834,6 @@
    "national": 765,
    "name": "Oranguru",
    "family": 765,
-   "library": "765-0-1243",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 115,
    "personal": {
     "stats": [
@@ -16545,11 +15964,6 @@
    "national": 766,
    "name": "Passimian",
    "family": 766,
-   "library": "766-0-1244",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 297,
    "personal": {
     "stats": [
@@ -16680,11 +16094,6 @@
    "national": 767,
    "name": "Wimpod",
    "family": 767,
-   "library": "767-0-1245",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 412,
    "personal": {
     "stats": [
@@ -16821,11 +16230,6 @@
    "national": 768,
    "name": "Golisopod",
    "family": 767,
-   "library": "768-0-1246",
-   "credits": {
-    "front": "Ghasty001",
-    "back": "Ghasty001"
-   },
    "cry": 469,
    "personal": {
     "stats": [
@@ -16956,11 +16360,6 @@
    "national": 769,
    "name": "Sandygast",
    "family": 769,
-   "library": "769-0-1247",
-   "credits": {
-    "front": "Smogon Sprite Project; MallowOut",
-    "back": "Smogon Sprite Project; MallowOut"
-   },
    "cry": 92,
    "personal": {
     "stats": [
@@ -17097,11 +16496,6 @@
    "national": 770,
    "name": "Palossand",
    "family": 769,
-   "library": "770-0-1248",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 563,
    "personal": {
     "stats": [
@@ -17232,11 +16626,6 @@
    "national": 771,
    "name": "Pyukumuku",
    "family": 771,
-   "library": "771-0-1249",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 502,
    "personal": {
     "stats": [
@@ -17367,11 +16756,6 @@
    "national": 772,
    "name": "Type: Null",
    "family": 772,
-   "library": "772-0-1250",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 137,
    "restricted": true,
    "personal": {
@@ -17505,11 +16889,6 @@
    "national": 773,
    "name": "Silvally",
    "family": 772,
-   "library": "773-0-1251",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 242,
    "restricted": true,
    "personal": {
@@ -17641,11 +17020,6 @@
    "national": 774,
    "name": "Minior",
    "family": 774,
-   "library": "774-0-1252",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "Smogon Sprite Project"
-   },
    "cry": 337,
    "personal": {
     "stats": [
@@ -17776,11 +17150,6 @@
    "national": 775,
    "name": "Komala",
    "family": 775,
-   "library": "775-0-1253",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 428,
    "personal": {
     "stats": [
@@ -17911,11 +17280,6 @@
    "national": 776,
    "name": "Turtonator",
    "family": 776,
-   "library": "776-0-1254",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 631,
    "personal": {
     "stats": [
@@ -18042,11 +17406,6 @@
    "national": 777,
    "name": "Togedemaru",
    "family": 777,
-   "library": "777-0-1255",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 479,
    "personal": {
     "stats": [
@@ -18173,11 +17532,6 @@
    "national": 778,
    "name": "Mimikyu",
    "family": 778,
-   "library": "778-0-1256",
-   "credits": {
-    "front": "Smogon Sprite Project; SelenaArmorclaw",
-    "back": "Smogon Sprite Project; SelenaArmorclaw"
-   },
    "cry": 563,
    "personal": {
     "stats": [
@@ -18308,11 +17662,6 @@
    "national": 779,
    "name": "Bruxish",
    "family": 779,
-   "library": "779-0-1257",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 87,
    "personal": {
     "stats": [
@@ -18445,11 +17794,6 @@
    "national": 780,
    "name": "Drampa",
    "family": 780,
-   "library": "780-0-1258",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant,Coyotango",
-    "back": "Smogon Sprite Project; Antiant,Coyotango"
-   },
    "cry": 424,
    "personal": {
     "stats": [
@@ -18580,11 +17924,6 @@
    "national": 781,
    "name": "Dhelmise",
    "family": 781,
-   "library": "781-0-1259",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 426,
    "personal": {
     "stats": [
@@ -18715,11 +18054,6 @@
    "national": 782,
    "name": "Jangmo-o",
    "family": 782,
-   "library": "782-0-1260",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 147,
    "personal": {
     "stats": [
@@ -18856,11 +18190,6 @@
    "national": 783,
    "name": "Hakamo-o",
    "family": 782,
-   "library": "783-0-1261",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 148,
    "personal": {
     "stats": [
@@ -18997,11 +18326,6 @@
    "national": 784,
    "name": "Kommo-o",
    "family": 782,
-   "library": "784-0-1262",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant, uppa",
-    "back": "Smogon Sprite Project; Antiant, uppa"
-   },
    "cry": 149,
    "personal": {
     "stats": [
@@ -19132,11 +18456,6 @@
    "national": 785,
    "name": "Tapu Koko",
    "family": 785,
-   "library": "785-0-1263",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 145,
    "restricted": true,
    "personal": {
@@ -19268,11 +18587,6 @@
    "national": 786,
    "name": "Tapu Lele",
    "family": 786,
-   "library": "786-0-1264",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 480,
    "restricted": true,
    "personal": {
@@ -19404,11 +18718,6 @@
    "national": 787,
    "name": "Tapu Bulu",
    "family": 787,
-   "library": "787-0-1265",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant, LeParagon",
-    "back": "Smogon Sprite Project; Antiant, LeParagon"
-   },
    "cry": 640,
    "restricted": true,
    "personal": {
@@ -19540,11 +18849,6 @@
    "national": 788,
    "name": "Tapu Fini",
    "family": 788,
-   "library": "788-0-1266",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 245,
    "restricted": true,
    "personal": {
@@ -19676,11 +18980,6 @@
    "national": 789,
    "name": "Cosmog",
    "family": 789,
-   "library": "789-0-1267",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 280,
    "restricted": true,
    "personal": {
@@ -19814,11 +19113,6 @@
    "national": 790,
    "name": "Cosmoem",
    "family": 789,
-   "library": "790-0-1268",
-   "credits": {
-    "front": "Smogon Sprite Project; arinoelle",
-    "back": "Smogon Sprite Project; arinoelle"
-   },
    "cry": 64,
    "restricted": true,
    "personal": {
@@ -19957,11 +19251,6 @@
    "national": 791,
    "name": "Solgaleo",
    "family": 789,
-   "library": "791-0-1269",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 150,
    "restricted": true,
    "personal": {
@@ -20093,11 +19382,6 @@
    "national": 792,
    "name": "Lunala",
    "family": 789,
-   "library": "792-0-1270",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 150,
    "restricted": true,
    "personal": {
@@ -20229,11 +19513,6 @@
    "national": 793,
    "name": "Nihilego",
    "family": 793,
-   "library": "793-0-1271",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 377,
    "personal": {
     "stats": [
@@ -20364,11 +19643,6 @@
    "national": 794,
    "name": "Buzzwole",
    "family": 794,
-   "library": "794-0-1272",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 637,
    "personal": {
     "stats": [
@@ -20499,11 +19773,6 @@
    "national": 795,
    "name": "Pheromosa",
    "family": 795,
-   "library": "795-0-1273",
-   "credits": {
-    "front": "Smogon Sprite Project; hexagonereal",
-    "back": "Smogon Sprite Project; hexagonereal"
-   },
    "cry": 637,
    "personal": {
     "stats": [
@@ -20634,11 +19903,6 @@
    "national": 796,
    "name": "Xurkitree",
    "family": 796,
-   "library": "796-0-1274",
-   "credits": {
-    "front": "Smogon Sprite Project; NoelleMBrooks",
-    "back": "Smogon Sprite Project; NoelleMBrooks"
-   },
    "cry": 145,
    "personal": {
     "stats": [
@@ -20769,11 +20033,6 @@
    "national": 797,
    "name": "Celesteela",
    "family": 797,
-   "library": "797-0-1275",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 379,
    "personal": {
     "stats": [
@@ -20904,11 +20163,6 @@
    "national": 798,
    "name": "Kartana",
    "family": 798,
-   "library": "798-0-1276",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 640,
    "personal": {
     "stats": [
@@ -21039,11 +20293,6 @@
    "national": 799,
    "name": "Guzzlord",
    "family": 799,
-   "library": "799-0-1277",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "personal": {
     "stats": [
@@ -21174,11 +20423,6 @@
    "national": 800,
    "name": "Necrozma",
    "family": 800,
-   "library": "800-0-1278",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 151,
    "restricted": true,
    "personal": {
@@ -21310,11 +20554,6 @@
    "national": 801,
    "name": "Magearna",
    "family": 801,
-   "library": "801-0-1279",
-   "credits": {
-    "front": "Smogon Sprite Project; uppa",
-    "back": "Smogon Sprite Project; uppa"
-   },
    "cry": 376,
    "restricted": true,
    "mythical": true,
@@ -21447,11 +20686,6 @@
    "national": 802,
    "name": "Marshadow",
    "family": 802,
-   "library": "802-0-1280",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 68,
    "restricted": true,
    "mythical": true,
@@ -21580,11 +20814,6 @@
    "national": 803,
    "name": "Poipole",
    "family": 803,
-   "library": "803-0-1281",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 31,
    "personal": {
     "stats": [
@@ -21721,11 +20950,6 @@
    "national": 804,
    "name": "Naganadel",
    "family": 803,
-   "library": "804-0-1282",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 169,
    "personal": {
     "stats": [
@@ -21856,11 +21080,6 @@
    "national": 805,
    "name": "Stakataka",
    "family": 805,
-   "library": "805-0-1283",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 377,
    "personal": {
     "stats": [
@@ -21991,11 +21210,6 @@
    "national": 806,
    "name": "Blacephln",
    "family": 806,
-   "library": "806-0-1284",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 146,
    "personal": {
     "stats": [
@@ -22126,11 +21340,6 @@
    "national": 807,
    "name": "Zeraora",
    "family": 807,
-   "library": "807-0-1285",
-   "credits": {
-    "front": "Smogon Sprite Project; Antiant",
-    "back": "Smogon Sprite Project; Antiant"
-   },
    "cry": 145,
    "restricted": true,
    "mythical": true,
@@ -22259,11 +21468,6 @@
    "national": 808,
    "name": "Meltan",
    "family": 808,
-   "library": "808-0-1286",
-   "credits": {
-    "front": "Smogon Sprite Project; GalacticArtistMuffin, arinoelle (back)",
-    "back": "Smogon Sprite Project; GalacticArtistMuffin, arinoelle (back)"
-   },
    "cry": 601,
    "restricted": true,
    "mythical": true,
@@ -22392,11 +21596,6 @@
    "national": 809,
    "name": "Melmetal",
    "family": 809,
-   "library": "809-0-1287",
-   "credits": {
-    "front": "Smogon Sprite Project",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 376,
    "restricted": true,
    "mythical": true,
@@ -22525,11 +21724,6 @@
    "national": 810,
    "name": "Grookey",
    "family": 810,
-   "library": "810-0-1288",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 252,
    "personal": {
     "stats": [
@@ -22666,11 +21860,6 @@
    "national": 811,
    "name": "Thwackey",
    "family": 810,
-   "library": "811-0-1289",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 192,
    "personal": {
     "stats": [
@@ -22807,11 +21996,6 @@
    "national": 812,
    "name": "Rillaboom",
    "family": 810,
-   "library": "812-0-1290",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 254,
    "personal": {
     "stats": [
@@ -22942,11 +22126,6 @@
    "national": 813,
    "name": "Scorbunny",
    "family": 813,
-   "library": "813-0-1291",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 255,
    "personal": {
     "stats": [
@@ -23083,11 +22262,6 @@
    "national": 814,
    "name": "Raboot",
    "family": 813,
-   "library": "814-0-1292",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 499,
    "personal": {
     "stats": [
@@ -23224,11 +22398,6 @@
    "national": 815,
    "name": "Cinderace",
    "family": 813,
-   "library": "815-0-1293",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 257,
    "personal": {
     "stats": [
@@ -23359,11 +22528,6 @@
    "national": 816,
    "name": "Sobble",
    "family": 816,
-   "library": "816-0-1294",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 258,
    "personal": {
     "stats": [
@@ -23496,11 +22660,6 @@
    "national": 817,
    "name": "Drizzile",
    "family": 816,
-   "library": "817-0-1295",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 502,
    "personal": {
     "stats": [
@@ -23633,11 +22792,6 @@
    "national": 818,
    "name": "Inteleon",
    "family": 816,
-   "library": "818-0-1296",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 9,
    "personal": {
     "stats": [
@@ -23764,11 +22918,6 @@
    "national": 819,
    "name": "Skwovet",
    "family": 819,
-   "library": "819-0-1297",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 506,
    "personal": {
     "stats": [
@@ -23905,11 +23054,6 @@
    "national": 820,
    "name": "Greedent",
    "family": 819,
-   "library": "820-0-1298",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 85,
    "personal": {
     "stats": [
@@ -24040,11 +23184,6 @@
    "national": 821,
    "name": "Rookidee",
    "family": 821,
-   "library": "821-0-1299",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -24177,11 +23316,6 @@
    "national": 822,
    "name": "Corvisqire",
    "family": 821,
-   "library": "822-0-1300",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -24314,11 +23448,6 @@
    "national": 823,
    "name": "Corviknght",
    "family": 821,
-   "library": "823-0-1301",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -24449,11 +23578,6 @@
    "national": 824,
    "name": "Blipbug",
    "family": 824,
-   "library": "824-0-1302",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 401,
    "personal": {
     "stats": [
@@ -24586,11 +23710,6 @@
    "national": 825,
    "name": "Dottler",
    "family": 824,
-   "library": "825-0-1303",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 544,
    "personal": {
     "stats": [
@@ -24723,11 +23842,6 @@
    "national": 826,
    "name": "Orbeetle",
    "family": 824,
-   "library": "826-0-1304",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 542,
    "personal": {
     "stats": [
@@ -24854,11 +23968,6 @@
    "national": 827,
    "name": "Nickit",
    "family": 827,
-   "library": "827-0-1305",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 261,
    "personal": {
     "stats": [
@@ -24995,11 +24104,6 @@
    "national": 828,
    "name": "Thievul",
    "family": 827,
-   "library": "828-0-1306",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 510,
    "personal": {
     "stats": [
@@ -25130,11 +24234,6 @@
    "national": 829,
    "name": "Gossifleur",
    "family": 829,
-   "library": "829-0-1307",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 187,
    "personal": {
     "stats": [
@@ -25271,11 +24370,6 @@
    "national": 830,
    "name": "Eldegoss",
    "family": 829,
-   "library": "830-0-1308",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 286,
    "personal": {
     "stats": [
@@ -25406,11 +24500,6 @@
    "national": 831,
    "name": "Wooloo",
    "family": 831,
-   "library": "831-0-1309",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 276,
    "personal": {
     "stats": [
@@ -25549,11 +24638,6 @@
    "national": 832,
    "name": "Dubwool",
    "family": 831,
-   "library": "832-0-1310",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 115,
    "personal": {
     "stats": [
@@ -25686,11 +24770,6 @@
    "national": 833,
    "name": "Chewtle",
    "family": 833,
-   "library": "833-0-1311",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 339,
    "personal": {
     "stats": [
@@ -25827,11 +24906,6 @@
    "national": 834,
    "name": "Drednaw",
    "family": 833,
-   "library": "834-0-1312",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 367,
    "personal": {
     "stats": [
@@ -25962,11 +25036,6 @@
    "national": 835,
    "name": "Yamper",
    "family": 835,
-   "library": "835-0-1313",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 602,
    "personal": {
     "stats": [
@@ -26103,11 +25172,6 @@
    "national": 836,
    "name": "Boltund",
    "family": 835,
-   "library": "836-0-1314",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 125,
    "personal": {
     "stats": [
@@ -26240,11 +25304,6 @@
    "national": 837,
    "name": "Rolycoly",
    "family": 837,
-   "library": "837-0-1315",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 524,
    "personal": {
     "stats": [
@@ -26381,11 +25440,6 @@
    "national": 838,
    "name": "Carkol",
    "family": 837,
-   "library": "838-0-1316",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 185,
    "personal": {
     "stats": [
@@ -26522,11 +25576,6 @@
    "national": 839,
    "name": "Coalossal",
    "family": 837,
-   "library": "839-0-1317",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 526,
    "personal": {
     "stats": [
@@ -26657,11 +25706,6 @@
    "national": 840,
    "name": "Applin",
    "family": 840,
-   "library": "840-0-1318",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 187,
    "personal": {
     "stats": [
@@ -26810,11 +25854,6 @@
    "national": 841,
    "name": "Flapple",
    "family": 840,
-   "library": "841-0-1319",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 598,
    "personal": {
     "stats": [
@@ -26945,11 +25984,6 @@
    "national": 842,
    "name": "Appletun",
    "family": 840,
-   "library": "842-0-1320",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 598,
    "personal": {
     "stats": [
@@ -27080,11 +26114,6 @@
    "national": 843,
    "name": "Silicobra",
    "family": 843,
-   "library": "843-0-1321",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 104,
    "personal": {
     "stats": [
@@ -27221,11 +26250,6 @@
    "national": 844,
    "name": "Sandaconda",
    "family": 843,
-   "library": "844-0-1322",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 472,
    "personal": {
     "stats": [
@@ -27356,11 +26380,6 @@
    "national": 845,
    "name": "Cramorant",
    "family": 845,
-   "library": "845-0-1323",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -27491,11 +26510,6 @@
    "national": 846,
    "name": "Arrokuda",
    "family": 846,
-   "library": "846-0-1324",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 339,
    "personal": {
     "stats": [
@@ -27632,11 +26646,6 @@
    "national": 847,
    "name": "Barraskwda",
    "family": 846,
-   "library": "847-0-1325",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 80,
    "personal": {
     "stats": [
@@ -27767,11 +26776,6 @@
    "national": 848,
    "name": "Toxel",
    "family": 848,
-   "library": "848-0-1326",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 403,
    "personal": {
     "stats": [
@@ -27904,11 +26908,6 @@
    "national": 849,
    "name": "Toxtricity",
    "family": 848,
-   "library": "849-0-1327",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 523,
    "personal": {
     "stats": [
@@ -28039,11 +27038,6 @@
    "national": 850,
    "name": "Sizzlipede",
    "family": 850,
-   "library": "850-0-1328",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 322,
    "personal": {
     "stats": [
@@ -28176,11 +27170,6 @@
    "national": 851,
    "name": "Centiskrch",
    "family": 850,
-   "library": "851-0-1329",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 136,
    "personal": {
     "stats": [
@@ -28307,11 +27296,6 @@
    "national": 852,
    "name": "Clobbopus",
    "family": 852,
-   "library": "852-0-1330",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 56,
    "personal": {
     "stats": [
@@ -28444,11 +27428,6 @@
    "national": 853,
    "name": "Grapploct",
    "family": 852,
-   "library": "853-0-1331",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 297,
    "personal": {
     "stats": [
@@ -28575,11 +27554,6 @@
    "national": 854,
    "name": "Sinistea",
    "family": 854,
-   "library": "854-0-1332",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 92,
    "personal": {
     "stats": [
@@ -28712,11 +27686,6 @@
    "national": 855,
    "name": "Polteagist",
    "family": 854,
-   "library": "855-0-1333",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 426,
    "personal": {
     "stats": [
@@ -28843,11 +27812,6 @@
    "national": 856,
    "name": "Hatenna",
    "family": 856,
-   "library": "856-0-1334",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 360,
    "personal": {
     "stats": [
@@ -28980,11 +27944,6 @@
    "national": 857,
    "name": "Hattrem",
    "family": 856,
-   "library": "857-0-1335",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 578,
    "personal": {
     "stats": [
@@ -29117,11 +28076,6 @@
    "national": 858,
    "name": "Hatterene",
    "family": 856,
-   "library": "858-0-1336",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 282,
    "personal": {
     "stats": [
@@ -29248,11 +28202,6 @@
    "national": 859,
    "name": "Impidimp",
    "family": 859,
-   "library": "859-0-1337",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 509,
    "personal": {
     "stats": [
@@ -29385,11 +28334,6 @@
    "national": 860,
    "name": "Morgrem",
    "family": 859,
-   "library": "860-0-1338",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 302,
    "personal": {
     "stats": [
@@ -29522,11 +28466,6 @@
    "national": 861,
    "name": "Grimmsnarl",
    "family": 859,
-   "library": "861-0-1339",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "personal": {
     "stats": [
@@ -29653,11 +28592,6 @@
    "national": 862,
    "name": "Obstagoon",
    "family": 862,
-   "library": "862-0-1340",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "personal": {
     "stats": [
@@ -29784,11 +28718,6 @@
    "national": 863,
    "name": "Perrserker",
    "family": 863,
-   "library": "863-0-1341",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 600,
    "personal": {
     "stats": [
@@ -29921,11 +28850,6 @@
    "national": 864,
    "name": "Cursola",
    "family": 864,
-   "library": "864-0-1342",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 426,
    "personal": {
     "stats": [
@@ -30056,11 +28980,6 @@
    "national": 865,
    "name": "Sirfetch'd",
    "family": 865,
-   "library": "865-0-1343",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 620,
    "personal": {
     "stats": [
@@ -30187,11 +29106,6 @@
    "national": 866,
    "name": "Mr. Rime",
    "family": 866,
-   "library": "866-0-1344",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 471,
    "personal": {
     "stats": [
@@ -30322,11 +29236,6 @@
    "national": 867,
    "name": "Runerigus",
    "family": 867,
-   "library": "867-0-1345",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 623,
    "personal": {
     "stats": [
@@ -30457,11 +29366,6 @@
    "national": 868,
    "name": "Milcery",
    "family": 868,
-   "library": "868-0-1346",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 175,
    "personal": {
     "stats": [
@@ -30600,11 +29504,6 @@
    "national": 869,
    "name": "Alcremie",
    "family": 868,
-   "library": "869-0-1347",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 210,
    "personal": {
     "stats": [
@@ -30737,11 +29636,6 @@
    "national": 870,
    "name": "Falinks",
    "family": 870,
-   "library": "870-0-1348",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 297,
    "personal": {
     "stats": [
@@ -30868,11 +29762,6 @@
    "national": 871,
    "name": "Pincurchin",
    "family": 871,
-   "library": "871-0-1349",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 479,
    "personal": {
     "stats": [
@@ -31003,11 +29892,6 @@
    "national": 872,
    "name": "Snom",
    "family": 872,
-   "library": "872-0-1350",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 220,
    "personal": {
     "stats": [
@@ -31144,11 +30028,6 @@
    "national": 873,
    "name": "Frosmoth",
    "family": 872,
-   "library": "873-0-1351",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 362,
    "personal": {
     "stats": [
@@ -31279,11 +30158,6 @@
    "national": 874,
    "name": "Stonjournr",
    "family": 874,
-   "library": "874-0-1352",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 139,
    "personal": {
     "stats": [
@@ -31414,11 +30288,6 @@
    "national": 875,
    "name": "Eiscue",
    "family": 875,
-   "library": "875-0-1353",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 362,
    "personal": {
     "stats": [
@@ -31549,11 +30418,6 @@
    "national": 876,
    "name": "Indeedee",
    "family": 876,
-   "library": "876-0-1354",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 178,
    "personal": {
     "stats": [
@@ -31684,11 +30548,6 @@
    "national": 877,
    "name": "Morpeko",
    "family": 877,
-   "library": "877-0-1355",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 479,
    "personal": {
     "stats": [
@@ -31819,11 +30678,6 @@
    "national": 878,
    "name": "Cufant",
    "family": 878,
-   "library": "878-0-1356",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 304,
    "personal": {
     "stats": [
@@ -31956,11 +30810,6 @@
    "national": 879,
    "name": "Copperajah",
    "family": 878,
-   "library": "879-0-1357",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 437,
    "personal": {
     "stats": [
@@ -32087,11 +30936,6 @@
    "national": 880,
    "name": "Dracozolt",
    "family": 880,
-   "library": "880-0-1358",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 523,
    "personal": {
     "stats": [
@@ -32218,11 +31062,6 @@
    "national": 881,
    "name": "Arctozolt",
    "family": 881,
-   "library": "881-0-1359",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 523,
    "personal": {
     "stats": [
@@ -32353,11 +31192,6 @@
    "national": 882,
    "name": "Dracovish",
    "family": 882,
-   "library": "882-0-1360",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 55,
    "personal": {
     "stats": [
@@ -32488,11 +31322,6 @@
    "national": 883,
    "name": "Arctovish",
    "family": 883,
-   "library": "883-0-1361",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 55,
    "personal": {
     "stats": [
@@ -32623,11 +31452,6 @@
    "national": 884,
    "name": "Duraludon",
    "family": 884,
-   "library": "884-0-1362",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 208,
    "personal": {
     "stats": [
@@ -32764,11 +31588,6 @@
    "national": 885,
    "name": "Dreepy",
    "family": 885,
-   "library": "885-0-1363",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 147,
    "personal": {
     "stats": [
@@ -32901,11 +31720,6 @@
    "national": 886,
    "name": "Drakloak",
    "family": 885,
-   "library": "886-0-1364",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 444,
    "personal": {
     "stats": [
@@ -33038,11 +31852,6 @@
    "national": 887,
    "name": "Dragapult",
    "family": 885,
-   "library": "887-0-1365",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 149,
    "personal": {
     "stats": [
@@ -33169,11 +31978,6 @@
    "national": 888,
    "name": "Zacian",
    "family": 888,
-   "library": "888-0-1366",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 468,
    "restricted": true,
    "personal": {
@@ -33305,11 +32109,6 @@
    "national": 889,
    "name": "Zamazenta",
    "family": 889,
-   "library": "889-0-1367",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 68,
    "restricted": true,
    "personal": {
@@ -33441,11 +32240,6 @@
    "national": 890,
    "name": "Eternatus",
    "family": 890,
-   "library": "890-0-1368",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 169,
    "restricted": true,
    "personal": {
@@ -33573,11 +32367,6 @@
    "national": 891,
    "name": "Kubfu",
    "family": 891,
-   "library": "891-0-1369",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 619,
    "restricted": true,
    "personal": {
@@ -33711,11 +32500,6 @@
    "national": 892,
    "name": "Urshifu",
    "family": 891,
-   "library": "892-0-1370",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 68,
    "restricted": true,
    "personal": {
@@ -33847,11 +32631,6 @@
    "national": 893,
    "name": "Zarude",
    "family": 893,
-   "library": "893-0-1371",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "restricted": true,
    "mythical": true,
@@ -33980,11 +32759,6 @@
    "national": 894,
    "name": "Regieleki",
    "family": 894,
-   "library": "894-0-1372",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 145,
    "restricted": true,
    "personal": {
@@ -34116,11 +32890,6 @@
    "national": 895,
    "name": "Regidrago",
    "family": 895,
-   "library": "895-0-1373",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 149,
    "restricted": true,
    "personal": {
@@ -34252,11 +33021,6 @@
    "national": 896,
    "name": "Glastrier",
    "family": 896,
-   "library": "896-0-1374",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 144,
    "restricted": true,
    "personal": {
@@ -34388,11 +33152,6 @@
    "national": 897,
    "name": "Spectrier",
    "family": 897,
-   "library": "897-0-1375",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 477,
    "restricted": true,
    "personal": {
@@ -34524,11 +33283,6 @@
    "national": 898,
    "name": "Calyrex",
    "family": 898,
-   "library": "898-0-1376",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 65,
    "restricted": true,
    "personal": {
@@ -34656,11 +33410,6 @@
    "national": 899,
    "name": "Wyrdeer",
    "family": 234,
-   "library": "899-0-1377",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 474,
    "personal": {
     "stats": [
@@ -34787,11 +33536,6 @@
    "national": 900,
    "name": "Kleavor",
    "family": 123,
-   "library": "900-0-1378",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 127,
    "personal": {
     "stats": [
@@ -34922,11 +33666,6 @@
    "national": 901,
    "name": "Ursaluna",
    "family": 216,
-   "library": "901-0-1379",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 464,
    "personal": {
     "stats": [
@@ -35057,11 +33796,6 @@
    "national": 902,
    "name": "Basculegn",
    "family": 902,
-   "library": "902-0-1380",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 9,
    "personal": {
     "stats": [
@@ -35188,11 +33922,6 @@
    "national": 903,
    "name": "Sneasler",
    "family": 903,
-   "library": "903-0-1381",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 619,
    "personal": {
     "stats": [
@@ -35319,11 +34048,6 @@
    "national": 904,
    "name": "Overqwil",
    "family": 904,
-   "library": "904-0-1382",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 461,
    "personal": {
     "stats": [
@@ -35450,11 +34174,6 @@
    "national": 905,
    "name": "Enamorus",
    "family": 905,
-   "library": "905-0-1383",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 209,
    "restricted": true,
    "personal": {
@@ -35582,11 +34301,6 @@
    "national": 906,
    "name": "Sprigatito",
    "family": 906,
-   "library": "906-0-1384",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 252,
    "personal": {
     "stats": [
@@ -35723,11 +34437,6 @@
    "national": 907,
    "name": "Floragato",
    "family": 906,
-   "library": "907-0-1385",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 496,
    "personal": {
     "stats": [
@@ -35864,11 +34573,6 @@
    "national": 908,
    "name": "Meowscrda",
    "family": 906,
-   "library": "908-0-1386",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 254,
    "personal": {
     "stats": [
@@ -35999,11 +34703,6 @@
    "national": 909,
    "name": "Fuecoco",
    "family": 909,
-   "library": "909-0-1387",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 255,
    "personal": {
     "stats": [
@@ -36136,11 +34835,6 @@
    "national": 910,
    "name": "Crocalor",
    "family": 909,
-   "library": "910-0-1388",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 219,
    "personal": {
     "stats": [
@@ -36273,11 +34967,6 @@
    "national": 911,
    "name": "Skeledirge",
    "family": 909,
-   "library": "911-0-1389",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 257,
    "personal": {
     "stats": [
@@ -36404,11 +35093,6 @@
    "national": 912,
    "name": "Quaxly",
    "family": 912,
-   "library": "912-0-1390",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 258,
    "personal": {
     "stats": [
@@ -36541,11 +35225,6 @@
    "national": 913,
    "name": "Quaxwell",
    "family": 912,
-   "library": "913-0-1391",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 502,
    "personal": {
     "stats": [
@@ -36678,11 +35357,6 @@
    "national": 914,
    "name": "Quaquaval",
    "family": 912,
-   "library": "914-0-1392",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 9,
    "personal": {
     "stats": [
@@ -36809,11 +35483,6 @@
    "national": 915,
    "name": "Lechonk",
    "family": 915,
-   "library": "915-0-1393",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 19,
    "personal": {
     "stats": [
@@ -36950,11 +35619,6 @@
    "national": 916,
    "name": "Oinkologne",
    "family": 915,
-   "library": "916-0-1394",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 115,
    "personal": {
     "stats": [
@@ -37085,11 +35749,6 @@
    "national": 917,
    "name": "Tarountula",
    "family": 917,
-   "library": "917-0-1395",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 268,
    "personal": {
     "stats": [
@@ -37226,11 +35885,6 @@
    "national": 918,
    "name": "Spidops",
    "family": 917,
-   "library": "918-0-1396",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 47,
    "personal": {
     "stats": [
@@ -37361,11 +36015,6 @@
    "national": 919,
    "name": "Nymble",
    "family": 919,
-   "library": "919-0-1397",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 268,
    "personal": {
     "stats": [
@@ -37498,11 +36147,6 @@
    "national": 920,
    "name": "Lokix",
    "family": 919,
-   "library": "920-0-1398",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 49,
    "personal": {
     "stats": [
@@ -37629,11 +36273,6 @@
    "national": 921,
    "name": "Pawmi",
    "family": 921,
-   "library": "921-0-1399",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 403,
    "personal": {
     "stats": [
@@ -37766,11 +36405,6 @@
    "national": 922,
    "name": "Pawmo",
    "family": 921,
-   "library": "922-0-1400",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 404,
    "personal": {
     "stats": [
@@ -37903,11 +36537,6 @@
    "national": 923,
    "name": "Pawmot",
    "family": 921,
-   "library": "923-0-1401",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 26,
    "personal": {
     "stats": [
@@ -38034,11 +36663,6 @@
    "national": 924,
    "name": "Tandemaus",
    "family": 924,
-   "library": "924-0-1402",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 84,
    "personal": {
     "stats": [
@@ -38171,11 +36795,6 @@
    "national": 925,
    "name": "Maushold",
    "family": 924,
-   "library": "925-0-1403",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 573,
    "personal": {
     "stats": [
@@ -38306,11 +36925,6 @@
    "national": 926,
    "name": "Fidough",
    "family": 926,
-   "library": "926-0-1404",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 209,
    "personal": {
     "stats": [
@@ -38443,11 +37057,6 @@
    "national": 927,
    "name": "Dachsbun",
    "family": 926,
-   "library": "927-0-1405",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 210,
    "personal": {
     "stats": [
@@ -38580,11 +37189,6 @@
    "national": 928,
    "name": "Smoliv",
    "family": 928,
-   "library": "928-0-1406",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 187,
    "personal": {
     "stats": [
@@ -38717,11 +37321,6 @@
    "national": 929,
    "name": "Dolliv",
    "family": 928,
-   "library": "929-0-1407",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 188,
    "personal": {
     "stats": [
@@ -38854,11 +37453,6 @@
    "national": 930,
    "name": "Arboliva",
    "family": 928,
-   "library": "930-0-1408",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 407,
    "personal": {
     "stats": [
@@ -38989,11 +37583,6 @@
    "national": 931,
    "name": "Squawkbly",
    "family": 931,
-   "library": "931-0-1409",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 162,
    "personal": {
     "stats": [
@@ -39120,11 +37709,6 @@
    "national": 932,
    "name": "Nacli",
    "family": 932,
-   "library": "932-0-1410",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 524,
    "personal": {
     "stats": [
@@ -39261,11 +37845,6 @@
    "national": 933,
    "name": "Naclstack",
    "family": 932,
-   "library": "933-0-1411",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 75,
    "personal": {
     "stats": [
@@ -39402,11 +37981,6 @@
    "national": 934,
    "name": "Garganacl",
    "family": 932,
-   "library": "934-0-1412",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 76,
    "personal": {
     "stats": [
@@ -39537,11 +38111,6 @@
    "national": 935,
    "name": "Charcadet",
    "family": 935,
-   "library": "935-0-1413",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 218,
    "personal": {
     "stats": [
@@ -39679,11 +38248,6 @@
    "national": 936,
    "name": "Armarouge",
    "family": 935,
-   "library": "936-0-1414",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 500,
    "personal": {
     "stats": [
@@ -39810,11 +38374,6 @@
    "national": 937,
    "name": "Ceruledge",
    "family": 935,
-   "library": "937-0-1415",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 500,
    "personal": {
     "stats": [
@@ -39941,11 +38500,6 @@
    "national": 938,
    "name": "Tadbulb",
    "family": 938,
-   "library": "938-0-1416",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 602,
    "personal": {
     "stats": [
@@ -40078,11 +38632,6 @@
    "national": 939,
    "name": "Bellibolt",
    "family": 938,
-   "library": "939-0-1417",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 523,
    "personal": {
     "stats": [
@@ -40213,11 +38762,6 @@
    "national": 940,
    "name": "Wattrel",
    "family": 940,
-   "library": "940-0-1418",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 179,
    "personal": {
     "stats": [
@@ -40356,11 +38900,6 @@
    "national": 941,
    "name": "Kilowatrel",
    "family": 940,
-   "library": "941-0-1419",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 125,
    "personal": {
     "stats": [
@@ -40493,11 +39032,6 @@
    "national": 942,
    "name": "Maschiff",
    "family": 942,
-   "library": "942-0-1420",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 624,
    "personal": {
     "stats": [
@@ -40634,11 +39168,6 @@
    "national": 943,
    "name": "Mabosstiff",
    "family": 942,
-   "library": "943-0-1421",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 430,
    "personal": {
     "stats": [
@@ -40771,11 +39300,6 @@
    "national": 944,
    "name": "Shroodle",
    "family": 944,
-   "library": "944-0-1422",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 23,
    "personal": {
     "stats": [
@@ -40908,11 +39432,6 @@
    "national": 945,
    "name": "Grafaiai",
    "family": 944,
-   "library": "945-0-1423",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 110,
    "personal": {
     "stats": [
@@ -41039,11 +39558,6 @@
    "national": 946,
    "name": "Bramblin",
    "family": 946,
-   "library": "946-0-1424",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 420,
    "personal": {
     "stats": [
@@ -41180,11 +39694,6 @@
    "national": 947,
    "name": "Bramblegst",
    "family": 946,
-   "library": "947-0-1425",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 547,
    "personal": {
     "stats": [
@@ -41315,11 +39824,6 @@
    "national": 948,
    "name": "Toedscool",
    "family": 948,
-   "library": "948-0-1426",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 231,
    "personal": {
     "stats": [
@@ -41456,11 +39960,6 @@
    "national": 949,
    "name": "Toedscruel",
    "family": 948,
-   "library": "949-0-1427",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 472,
    "personal": {
     "stats": [
@@ -41591,11 +40090,6 @@
    "national": 950,
    "name": "Klawf",
    "family": 950,
-   "library": "950-0-1428",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 337,
    "personal": {
     "stats": [
@@ -41726,11 +40220,6 @@
    "national": 951,
    "name": "Capsakid",
    "family": 951,
-   "library": "951-0-1429",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 597,
    "personal": {
     "stats": [
@@ -41863,11 +40352,6 @@
    "national": 952,
    "name": "Scovillain",
    "family": 951,
-   "library": "952-0-1430",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 598,
    "personal": {
     "stats": [
@@ -41994,11 +40478,6 @@
    "national": 953,
    "name": "Rellor",
    "family": 953,
-   "library": "953-0-1431",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 283,
    "personal": {
     "stats": [
@@ -42131,11 +40610,6 @@
    "national": 954,
    "name": "Rabsca",
    "family": 953,
-   "library": "954-0-1432",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 596,
    "personal": {
     "stats": [
@@ -42262,11 +40736,6 @@
    "national": 955,
    "name": "Flittle",
    "family": 955,
-   "library": "955-0-1433",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 360,
    "personal": {
     "stats": [
@@ -42399,11 +40868,6 @@
    "national": 956,
    "name": "Espathra",
    "family": 955,
-   "library": "956-0-1434",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 97,
    "personal": {
     "stats": [
@@ -42534,11 +40998,6 @@
    "national": 957,
    "name": "Tinkatink",
    "family": 957,
-   "library": "957-0-1435",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 209,
    "personal": {
     "stats": [
@@ -42671,11 +41130,6 @@
    "national": 958,
    "name": "Tinkatuff",
    "family": 957,
-   "library": "958-0-1436",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 176,
    "personal": {
     "stats": [
@@ -42808,11 +41262,6 @@
    "national": 959,
    "name": "Tinkaton",
    "family": 957,
-   "library": "959-0-1437",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 36,
    "personal": {
     "stats": [
@@ -42939,11 +41388,6 @@
    "national": 960,
    "name": "Wiglett",
    "family": 960,
-   "library": "960-0-1438",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 270,
    "personal": {
     "stats": [
@@ -43080,11 +41524,6 @@
    "national": 961,
    "name": "Wugtrio",
    "family": 960,
-   "library": "961-0-1439",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 195,
    "personal": {
     "stats": [
@@ -43215,11 +41654,6 @@
    "national": 962,
    "name": "Bombirdier",
    "family": 962,
-   "library": "962-0-1440",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -43350,11 +41784,6 @@
    "national": 963,
    "name": "Finizen",
    "family": 963,
-   "library": "963-0-1441",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 79,
    "personal": {
     "stats": [
@@ -43487,11 +41916,6 @@
    "national": 964,
    "name": "Palafin",
    "family": 963,
-   "library": "964-0-1442",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 171,
    "personal": {
     "stats": [
@@ -43622,11 +42046,6 @@
    "national": 965,
    "name": "Varoom",
    "family": 965,
-   "library": "965-0-1443",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 374,
    "personal": {
     "stats": [
@@ -43759,11 +42178,6 @@
    "national": 966,
    "name": "Revavroom",
    "family": 965,
-   "library": "966-0-1444",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 437,
    "personal": {
     "stats": [
@@ -43890,11 +42304,6 @@
    "national": 967,
    "name": "Cyclizar",
    "family": 967,
-   "library": "967-0-1445",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 334,
    "personal": {
     "stats": [
@@ -44021,11 +42430,6 @@
    "national": 968,
    "name": "Orthworm",
    "family": 968,
-   "library": "968-0-1446",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 601,
    "personal": {
     "stats": [
@@ -44156,11 +42560,6 @@
    "national": 969,
    "name": "Glimmet",
    "family": 969,
-   "library": "969-0-1447",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 408,
    "personal": {
     "stats": [
@@ -44299,11 +42698,6 @@
    "national": 970,
    "name": "Glimmora",
    "family": 969,
-   "library": "970-0-1448",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 476,
    "personal": {
     "stats": [
@@ -44436,11 +42830,6 @@
    "national": 971,
    "name": "Greavard",
    "family": 971,
-   "library": "971-0-1449",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 353,
    "personal": {
     "stats": [
@@ -44577,11 +42966,6 @@
    "national": 972,
    "name": "Houndstone",
    "family": 971,
-   "library": "972-0-1450",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 442,
    "personal": {
     "stats": [
@@ -44712,11 +43096,6 @@
    "national": 973,
    "name": "Flamigo",
    "family": 973,
-   "library": "973-0-1451",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 641,
    "personal": {
     "stats": [
@@ -44847,11 +43226,6 @@
    "national": 974,
    "name": "Cetoddle",
    "family": 974,
-   "library": "974-0-1452",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 238,
    "personal": {
     "stats": [
@@ -44984,11 +43358,6 @@
    "national": 975,
    "name": "Cetitan",
    "family": 974,
-   "library": "975-0-1453",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 471,
    "personal": {
     "stats": [
@@ -45119,11 +43488,6 @@
    "national": 976,
    "name": "Veluza",
    "family": 976,
-   "library": "976-0-1454",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 224,
    "personal": {
     "stats": [
@@ -45254,11 +43618,6 @@
    "national": 977,
    "name": "Dondozo",
    "family": 977,
-   "library": "977-0-1455",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 9,
    "personal": {
     "stats": [
@@ -45385,11 +43744,6 @@
    "national": 978,
    "name": "Tatsugiri",
    "family": 978,
-   "library": "978-0-1456",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 621,
    "personal": {
     "stats": [
@@ -45520,11 +43874,6 @@
    "national": 979,
    "name": "Annihilape",
    "family": 56,
-   "library": "979-0-1457",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 68,
    "personal": {
     "stats": [
@@ -45651,11 +44000,6 @@
    "national": 980,
    "name": "Clodsire",
    "family": 980,
-   "library": "980-0-1458",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 24,
    "personal": {
     "stats": [
@@ -45782,11 +44126,6 @@
    "national": 981,
    "name": "Farigiraf",
    "family": 203,
-   "library": "981-0-1459",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 474,
    "personal": {
     "stats": [
@@ -45919,11 +44258,6 @@
    "national": 982,
    "name": "Dudnsparc",
    "family": 206,
-   "library": "982-0-1460",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 233,
    "personal": {
     "stats": [
@@ -46050,11 +44384,6 @@
    "national": 983,
    "name": "Kingambit",
    "family": 624,
-   "library": "983-0-1461",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "personal": {
     "stats": [
@@ -46185,11 +44514,6 @@
    "national": 984,
    "name": "Great Tusk",
    "family": 984,
-   "library": "984-0-1462",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 645,
    "personal": {
     "stats": [
@@ -46320,11 +44644,6 @@
    "national": 985,
    "name": "ScreamTail",
    "family": 985,
-   "library": "985-0-1463",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 468,
    "personal": {
     "stats": [
@@ -46455,11 +44774,6 @@
    "national": 986,
    "name": "BruteBont",
    "family": 986,
-   "library": "986-0-1464",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 640,
    "personal": {
     "stats": [
@@ -46590,11 +44904,6 @@
    "national": 987,
    "name": "FlutterMne",
    "family": 987,
-   "library": "987-0-1465",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 477,
    "personal": {
     "stats": [
@@ -46725,11 +45034,6 @@
    "national": 988,
    "name": "SlitherWng",
    "family": 988,
-   "library": "988-0-1466",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 637,
    "personal": {
     "stats": [
@@ -46860,11 +45164,6 @@
    "national": 989,
    "name": "SandyShcks",
    "family": 989,
-   "library": "989-0-1467",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 145,
    "personal": {
     "stats": [
@@ -46995,11 +45294,6 @@
    "national": 990,
    "name": "IronTreds",
    "family": 990,
-   "library": "990-0-1468",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 645,
    "personal": {
     "stats": [
@@ -47130,11 +45424,6 @@
    "national": 991,
    "name": "IronBundl",
    "family": 991,
-   "library": "991-0-1469",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 144,
    "personal": {
     "stats": [
@@ -47265,11 +45554,6 @@
    "national": 992,
    "name": "Iron Hands",
    "family": 992,
-   "library": "992-0-1470",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 68,
    "personal": {
     "stats": [
@@ -47400,11 +45684,6 @@
    "national": 993,
    "name": "IronJugul",
    "family": 993,
-   "library": "993-0-1471",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "personal": {
     "stats": [
@@ -47535,11 +45814,6 @@
    "national": 994,
    "name": "Iron Moth",
    "family": 994,
-   "library": "994-0-1472",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 146,
    "personal": {
     "stats": [
@@ -47670,11 +45944,6 @@
    "national": 995,
    "name": "IronThorn",
    "family": 995,
-   "library": "995-0-1473",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 377,
    "personal": {
     "stats": [
@@ -47805,11 +46074,6 @@
    "national": 996,
    "name": "Frigibax",
    "family": 996,
-   "library": "996-0-1474",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 610,
    "personal": {
     "stats": [
@@ -47946,11 +46210,6 @@
    "national": 997,
    "name": "Arctibax",
    "family": 996,
-   "library": "997-0-1475",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 148,
    "personal": {
     "stats": [
@@ -48087,11 +46346,6 @@
    "national": 998,
    "name": "Baxcalibur",
    "family": 996,
-   "library": "998-0-1476",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 149,
    "personal": {
     "stats": [
@@ -48222,11 +46476,6 @@
    "national": 999,
    "name": "Gimmighoul",
    "family": 999,
-   "library": "999-0-1477",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 562,
    "personal": {
     "stats": [
@@ -48359,11 +46608,6 @@
    "national": 1000,
    "name": "Gholdengo",
    "family": 999,
-   "library": "1000-0-1478",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 306,
    "personal": {
     "stats": [
@@ -48494,11 +46738,6 @@
    "national": 1001,
    "name": "Wo-Chien",
    "family": 1001,
-   "library": "1001-0-1479",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "restricted": true,
    "personal": {
@@ -48630,11 +46869,6 @@
    "national": 1002,
    "name": "Chien-Pao",
    "family": 1002,
-   "library": "1002-0-1480",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "restricted": true,
    "personal": {
@@ -48766,11 +47000,6 @@
    "national": 1003,
    "name": "Ting-Lu",
    "family": 1003,
-   "library": "1003-0-1481",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "restricted": true,
    "personal": {
@@ -48902,11 +47131,6 @@
    "national": 1004,
    "name": "Chi-Yu",
    "family": 1004,
-   "library": "1004-0-1482",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 491,
    "restricted": true,
    "personal": {
@@ -49038,11 +47262,6 @@
    "national": 1005,
    "name": "RoarngMoon",
    "family": 1005,
-   "library": "1005-0-1483",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 149,
    "personal": {
     "stats": [
@@ -49173,11 +47392,6 @@
    "national": 1006,
    "name": "IronValnt",
    "family": 1006,
-   "library": "1006-0-1484",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 468,
    "personal": {
     "stats": [
@@ -49308,11 +47522,6 @@
    "national": 1007,
    "name": "Koraidon",
    "family": 1007,
-   "library": "1007-0-1485",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 68,
    "restricted": true,
    "personal": {
@@ -49444,11 +47653,6 @@
    "national": 1008,
    "name": "Miraidon",
    "family": 1008,
-   "library": "1008-0-1486",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 145,
    "restricted": true,
    "personal": {
@@ -49580,11 +47784,6 @@
    "national": 1009,
    "name": "WalkngWake",
    "family": 1009,
-   "library": "1009-0-1487",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 245,
    "personal": {
     "stats": [
@@ -49715,11 +47914,6 @@
    "national": 1010,
    "name": "IronLeavs",
    "family": 1010,
-   "library": "1010-0-1488",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 492,
    "personal": {
     "stats": [
@@ -49850,11 +48044,6 @@
    "national": 1011,
    "name": "Dipplin",
    "family": 840,
-   "library": "1011-0-1489",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 598,
    "personal": {
     "stats": [
@@ -49992,11 +48181,6 @@
    "national": 1012,
    "name": "Poltchagst",
    "family": 1012,
-   "library": "1012-0-1490",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 495,
    "personal": {
     "stats": [
@@ -50133,11 +48317,6 @@
    "national": 1013,
    "name": "Sinistcha",
    "family": 1012,
-   "library": "1013-0-1491",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 512,
    "personal": {
     "stats": [
@@ -50268,11 +48447,6 @@
    "national": 1014,
    "name": "Okidogi",
    "family": 1014,
-   "library": "1014-0-1492",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 169,
    "restricted": true,
    "personal": {
@@ -50406,11 +48580,6 @@
    "national": 1015,
    "name": "Munkidori",
    "family": 1015,
-   "library": "1015-0-1493",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 169,
    "restricted": true,
    "personal": {
@@ -50542,11 +48711,6 @@
    "national": 1016,
    "name": "Fezandpti",
    "family": 1016,
-   "library": "1016-0-1494",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 169,
    "restricted": true,
    "personal": {
@@ -50678,11 +48842,6 @@
    "national": 1017,
    "name": "Ogerpon",
    "family": 1017,
-   "library": "1017-0-1495",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 254,
    "restricted": true,
    "personal": {
@@ -50810,11 +48969,6 @@
    "national": 1018,
    "name": "Archaludon",
    "family": 884,
-   "library": "1018-0-1496",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 376,
    "personal": {
     "stats": [
@@ -50947,11 +49101,6 @@
    "national": 1019,
    "name": "Hydrapple",
    "family": 840,
-   "library": "1019-0-1497",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 254,
    "personal": {
     "stats": [
@@ -51082,11 +49231,6 @@
    "national": 1020,
    "name": "GougingFir",
    "family": 1020,
-   "library": "1020-0-1498",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 146,
    "personal": {
     "stats": [
@@ -51217,11 +49361,6 @@
    "national": 1021,
    "name": "RagingBolt",
    "family": 1021,
-   "library": "1021-0-1499",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 145,
    "personal": {
     "stats": [
@@ -51352,11 +49491,6 @@
    "national": 1022,
    "name": "IronBouldr",
    "family": 1022,
-   "library": "1022-0-1500",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 248,
    "personal": {
     "stats": [
@@ -51487,11 +49621,6 @@
    "national": 1023,
    "name": "Iron Crown",
    "family": 1023,
-   "library": "1023-0-1501",
-   "credits": {
-    "front": "Smogon/Sprites Animados Contributors",
-    "back": "Smogon/Sprites Animados Contributors"
-   },
    "cry": 376,
    "personal": {
     "stats": [

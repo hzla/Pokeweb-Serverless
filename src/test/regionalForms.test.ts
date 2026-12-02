@@ -1,9 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { REGIONAL_FORMS } from "../pokeweb/regionalFormsModel";
-import type { PwanLibraryManifest } from "../pokeweb/pwanLibraryModel";
 
-const library = JSON.parse(readFileSync(new URL("../assets/pwan/library/manifest.json", import.meta.url), "utf8")) as PwanLibraryManifest;
 const byKey = new Map(REGIONAL_FORMS.map((form) => [form.key, form]));
 const form = (key: string) => byKey.get(key)!;
 
@@ -27,15 +25,6 @@ describe("Regional forms package", () => {
     expect(form("REGIONAL_ALOLA_NINETALES").personal.types).toEqual([14, 17]); // Ice / Fairy
     expect(form("REGIONAL_PALDEA_TAUROS_AQUA").suffix).toBe("Paldea-Aqua");
     expect(form("REGIONAL_GALAR_DARMANITAN_ZEN").suffix).toBe("Galar-Zen");
-  });
-
-  it("takes each form's sprites and icon from its PWAN library entry", () => {
-    const entries = new Map(library.entries.map((entry) => [entry.id, entry]));
-    for (const entry of REGIONAL_FORMS) {
-      const sprite = entries.get(entry.library)!;
-      expect(sprite).toMatchObject({ kind: "regional form", speciesId: entry.species, name: entry.name, hasFront: true, hasBack: true });
-      expect(sprite.icon).toBeTruthy();
-    }
   });
 
   it("evolves each form into its own evolution, and leaves out evolutions into newer Pokémon", () => {

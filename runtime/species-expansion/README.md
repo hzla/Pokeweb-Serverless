@@ -34,8 +34,8 @@ later. Every species keeps its number whether it's installed or not, so nothing 
 - **Form records move:** retail's form records (685-708), the regional Pokédex table (personal 709) and every form
   added since move 378 files later (1063 onwards; the table is 1087 and grows to 1063 entries). The owners' first-form
   fields, evolution targets that name a form record, the name bank's form names and the Regional Forms record follow.
-- **Sprites and icons:** each species gets a sprite block after the existing ones (and its icon at that block), filled
-  from the PWAN library. Goodra uses Sliggoo's art until its own is in the library.
+- Each new species gets its own sprite and icon slots, initially copied from Bulbasaur. Import replacement GIFs
+  in Animated Sprites.
 - **Overlay 36:** the field's party check (`CheckResetKeldeoOrdinaryForme`, at every map start and end) corrupts a
   Pokémon whose species is above 649 (two 0xFF bytes in its encrypted data: a bad egg). Its limit is raised to the last
   added species.

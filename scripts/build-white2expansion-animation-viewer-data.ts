@@ -106,7 +106,7 @@ async function main(): Promise<void> {
   const streamId = rom.filenames.idOf(W2ANIM_PATH);
   const streams = streamId === undefined ? undefined : parseW2Anim(rom.files[streamId]!);
   const streamEntries = new Map(streams?.entries.filter(e=>e.arc===4).map(e=>[e.sheetFile,e]));
-  const libraryRoot = path.join(repoRoot,"src/assets/pwan/library");
+  const libraryRoot = path.join(repoRoot,"runtime/anim-streams/build/pwan-library");
   const library = JSON.parse(await readFile(path.join(libraryRoot,"manifest.json"),"utf8"));
   const libraryBytes = await readBundledPwanArchive(libraryRoot);
   const libraryArchive = new NARC(libraryBytes);
@@ -220,7 +220,7 @@ async function main(): Promise<void> {
     generatedAt: new Date().toISOString(),
     animationBackend: streams ? "w2anim" : "pwan",
     previewEncoding: "PWAN (lossless browser representation; not the ROM runtime)",
-    pokemonSource: "Current Pokeweb bundled animation library; native ROM fallback for unbundled sides",
+    pokemonSource: "Local PWAN archive with native ROM fallback",
     pokemonSourceSha256: sha256(libraryBytes),
     moveSource: "Current integration ROM, including particle and background archives",
     sourceRomSha256: sha256(romBytes),

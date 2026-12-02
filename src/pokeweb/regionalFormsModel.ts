@@ -12,15 +12,13 @@ import { addPokemonForm } from "./pokemonFormModel";
 import { pokemonSpeciesLabel } from "./pokemonLabels";
 import { setPokemonEvolutions, setPokemonLearnset, usesWhite2UpgradePokemonData } from "./pokemonModel";
 import { decodeRecord, markDirty, refreshRecordReadable, type ProjectState } from "./projectStore";
-import { loadBundledPwanCarrierTemplate } from "./pwanCarrierPatch";
 import { hasPwanRuntimeDll, installPwanRuntime } from "./pwanAnimationModel";
-import { importPwanLibraryEntryFromLoadedLibrary, loadPwanLibrary } from "./pwanLibraryModel";
 import { addFairyTypeSupport, addMoveExpansion, detectFairyTypePatch } from "./romPatchModel";
 
 /**
  * The regional forms package: the Alolan, Galarian, Hisuian and Paldean forms of species 1-649 as added forms of their
- * species (stats, types, abilities, held items, TM and tutor compatibility, level-up moves, evolutions, animated
- * sprites and icons), from the user's White2Upgrade data and the PWAN library (runtime/regional-forms/content builds
+ * species (stats, types, abilities, held items, TM and tutor compatibility, level-up moves, evolutions,
+ * base-form sprite and icon placeholders), from White2Upgrade data (runtime/regional-forms/content builds
  * src/assets/data/regionalForms.json).
  *
  * Installed by family (an evolution line), so a family the user already gave forms of their own can be left out.
@@ -42,8 +40,6 @@ export type RegionalForm = {
   family: number;
   w2uForm: number;
   suffix: string;
-  library: string;
-  credits: Partial<Record<"front" | "back", string>>;
   personal: RegionalPersonal;
   abilities: number[];
   abilityNames: Record<string, string>;
@@ -211,7 +207,6 @@ export async function stageRegionalForms(project: ProjectState, families?: reado
   const chosen = families ? new Set(families) : undefined;
   const selected = REGIONAL_FORMS.filter((form) => !chosen || chosen.has(form.family));
   if (!selected.length) throw new Error("Choose at least one family.");
-  const [library, carrier] = await Promise.all([loadPwanLibrary(), loadBundledPwanCarrierTemplate(project.session.baseVersion === "B2" ? "B2" : "W2")]);
   const report: RegionalFormsReport = { forms: [], skipped: [], abilitiesAdded: [], abilityFallbacks: [], movesLeftOut: [], noEvolution: [] };
   const typeCount = detectFairyTypePatch(project) === "patched" ? 18 : 17;
   const moveNames = project.texts.banks.moves ?? [];
@@ -253,7 +248,6 @@ export async function stageRegionalForms(project: ProjectState, families?: reado
     }
     setPokemonLearnset(project, personalId, learnset);
 
-    importPwanLibraryEntryFromLoadedLibrary(project, personalId, form.library, library, carrier);
     added.set(form.key, { form: result.formIndex, personalId });
     report.forms.push({ key: form.key, name: form.name, species: form.species, form: result.formIndex, personalId });
   }
@@ -285,10 +279,8 @@ export async function stageRegionalForms(project: ProjectState, families?: reado
     version: REGIONAL_FORMS_VERSION,
     forms: [...previous, ...report.forms.map((form) => ({ ...form, name: REGIONAL_FORMS.find((entry) => entry.key === form.key)!.name }))],
   };
-  const credits = [...new Set(toAdd.flatMap((form) => [form.credits.front, form.credits.back]).filter((credit): credit is string => Boolean(credit)))];
   recordGenericChange(project, "code_injection",
-    `Regional forms: ${report.forms.length} forms added (${[...new Set(toAdd.map((form) => pokemonSpeciesLabel(project, form.family)))].join(", ")}). ` +
-    `Sprites by ${credits.join("; ")}.`,
+    `Regional forms: ${report.forms.length} forms added (${[...new Set(toAdd.map((form) => pokemonSpeciesLabel(project, form.family)))].join(", ")}).`,
     "Regional Forms", { key: "code-injection:regional-forms" });
   return report;
 }

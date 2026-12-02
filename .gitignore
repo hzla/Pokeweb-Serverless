@@ -121,8 +121,8 @@ src/test/local/
 !/scripts/reimport-pwan-library-full-size.ts
 !/scripts/assets/
 
-# The shipped library is losslessly compressed; keep the raw diagnostic cache local.
-/src/assets/pwan/library/pwan.narc
+# Local PWAN archives used by development tools.
+/runtime/anim-streams/build/pwan-library/
 !/scripts/verify-black1-double-battle-fix.ts
 !/scripts/verify-cgear-quick-actions-install.ts
 !/scripts/verify-pokenav-install.ts

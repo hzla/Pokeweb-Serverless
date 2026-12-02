@@ -39,8 +39,8 @@ for (const move of manifest.moves) {
   assert.equal(credits.moves.find((m:any)=>m.id===move.id)?.credits,move.credits);
   assert.equal(progress.progress.moves[move.key].verified,false);
 }
-const library = await json(path.join(repo,'src/assets/pwan/library/manifest.json'));
-const libraryBytes = await readBundledPwanArchive(path.join(repo,'src/assets/pwan/library'));
+const library = await json(path.join(repo,'runtime/anim-streams/build/pwan-library/manifest.json'));
+const libraryBytes = await readBundledPwanArchive(path.join(repo,'runtime/anim-streams/build/pwan-library'));
 assert.equal(hash(libraryBytes),manifest.pokemonSourceSha256);
 const archive = new NARC(libraryBytes), chunks = new Map<string,Record<string,Uint8Array>>();
 assert.equal(new Set(manifest.sprites.map((s:any)=>s.id)).size,manifest.sprites.length);

@@ -2,9 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { GMAX_MEGAS, MEGA_CONTENT, MEGA_RING_ITEM, UNIVERSAL_STONES, megaSpriteCredits } from "../pokeweb/megaContentModel";
+import { GMAX_MEGAS, MEGA_CONTENT, MEGA_RING_ITEM, UNIVERSAL_STONES } from "../pokeweb/megaContentModel";
 import { megaClassOf } from "../pokeweb/megaEvolutionModel";
-import type { PwanLibraryManifest } from "../pokeweb/pwanLibraryModel";
 import { detectSaveFormat, retailPocketItems } from "../pokeweb/itemSaveFormat";
 import { rawSaveBytesFromDesmumeDsv } from "../pokeweb/testBattle";
 
@@ -45,26 +44,12 @@ describe("Mega content package", () => {
     const referenced = [
       MEGA_CONTENT.animation.script, ...Object.values(MEGA_CONTENT.animation.particles), MEGA_CONTENT.genericStoneIcon,
       ...MEGA_CONTENT.stones.flatMap((stone) => stone.icon ? [stone.icon] : []),
-      ...MEGA_CONTENT.forms.flatMap((form) => [
-        ...Object.values(form.sprites).flatMap((sprite) => sprite.source === "library" ? [] : [sprite.source]),
-        ...(form.icon ? [form.icon.male, form.icon.female] : []),
-      ]),
     ];
     for (const name of referenced) expect(files[name], name).toBeDefined();
     for (const name of Object.keys(files).filter((key) => key.endsWith(".rgba"))) expect(files[name]).toHaveLength(32 * 32 * 4);
   });
 
-  it("takes every Mega's sprites from the PWAN library, each side credited", () => {
-    const credits = megaSpriteCredits();
-    expect(MEGA_CONTENT.forms.every((form) => form.library && Object.values(form.sprites).every((sprite) => sprite.source === "library"))).toBe(true);
-    for (const credit of credits) {
-      expect(credit.front).not.toBe("—");
-      expect(credit.front).not.toBe("Unknown");
-      expect(credit.back).not.toBe("Unknown");
-    }
-    expect(credits.find((credit) => credit.name === "Mega Venusaur")).toMatchObject({ front: "Smogon/Sprites Animados Contributors", back: "Smogon/Sprites Animados Contributors" });
-    expect(credits.find((credit) => credit.name === "Mega Pidgeot")).toMatchObject({ front: "Aronousqui20", back: "Aronousqui20" });
-    expect(credits.find((credit) => credit.name === "Mega Charizard X")).toMatchObject({ front: "Smogon Sprite Project; hexagonereal", back: "Smogon/Sprites Animados Contributors" });
+  it("credits the Mega Evolution implementation, battle UI and animation", () => {
     expect(MEGA_CONTENT.credits.map((credit) => credit.name)).toEqual(["Dararo", "Hibiki"]);
   });
 });
@@ -85,17 +70,13 @@ describe("Mega Ring", () => {
 });
 
 describe("G-Max Megas and universal stones", () => {
-  const library = JSON.parse(readFileSync(new URL("../assets/pwan/library/manifest.json", import.meta.url), "utf8")) as PwanLibraryManifest;
 
-  it("takes the 13 G-Max Megas of species 1-649 from the PWAN library, named -Mega-G where the species has a Mega", () => {
-    const entries = library.entries.filter((entry) => entry.key.startsWith("GMAX_MEGA_") && entry.speciesId <= 649);
-    expect(GMAX_MEGAS.map((gmax) => gmax.key).sort()).toEqual(entries.map((entry) => entry.key).sort());
+  it("includes 13 G-Max Megas with a G-class stone where the species has a Mega", () => {
+    expect(GMAX_MEGAS).toHaveLength(13);
+    expect(new Set(GMAX_MEGAS.map(({ species }) => species)).size).toBe(13);
     const hasMega = new Set(MEGA_CONTENT.forms.map((form) => form.species));
     for (const gmax of GMAX_MEGAS) {
-      const entry = entries.find((candidate) => candidate.key === gmax.key)!;
-      expect(entry).toMatchObject({ speciesId: gmax.species, hasFront: true, hasBack: true });
-      expect(entry.icon).toBeTruthy();
-      expect(megaClassOf(entry.name), entry.name).toBe(hasMega.has(gmax.species) ? 5 : 1);
+      expect(megaClassOf(`${gmax.baseName}-Mega${gmax.iconOf ? "-G" : ""}`)).toBe(hasMega.has(gmax.species) ? 5 : 1);
       expect(gmax.stone.endsWith(" G")).toBe(hasMega.has(gmax.species));
       expect(gmax.stone.length).toBeLessThanOrEqual(16);
       if (gmax.iconOf) expect(files[MEGA_CONTENT.stones.find((stone) => stone.name === gmax.iconOf)!.icon!]).toBeTruthy();

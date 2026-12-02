@@ -42,6 +42,7 @@ import {
 import { PWAN_FRONT_NCEC_Y } from "../pokeweb/pwanCarrierPatch";
 import { compileGifToPwan, pwanTimeline, PWAN_FRAME_BYTES, PWAN_HEIGHT, PWAN_MAX_TIMELINE, PWAN_PALETTE_COLORS, PWAN_WIDTH } from "../pokeweb/pwanCompiler";
 import type { NarcStore, ProjectState, PwanAnimationOverride } from "../pokeweb/projectStore";
+import { renderPwanAnimationEditor } from "../ui/pwanAnimationEditor";
 
 describe("pwanAnimationModel", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -107,6 +108,21 @@ describe("pwanAnimationModel", () => {
     expect([...PWAN_B2_RUNTIME_PATHS, ...PWAN_W2_RUNTIME_PATHS].every((path) => project.fileSystem?.additions?.[path] === undefined)).toBe(true);
     expect(project.pwanAnimations).toMatchObject({ runtimeInstalled: true, dirty: true, overrides: [] });
     expect(getPwanRuntimeStatus(project)).toMatchObject({ installed: true, streaming: true });
+  });
+
+  it("shows all five GIF source links alongside the manual imports", () => {
+    const project = makeRuntimeInstallProject("W2");
+    for (const path of PWAN_W2_RUNTIME_PATHS) project.fileSystem!.additions![path] = new Uint8Array();
+    const root = { innerHTML: "", querySelector: () => null } as unknown as HTMLElement;
+
+    renderPwanAnimationEditor(project, root, { activeSpeciesId: 1 });
+
+    expect(root.innerHTML.match(/href="https:\/\/docs\.google\.com\/spreadsheets\//gu)).toHaveLength(4);
+    for (const source of ["Gen 6", "Gen 7", "Gen 8", "Gen 9", "Eevee Expo"]) expect(root.innerHTML).toContain(`>${source}</a>`);
+    expect(root.innerHTML).toContain('href="https://eeveeexpo.com/resources/1544/"');
+    expect(root.innerHTML).toContain("Pokemon Gifs can be found from these sources, remember to credit appropriately if used");
+    expect(root.innerHTML).toContain('id="pwan-front-gif"');
+    expect(root.innerHTML).toContain('id="pwan-back-gif"');
   });
 
   it("installs the White 2 streaming runtime and no legacy monolith", async () => {

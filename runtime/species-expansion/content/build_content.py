@@ -8,7 +8,6 @@ Sources (the user's own projects):
   retail's; a target past the package (> 1023) is left out.
 - White2Upgrade `data/text/system`: species names (90), move names (403), ability names (374) and descriptions (375),
   and the Pokédex's texts: description (442), height (451), category (464) and weight (471), by national number.
-- Pokeweb's PWAN library (src/assets/pwan/library/manifest.json): each species' "base species" entry (sprites, icon).
 
 Each species also gets:
 - a placeholder cry: the retail species (1-649) of the same primary type and evolution stage whose base stat total is
@@ -27,7 +26,6 @@ import tomllib
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
-LIBRARY = REPO / "src/assets/pwan/library/manifest.json"
 OUT = REPO / "src/assets/data/speciesExpansion.json"
 INDEX = REPO / "src/assets/data/speciesExpansionIndex.json"
 FIRST, LAST = 650, 1023
@@ -98,21 +96,9 @@ def main():
                [s for s in range(1, LAST_RETAIL + 1) if personal[s]["Primary Type"] == p["Primary Type"]]
         return min(pool, key=lambda s: (abs(bst(personal[s]) - bst(p)), s))
 
-    library = json.loads(LIBRARY.read_text())
-    entries = {e["speciesId"]: e for e in library["entries"] if e["kind"] == "base species" and FIRST <= e["speciesId"] <= LAST}
-    # Minior's form 0 (Red Meteor) is an "alternate form" entry; Goodra has none yet (its previous stage's stands in).
-    for e in library["entries"]:
-        if e["kind"] == "alternate form" and e.get("formIndex") == 0 and FIRST <= e["speciesId"] <= LAST:
-            entries.setdefault(e["speciesId"], e)
-    stand_ins = {}
-    for n in range(FIRST, LAST + 1):
-        if n not in entries and previous.get(n) in entries:
-            entries[n] = entries[previous[n]]
-            stand_ins[n] = previous[n]
     out = []
     for n in range(FIRST, LAST + 1):
         p = personal[n]
-        entry = entries.get(n)
         abilities = [p["Primary Ability"], p["Secondary Ability"], p["Hidden Ability"]]
         learnset = []
         for row in toml(pml / folders[n] / "learnset.toml").values():
@@ -140,9 +126,6 @@ def main():
             "national": n,
             "name": names[n],
             "family": root(n),
-            "library": entry["id"] if entry else None,
-            **({"spriteStandIn": stand_ins[n]} if n in stand_ins else {}),
-            "credits": {s["side"]: s["credits"] for s in (entry or {}).get("spriteSources", [])},
             "cry": cry(n),
             **({"restricted": True} if n in RESTRICTED else {}),
             **({"mythical": True} if n in MYTHICAL else {}),
@@ -166,11 +149,10 @@ def main():
             "evolutions": evolutions,
             "dex": {key: bank.get(n, "") for key, bank in dex_banks.items()},
         })
-    missing = [s["national"] for s in out if not s["library"]] + [f"{n} uses {m}'s" for n, m in stand_ins.items()]
     OUT.write_text(json.dumps({"format": "pokeweb-species-expansion-v1", "first": FIRST, "last": LAST,
-                               "source": "White2Upgrade data/pml; PWAN library sprites and icons", "species": out},
+                               "source": "White2Upgrade data/pml", "species": out},
                               indent=1, ensure_ascii=False) + "\n")
-    print(f"{len(out)} species -> {OUT.relative_to(REPO)}; without library sprites: {missing}")
+    print(f"{len(out)} species -> {OUT.relative_to(REPO)}")
     write_index(out)
 
 

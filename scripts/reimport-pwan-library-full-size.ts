@@ -1,4 +1,4 @@
-// Re-imports the PWAN library sprites (src/assets/pwan/library) whose source GIFs were downscaled to fit 96x96.
+// Re-imports the PWAN library sprites (runtime/anim-streams/build/pwan-library) whose source GIFs were downscaled to fit 96x96.
 // npx vite-node scripts/reimport-pwan-library-full-size.ts <sprites dir> [--dry-run]
 //
 // <sprites dir> is ~/Repos/Port-Pokeweb/sprites: every side's source is the GIF its manifest entry records
@@ -48,7 +48,7 @@ const NOTE_NATIVE = / Re-imported at the art's own size: [^]*?\(scripts\/reimpor
 const [spritesDir] = process.argv.slice(2).filter((arg) => !arg.startsWith("--"));
 const dryRun = process.argv.includes("--dry-run");
 if (!spritesDir) throw new Error("Usage: reimport-pwan-library-full-size.ts <sprites dir> [--dry-run]");
-const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/assets/pwan/library");
+const directory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../runtime/anim-streams/build/pwan-library");
 const manifest: PwanLibraryManifest = JSON.parse(await readFile(path.join(directory, "manifest.json"), "utf8"));
 const narc = new NARC(await readBundledPwanArchive(directory));
 const overrides = parsePwanArchive(narc);

@@ -11,9 +11,7 @@ import { emptyEvolutionRecord, emptyLearnsetRecord } from "./pokemonFormModel";
 import { setPokemonEvolutions, setPokemonLearnset, usesWhite2UpgradePokemonData } from "./pokemonModel";
 import { ensurePokemonIconPaletteAssignmentCapacity, getPokemonSpriteEntry, setPokemonIconPaletteAssignment } from "./pokemonSpriteModel";
 import { decodeRecord, markDirty, refreshRecordReadable, type NarcStore, type ProjectState } from "./projectStore";
-import { loadBundledPwanCarrierTemplate } from "./pwanCarrierPatch";
 import { hasPwanRuntimeDll, installPwanRuntime } from "./pwanAnimationModel";
-import { importPwanLibraryEntryFromLoadedLibrary, loadPwanLibrary } from "./pwanLibraryModel";
 import { addFairyTypeSupport, addMoveExpansion, detectFairyTypePatch } from "./romPatchModel";
 import { detectMoveExpansionPatch } from "./moveExpansionPatch";
 import { commitTextBank, getTextBank, parseTextEntryId } from "./textModel";
@@ -28,7 +26,7 @@ export { FIRST_ADDED_SPECIES, NATIONAL_OFFSET, expansionSpeciesOf, expansionSpri
   isAddedSpecies, nationalNumberOf, readSpeciesExpansionTable } from "./speciesExpansionIds";
 
 /**
- * Species expansion (Black 2 / White 2): the species after Genesect, from White2Upgrade's data and the PWAN library.
+ * Species expansion (Black 2 / White 2): the species after Genesect, from White2Upgrade's data.
  *
  * Retail numbers 650 (Egg), 651 (Bad Egg), 652-684 (the Pokéstar Studios actors) and 685-686 (two more Egg names),
  * and checks for an Egg against 650 in many places. The added species are numbered after all of them: national + 37,
@@ -46,9 +44,6 @@ export type ExpansionSpecies = {
   national: number;
   name: string;
   family: number;
-  library: string | null;
-  spriteStandIn?: number;
-  credits: Partial<Record<"front" | "back", string>>;
   cry: number;
   /** Legendary or mythical: battle rules that ban retail's legendaries ban it too. */
   restricted?: boolean;
@@ -198,7 +193,6 @@ export type SpeciesExpansionReport = {
   abilityFallbacks: string[];
   movesLeftOut: string[];
   evolutionsLeftOut: string[];
-  spriteStandIns: string[];
   moveExpansion?: "installed" | "present" | "unavailable";
   fairyTypeInstalled?: boolean;
 };
@@ -351,7 +345,7 @@ function writePersonal(project: ProjectState, species: number, entry: ExpansionS
   markDirty(project, "personal", species);
 }
 
-/** A sprite block for an added species: a copy of Bulbasaur's (the PWAN import replaces it), its icon after it. */
+/** Allocate a sprite block and icon with Bulbasaur's artwork as the placeholder. */
 function addSpriteBlock(project: ProjectState): number {
   const sprites = store(project, "pokemon_sprites");
   const donor = getPokemonSpriteEntry(project, 1).files;
@@ -366,7 +360,7 @@ function addSpriteBlock(project: ProjectState): number {
   const icons = store(project, "pokemon_icons");
   const icon = ICON_HEADER + block * 2;
   while (icons.rawFiles.length < icon) icons.rawFiles.push(new Uint8Array());
-  icons.rawFiles[icon] = icons.rawFiles[ICON_HEADER + 2]!.slice(); // Bulbasaur's, until the library icon
+  icons.rawFiles[icon] = icons.rawFiles[ICON_HEADER + 2]!.slice();
   icons.rawFiles[icon + 1] = new Uint8Array();
   icons.fileCount = icons.rawFiles.length;
   icons.dirty.add(icon); icons.dirty.add(icon + 1);
@@ -516,9 +510,8 @@ export async function stageSpeciesExpansion(project: ProjectState, nationals?: r
   const adding = content.filter((entry) => chosen.has(entry.national) && !installedBefore.has(entry.national));
   if (!adding.length) throw new Error("Choose at least one species that isn't installed yet.");
   const present = new Set([...installedBefore, ...adding.map((entry) => entry.national)]);
-  const [library, carrier] = await Promise.all([loadPwanLibrary(), loadBundledPwanCarrierTemplate(project.session.baseVersion === "B2" ? "B2" : "W2")]);
   const report: SpeciesExpansionReport = { species: 0, formsMoved: 0, abilitiesAdded: [], abilityFallbacks: [], movesLeftOut: [],
-    evolutionsLeftOut: [], evolutionsWaiting: [], spriteStandIns: [] };
+    evolutionsLeftOut: [], evolutionsWaiting: [] };
   const typeCount = detectFairyTypePatch(project) === "patched" ? 18 : 17;
   const moveByName = new Map<string, number>();
   (project.texts.banks.moves ?? []).forEach((name, id) => { if (id > 0 && name && !moveByName.has(normalize(name))) moveByName.set(normalize(name), id); });
@@ -588,7 +581,6 @@ export async function stageSpeciesExpansion(project: ProjectState, nationals?: r
 
     config.sprites[species - FIRST_ADDED_SPECIES] = addSpriteBlock(project);
     config.cries[species - FIRST_ADDED_SPECIES] = entry.cry;
-    if (entry.spriteStandIn) report.spriteStandIns.push(`${entry.name} uses ${content.find((other) => other.national === entry.spriteStandIn)?.name}'s sprite`);
     report.species++;
   }
   // Eggs hatch into the earliest installed species of the family (Froakie's line without Froakie: Frogadier).
@@ -620,7 +612,6 @@ export async function stageSpeciesExpansion(project: ProjectState, nationals?: r
       return false;
     });
     setPokemonEvolutions(project, species, rows.map(({ method, param, target }) => ({ method, param, target })));
-    if (entry.library) importPwanLibraryEntryFromLoadedLibrary(project, species, entry.library, library, carrier);
   }
   const added = new Set(adding.map((entry) => entry.national));
   for (const entry of content) {
@@ -637,12 +628,11 @@ export async function stageSpeciesExpansion(project: ProjectState, nationals?: r
   hydrateMissingOverlays(project, rom, [DEX_SEARCH_OVERLAY]);
   project.overlays[DEX_SEARCH_OVERLAY] = patchDexSearchCode(project.overlays[DEX_SEARCH_OVERLAY]!, SPECIES_LAST_RETAIL + present.size);
   if (!project.patches!.dirtyOverlayIds.includes(DEX_SEARCH_OVERLAY)) project.patches!.dirtyOverlayIds.push(DEX_SEARCH_OVERLAY);
-  const credits = [...new Set(adding.flatMap((entry) => [entry.credits.front, entry.credits.back]).filter((credit): credit is string => Boolean(credit)))];
   const which = adding.length === content.length ? `national 650-${649 + content.length}` : adding.map((entry) => entry.name).join(", ");
   recordGenericChange(project, "code_injection",
     `Species expansion: ${report.species} species added (${which}; ROM species = national + ${NATIONAL_OFFSET})` +
     (first ? `; ${report.formsMoved} form records and the regional Pokédex table moved by ${FORM_SHIFT}` : "") +
-    `. Sprites by ${credits.join("; ")}.`,
+    ".",
     "Species Expansion", { key: `code-injection:species-expansion:${[...present].sort((a, b) => a - b).join(",")}` });
   return report;
 }

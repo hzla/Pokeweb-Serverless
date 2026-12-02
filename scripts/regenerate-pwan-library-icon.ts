@@ -13,7 +13,7 @@ if (!key || !sourceRelative || !paletteRomPath || !/^essentials_pngs\/Icons\/[A-
   throw new Error('Expected ENTRY_KEY essentials_pngs/Icons/SOURCE.png PALETTE_ROM.nds');
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const directory = path.join(root, 'src/assets/pwan/library');
+const directory = path.join(root, 'runtime/anim-streams/build/pwan-library');
 const manifest = JSON.parse(await readFile(path.join(directory, 'manifest.json'), 'utf8')) as PwanLibraryManifest;
 const entry = manifest.entries.find(candidate => candidate.key === key);
 if (!entry?.icon) throw new Error(`Library icon ${key} is missing`);

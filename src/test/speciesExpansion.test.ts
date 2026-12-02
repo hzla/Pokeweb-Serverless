@@ -8,14 +8,12 @@ import {
 } from "../pokeweb/speciesExpansionIds";
 import { isPokemonPersonalRecord } from "../pokeweb/pokemonModel";
 import type { ProjectState } from "../pokeweb/projectStore";
-import type { PwanLibraryManifest } from "../pokeweb/pwanLibraryModel";
 
 const content = JSON.parse(readFileSync(new URL("../assets/data/speciesExpansion.json", import.meta.url), "utf8")) as
   { format: string; species: ExpansionSpecies[] };
 const manifest = JSON.parse(readFileSync(new URL("../assets/codeinjection/speciesExpansionManifest.json", import.meta.url), "utf8")) as {
   games: Record<"W2" | "B2", Record<"core" | "summary" | "box", { fileName: string; configOffset?: number; targets: Array<{ kind: string; address: string }> }>>;
 };
-const library = JSON.parse(readFileSync(new URL("../assets/pwan/library/manifest.json", import.meta.url), "utf8")) as PwanLibraryManifest;
 const installed = (count: number) => ({
   codeInjection: { speciesExpansion: { version: 1, count, regionalDexFile: 1087, formShift: 378, sprites: Array.from({ length: count }, (_, i) => 754 + i), cries: [] } },
   session: { baseRom: "BW2" },
@@ -45,18 +43,6 @@ describe("Species expansion package", () => {
     expect(chespin.evolutions).toEqual([expect.objectContaining({ method: 4, param: 16, species: 651 })]);
   });
 
-  it("takes sprites from PWAN library entries of the species", () => {
-    const entries = new Map(library.entries.map((entry) => [entry.id, entry]));
-    for (const entry of content.species) {
-      if (!entry.library) continue;
-      const sprite = entries.get(entry.library);
-      expect(sprite, entry.name).toBeTruthy();
-      expect(sprite!.speciesId).toBe(entry.spriteStandIn ?? entry.national);
-    }
-  });
-});
-
-describe("Species expansion numbering", () => {
   it("numbers the added species national + 37, after retail's sentinels", () => {
     expect(expansionSpeciesOf(649)).toBe(649);
     expect(expansionSpeciesOf(650)).toBe(687);

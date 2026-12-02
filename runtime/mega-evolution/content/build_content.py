@@ -1,4 +1,4 @@
-"""Build the Mega Evolution content package (forms, Mega Stones, sprites, icons, animation, credits).
+"""Build the Mega Evolution content package (forms, Mega Stones, item icons, animation, credits).
 
     python3 runtime/mega-evolution/content/build_content.py \
         --pokebw2-res <pokebw2>/res/w2u --identities <item_identities.json> \
@@ -6,10 +6,7 @@
 
 Sources (all from the user's own projects):
 - pokebw2 `res/w2u/mega_roster.json` (forms: stats, types, abilities, height, weight; only species 1-649 are used),
-  `item_identities.json` (Mega Stone IDs 657-780 and names), `ability_text.json` (names of abilities above 164),
-  `content_credits.json` (per-side sprite credits).
-- Pokeweb's PWAN library (`src/assets/pwan/library/manifest.json`): the animated sprites, icons and per-side credits of
-  every Mega (scripts/patch-pwan-library-megas.ts corrected the ones White2Upgrade's PWAN files got wrong).
+  `item_identities.json` (Mega Stone IDs 657-780 and names) and `ability_text.json` (names of abilities above 164).
 - White2Upgrade: `assets/item_icons` (Mega Stone icons) and Hibiki's transformation animation
   (`data/graphics/move_animations/5_00000622.bin` + the SPAs it loads).
 
@@ -24,12 +21,10 @@ from pathlib import Path
 from PIL import Image  # pip install pillow
 
 REPO = Path(__file__).resolve().parents[3]
-LIBRARY = REPO / "src/assets/pwan/library/manifest.json"
 OUT_JSON = REPO / "src/assets/data/megaContent.json"
 OUT_ZIP = REPO / "src/assets/mega/megaContent.zip"
 MAX_SPECIES = 649
 ANIMATION_SCRIPT = 622
-UNKNOWN = "Unknown"
 
 
 def load(path):
@@ -58,9 +53,6 @@ def main():
     roster = load(args.pokebw2_res / "mega_roster.json")
     identities = load(args.identities or args.pokebw2_res / "item_identities.json")
     ability_text = {a["id"]: a for a in load(args.pokebw2_res / "ability_text.json")["abilities"]}
-    credits = {(e["species"], e["form"]): e for e in load(args.pokebw2_res / "content_credits.json")["entries"]}
-    library = load(LIBRARY)
-    library_by_key = {e["key"]: e for e in library["entries"] if e.get("key")}
     bases = {b["species"]: b for b in roster["bases"]}
     stone_for = {form_key: item for item in identities["items"] if item["kind"] == "stone" for form_key in item["forms"]}
 
@@ -92,17 +84,6 @@ def main():
             entry["stone"] = stone["id"]
             stones.setdefault(stone["id"], {"id": stone["id"], "key": stone["key"], "name": stone["name"], "forms": [],
                                             "description": stone_description(base["name"])})["forms"].append(key)
-        side_credits = {s["side"]: s["credits"] for s in credits.get((form["species"], form["form"]), {}).get("sides", [])}
-        lib = library_by_key.get(key)
-        if not lib:
-            raise SystemExit(f"{key} is not in the PWAN library; add it (scripts/patch-pwan-library-megas.ts) first")
-        entry["library"] = lib["id"]
-        lib_sides = {s["side"]: s["credits"] for s in lib.get("spriteSources", [])}
-        sprites = {}
-        for side in ("front", "back"):
-            if lib["hasFront" if side == "front" else "hasBack"]:
-                sprites[side] = {"source": "library", "credits": lib_sides.get(side) or side_credits.get(side) or lib["credits"] or UNKNOWN}
-        entry["sprites"] = sprites
         forms.append(entry)
 
     icon_dir = args.w2u / "assets/item_icons/icons"
@@ -141,8 +122,7 @@ def main():
         "zipSha256": hashlib.sha256(OUT_ZIP.read_bytes()).hexdigest(),
     }
     OUT_JSON.write_text(json.dumps(content, indent=1, ensure_ascii=False) + "\n")
-    unknown = sorted({f["name"] for f in forms for s in f["sprites"].values() if s["credits"] == UNKNOWN})
-    print(f"{len(forms)} forms, {len(stones)} stones, zip {OUT_ZIP.stat().st_size} bytes; Unknown credits: {', '.join(unknown)}")
+    print(f"{len(forms)} forms, {len(stones)} stones, zip {OUT_ZIP.stat().st_size} bytes")
 
 
 if __name__ == "__main__":
