@@ -7,15 +7,22 @@ The Item editor edits item price and packed behavior fields for use, held effect
 | Data | Why it is needed |
 | --- | --- |
 | `items` | Item records. |
-| `message_texts` | Item names. |
+| `message_texts` | Item names, descriptions, names with articles, and plurals. |
 
 ## Main Row Fields
 
 | Field | Meaning | Example |
 | --- | --- | --- |
 | ID | Item ID. | `13` |
-| Name | Item name from text data. Edit item names in [Texts](Texts). | `Potion` |
+| Name | Item name from text data. Edit it in the item's **Text** tab on BW and BW2. | `Potion` |
 | Market Value | Buy/sell price-related value. Range `0-65535`. | `300` |
+
+## Text (BW / BW2)
+
+The **Text** tab edits the selected item's name, Bag description, name with an
+article, and plural. Each field writes to its own text bank. The **Bag preview**
+uses graphics and font from the source ROM. Add line breaks in the description
+to fit the Bag's three lines, and check the preview for clipping.
 
 ## Held Battle Effects (BW / BW2)
 

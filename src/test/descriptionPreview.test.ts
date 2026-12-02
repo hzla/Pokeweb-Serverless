@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderDescriptionPreview, type DescriptionAssets } from "../pokeweb/descriptionPreview";
+import { renderBagDescriptionPreview, renderDescriptionPreview, type DescriptionAssets } from "../pokeweb/descriptionPreview";
 
 function fixture(): DescriptionAssets {
   const glyph = { left: 0, width: 1, advance: 6, pixels: new Uint8Array([1]) };
@@ -23,5 +23,20 @@ describe("Summary description preview", () => {
     expect(renderDescriptionPreview(fixture(), "move", "W".repeat(41)).warnings[0]).toContain("246px exceeds 240px");
     expect(renderDescriptionPreview(fixture(), "move", "☃").warnings[0]).toContain("Unsupported glyph");
     expect(renderDescriptionPreview(fixture(), "move", "First\\rSecond").warnings[0]).toContain("only the first page");
+  });
+});
+
+describe("Bag description preview", () => {
+  it("uses explicit rows at the Bag text origin and reports clipped text", () => {
+    const { font, ink } = fixture();
+    const background = new Uint8ClampedArray(256 * 64 * 4);
+    const box = { width: 256, height: 64, x: 16, y: 8, lineWidth: 232, rows: 3, clipBottom: 60 };
+    const result = renderBagDescriptionPreview({ font, ink, background, box }, `${"W".repeat(39)}\nTwo\nThree\nFour`);
+    const textOrigin = (8 * 256 + 16) * 4;
+    expect(result.rgba.subarray(textOrigin, textOrigin + 4)).toEqual(Uint8ClampedArray.from(ink[1]));
+    expect(result.warnings).toEqual([
+      "Line 1: 234px exceeds 232px by 2px.",
+      "Line 4 is outside the 3-line description box.",
+    ]);
   });
 });
