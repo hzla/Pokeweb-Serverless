@@ -10,6 +10,7 @@ loader reservation and raises the cap to 220 KiB. It also upgrades the previous
 200 KiB installation in place. Normal export, Frost export, and repair
 support both the 32 KiB legacy reservation and the 12 KiB compact reservation.
 The compact upgrade preserves the overlay base and PMC service addresses.
+It also preserves a verified relocated icon palette in US Black 2 and White 2.
 Italian White 2 has a 200 KiB expanded cap. Available memory can
 impose a smaller allocation on each profile.
 

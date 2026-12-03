@@ -9,7 +9,7 @@ import { NintendoDSRom } from "../nds/rom";
 import { exportModifiedRom } from "../pokeweb/exportRom";
 import { exportFrostCompatibleRom } from "../pokeweb/frostCompatibility";
 import { ICON_PALETTE_RELOCATION_HEADER_SIZE, ICON_PALETTE_RELOCATION_MAGIC,
-  WHITE_2_ICON_PALETTE_POINTER_OFFSET } from "../pokeweb/pokemonIconPaletteRuntime";
+  BLACK_2_ICON_PALETTE_POINTER_OFFSET, WHITE_2_ICON_PALETTE_POINTER_OFFSET } from "../pokeweb/pokemonIconPaletteRuntime";
 import {
   adoptExistingPmcInstall,
   detectBundledFormEvolutionDll,
@@ -344,10 +344,15 @@ describe("PMC installer", () => {
     await expect(exportModifiedRom(project)).rejects.toThrow(/overlaps the native startup arena/);
   });
 
-  it("preserves a relocated White 2 icon palette when upgrading a legacy PMC reservation", async () => {
+  it.each([
+    ["B2", pmcB2, BLACK_2_ICON_PALETTE_POINTER_OFFSET, 0x0207b3f0],
+    ["W2", pmcW2LegacyExpansion, WHITE_2_ICON_PALETTE_POINTER_OFFSET, 0x0207b41c],
+  ] as const)("preserves a relocated %s icon palette when upgrading a legacy PMC reservation", async (version, bundle, pointerOffset, arenaLiteral) => {
     await withBundledCodeInjectionFetch(async () => {
-      const clean = makeBw2LikeRom(), project = makeProject(clean, "W2");
-      const { overlayBaseAddress } = installPmcBytes(project, pmcW2LegacyExpansion, clean);
+      const clean = makeBw2LikeRom();
+      if (version === "B2") clean[14] = 69;
+      const project = makeProject(clean, version);
+      const { overlayBaseAddress } = installPmcBytes(project, bundle, clean);
       const ram = new NintendoDSRom(clean).arm9RamAddress;
       const marker = overlayBaseAddress + PMC_OVERLAY_RESERVED_SIZE - ram;
       const table = marker + ICON_PALETTE_RELOCATION_HEADER_SIZE;
@@ -356,15 +361,15 @@ describe("PMC installer", () => {
       relocated.set(project.arm9);
       relocated.set(ICON_PALETTE_RELOCATION_MAGIC, marker);
       writeU32(relocated, marker + 8, capacity);
-      writeU32(relocated, marker + 12, WHITE_2_ICON_PALETTE_POINTER_OFFSET);
+      writeU32(relocated, marker + 12, pointerOffset);
       relocated.fill(0x21, table);
-      writeU32(relocated, WHITE_2_ICON_PALETTE_POINTER_OFFSET, ram + table);
-      const arenaOffset = 0x0207b41c - ram;
+      writeU32(relocated, pointerOffset, ram + table);
+      const arenaOffset = arenaLiteral - ram;
       writeU32(relocated, arenaOffset, ram + relocated.length);
       project.arm9 = relocated;
       const oldBytes = await exportModifiedRom(project);
       const oldRom = new NintendoDSRom(oldBytes);
-      const reopened = makeProject(oldBytes, "W2");
+      const reopened = makeProject(oldBytes, version);
       reopened.arm9 = decompressCode(oldRom.arm9);
       reopened.codeInjection = detectPmcInstallFromRom(oldRom);
 
@@ -373,14 +378,21 @@ describe("PMC installer", () => {
       await expect(expandPmcHeapAllocation(overlapping)).rejects.toThrow(/unrecognized changes/);
 
       await expandPmcHeapAllocation(reopened);
-      const compact = new NintendoDSRom(await exportModifiedRom(reopened));
+      const compactBytes = await exportModifiedRom(reopened);
+      const compact = new NintendoDSRom(compactBytes);
       const arm9 = decompressCode(compact.arm9);
-      expect(readU32(arm9, WHITE_2_ICON_PALETTE_POINTER_OFFSET)).toBe(ram + table);
+      expect(readU32(arm9, pointerOffset)).toBe(ram + table);
       expect(arm9.subarray(marker)).toEqual(relocated.subarray(marker));
       const heapStart = ram + align(relocated.length, 32);
       expect(readU32(arm9, arenaOffset)).toBe(heapStart);
       expect(readU32(compact.getFileByName("overlay/overlay_0344.bin"), 0x3c)).toBe(heapStart);
       expect(readU32(compact.arm9OverlayTable, 344 * 32 + 4)).toBe(overlayBaseAddress);
+      expect(readU32(compact.arm9OverlayTable, 344 * 32 + 8)).toBe(PMC_OVERLAY_SIZE);
+      expect(readU32(compact.arm9OverlayTable, 344 * 32 + 12)).toBe(0);
+      const frost = new NintendoDSRom(exportFrostCompatibleRom(compactBytes));
+      expect(decompressCode(frost.arm9)).toEqual(arm9);
+      expect(getPmcHeapExpansionStatus({ ...reopened, originalRomBytes: compactBytes,
+        codeInjection: detectPmcInstallFromRom(compact) })).toMatchObject({ available: false, capKiB: 220 });
     });
   });
 

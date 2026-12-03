@@ -2,6 +2,7 @@ import { readU32 } from "../nds/binary";
 
 export const ICON_PALETTE_RELOCATION_HEADER_SIZE = 16;
 export const ICON_PALETTE_RELOCATION_MAGIC = Uint8Array.of(0x50, 0x57, 0x49, 0x43, 0x4f, 0x4e, 0x50, 0x4c);
+export const BLACK_2_ICON_PALETTE_POINTER_OFFSET = 0x1d0bc;
 export const WHITE_2_ICON_PALETTE_POINTER_OFFSET = 0x1d0e8;
 
 export function readRelocatedIconPalette(arm9: Uint8Array, ramAddress: number, pointerOffset: number) {
