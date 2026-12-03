@@ -94,6 +94,7 @@ import { getSeasonPolicyStatus, LOCKED_SEASONS, setSeasonPolicy, type SeasonPoli
 import { getCascadePersonalMigrationStatus, migrateCascadePersonalData } from "../pokeweb/cascadeWhitePersonalModel";
 import { detectMoveExpansionPatch } from "../pokeweb/moveExpansionPatch";
 import moveAnimationCredits from "../assets/data/white2upgradeGen6MoveAnimationsCredits.json";
+import { getMegaBattleMessageGroups, megaBattleMessageBank, MEGA_BATTLE_MESSAGE_TYPES, saveMegaBattleMessageText, stageMegaBattleMessages, stageMegaRuntimeOnly } from "../pokeweb/megaBattleMessages";
 import { MEGA_CREDITS, canUseMegaEvolutionInstaller, getMegaEvolutionStatus, setMegaEvolutionConfig, stageMegaEvolution, uninstallMegaEvolution, type MegaRoute } from "../pokeweb/megaEvolutionModel";
 import { GMAX_MEGAS, MEGA_RING_ITEM, UNIVERSAL_STONES, getMegaContentStatus, installMegaContent, stageMegaAnimation, stageMegaExtras, stageMegaRing } from "../pokeweb/megaContentModel";
 import { REGIONAL_FORMS, getRegionalFormsStatus, installRegionalForms, regionalFamilies } from "../pokeweb/regionalFormsModel";
@@ -302,6 +303,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const megaInstallEnabled = megaContentStatus.installed ? megaStatus.compatible && megaNeedsUpdate : megaContentStatus.ready;
   const showMegaRuntimeInstall = !megaContentStatus.installed && (!megaStatus.installed || megaStatus.updateAvailable);
   const megaRuntimeButtonLabel = megaStatus.installed ? "Update Mega Runtime" : "Install Runtime Only";
+  const megaMessagesOpen = root.querySelector<HTMLDetailsElement>(".code-injection-mega-messages")?.open ?? false;
   const megaRoutesOpen = root.querySelector<HTMLDetailsElement>(".code-injection-mega-routes")?.open ?? !megaContentStatus.installed;
   const forgettableHmsSupported = forgettableHmsStatus !== "unsupported";
   const infiniteCandyStatus = getInfiniteCandyStatus(project, pendingCandyItemIds.get(project));
@@ -1239,7 +1241,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div><span>Credits</span><strong>${MEGA_CREDITS.map((credit) => `${escapeHtml(credit.name)} (${escapeHtml(credit.role)})`).join("; ")}</strong></div>
           </div>
           ${megaStatus.installed && megaConfig ? `<details class="code-injection-mega-routes"${megaRoutesOpen ? " open" : ""}>
-            <summary>Routes (${megaConfig.routes.length}) and messages</summary>
+            <summary>Routes (${megaConfig.routes.length}) and settings</summary>
             <table class="code-injection-table">
               <thead><tr><th>Species ID</th><th>Item / move ID</th><th>Move trigger</th><th>Source form</th><th>Mega form</th><th></th></tr></thead>
               <tbody id="mega-route-rows">${megaConfig.routes.map((route, index) => renderMegaRouteRow(index, route)).join("")}</tbody>
@@ -1253,6 +1255,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <label><span>Key item needed</span><input id="mega-ring-item" type="number" min="0" max="1023" value="${megaConfig.ringItem ?? 0}" title="The player Mega Evolves only with this item in the bag (the Mega Ring, ${MEGA_RING_ITEM}); 0: no item needed"></label>
             </div>
           </details>` : ""}
+          ${megaStatus.installed && megaConfig ? renderMegaBattleMessages(project, megaMessagesOpen) : ""}
           ${megaSpriteCredits.length ? `<details class="code-injection-mega-credits">
             <summary>Mega sprite credits</summary>
             <table class="code-injection-table">
@@ -2106,6 +2109,36 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     onDirty();
     renderCodeInjectionEditor(project, root, onDirty);
   };
+  root.querySelector<HTMLButtonElement>("#save-mega-messages-btn")?.addEventListener("click", () => {
+    try {
+      const edits = [...root.querySelectorAll<HTMLTextAreaElement>("[data-mega-message-entry]")]
+        .filter((field) => field.value !== field.defaultValue)
+        .map((field) => [Number(field.dataset.megaMessageEntry), field.value] as const);
+      saveMegaBattleMessageText(project, new Map(edits));
+      onDirty();
+      renderCodeInjectionEditor(project, root, onDirty);
+      const note = megaNote();
+      if (note) note.textContent = "Mega Evolution messages saved.";
+    } catch (error) {
+      const note = megaNote();
+      if (note) note.textContent = error instanceof Error ? error.message : String(error);
+    }
+  });
+  const addMegaMessages = root.querySelector<HTMLButtonElement>("#add-mega-messages-btn");
+  addMegaMessages?.addEventListener("click", async () => {
+    addMegaMessages.disabled = true;
+    try {
+      await install(stageMegaBattleMessages);
+      onDirty();
+      renderCodeInjectionEditor(project, root, onDirty);
+      const note = megaNote();
+      if (note) note.textContent = "Default Mega Evolution messages added.";
+    } catch (error) {
+      addMegaMessages.disabled = false;
+      const note = megaNote();
+      if (note) note.textContent = error instanceof Error ? error.message : String(error);
+    }
+  });
   const megaButton = root.querySelector<HTMLButtonElement>("#install-mega-btn");
   const megaRuntimeButton = root.querySelector<HTMLButtonElement>("#install-mega-runtime-btn");
   megaRuntimeButton?.addEventListener("click", async () => {
@@ -2114,7 +2147,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     megaRuntimeButton.textContent = "Installing...";
     if (megaButton) megaButton.disabled = true;
     try {
-      await install(stageMegaEvolution);
+      await install(stageMegaRuntimeOnly);
       onDirty();
       renderCodeInjectionEditor(project, root, onDirty);
       const note = megaNote();
@@ -2911,6 +2944,29 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
 
 function formatShinyOdds(rolls: number): string {
   return `${rolls === 1 ? "" : "≈ "}1 in ${Math.round(1 / wildShinyChance(rolls)).toLocaleString()}`;
+}
+
+function renderMegaBattleMessages(project: ProjectState, open: boolean): string {
+  const groups = getMegaBattleMessageGroups(project);
+  const messages = project.codeInjection!.megaEvolution!.messages;
+  const missing = MEGA_BATTLE_MESSAGE_TYPES.some((type) => !messages[type]);
+  const labels = { reacting: "Reacting", evolved: "Mega Evolved", wish: "Fervent wish" };
+  const variants = ["Player", "Wild", "Foe"];
+  return `<details class="code-injection-mega-messages"${open ? " open" : ""}>
+    <summary>Battle messages (Bank ${megaBattleMessageBank(project)})</summary>
+    ${groups.map(({ type, entries }) => `<fieldset class="code-injection-mega-message-group">
+      <legend>${labels[type]}</legend>
+      ${entries.map(({ id, text }, index) => `<label>
+        <span>${variants[index]} · #${id}</span>
+        <textarea rows="2" spellcheck="false" data-mega-message-entry="${id}" title="VAR codes insert battle names and items.">${escapeHtml(text)}</textarea>
+      </label>`).join("")}
+    </fieldset>`).join("")}
+    ${!groups.length && !missing ? `<p>Check the message IDs in Routes and settings.</p>` : ""}
+    <div class="code-injection-actions">
+      ${groups.length ? `<button class="btn -default" id="save-mega-messages-btn" type="button">Save Messages</button>` : ""}
+      ${missing ? `<button class="btn -default" id="add-mega-messages-btn" type="button">Add Default Messages</button>` : ""}
+    </div>
+  </details>`;
 }
 
 function renderMegaRouteRow(index: number, route?: MegaRoute): string {

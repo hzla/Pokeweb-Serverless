@@ -1,7 +1,8 @@
 import * as typeIcons from "../pokeweb/battleTypeHudModel";
 import { typeIconPreview } from "../pokeweb/typeIconAppearance";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ProjectState } from "../pokeweb/projectStore";
+import { createNarcStore, type ProjectState } from "../pokeweb/projectStore";
+import { decodeGen5TextBank, encodeGen5TextBank } from "../pokeweb/text";
 import { renderCodeInjectionEditor } from "../ui/codeInjectionEditor";
 import { MENU_EVOLUTION_TITLE } from "../pokeweb/menuEvolutionModel";
 import * as menuEvolution from "../pokeweb/menuEvolutionModel";
@@ -699,34 +700,67 @@ describe("code-injection patch categories", () => {
     for (const host of ["", "hzla.github.io", "localhost.example"]) expect(megaEvolutionModel.canUseMegaEvolutionInstaller(host)).toBe(false);
   });
 
-  it("installs the Mega runtime with an empty route table and leaves the full package available", async () => {
+  it.each([["W", 14], ["W2", 18]] as const)("installs and edits %s Mega runtime dialogue in bank %d", async (version, bankId) => {
     vi.spyOn(megaEvolutionModel, "canUseMegaEvolutionInstaller").mockReturnValue(true);
-    const project = makeProject("W2", true);
-    const dll = Uint8Array.from(readFileSync(new URL("../assets/codeinjection/PokewebMegaW2.dll", import.meta.url)));
+    const project = makeProject(version, true);
+    const archive = new NARC();
+    archive.files = Array.from({ length: bankId + 1 }, () => new Uint8Array());
+    archive.files[bankId] = encodeGen5TextBank([["0_0", "Retail battle message", 0]]);
+    project.narcs.message_texts = createNarcStore("message_texts", "a/0/0/2", 1, archive);
+    const dll = Uint8Array.from(readFileSync(new URL(`../assets/codeinjection/PokewebMega${version}.dll`, import.meta.url)));
     const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
-      expect(String(url)).toMatch(/\/PokewebMegaW2\.dll$/u);
+      expect(String(url)).toMatch(new RegExp(`/PokewebMega${version}\\.dll$`, "u"));
       return new Response(dll);
     });
-    let click = async () => {};
-    const runtimeButton = { disabled: false, textContent: "Install Runtime Only", addEventListener: (_event: string, callback: typeof click) => { click = callback; } };
-    const root = { innerHTML: "", querySelectorAll: () => [],
-      querySelector: (selector: string) => selector === "#install-mega-runtime-btn" ? runtimeButton : null };
+    const actions = new Map<string, () => void | Promise<void>>();
+    const button = (selector: string) => ({
+      disabled: false, textContent: "", addEventListener: (_event: string, callback: () => void | Promise<void>) => { actions.set(selector, callback); },
+    });
+    const buttons = Object.fromEntries(["#install-mega-runtime-btn", "#save-mega-messages-btn", "#add-mega-messages-btn"].map((selector) => [selector, button(selector)]));
+    const field = {
+      dataset: { megaMessageEntry: "4" }, defaultValue: "VAR(258, 0) has Mega Evolved!",
+      value: "VAR(258, 0)\ntransformed!",
+    };
+    const root = { innerHTML: "",
+      querySelectorAll: (selector: string) => selector === "[data-mega-message-entry]" ? [field] : [],
+      querySelector: (selector: string) => buttons[selector] ?? null,
+    };
     const dirty = vi.fn();
 
     renderCodeInjectionEditor(project, root as unknown as HTMLElement, dirty);
     expect(root.innerHTML).toContain("Install Runtime Only");
     expect(root.innerHTML).toContain("Install Mega Pokémon");
-    await click();
+    await actions.get("#install-mega-runtime-btn")!();
 
+    const messages = () => decodeGen5TextBank(project.narcs.message_texts!.rawFiles[bankId]);
     expect(fetch).toHaveBeenCalledOnce();
     expect(dirty).toHaveBeenCalledOnce();
-    expect(project.codeInjection?.megaEvolution).toMatchObject({ routes: [], animationMove: 0 });
+    expect(project.codeInjection?.megaEvolution).toMatchObject({ routes: [], animationMove: 0,
+      messages: { reacting: 1, evolved: 4, wish: 7 } });
     expect(project.codeInjection?.megaEvolution?.content).toBeUndefined();
     expect(project.codeInjection?.megaEvolution?.ringItem ?? 0).toBe(0);
-    expect(Object.keys(project.fileSystem?.additions ?? {})).toEqual(["patches/PokewebMegaW2.dll"]);
-    expect(root.innerHTML).toContain("Routes (0) and messages");
+    expect(Object.keys(project.fileSystem?.additions ?? {})).toEqual([`patches/PokewebMega${version}.dll`]);
+    expect(messages()).toHaveLength(10);
+    expect(messages()[0][1]).toBe("Retail battle message");
+    expect(messages()[1][1]).not.toContain("Mega Ring");
+    expect(root.innerHTML).toContain(`Battle messages (Bank ${bankId})`);
+    expect(root.innerHTML.match(/data-mega-message-entry=/gu)).toHaveLength(9);
+    expect(root.innerHTML).toContain("Routes (0) and settings");
     expect(root.innerHTML).not.toMatch(/id="add-mega-route-btn"[^>]*disabled/u);
     expect(root.innerHTML).toContain("Install Mega Pokémon");
+    await actions.get("#save-mega-messages-btn")!();
+    expect(messages()[4][1]).toBe("VAR(258, 0)\\ntransformed!");
+    expect(messages()[5][1]).toBe("The wild VAR(258, 0) has Mega Evolved!");
+
+    megaEvolutionModel.setMegaEvolutionConfig(project, { messages: { reacting: 1, evolved: 4, wish: 0 } });
+    renderCodeInjectionEditor(project, root as unknown as HTMLElement, dirty);
+    expect(root.innerHTML).toContain("Add Default Messages");
+    await actions.get("#add-mega-messages-btn")!();
+    expect(root.innerHTML).not.toContain("Add Default Messages");
+    expect(project.codeInjection?.megaEvolution?.messages).toEqual({ reacting: 1, evolved: 4, wish: 10 });
+    expect(messages()).toHaveLength(13);
+    expect(messages()[4][1]).toBe("VAR(258, 0)\\ntransformed!");
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
   it("shows Species Expansion only when Pokeweb runs locally, on its own gate", () => {

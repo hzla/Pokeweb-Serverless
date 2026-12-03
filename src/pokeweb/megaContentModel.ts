@@ -6,6 +6,7 @@ import { createCustomAbilities } from "./abilityEffectsModel";
 import { loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { getItemExpansionStatus, isItemExpansionInstalled, expandedItemArticle, itemFamily, stageItemExpansion } from "./itemExpansionModel";
 import { writeItemSprite } from "./itemSpriteModel";
+import { stageMegaBattleMessages } from "./megaBattleMessages";
 import { megaFormSuffix, nameMegaForm } from "./megaEditorModel";
 import { UNIVERSAL_STONE_CLASSES, getMegaEvolutionStatus, isMegaEvolutionInstalled, materializeMegaEvolutionTable, megaEvolutionVersion, stageMegaEvolution, type MegaEvolutionConfig, type MegaRoute } from "./megaEvolutionModel";
 import { allocateMoveExpansionParticleAssets, detectMoveExpansionPatch } from "./moveExpansionPatch";
@@ -16,7 +17,7 @@ import { decodeRecord, markDirty, type ProjectState } from "./projectStore";
 import { hasPwanRuntimeDll, installPwanRuntime } from "./pwanAnimationModel";
 import { NintendoDSRom } from "../nds/rom";
 import { loadActiveRomBytes } from "./persistence";
-import { addTextEntries, commitTextBank, getTextBank } from "./textModel";
+import { commitTextBank, getTextBank } from "./textModel";
 
 /**
  * The Mega Evolution content package: the Mega forms of species 1-649 (stats, types, abilities, weight), their Mega
@@ -58,8 +59,6 @@ type MegaContent = {
 const CONTENT_ZIP_URL = new URL("../assets/mega/megaContent.zip", import.meta.url);
 export const MEGA_CONTENT = contentJson as unknown as MegaContent;
 export const MEGA_CONTENT_VERSION = 1;
-/** The battle's "set" messages (player / wild / foe triplets, command 0x5b): the same bank in both games' order. */
-const battleMessageBank = (project: ProjectState) => (project.session.baseRom === "BW" ? 14 : 18);
 const STONE_ITEM_TEMPLATE = 229; // Everstone: a held item without a battle function
 const PLACEHOLDER = "???";
 
@@ -177,39 +176,6 @@ export async function resolveAbilities(project: ProjectState, forms: ReadonlyArr
 
 function setPersonal(project: ProjectState, personalId: number, field: string, value: number): void {
   updatePokemonField(project, personalId, "personal", field, String(value));
-}
-
-function appendTriplets(project: ProjectState, texts: string[][]): number {
-  const bankId = battleMessageBank(project);
-  const bank = getTextBank(project, "message_texts", bankId);
-  const first = bank.length;
-  addTextEntries(project, "message_texts", bankId, texts.length * 3);
-  const grown = getTextBank(project, "message_texts", bankId);
-  texts.flat().forEach((text, index) => { grown[first + index][1] = text; });
-  commitTextBank(project, "message_texts", bankId);
-  return first;
-}
-
-/** The battle messages: each a player / wild / foe triplet, as the battle picks them by the first argument. */
-function installMessages(project: ProjectState): { reacting: number; evolved: number; wish: number } {
-  const first = appendTriplets(project, [
-    [
-      "VAR(258, 0)'s VAR(265, 1) is reacting\\nto VAR(256, 2)'s Mega Ring!",
-      "The wild VAR(258, 0)'s VAR(265, 1)\\nis reacting to VAR(256, 2)'s Mega Ring!",
-      "The foe's VAR(258, 0)'s VAR(265, 1)\\nis reacting to VAR(256, 2)'s Mega Ring!",
-    ],
-    [
-      "VAR(258, 0) has Mega Evolved!",
-      "The wild VAR(258, 0) has Mega Evolved!",
-      "The foe's VAR(258, 0) has Mega Evolved!",
-    ],
-    [
-      "VAR(256, 1)'s fervent wish has\\nreached VAR(258, 0)!",
-      "VAR(256, 1)'s fervent wish has\\nreached the wild VAR(258, 0)!",
-      "VAR(256, 1)'s fervent wish has\\nreached the foe's VAR(258, 0)!",
-    ],
-  ]);
-  return { reacting: first, evolved: first + 3, wish: first + 6 };
 }
 
 function stoneRecord(project: ProjectState): Uint8Array {
@@ -589,7 +555,7 @@ export async function stageMegaContent(project: ProjectState, options: MegaConte
   report.stones = stones.length;
   installMegaRing(project, project.originalRomBytes, files);
 
-  const messages = installMessages(project);
+  stageMegaBattleMessages(project, true);
   const animationMove = await stageAnimation(project, rom, files);
   report.animation = true;
 
@@ -597,7 +563,6 @@ export async function stageMegaContent(project: ProjectState, options: MegaConte
   project.codeInjection!.megaEvolution = {
     ...config,
     routes: [...config.routes, ...routes],
-    messages,
     animationMove,
     revealFrame: MEGA_CONTENT.animation.revealFrame,
     autoFoes: true,
