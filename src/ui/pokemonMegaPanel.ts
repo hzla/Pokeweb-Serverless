@@ -4,7 +4,8 @@ import {
   type MegaEditorRoute, type MegaEditorState,
 } from "../pokeweb/megaEditorModel";
 import { getMegaContentStatus, installMegaContent, stageCustomMegaStone } from "../pokeweb/megaContentModel";
-import { getMegaEvolutionStatus, stageMegaEvolution, type MegaRoute } from "../pokeweb/megaEvolutionModel";
+import { stageMegaRuntimeOnly } from "../pokeweb/megaBattleMessages";
+import { getMegaEvolutionStatus, type MegaRoute } from "../pokeweb/megaEvolutionModel";
 import { isItemExpansionInstalled } from "../pokeweb/itemExpansionModel";
 import { addPokemonForm } from "../pokeweb/pokemonFormModel";
 import { pokemonSpeciesLabel } from "../pokeweb/pokemonLabels";
@@ -261,7 +262,7 @@ export function attachPokemonMegaSection(container: HTMLElement, project: Projec
       section.querySelectorAll<HTMLButtonElement>("[data-mega-install], [data-mega-install-runtime]").forEach((action) => { action.disabled = true; });
       button.textContent = "Installing…";
       const install = button.hasAttribute("data-mega-install-runtime")
-        ? installCodeInjectionPatch(project, stageMegaEvolution).then(() => "Mega runtime ready. Choose a held item and a Mega form.")
+        ? installCodeInjectionPatch(project, stageMegaRuntimeOnly).then(() => "Mega runtime ready. Choose a held item and a Mega form.")
         : installMegaContent(project, (stage) => installCodeInjectionPatch(project, stage))
           .then((report) => `Installed ${report.forms.length} Mega Pokémon and their Mega Stones.`);
       void install.then((text) => {

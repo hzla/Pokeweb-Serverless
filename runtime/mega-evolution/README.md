@@ -143,9 +143,13 @@ battles (a rotation on the same turn moves the fight into a new action word), ha
 ## Installing the runtime
 
 **Install Runtime Only** installs the Mega Evolution DLL and PMC when needed. It starts with an empty route table
-and uses the game's native form-change animation. The player can Mega Evolve without a Mega Ring. In the
+and uses the game's native form-change animation. It adds battle dialogue for play without a Mega Ring. In the
 Pokémon editor, open **Evolutions → Mega Evolution** on the source Pokémon and select a held item and a target form.
 You can use an existing item or install Item Expansion separately to create a new Mega Stone.
+
+On the Mega Evolution card, **Battle messages** edits the player, wild and foe variants in Message Text bank
+14 (Black / White) or 18 (Black 2 / White 2). **Add Default Messages** fills unassigned message groups in existing
+installs. The full Mega Pokémon installer keeps assigned dialogue when added to a runtime-only project.
 
 ## Mega Pokémon (content package)
 

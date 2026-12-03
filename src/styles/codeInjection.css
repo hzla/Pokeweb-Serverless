@@ -681,4 +681,37 @@
 .code-injection-ability-table tr.-installed td { opacity: 0.6; }
 .code-injection-ability-table tr[hidden] { display: none; }
 .code-injection-ability-table .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.code-injection-mega-message-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px;
+  margin: 10px 0;
+  padding: 0;
+  border: 0;
+}
+
+.code-injection-mega-message-group legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.code-injection-mega-message-group span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.code-injection-mega-message-group textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--ink-3);
+  border-radius: var(--radius);
+  background: var(--ink-1);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
 .code-injection-mega-gmax { display: inline-flex; align-items: center; gap: 6px; color: #d6d7e2; font-size: 13px; margin-right: 8px; }
