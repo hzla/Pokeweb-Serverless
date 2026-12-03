@@ -310,7 +310,7 @@ export async function stageCustomMegaStone(project: ProjectState, stone: { name:
   const name = stone.name.trim();
   if (!name) throw new Error("Name the Mega Stone.");
   if (name.length > 16) throw new Error("Item names fit 16 characters.");
-  if (!isItemExpansionInstalled(project)) throw new Error("Mega Stones need Item Expansion (install Mega Evolution first).");
+  if (!isItemExpansionInstalled(project)) throw new Error("Install Item Expansion before creating a Mega Stone.");
   project.originalRomBytes ??= await loadActiveRomBytes();
   if (!project.originalRomBytes) throw new Error("Reload the ROM before adding a Mega Stone.");
   const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
@@ -536,11 +536,17 @@ export async function stageMegaContent(project: ProjectState, options: MegaConte
   const routes: MegaRoute[] = [];
   const formsInstalled: NonNullable<MegaEvolutionConfig["content"]>["forms"] = [];
 
+  const existingRoutes = project.codeInjection!.megaEvolution!.routes;
   const installable = MEGA_CONTENT.forms.flatMap((form) => {
     let moveTrigger: number | undefined;
     if (form.move) {
       moveTrigger = moveNames.findIndex((name) => normalize(name ?? "") === normalize(form.move!.name));
       if (moveTrigger <= 0) { report.skipped.push({ name: form.name, reason: `needs the move ${form.move.name} (Move Expansion)` }); return []; }
+    }
+    if (existingRoutes.some((route) => route.species === form.species && route.sourceForm === 0 &&
+      route.trigger === (moveTrigger ?? form.stone) && Boolean(route.moveTrigger) === (moveTrigger !== undefined))) {
+      report.skipped.push({ name: form.name, reason: "a custom Mega route already uses this trigger" });
+      return [];
     }
     if (!decodeRecord(project, "personal", form.species).raw) { report.skipped.push({ name: form.name, reason: "the species is missing" }); return []; }
     return [{ form, moveTrigger }];
@@ -588,10 +594,9 @@ export async function stageMegaContent(project: ProjectState, options: MegaConte
   report.animation = true;
 
   const config = project.codeInjection!.megaEvolution!;
-  const existing = config.routes.filter((route) => !routes.some((added) => added.species === route.species && added.trigger === route.trigger));
   project.codeInjection!.megaEvolution = {
     ...config,
-    routes: [...existing, ...routes],
+    routes: [...config.routes, ...routes],
     messages,
     animationMove,
     revealFrame: MEGA_CONTENT.animation.revealFrame,

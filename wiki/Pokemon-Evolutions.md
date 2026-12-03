@@ -70,9 +70,9 @@ Evolution data is stored as slots. Each slot has a method, a parameter, and a ta
 | Remove an evolution | Set Method to `None`; set Parameter and target to harmless values if desired. |
 | Create branched evolutions | Use multiple slots with different methods/parameters. |
 
-## Mega Evolution (Black 2 / White 2)
+## Mega Evolution (Black / White and Black 2 / White 2)
 
-When Pokeweb runs on localhost, the Evolutions tab of a Black 2 / White 2 project has a **Mega Evolution** section below the slots. Mega Evolutions are not evolution slots: they live in the Mega Evolution runtime's route table (Code Injection → Major Features/Expansions → Mega Evolution, up to 192). If Mega Evolution isn't installed, the section offers the same one-click install.
+The **Mega Evolution** section of the Evolutions tab uses the runtime's route table, which holds up to 192 routes. Choose **Install Runtime Only** to start with an empty table, or **Install Mega Pokémon** for the preset forms, stones and routes.
 
 | Column | Meaning |
 | --- | --- |
@@ -82,7 +82,8 @@ When Pokeweb runs on localhost, the Evolutions tab of a Black 2 / White 2 projec
 
 | Goal | Steps |
 | --- | --- |
-| Add a custom Mega | On the base Pokémon: `New Mega Stone…` (creates the item in the first free slot from 781 with no price or effect and the generic stone icon), then in the empty row pick the stone, choose `New form…`, press `Add`. Open the Mega form and edit it. |
+| Add a custom Mega | On the source Pokémon, pick the held item and an existing form or choose `New form…`. Press `Add`, then open the Mega form to edit its stats and sprites. |
+| Create a Mega Stone | With Item Expansion installed, choose `New Mega Stone…` to create a held item with no battle effect. |
 | Use an existing item | Type its name. Regular items (below 657) keep their own battle effect; the section says so. |
 | Remove a Mega | `Remove`. The Mega form stays; delete it on the Personal tab if unused. Routes whose Mega form was deleted show in red and are dropped at the next edit. |
 

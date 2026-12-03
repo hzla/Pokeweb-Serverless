@@ -297,10 +297,12 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const abilityRows = abilityStatus?.supported ? abilityExpansionRows(project) : [];
   const megaConfig = project.codeInjection?.megaEvolution;
   const megaSpriteCredits = megaConfig?.content?.forms.flatMap(({ name, credits }) => credits ? [{ name, ...credits }] : []) ?? [];
-  // One button: Item Expansion, the PWAN runtime, the Mega runtime, the Mega Pokémon and their stones and routes.
-  const megaNeedsUpdate = megaStatus.updateAvailable || megaContentStatus.animationMissing || megaContentStatus.ringMissing || megaContentStatus.universalMissing;
+  const megaNeedsUpdate = !megaStatus.installed || megaStatus.updateAvailable || megaContentStatus.animationMissing || megaContentStatus.ringMissing || megaContentStatus.universalMissing;
   const gmaxComplete = megaContentStatus.gmaxForms >= GMAX_MEGAS.length;
-  const megaInstallEnabled = megaContentStatus.installed ? megaNeedsUpdate : megaContentStatus.ready;
+  const megaInstallEnabled = megaContentStatus.installed ? megaStatus.compatible && megaNeedsUpdate : megaContentStatus.ready;
+  const showMegaRuntimeInstall = !megaContentStatus.installed && (!megaStatus.installed || megaStatus.updateAvailable);
+  const megaRuntimeButtonLabel = megaStatus.installed ? "Update Mega Runtime" : "Install Runtime Only";
+  const megaRoutesOpen = root.querySelector<HTMLDetailsElement>(".code-injection-mega-routes")?.open ?? !megaContentStatus.installed;
   const forgettableHmsSupported = forgettableHmsStatus !== "unsupported";
   const infiniteCandyStatus = getInfiniteCandyStatus(project, pendingCandyItemIds.get(project));
   const infiniteCandyItemId = infiniteCandyStatus.itemId ?? getInstalledInfiniteCandyItemId(project) ?? 622;
@@ -1230,24 +1232,17 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             ${supportedRomsFact(US_GEN5)}
             <div><span>Routes</span><strong>${megaStatus.installed ? megaStatus.routes : "—"}</strong></div>
             <div><span>Turn order</span><strong>Generation 7</strong></div>
-            <div><span>Dependencies</span><strong>Item Expansion, PWAN GIF Support, Fairy Type Support, Move Expansion (installed with it)</strong></div>
+            <div><span>Mega Pokémon dependencies</span><strong>Item Expansion, PWAN GIF Support, Fairy Type Support, Move Expansion</strong></div>
             <div><span>Mega Pokémon</span><strong>${megaContentStatus.installed ? `${megaContentStatus.forms} installed` : megaContentStatus.ready ? "Ready" : "—"}</strong></div>
-            <div><span>Sprites</span><strong>Placeholders for new forms. Import GIFs in Sprites.</strong></div>
-            <div><span>Universal stones</span><strong>${UNIVERSAL_STONES.map((stone) => escapeHtml(stone.name)).join(", ")}</strong></div>
+            ${megaContentStatus.installed ? `<div><span>Sprites</span><strong>Placeholders for new forms. Import GIFs in Sprites.</strong></div>
+            <div><span>Universal stones</span><strong>${UNIVERSAL_STONES.map((stone) => escapeHtml(stone.name)).join(", ")}</strong></div>` : ""}
             <div><span>Credits</span><strong>${MEGA_CREDITS.map((credit) => `${escapeHtml(credit.name)} (${escapeHtml(credit.role)})`).join("; ")}</strong></div>
           </div>
-          ${megaConfig ? `<details class="code-injection-mega-routes">
+          ${megaStatus.installed && megaConfig ? `<details class="code-injection-mega-routes"${megaRoutesOpen ? " open" : ""}>
             <summary>Routes (${megaConfig.routes.length}) and messages</summary>
             <table class="code-injection-table">
-              <thead><tr><th>Species ID</th><th>Item / move ID</th><th>Move trigger</th><th>Form</th><th>Mega form</th><th></th></tr></thead>
-              <tbody id="mega-route-rows">${megaConfig.routes.map((route, index) => `<tr data-mega-route="${index}">
-                <td><input type="number" min="1" max="65535" value="${route.species}" data-field="species" aria-label="Route ${index + 1} species ID"></td>
-                <td><input type="number" min="1" max="65535" value="${route.trigger}" data-field="trigger" aria-label="Route ${index + 1} trigger ID"></td>
-                <td><input type="checkbox" data-field="moveTrigger" ${route.moveTrigger ? "checked" : ""} aria-label="Route ${index + 1} is triggered by a move"></td>
-                <td><input type="number" min="0" max="31" value="${route.sourceForm}" data-field="sourceForm" aria-label="Route ${index + 1} form"></td>
-                <td><input type="number" min="1" max="31" value="${route.targetForm}" data-field="targetForm" aria-label="Route ${index + 1} Mega form"></td>
-                <td><button class="btn -default -remove" type="button" data-remove-mega-route="${index}">Remove</button></td>
-              </tr>`).join("")}</tbody>
+              <thead><tr><th>Species ID</th><th>Item / move ID</th><th>Move trigger</th><th>Source form</th><th>Mega form</th><th></th></tr></thead>
+              <tbody id="mega-route-rows">${megaConfig.routes.map((route, index) => renderMegaRouteRow(index, route)).join("")}</tbody>
             </table>
             <div class="code-injection-facts">
               <label><span>“Reacting” message</span><input id="mega-msg-reacting" type="number" min="0" max="65535" value="${megaConfig.messages.reacting}"></label>
@@ -1270,10 +1265,11 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <input type="checkbox" id="mega-gmax" ${gmaxComplete ? "checked disabled" : ""} ${megaContentStatus.supported ? "" : "disabled"}> Include G-Max Megas${megaContentStatus.gmaxForms ? ` (${megaContentStatus.gmaxForms} installed)` : ""}
             </label>
             <button class="btn -primary" id="install-mega-btn" type="button" ${megaInstallEnabled ? "" : "disabled"}${megaInstallEnabled || !megaContentStatus.message ? "" : ` title="${escapeHtml(megaContentStatus.message)}"`}>
-              ${megaContentStatus.installed ? megaNeedsUpdate ? "Update Mega Evolution" : "Mega Evolution Installed" : "Install Mega Evolution"}
+              ${megaContentStatus.installed ? megaNeedsUpdate ? "Update Mega Evolution" : "Mega Evolution Installed" : "Install Mega Pokémon"}
             </button>
-            <button class="btn -default" id="add-mega-route-btn" type="button" ${megaConfig ? "" : "disabled"}>Add Route</button>
-            <button class="btn -default" id="save-mega-routes-btn" type="button" ${megaConfig ? "" : "disabled"}>Save Routes</button>
+            ${showMegaRuntimeInstall ? `<button class="btn -default" id="install-mega-runtime-btn" type="button" ${megaStatus.compatible ? "" : `disabled title="${escapeHtml(megaStatus.message)}"`}>${megaRuntimeButtonLabel}</button>` : ""}
+            <button class="btn -default" id="add-mega-route-btn" type="button" ${megaStatus.installed && megaConfig ? "" : "disabled"}>Add Route</button>
+            <button class="btn -default" id="save-mega-routes-btn" type="button" ${megaStatus.installed && megaConfig ? "" : "disabled"}>Save Routes</button>
             <button class="btn -default -remove" id="uninstall-mega-btn" type="button" ${megaStatus.canUninstall ? "" : "disabled"}>Uninstall Mega Evolution</button>
             <div class="code-injection-note" id="mega-evolution-note" aria-live="polite"></div>
           </div>
@@ -2111,19 +2107,41 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     renderCodeInjectionEditor(project, root, onDirty);
   };
   const megaButton = root.querySelector<HTMLButtonElement>("#install-mega-btn");
+  const megaRuntimeButton = root.querySelector<HTMLButtonElement>("#install-mega-runtime-btn");
+  megaRuntimeButton?.addEventListener("click", async () => {
+    const fullInstallWasDisabled = megaButton?.disabled ?? false;
+    megaRuntimeButton.disabled = true;
+    megaRuntimeButton.textContent = "Installing...";
+    if (megaButton) megaButton.disabled = true;
+    try {
+      await install(stageMegaEvolution);
+      onDirty();
+      renderCodeInjectionEditor(project, root, onDirty);
+      const note = megaNote();
+      if (note) note.textContent = "Mega runtime ready. Add a route here or in Pokémon → Evolutions.";
+    } catch (error) {
+      megaRuntimeButton.disabled = false;
+      megaRuntimeButton.textContent = megaRuntimeButtonLabel;
+      if (megaButton) megaButton.disabled = fullInstallWasDisabled;
+      const note = megaNote();
+      if (note) note.textContent = error instanceof Error ? error.message : String(error);
+    }
+  });
   const gmaxBox = root.querySelector<HTMLInputElement>("#mega-gmax");
   // On an installed project, checking G-Max Megas makes the button add them.
   gmaxBox?.addEventListener("change", () => {
     const contentStatus = getMegaContentStatus(project);
     if (!megaButton || !contentStatus.installed) return;
     const status = getMegaEvolutionStatus(project);
-    const needed = status.updateAvailable || contentStatus.animationMissing || contentStatus.ringMissing || contentStatus.universalMissing ||
-      (gmaxBox.checked && contentStatus.gmaxForms < GMAX_MEGAS.length);
+    const needed = status.compatible && (!status.installed || status.updateAvailable || contentStatus.animationMissing ||
+      contentStatus.ringMissing || contentStatus.universalMissing || (gmaxBox.checked && contentStatus.gmaxForms < GMAX_MEGAS.length));
     megaButton.disabled = !needed;
     megaButton.textContent = needed ? "Update Mega Evolution" : "Mega Evolution Installed";
   });
   megaButton?.addEventListener("click", async () => {
-    const previousText = megaButton.textContent ?? "Install Mega Evolution";
+    const previousText = megaButton.textContent ?? "Install Mega Pokémon";
+    const runtimeInstallWasDisabled = megaRuntimeButton?.disabled ?? false;
+    if (megaRuntimeButton) megaRuntimeButton.disabled = true;
     try {
       megaButton.disabled = true;
       megaButton.textContent = "Installing...";
@@ -2131,7 +2149,8 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       if (contentStatus.installed) {
         const updated = await install(async (candidate) => {
           const changes: string[] = [];
-          if (getMegaEvolutionStatus(candidate).updateAvailable) changes.push(`${(await stageMegaEvolution(candidate)).dll} updated`);
+          const runtime = getMegaEvolutionStatus(candidate);
+          if (!runtime.installed || runtime.updateAvailable) changes.push(`${(await stageMegaEvolution(candidate)).dll} installed`);
           if (contentStatus.animationMissing) { await stageMegaAnimation(candidate); changes.push("transformation animation added"); }
           if (contentStatus.ringMissing) { await stageMegaRing(candidate); changes.push(`the Mega Ring added (item ${MEGA_RING_ITEM}; the player needs it to Mega Evolve)`); }
           const gmax = Boolean(gmaxBox?.checked) && contentStatus.gmaxForms < GMAX_MEGAS.length;
@@ -2171,6 +2190,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     } catch (error) {
       megaButton.disabled = false;
       megaButton.textContent = previousText;
+      if (megaRuntimeButton) megaRuntimeButton.disabled = runtimeInstallWasDisabled;
       const note = megaNote();
       if (note) note.textContent = error instanceof Error ? error.message : String(error);
     }
@@ -2324,26 +2344,29 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       if (note) note.textContent = error instanceof Error ? error.message : String(error);
     }
   });
+  const megaRouteRows = root.querySelector<HTMLTableSectionElement>("#mega-route-rows");
   root.querySelector<HTMLButtonElement>("#add-mega-route-btn")?.addEventListener("click", () => {
+    if (!megaRouteRows) return;
+    const details = megaRouteRows.closest("details");
+    if (details) details.open = true;
+    megaRouteRows.insertAdjacentHTML("beforeend", renderMegaRouteRow(megaRouteRows.rows.length));
+    megaRouteRows.rows[megaRouteRows.rows.length - 1]?.querySelector("input")?.focus();
+  });
+  megaRouteRows?.addEventListener("click", (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest("[data-remove-mega-route]")) return;
+    const row = event.target.closest<HTMLTableRowElement>("[data-mega-route]");
+    if (!row) return;
+    if (row.hasAttribute("data-new-mega-route")) {
+      row.remove();
+      return;
+    }
     try {
-      // A new row starts as a copy of the last one so its numbers can be adjusted; saving validates it.
-      const routes = readMegaRoutes();
-      const last = routes.at(-1);
-      project.codeInjection!.megaEvolution!.routes = [...routes, last ? { ...last, targetForm: last.targetForm + 1 } : { species: 6, trigger: 1, sourceForm: 0, targetForm: 1 }];
-      renderCodeInjectionEditor(project, root, onDirty);
+      saveMegaConfig(readMegaRoutes().filter((_, index) => index !== row.sectionRowIndex));
     } catch (error) {
       const note = megaNote();
       if (note) note.textContent = error instanceof Error ? error.message : String(error);
     }
   });
-  root.querySelectorAll<HTMLButtonElement>("[data-remove-mega-route]").forEach((button) => button.addEventListener("click", () => {
-    try {
-      saveMegaConfig(readMegaRoutes().filter((_, index) => index !== Number(button.dataset.removeMegaRoute)));
-    } catch (error) {
-      const note = megaNote();
-      if (note) note.textContent = error instanceof Error ? error.message : String(error);
-    }
-  }));
   root.querySelector<HTMLButtonElement>("#save-mega-routes-btn")?.addEventListener("click", () => {
     try {
       saveMegaConfig(readMegaRoutes());
@@ -2888,6 +2911,18 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
 
 function formatShinyOdds(rolls: number): string {
   return `${rolls === 1 ? "" : "≈ "}1 in ${Math.round(1 / wildShinyChance(rolls)).toLocaleString()}`;
+}
+
+function renderMegaRouteRow(index: number, route?: MegaRoute): string {
+  const label = `Route ${index + 1}`;
+  return `<tr data-mega-route${route ? "" : " data-new-mega-route"}>
+    <td><input type="number" min="1" max="65535" value="${route?.species ?? ""}" data-field="species" aria-label="${label} species ID"></td>
+    <td><input type="number" min="1" max="65535" value="${route?.trigger ?? ""}" data-field="trigger" aria-label="${label} trigger ID"></td>
+    <td><input type="checkbox" data-field="moveTrigger" ${route?.moveTrigger ? "checked" : ""} aria-label="${label} is triggered by a move"></td>
+    <td><input type="number" min="0" max="31" value="${route?.sourceForm ?? 0}" data-field="sourceForm" aria-label="${label} source form"></td>
+    <td><input type="number" min="1" max="31" value="${route?.targetForm ?? ""}" data-field="targetForm" aria-label="${label} Mega form"></td>
+    <td><button class="btn -default -remove" type="button" data-remove-mega-route>Remove</button></td>
+  </tr>`;
 }
 
 function renderPwanCompatibilityDetails(project: ProjectState, report: PwanCompatibilityReport): string {
