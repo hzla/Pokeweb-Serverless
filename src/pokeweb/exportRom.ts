@@ -32,7 +32,6 @@ import {
 import { FIVE_BOX_PC_OVERLAY, fiveBoxPmcEnabled } from "./pmcFiveBoxRuntime";
 import { materializeMastersheetRomFile } from "./mastersheetRomFile";
 import { materializePwanAnimations } from "./pwanAnimationModel";
-import { isW2AnimProject, materializeW2AnimAnimations } from "./w2animAnimationModel";
 import { getDirtyStarterOverlayIds } from "./starterModel";
 import { getDirtyPatchOverlayIds } from "./romPatchModel";
 import { getBw2ApFixStatus, planBw2ApFix } from "./bw2ApFixModel";
@@ -106,8 +105,7 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   repairMoveExpansionOverlayLoadSize(project, rom);
   await (await import("./abilityEffectsModel")).refreshExpandedAbilityMoveFlags(project, true);
   repairLegacyBw1PmcBootCalls(project, rom);
-  if (isW2AnimProject(project)) await materializeW2AnimAnimations(project, rom);
-  else await materializePwanAnimations(project, rom);
+  await materializePwanAnimations(project, rom);
   materializeMastersheetRomFile(project, rom);
   pruneRedundantPatchesKeepAddition(project, rom);
   repairPokemonIconPaletteAssignmentPlacement(project);

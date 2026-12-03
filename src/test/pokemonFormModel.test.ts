@@ -14,7 +14,8 @@ import { BW2_MESSAGE_BANKS } from "../pokeweb/constants";
 import { commitTextBank, getTextBank, parseTextEntryId } from "../pokeweb/textModel";
 import { getPokemonIconPaletteAssignment, repairPokemonIconPaletteAssignmentPlacement, resolvePokemonIconAddress, resolvePokemonSpriteId, setPokemonIconPaletteAssignment } from "../pokeweb/pokemonSpriteModel";
 import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
-import { decodeRecord, type NarcStore, type ProjectState } from "../pokeweb/projectStore";
+import { materializePwanAnimations } from "../pokeweb/pwanAnimationModel";
+import { decodeRecord, type NarcStore, type ProjectState, type PwanAnimationOverride } from "../pokeweb/projectStore";
 import { decodeGen5TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
 
 const SPINDA_ID = 327;
@@ -191,6 +192,65 @@ describe("pokemonFormModel", () => {
     expect(readU32(project.arm9, BW2_ICON_PALETTE_POINTER_OFFSET)).toBe(paletteTablePointer);
     expect(readU32(project.arm9, BW2_HEAP_START_POINTER_OFFSET)).toBe(heapStartPointer);
     expect(project.arm9).toHaveLength(relocatedArm9Length);
+  });
+
+  it("clears Mega and animation references when a form is deleted and repairs stale overrides during export", async () => {
+    const project = makeRetailBw2Project();
+    seedBaseGraphics(project, 20);
+    const removed = addPokemonForm(project, SPINDA_ID);
+    const kept = addPokemonForm(project, 20);
+    const override = (speciesId: number, assetIndex: number): PwanAnimationOverride => ({
+      speciesId, formIndex: 1, assetIndex, nativePaletteSource: "back", carrierTemplate: "w2u-gen6-placeholder",
+    });
+    const stale = override(SPINDA_ID, removed.spriteId);
+    const current = override(20, kept.spriteId);
+    const backup = { [removed.spriteId]: [Uint8Array.of(1)], [kept.spriteId]: [Uint8Array.of(2)] };
+    project.pwanAnimations = { overrides: [stale, current], dirty: false, nativeCarrierBackups: { ...backup } };
+    const routes = [
+      { species: SPINDA_ID, sourceForm: 0, targetForm: 1, trigger: 234 },
+      { species: 20, sourceForm: 0, targetForm: 1, trigger: 234 },
+    ];
+    project.codeInjection = { megaEvolution: {
+      version: 4, routes, messages: { reacting: 0, evolved: 0, wish: 0 }, animationMove: 0, revealFrame: 0, autoFoes: false,
+      content: { version: 1, forms: [
+        { key: "SPINDA", name: "Mega Spinda", species: SPINDA_ID, form: 1 },
+        { key: "RATICATE", name: "Mega Raticate", species: 20, form: 1 },
+      ], stones: [] },
+    } };
+
+    deletePokemonForm(project, removed.personalId);
+
+    expect(project.pwanAnimations).toMatchObject({ overrides: [current], dirty: true, nativeCarrierBackups: { [kept.spriteId]: backup[kept.spriteId] } });
+    expect(project.pwanAnimations.nativeCarrierBackups).not.toHaveProperty(String(removed.spriteId));
+    expect(project.codeInjection.megaEvolution?.routes).toEqual([routes[1]]);
+    expect(project.codeInjection.megaEvolution?.content?.forms.map(({ key }) => key)).toEqual(["RATICATE"]);
+
+    // Older projects can have a stale override even when animation edits are clean.
+    project.pwanAnimations = { overrides: [stale, current], dirty: false, nativeCarrierBackups: { ...backup } };
+    await materializePwanAnimations(project);
+
+    expect(project.pwanAnimations.overrides).toEqual([current]);
+    expect(project.pwanAnimations.nativeCarrierBackups).not.toHaveProperty(String(removed.spriteId));
+    expect(project.narcs.pokemon_sprites!.rawFiles[removed.spriteId * 20 + 9]).toHaveLength(0);
+  });
+
+  it("hides blank, unowned personal slots in the Pokémon list while retaining their archive IDs", () => {
+    const project = makeRetailBw2Project();
+    const active = addPokemonForm(project, SPINDA_ID);
+    const personal = project.narcs.personal!;
+    const size = personal.rawFiles[active.personalId].length;
+    personal.rawFiles.push(new Uint8Array(size), new Uint8Array(size), packRecord(project.formats.personal!, { base_hp: 42 }));
+    personal.fileCount = personal.rawFiles.length;
+    const blank = active.personalId + 1;
+    project.texts.banks.pokedex![blank] = "";
+    project.texts.banks.pokedex![blank + 1] = "Named record";
+
+    const ids = pokemonPersonalDisplayIds(project);
+    expect(ids).toContain(active.personalId);
+    expect(ids).not.toContain(blank);
+    expect(ids).toContain(blank + 1);
+    expect(ids).toContain(blank + 2);
+    expect(personal.rawFiles[blank]).toHaveLength(size);
   });
 
   it("deletes several forms in reverse order without leaving an orphan personal record", () => {
