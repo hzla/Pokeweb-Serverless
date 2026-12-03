@@ -5,6 +5,7 @@ import {getPmcMemoryEstimate} from "../pokeweb/pmcMemoryModel";
 import { typeIconBorderHex, typeIconPreview, DEFAULT_TYPE_ICON_BORDER, DEFAULT_BW1_TYPE_ICON_BORDER } from "../pokeweb/typeIconAppearance";
 import { getTrainerFieldConditionsStatus } from "../pokeweb/trainerFieldConditionsModel";
 import { frostbiteSnowStatus, installFrostbiteSnowPatch } from "../pokeweb/frostbiteSnowModel";
+import { configureCriticalHits, getCriticalHitPatchStatus } from "../pokeweb/criticalHitModel";
 import { attachTrainerFieldInstaller, renderTrainerFieldInstaller } from "./trainerFieldConditions";
 import { getDebugSaveFlagStatus, installDebugSaveFlag, parseDebugSaveFlag, uninstallDebugSaveFlag } from "../pokeweb/debugSaveFlagModel";
 import { renderInlineStatus as renderStatusBadge } from "./inlineStatus";
@@ -322,6 +323,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       </div></section>`;
   };
   const trainerFieldStatus = getTrainerFieldConditionsStatus(project);
+  const criticalHits = getCriticalHitPatchStatus(project);
   const frostbiteSnowCards = (["frostbite", "snow", "modern_status"] as const).map(id => {
     const state = frostbiteSnowStatus(project, id);
     const name = id === "snow" ? "Snow" : id === "frostbite" ? "Frostbite" : "Modern Status Effects";
@@ -1347,6 +1349,24 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
         </section>` : ""}
         </section>
         <section class="code-injection-tab-panel" id="code-injection-panel-add-ons" role="tabpanel" aria-labelledby="code-injection-tab-add-ons" tabindex="0" ${activeTab === "add-ons" ? "" : "hidden"}>
+        <section class="code-injection-panel" ${patchVisibility(criticalHits.state !== "unsupported")}>
+          <div class="code-injection-panel__header"><h2>Critical Hits</h2>
+            ${renderInlineStatus(criticalHits.state === "installed" ? "Installed" : criticalHits.state === "ready" ? "Ready" : criticalHits.state === "unsupported" ? "Unsupported" : "Incompatible", { className: "code-injection-status" })}
+          </div>
+          ${renderSupportedRoms(US_GEN5_REV0)}
+          ${"settings" in criticalHits ? `
+            <form class="code-injection-settings" id="critical-hits-form">
+              <label><span>Critical damage multiplier</span>
+                <input name="multiplier" type="number" min="0.01" max="10" step="0.01" value="${criticalHits.settings.multiplier}" required>
+              </label>
+              ${criticalHits.settings.denominators.map((rate, stage) => `
+                <label><span>${stage ? `Stage ${stage === 4 ? "4+" : stage}` : "Stage 0 (base)"} · 1 in</span>
+                  <input name="rate" type="number" min="1" max="255" step="1" value="${rate}" required>
+                </label>`).join("")}
+              <button class="btn -primary" type="submit">Apply Critical Hit Settings</button>
+              <div class="code-injection-note" role="status"></div>
+            </form>` : `<p>${escapeHtml(criticalHits.message)}</p>`}
+        </section>
         <section class="code-injection-panel" ${patchVisibility(pwtSixPokemonStatus !== "unsupported")}>
           <div class="code-injection-panel__header">
             <div>
@@ -1509,6 +1529,26 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     });
   };
   applyPatchVisibility(showUnsupported);
+  root.querySelector<HTMLFormElement>("#critical-hits-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    const values = new FormData(form);
+    const button = form.querySelector<HTMLButtonElement>("button")!;
+    const note = form.querySelector<HTMLElement>("[role=status]")!;
+    button.disabled = true;
+    try {
+      if (await configureCriticalHits(project, { multiplier: Number(values.get("multiplier")), denominators: values.getAll("rate").map(Number) })) {
+        onDirty();
+        renderCodeInjectionEditor(project, root, onDirty);
+      } else {
+        note.textContent = "Settings are already applied.";
+        button.disabled = false;
+      }
+    } catch (error) {
+      note.textContent = error instanceof Error ? error.message : String(error);
+      button.disabled = false;
+    }
+  });
   root.querySelectorAll<HTMLButtonElement>("[data-install-battle-climate]").forEach(button => {
     button.addEventListener("click", async () => {
       const id = button.dataset.installBattleClimate;

@@ -4,7 +4,7 @@ import { NintendoDSRom } from "../nds/rom";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { pmcOverlayReservationForVersion } from "./pmcModel";
 import { ICON_PALETTE_RELOCATION_HEADER_SIZE, ICON_PALETTE_RELOCATION_MAGIC, readRelocatedIconPalette,
-  WHITE_2_ICON_PALETTE_POINTER_OFFSET } from "./pokemonIconPaletteRuntime";
+  BLACK_2_ICON_PALETTE_POINTER_OFFSET, WHITE_2_ICON_PALETTE_POINTER_OFFSET } from "./pokemonIconPaletteRuntime";
 import { decodeRecord, markDirty, type ProjectState } from "./projectStore";
 import { pokemonFormLabel } from "./pokemonFormLabels";
 import { findPokemonPersonalFormOwner, pokemonSpeciesLabel } from "./pokemonLabels";
@@ -1468,7 +1468,7 @@ function iconPaletteAssignmentConfig(project: ProjectState): IconPaletteAssignme
   if (project.session.baseRom === "BW2") {
     return whiteVersion
       ? { offset: 0x8c578, pointerOffset: WHITE_2_ICON_PALETTE_POINTER_OFFSET, heapStartOffset: 0x7741c, capacity: 756, shiftAfter: 680 }
-      : { offset: 0x8c54c, pointerOffset: 0x1d0bc, heapStartOffset: 0x773f0, capacity: 756, shiftAfter: 680 };
+      : { offset: 0x8c54c, pointerOffset: BLACK_2_ICON_PALETTE_POINTER_OFFSET, heapStartOffset: 0x773f0, capacity: 756, shiftAfter: 680 };
   }
   if (project.session.baseRom === "BW") {
     return whiteVersion
