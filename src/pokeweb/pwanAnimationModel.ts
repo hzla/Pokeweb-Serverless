@@ -15,7 +15,7 @@ import {
   removeStagedCodeInjectionDll,
   stageCodeInjectionDll,
 } from "./pmcModel";
-import { findPokemonPersonalFormOwner } from "./pokemonLabels";
+import { findPokemonPersonalFormOwner, isRemovedPokemonForm } from "./pokemonLabels";
 import { resolvePokemonSpriteId } from "./pokemonSpriteModel";
 import type { ProjectState, PwanAnimationOverride, PwanAnimationState, PwanOverrideSide, PwanPaletteSource, TrainerPwanAnimationOverride } from "./projectStore";
 import { markDirty } from "./projectStore";
@@ -531,6 +531,25 @@ export function removePwanOverride(project: ProjectState, speciesId: number): vo
   });
 }
 
+export function discardPwanFormOverride(project: ProjectState, speciesId: number, formIndex: number): void {
+  discardPwanOverrides(project, (override) => override.speciesId === speciesId && (override.formIndex ?? 0) === formIndex);
+}
+
+function discardPwanOverrides(project: ProjectState, matches: (override: PwanAnimationOverride) => boolean): void {
+  const state = project.pwanAnimations;
+  if (!state?.overrides.length) return;
+  const kept = state.overrides.filter((override) => !matches(override));
+  if (kept.length === state.overrides.length) return;
+  const keptAssets = new Set(kept.map(pwanAssetIndex));
+  for (const override of state.overrides) {
+    if (!keptAssets.has(pwanAssetIndex(override))) delete state.nativeCarrierBackups?.[pwanAssetIndex(override)];
+  }
+  // The form's native graphics are being deleted or were already deleted.
+  // Restoring a carrier backup here could repopulate a deleted sprite slot.
+  state.overrides = kept;
+  state.dirty = true;
+}
+
 export function removePwanOverrideSide(project: ProjectState, speciesId: number, side: PwanSide, formIndex = 0): void {
   const state = ensurePwanAnimationState(project);
   const index = findPwanOverrideIndex(state, speciesId, formIndex);
@@ -617,6 +636,8 @@ export function setPwanOverrideSideOffset(
 }
 
 export async function materializePwanAnimations(project: ProjectState, rom?: NintendoDSRom): Promise<void> {
+  // Recover projects saved by versions that removed the form without removing its animation.
+  discardPwanOverrides(project, (override) => isRemovedPokemonForm(project, override.speciesId, override.formIndex ?? 0));
   if (isW2AnimProject(project)) {
     rom ??= project.originalRomBytes ? new NintendoDSRom(project.originalRomBytes, { fileData: "view" }) : undefined;
     if (!rom) throw new Error("Reload the w2anim ROM before exporting animations");

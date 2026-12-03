@@ -2,7 +2,7 @@ import { cascadeWhitePersonalName } from "./cascadeWhiteModel";
 import { pokemonFormSpeciesLabel } from "./pokemonFormLabels";
 import { getPokemonCount, getPokemonPersonalIds, isPokemonPersonalRecord, isPokemonReferenceId } from "./pokemonModel";
 import { decodeRecord, type NarcStore, type ProjectState } from "./projectStore";
-import { isAbsentExpansionSlot } from "./speciesExpansionIds";
+import { firstAppendedFormRecord, isAbsentExpansionSlot } from "./speciesExpansionIds";
 import type { FieldSpec } from "./formats";
 
 const FIRST_GEN5_FORM_PERSONAL_ID = 650;
@@ -60,10 +60,15 @@ export function pokemonPersonalDisplayIds(project: ProjectState): number[] {
   const idSet = new Set(ids);
   const formsByOwner = new Map<number, Array<{ id: number; formIndex: number }>>();
   const baseIds: number[] = [];
+  const firstAppended = project.session.baseRom === "BW" || project.session.baseRom === "BW2"
+    ? firstAppendedFormRecord(project) : Infinity;
 
   for (const id of ids) {
     const owner = findPokemonPersonalFormOwner(project, id);
     if (!owner || !idSet.has(owner.speciesId)) {
+      // Some edited ROMs keep zero-filled personal records to preserve appended form IDs.
+      if (id >= firstAppended && !project.texts.banks.pokedex?.[id]?.trim() &&
+          project.narcs.personal?.rawFiles[id]?.every((byte) => byte === 0)) continue;
       baseIds.push(id);
       continue;
     }
@@ -100,6 +105,13 @@ export function findPokemonBaseSpeciesId(project: ProjectState, inputValue: stri
     `${pokemonSpeciesLabel(project, speciesId)} is an alternate-form personal record. ` +
       `Use ${pokemonSpeciesLabel(project, owner.speciesId)} as the species and set Form to ${owner.formIndex}.`,
   );
+}
+
+/** Missing personal data is inconclusive, but a loaded species can rule out a removed alternate form. */
+export function isRemovedPokemonForm(project: ProjectState, speciesId: number, formIndex: number): boolean {
+  if (formIndex <= 0 || !isPokemonPersonalRecord(project, speciesId)) return false;
+  const count = decodeRecord(project, "personal", speciesId).raw?.num_forms;
+  return count !== undefined && formIndex >= Math.max(1, Number(count));
 }
 
 export function findPokemonPersonalFormOwner(project: ProjectState, speciesId: number): PokemonPersonalFormOwner | undefined {

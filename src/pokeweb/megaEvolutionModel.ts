@@ -2,7 +2,7 @@ import manifest from "../assets/codeinjection/megaEvolutionManifest.json";
 import { recordGenericChange } from "./actionChangelog";
 import { canOpenMapStudio } from "./mapStudioAccess";
 import { canRemoveStagedCodeInjectionDll, detectBlack2UpgradeDlls, detectWhite2UpgradeDlls, listCodeInjectionDlls, removeStagedCodeInjectionDll, stageCodeInjectionDll } from "./pmcModel";
-import { pokemonSpeciesLabel } from "./pokemonLabels";
+import { isRemovedPokemonForm, pokemonSpeciesLabel } from "./pokemonLabels";
 import { decodeRecord, type ProjectState } from "./projectStore";
 import { parseRpm } from "./rpm";
 
@@ -270,6 +270,15 @@ function routeClass(project: ProjectState, route: MegaRoute): number | undefined
   }
 }
 
+/** Drops references to alternate forms removed in the project, including older deletions. */
+export function pruneRemovedMegaForms(project: ProjectState): void {
+  const config = project.codeInjection?.megaEvolution;
+  if (!config) return;
+  config.routes = config.routes.filter((route) =>
+    !isRemovedPokemonForm(project, route.species, route.sourceForm) && !isRemovedPokemonForm(project, route.species, route.targetForm));
+  if (config.content) config.content.forms = config.content.forms.filter((form) => !isRemovedPokemonForm(project, form.species, form.form));
+}
+
 /** Writes the project's routes into the staged DLL; called on install, on edits and before every export. */
 export function materializeMegaEvolutionTable(project: ProjectState): void {
   const version = megaEvolutionVersion(project);
@@ -277,6 +286,7 @@ export function materializeMegaEvolutionTable(project: ProjectState): void {
   const path = version && stagedPath(project, version);
   const additions = project.fileSystem?.additions;
   if (!version || !config || !path || !additions) return;
+  pruneRemovedMegaForms(project);
   if (config.universalStones && project.narcs.personal) {
     for (const route of config.routes) route.megaClass = routeClass(project, route) ?? route.megaClass;
   }

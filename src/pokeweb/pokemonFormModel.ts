@@ -1,6 +1,7 @@
 import { firstAppendedFormRecord } from "./speciesExpansionIds";
 import { recordGenericChange } from "./actionChangelog";
 import { BW2_MESSAGE_BANKS, BW_MESSAGE_BANKS, isGen4Project, type NarcName } from "./constants";
+import { pruneRemovedMegaForms } from "./megaEvolutionModel";
 import { findPokemonPersonalFormOwner, pokemonSpeciesLabel } from "./pokemonLabels";
 import {
   evolutionSlotCount,
@@ -17,6 +18,7 @@ import {
   resolvePokemonSpriteId,
   setPokemonIconPaletteAssignment,
 } from "./pokemonSpriteModel";
+import { discardPwanFormOverride } from "./pwanAnimationModel";
 import { materializeProjectEdits } from "./projectMaterialize";
 import { decodeRecord, markDirty, type NarcStore, type ProjectState } from "./projectStore";
 import { addTextEntries, commitTextBank, deleteLastTextEntries, getTextBank, parseTextEntryId } from "./textModel";
@@ -193,6 +195,8 @@ export function deletePokemonForm(project: ProjectState, requestedPersonalId: nu
   removeFormFiles(project, learnsets, "learnsets", availability.personalId, 1);
   removeFormFiles(project, personal, "personal", availability.personalId, 1);
   removePokemonFormName(project, availability.pokemonNameBankId, availability.personalId);
+  discardPwanFormOverride(project, availability.speciesId, availability.formIndex);
+  pruneRemovedMegaForms(project);
 
   const subject = pokemonSpeciesLabel(project, availability.speciesId);
   recordGenericChange(
