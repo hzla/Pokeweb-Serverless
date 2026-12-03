@@ -4,7 +4,8 @@ import {
   type MegaEditorRoute, type MegaEditorState,
 } from "../pokeweb/megaEditorModel";
 import { getMegaContentStatus, installMegaContent, stageCustomMegaStone } from "../pokeweb/megaContentModel";
-import type { MegaRoute } from "../pokeweb/megaEvolutionModel";
+import { getMegaEvolutionStatus, stageMegaEvolution, type MegaRoute } from "../pokeweb/megaEvolutionModel";
+import { isItemExpansionInstalled } from "../pokeweb/itemExpansionModel";
 import { addPokemonForm } from "../pokeweb/pokemonFormModel";
 import { pokemonSpeciesLabel } from "../pokeweb/pokemonLabels";
 import type { ProjectState } from "../pokeweb/projectStore";
@@ -42,11 +43,12 @@ function renderMegaSectionBody(project: ProjectState, personalId: number, state:
   const head = `<div class="pd-mega-head"><h3>Mega Evolution</h3></div>`;
   const statusLine = `<p class="pd-note pd-mega-status" data-mega-status aria-live="polite">${escapeHtml(statusText)}</p>`;
   if (!state.installed) {
-    const install = getMegaContentStatus(project);
+    const content = getMegaContentStatus(project);
+    const runtime = getMegaEvolutionStatus(project);
     return `${head}
-      <p class="pd-note">Mega Evolution isn't installed in this project. Installing adds the runtime, Item Expansion, Move Expansion and the 71 Mega Pokémon with their Mega Stones; custom Megas can then be added here.</p>
       <div class="pd-mega-actions">
-        <button class="btn sm -primary" type="button" data-mega-install ${install.ready ? "" : "disabled"}${install.ready || !install.message ? "" : ` title="${escapeHtml(install.message)}"`}>Install Mega Evolution</button>
+        ${content.installed ? "" : `<button class="btn sm -primary" type="button" data-mega-install ${content.ready ? "" : `disabled title="${escapeHtml(content.message)}"`}>Install Mega Pokémon</button>`}
+        <button class="btn sm" type="button" data-mega-install-runtime ${runtime.compatible ? "" : `disabled title="${escapeHtml(runtime.message)}"`}>${content.installed ? "Reinstall Mega Runtime" : "Install Runtime Only"}</button>
       </div>
       ${statusLine}`;
   }
@@ -74,7 +76,7 @@ function renderMegaSectionBody(project: ProjectState, personalId: number, state:
       ${state.capacityLeft > 0 ? renderDraft(targets, draftTarget) : `<p class="pd-note">The route table is full (192 Mega Evolutions).</p>`}
     </div>
     <div class="pd-mega-actions">
-      <button class="btn sm" type="button" data-mega-new-stone>New Mega Stone…</button>
+      <button class="btn sm" type="button" data-mega-new-stone ${isItemExpansionInstalled(project) ? "" : 'disabled title="Install Item Expansion to create a Mega Stone."'}>New Mega Stone…</button>
     </div>
     ${statusLine}
     <datalist id="mega-item-names">${megaTriggerNames(items).map((item) => `<option value="${escapeHtml(item.name)}"></option>`).join("")}</datalist>
@@ -254,12 +256,16 @@ export function attachPokemonMegaSection(container: HTMLElement, project: Projec
       return;
     }
 
-    if (button.matches("[data-mega-install]")) {
-      button.disabled = true;
+    if (button.matches("[data-mega-install], [data-mega-install-runtime]")) {
+      section.querySelectorAll<HTMLButtonElement>("[data-mega-install], [data-mega-install-runtime]").forEach((action) => { action.disabled = true; });
       button.textContent = "Installing…";
-      void installMegaContent(project, (stage) => installCodeInjectionPatch(project, stage)).then((report) => {
+      const install = button.hasAttribute("data-mega-install-runtime")
+        ? installCodeInjectionPatch(project, stageMegaEvolution).then(() => "Mega runtime ready. Choose a held item and a Mega form.")
+        : installMegaContent(project, (stage) => installCodeInjectionPatch(project, stage))
+          .then((report) => `Installed ${report.forms.length} Mega Pokémon and their Mega Stones.`);
+      void install.then((text) => {
         options.onDirty?.();
-        statusMessages.set(project, { personalId: personalIdOf(section), text: `Mega Evolution installed: ${report.forms.length} Mega Pokémon and their Mega Stones.` });
+        statusMessages.set(project, { personalId: personalIdOf(section), text });
         options.rerender(personalIdOf(section));
       }).catch((error) => fail(section, error));
       return;

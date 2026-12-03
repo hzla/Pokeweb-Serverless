@@ -140,10 +140,17 @@ source, aletheia's `BTL_CLIENT_StepSelectMove` → `BTLV_CORE_PollTargetMenu` ca
 does not start a double battle trainer, so only their singles are checked in desmond. Not yet verified: rotation
 battles (a rotation on the same turn moves the fight into a new action word), hardware.
 
+## Installing the runtime
+
+**Install Runtime Only** installs the Mega Evolution DLL and PMC when needed. It starts with an empty route table
+and uses the game's native form-change animation. The player can Mega Evolve without a Mega Ring. In the
+Pokémon editor, open **Evolutions → Mega Evolution** on the source Pokémon and select a held item and a target form.
+You can use an existing item or install Item Expansion separately to create a new Mega Stone.
+
 ## Mega Pokémon (content package)
 
-`src/pokeweb/megaContentModel.ts`, installed by the card's one **Install Mega Evolution** button, which also installs
-Move Expansion, Item Expansion, the PWAN runtime and this runtime when missing. From `src/assets/data/megaContent.json` + `src/assets/mega/megaContent.zip`
+**Install Mega Pokémon** adds the preset forms, items and routes through `src/pokeweb/megaContentModel.ts`. It
+installs Fairy Type Support, Move Expansion, Item Expansion, the PWAN runtime and the Mega runtime when needed. From `src/assets/data/megaContent.json` + `src/assets/mega/megaContent.zip`
 (built by `content/build_content.py` from pokebw2's `res/w2u` data and White2Upgrade's item
 icons and animation):
 

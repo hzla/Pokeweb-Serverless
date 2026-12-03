@@ -699,6 +699,36 @@ describe("code-injection patch categories", () => {
     for (const host of ["", "hzla.github.io", "localhost.example"]) expect(megaEvolutionModel.canUseMegaEvolutionInstaller(host)).toBe(false);
   });
 
+  it("installs the Mega runtime with an empty route table and leaves the full package available", async () => {
+    vi.spyOn(megaEvolutionModel, "canUseMegaEvolutionInstaller").mockReturnValue(true);
+    const project = makeProject("W2", true);
+    const dll = Uint8Array.from(readFileSync(new URL("../assets/codeinjection/PokewebMegaW2.dll", import.meta.url)));
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      expect(String(url)).toMatch(/\/PokewebMegaW2\.dll$/u);
+      return new Response(dll);
+    });
+    let click = async () => {};
+    const runtimeButton = { disabled: false, textContent: "Install Runtime Only", addEventListener: (_event: string, callback: typeof click) => { click = callback; } };
+    const root = { innerHTML: "", querySelectorAll: () => [],
+      querySelector: (selector: string) => selector === "#install-mega-runtime-btn" ? runtimeButton : null };
+    const dirty = vi.fn();
+
+    renderCodeInjectionEditor(project, root as unknown as HTMLElement, dirty);
+    expect(root.innerHTML).toContain("Install Runtime Only");
+    expect(root.innerHTML).toContain("Install Mega Pokémon");
+    await click();
+
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(dirty).toHaveBeenCalledOnce();
+    expect(project.codeInjection?.megaEvolution).toMatchObject({ routes: [], animationMove: 0 });
+    expect(project.codeInjection?.megaEvolution?.content).toBeUndefined();
+    expect(project.codeInjection?.megaEvolution?.ringItem ?? 0).toBe(0);
+    expect(Object.keys(project.fileSystem?.additions ?? {})).toEqual(["patches/PokewebMegaW2.dll"]);
+    expect(root.innerHTML).toContain("Routes (0) and messages");
+    expect(root.innerHTML).not.toMatch(/id="add-mega-route-btn"[^>]*disabled/u);
+    expect(root.innerHTML).toContain("Install Mega Pokémon");
+  });
+
   it("shows Species Expansion only when Pokeweb runs locally, on its own gate", () => {
     vi.spyOn(megaEvolutionModel, "canUseMegaEvolutionInstaller").mockReturnValue(true);
     vi.spyOn(speciesExpansionModel, "canUseSpeciesExpansionInstaller").mockReturnValue(false);
