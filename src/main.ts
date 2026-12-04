@@ -67,6 +67,7 @@ import "./styles/titleScreen.css";
 import "./styles/inlineStatus.css";
 
 import { isGen4Project, isGen5Project, type BaseVersion, type NarcName } from "./pokeweb/constants";
+import { readAscii } from "./nds/binary";
 import { NARC } from "./nds/narc";
 import { NintendoDSRom } from "./nds/rom";
 import { ensureActionChangelog, renderActionChangelogText, resetActionChangelog } from "./pokeweb/actionChangelog";
@@ -76,7 +77,7 @@ import { showExportFailureDialog } from "./ui/exportFailureDialog";
 import { projectEditSession } from "./pokeweb/editSession";
 import { parseHeaders } from "./pokeweb/headerModel";
 import { installIntegrationConsoleApi } from "./pokeweb/integrationConsole";
-import { canUseLocalRomBridge, readDevRomFile, readLocalRomFile, readStoredLocalRomPath, rememberLocalRomPath } from "./pokeweb/localRomBridge";
+import { canUseLocalRomBridge, openDevRomFile, openLocalRomFile, readStoredLocalRomPath, rememberLocalRomPath } from "./pokeweb/localRomBridge";
 import { prepareBw2ScriptOverlayContext } from "./pokeweb/bw2ScriptOverlayContext";
 import { loadProjectFromRomBytes, loadProjectFromRomFile } from "./pokeweb/loader";
 import { moveEffectHandlerOverlayId } from "./pokeweb/moveEffectHandlerModel";
@@ -95,7 +96,8 @@ import { renderOverworldWeatherEditor, stopOverworldWeatherEditorPreview } from 
 import { renderOverworldWeatherGraphicsEditor, stopOverworldWeatherGraphicsEditor } from "./ui/overworldWeatherGraphicsEditor";
 import { renderEncounterEditor, selectEncounterArea } from "./ui/encounterEditor";
 import { renderMoveEditor } from "./ui/moveItemEditor";
-import { renderMoveAnimationPage } from "./ui/moveAnimationEditorPage";
+import { listedMegaEvolutionDll } from "./pokeweb/megaEvolutionModel";
+import { renderMegaAnimationPage, renderMoveAnimationPage } from "./ui/moveAnimationEditorPage";
 import { renderItemEditor } from "./ui/itemEditor";
 import { renderMoveEffectHandlerEditor } from "./ui/moveEffectHandlerEditor";
 import { renderMoveBackgroundEditor } from "./ui/moveBackgroundEditor";
@@ -136,6 +138,7 @@ import {
 import { bytesBlob, downloadBlob, escapeHtml } from "./ui/dom";
 import { DISCORD_INVITE_URL, NARC_LABELS, renderHome, type UploadSource } from "./ui/homeEditor";
 import { showRomLoadProgressOverlay, waitForNextPaint } from "./ui/romLoadProgress";
+import { readRomFileGameCode, rejectBoundlessBlackRom } from "./ui/romImportGuard";
 import { homeTabFromHash, homeTabOrDefault, homeTabUrl, type HomeTab } from "./ui/homeTabs";
 // Loaded last so the shared Unova controls win over every legacy stylesheet.
 import "./styles/unova.css";
@@ -177,6 +180,7 @@ type AppRoute =
   | "encounters"
   | "moves"
   | "moveAnimation"
+  | "megaAnimation"
   | "items"
   | "abilities"
   | "tms"
@@ -289,6 +293,7 @@ const APP_ROUTES: AppRoute[] = [
   "encounters",
   "moves",
   "moveAnimation",
+  "megaAnimation",
   "items",
   "abilities",
   "tms",
@@ -354,6 +359,7 @@ const EDITOR_REQUIREMENTS: Record<
   encounters: ["encounters", "personal"],
   moves: ["moves"],
   moveAnimation: ["moves"],
+  megaAnimation: [],
   items: ["items"],
   abilities: ["personal", "message_texts"],
   tms: ["moves"],
@@ -514,10 +520,9 @@ function installQuickLaunchHotkey(): void {
 export async function startEditor(): Promise<void> {
   activateEditor();
   if (CODEX_DEV_MODE) {
-    renderCodexDevBootStatus("Loading clean development ROM...");
     try {
       project = await loadCodexDevProject((message) => renderCodexDevBootStatus(message));
-      hasExportBase = true;
+      hasExportBase = Boolean(project);
     } catch (error) {
       renderCodexDevBootError(error);
       return;
@@ -564,9 +569,11 @@ export async function startEditor(): Promise<void> {
   renderApp();
 }
 
-async function loadCodexDevProject(onProgress: (message: string) => void): Promise<ProjectState> {
+async function loadCodexDevProject(onProgress: (message: string) => void): Promise<ProjectState | undefined> {
+  const source = await openDevRomFile();
+  if (rejectBoundlessBlackRom(source.gameCode, source.cancel)) return undefined;
   onProgress("Reading configured development ROM");
-  const localRom = await readDevRomFile();
+  const localRom = await source.read();
   const loadedProject = await loadProjectFromRomBytes(localRom.bytes, localRom.fileName, {}, onProgress);
   rememberLocalRomPath(localRom.path);
   hydrateProject(loadedProject);
@@ -603,9 +610,10 @@ function renderCodexDevBootError(error: unknown): void {
 
 async function restoreProjectFromCachedRom(): Promise<ProjectState | undefined> {
   try {
-    const bytes = await loadActiveRomBytes();
-    if (!bytes) return undefined;
     const metadata = await loadActiveRomMetadata();
+    if (metadata?.idCode && rejectBoundlessBlackRom(metadata.idCode)) return undefined;
+    const bytes = await loadActiveRomBytes();
+    if (!bytes || rejectBoundlessBlackRom(readAscii(bytes, 12, 4))) return undefined;
     const restored = await loadProjectFromRomBytes(bytes, metadata?.fileName ?? "cached-rom.nds", {
       fairy: metadata?.fairy,
       selectedNarcs: metadata?.selectedNarcs as NarcName[] | undefined,
@@ -1225,6 +1233,17 @@ function renderApp(): void {
     return;
   }
 
+  if (route === "megaAnimation") {
+    void renderMegaAnimationPage(project, content, {
+      onDirty: () => {
+        dirty = true;
+        scheduleSave(project!);
+        renderDirtyIndicator();
+      },
+    });
+    return;
+  }
+
   if (route === "abilities") {
     const currentProject = project;
     content.textContent = "Loading Abilities…";
@@ -1718,7 +1737,7 @@ function renderItemsMenu(): string {
 
 function renderMovesMenu(): string {
   const compatibilityOnly = project?.session.romProfile === "boundlessBlack";
-  const active = route === "moves" || route === "moveAnimation" || route === "tms"
+  const active = route === "moves" || route === "moveAnimation" || route === "megaAnimation" || route === "tms"
     || route === "tutorMoves" || route === "moveEffectHandlers" || route === "moveBackgrounds";
   return `
     <div class="header-more ${active ? "-active" : ""}">
@@ -1726,6 +1745,7 @@ function renderMovesMenu(): string {
       <div class="header-more-menu">
         ${navItem("moves", "Move data")}
         ${navItem("moveAnimation", "Animations")}
+        ${project && listedMegaEvolutionDll(project) ? navItem("megaAnimation", "Mega Animation") : ""}
         ${navItem("tms", compatibilityOnly ? "TM/HM compatibility" : "TMs")}
         ${navItem("tutorMoves", compatibilityOnly ? "Tutor compatibility" : "Tutors")}
         ${navItem("moveEffectHandlers", "Effect handlers")}
@@ -1847,32 +1867,47 @@ async function handleNewProjectClick(): Promise<void> {
 }
 
 async function refreshRomFromLocalPath(button: HTMLButtonElement): Promise<void> {
-  if (!project) return;
+  const previousProject = project;
+  if (!previousProject) return;
   const romPath = readStoredLocalRomPath();
   if (!romPath) {
     window.alert("No local ROM path is saved yet.\n\nUse Open Local ROM from the upload screen once, then Refresh ROM can reload that file after rebuilds.");
     return;
   }
-  if (hasAnyRomChanges(project)) {
+  let source;
+  try {
+    source = await openLocalRomFile(romPath);
+  } catch (error) {
+    showRomLoadProgressOverlay(romPath.split(/[\\/]/u).pop() ?? "local ROM").setError(errorMessage(error));
+    return;
+  }
+  if (rejectBoundlessBlackRom(source.gameCode, source.cancel)) return;
+  if (project !== previousProject) {
+    source.cancel();
+    return;
+  }
+  if (hasAnyRomChanges(previousProject)) {
     const confirmed = window.confirm(
       "Refresh ROM from disk?\n\nThis reloads the current ROM file and discards unsynced browser edits. Sync or export anything you need before continuing.",
     );
-    if (!confirmed) return;
+    if (!confirmed) {
+      source.cancel();
+      return;
+    }
   }
 
   const previousState = currentHistoryState();
   const previousText = button.textContent ?? "Refresh ROM";
-  const previousProject = project;
   const selectedNarcs = loadedNarcNames(previousProject);
   const fairy = previousProject.session.fairy;
   button.disabled = true;
   button.textContent = "Refreshing...";
-  const progressOverlay = showRomLoadProgressOverlay(romPath.split(/[\\/]/u).pop() ?? "local ROM");
+  const progressOverlay = showRomLoadProgressOverlay(source.fileName);
   const updateProgress = (message: string) => progressOverlay.setStage(message);
   try {
     await finishActiveProjectSaves();
     updateProgress("Reading ROM file");
-    const localRom = await readLocalRomFile(romPath);
+    const localRom = await source.read();
     await waitForNextPaint();
     project = await loadProjectFromRomBytes(localRom.bytes, localRom.fileName, { fairy, selectedNarcs }, updateProgress);
     rememberLocalRomPath(localRom.path);
@@ -1888,6 +1923,7 @@ async function refreshRomFromLocalPath(button: HTMLButtonElement): Promise<void>
     applyRouteState({ ...previousState, route: nextRoute }, { replace: true });
     progressOverlay.close();
   } catch (error) {
+    source.cancel();
     progressOverlay.setError(errorMessage(error));
   } finally {
     button.disabled = false;
@@ -2360,8 +2396,9 @@ function renderSourceRomRecovery(root: HTMLElement, currentProject: ProjectState
     const file = input.files?.[0];
     if (!file) return;
     input.disabled = true;
-    status.textContent = "Checking source ROM…";
     try {
+      if (rejectBoundlessBlackRom(await readRomFileGameCode(file))) return;
+      status.textContent = "Checking source ROM…";
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (project !== currentProject) throw new Error("The active project changed; select the ROM again.");
       await reconnectActiveRom(currentProject, bytes, file.name);
@@ -2449,6 +2486,7 @@ function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grotto
   if (!project) return false;
   if (nextRoute === "bw2Scripts") return canUseAiFeatures() && hasExportBase && project.session.baseRom === "BW2" && !isGen4Project(project) && Boolean(project.narcs.scripts);
   if (nextRoute === "changelog") return true;
+  if (nextRoute === "megaAnimation") return listedMegaEvolutionDll(project);
   if (nextRoute === "cgearButtons") return (project.session.baseRom === "BW" || project.session.baseRom === "BW2") && hasExportBase;
   if (nextRoute === "flagReference") return project.session.baseRom === "BW" || project.session.baseRom === "BW2";
   if (nextRoute === "obedienceCaps") return hasExportBase && supportsObedienceCaps(project);

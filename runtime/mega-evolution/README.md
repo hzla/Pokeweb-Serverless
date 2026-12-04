@@ -173,6 +173,8 @@ icons and animation):
   Expansion it goes past member 1,000 of `a/0/6/5` and plays as its ID + 115 (the expansion's routing). Projects
   whose Mega Pokémon were installed without the animation get it from the card's Update button
   (`stageMegaAnimation`).
+- **Moves → Mega Animation** edits the configured script and its referenced SPAs. **Install Transformation Animation**
+  adds the script and particles to a runtime-only project.
 - Mega Rayquaza (Dragon Ascent from Move Expansion, which the install adds first when the ROM doesn't have it;
   skipped if Move Expansion can't be installed).
 - One route per Mega.

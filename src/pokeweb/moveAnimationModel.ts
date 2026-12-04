@@ -11,11 +11,11 @@ import {
 import { formatMoveAnimationParam, parseMoveAnimationParamToken } from "./moveAnimationParamSemantics";
 import { getMoveAnimationVmSchema } from "./moveAnimationVmSchema";
 import { usesExpandedBw2Data } from "./black2UpgradeModel";
-import { firstDirectMoveAnimationId } from "./moveExpansionPatch";
+import { firstDirectMoveAnimationId, MOVE_ANIMATION_ARCHIVE_OFFSET } from "./moveExpansionPatch";
 import { markDirty, type NarcStore, type ProjectState } from "./projectStore";
 
 const ADDRESSES_PER_ENTRY = 0x0e;
-const BATTLE_ANIMATION_OFFSET = 561;
+export const BATTLE_ANIMATION_OFFSET = 561;
 const WHITE2UPGRADE_FIRST_EXPANDED_MOVE_ANIMATION_ID = 560;
 const PARTICLE_ID_COMMANDS = new Set([
   "LoadSPA",
@@ -166,6 +166,35 @@ export function getMoveAnimationTargetInfo(project: ProjectState, moveId: number
   };
 }
 
+/** Resolve the effect ID passed straight to the battle animation loader by Mega Evolution. */
+export function megaAnimationScriptSlot(project: ProjectState, effectId: number): { storeName: AnimationTarget["storeName"]; index: number } {
+  const firstDirect = project.session.baseRom === "BW2" ? firstDirectMoveAnimationId(project) : undefined;
+  if (firstDirect !== undefined && effectId >= firstDirect + MOVE_ANIMATION_ARCHIVE_OFFSET) {
+    return { storeName: "move_animations", index: effectId - MOVE_ANIMATION_ARCHIVE_OFFSET };
+  }
+  return effectId >= BATTLE_ANIMATION_OFFSET
+    ? { storeName: "battle_animations", index: effectId - BATTLE_ANIMATION_OFFSET }
+    : { storeName: "move_animations", index: effectId };
+}
+
+export function getMegaAnimationTargetInfo(project: ProjectState, effectId: number): MoveAnimationTargetInfo | undefined {
+  if (!Number.isInteger(effectId) || effectId <= 0 || effectId > 0xffff) return undefined;
+  const { storeName, index } = megaAnimationScriptSlot(project, effectId);
+  const store = project.narcs[storeName];
+  if (!store?.rawFiles[index]?.length) return undefined;
+  return { storeName, sourcePath: store.sourcePath, index, white2UpgradeLayout: false };
+}
+
+export function updateMegaAnimationScript(project: ProjectState, effectId: number, scriptText: string): Uint8Array {
+  const target = getMegaAnimationTargetInfo(project, effectId);
+  if (!target) throw new Error(`Mega Evolution animation effect ${effectId} is missing.`);
+  const bytes = writeAnimationScript(project, target.storeName, target.index, scriptText);
+  recordGenericChange(project, "move_animations", `Mega Evolution animation script ${effectId} changed.`, "Mega Animation", {
+    key: `mega-animation:${effectId}`,
+  });
+  return bytes;
+}
+
 export function usesWhite2UpgradeMoveAnimationLayout(project: ProjectState): boolean {
   return usesExpandedBw2Data(project);
 }
@@ -299,13 +328,19 @@ export function decompileMoveAnimationFile(project: ProjectState, animationId: n
 
 export function updateMoveAnimationScript(project: ProjectState, moveId: number, scriptText: string): Uint8Array {
   const target = resolveAnimationTarget(project, moveId, true);
-  const bytes = compileMoveAnimation(project, moveId, scriptText);
-  target.store.rawFiles[target.index] = bytes;
-  target.store.records.delete(target.index);
-  markDirty(project, target.storeName, target.index);
+  const bytes = writeAnimationScript(project, target.storeName, target.index, scriptText);
   recordGenericChange(project, "move_animations", `Move animation script ${moveId} changed.`, moveAnimationSubject(project, moveId), {
     key: `move-animation:${moveId}`,
   });
+  return bytes;
+}
+
+function writeAnimationScript(project: ProjectState, storeName: AnimationTarget["storeName"], index: number, scriptText: string): Uint8Array {
+  const bytes = compileAnimationScript(scriptText);
+  const store = project.narcs[storeName]!;
+  store.rawFiles[index] = bytes;
+  store.records.delete(index);
+  markDirty(project, storeName, index);
   return bytes;
 }
 

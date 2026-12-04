@@ -285,13 +285,26 @@ async function openLinuxFilePicker(startPath) {
 }
 
 function writeRomFile(res, romPath) {
-  const stat = fs.statSync(romPath);
-  res.statusCode = 200;
-  res.setHeader("Content-Type", "application/octet-stream");
-  res.setHeader("Content-Length", String(stat.size));
-  res.setHeader("X-Pokeweb-Rom-Path", encodeURIComponent(romPath));
-  res.setHeader("X-Pokeweb-Rom-File-Name", encodeURIComponent(path.basename(romPath)));
-  fs.createReadStream(romPath).on("error", (error) => {
+  const fd = fs.openSync(romPath, "r");
+  let stream;
+  try {
+    const code = Buffer.alloc(4);
+    const length = fs.readSync(fd, code, 0, code.length, 12);
+    const gameCode = code.toString("latin1", 0, length);
+    const stat = fs.fstatSync(fd);
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Length", String(stat.size));
+    res.setHeader("X-Pokeweb-Rom-Path", encodeURIComponent(romPath));
+    res.setHeader("X-Pokeweb-Rom-File-Name", encodeURIComponent(path.basename(romPath)));
+    if (/^[A-Z0-9]{4}$/u.test(gameCode)) res.setHeader("X-Pokeweb-Rom-Game-Code", gameCode);
+    stream = fs.createReadStream(romPath, { fd, start: 0 });
+  } catch (error) {
+    fs.closeSync(fd);
+    throw error;
+  }
+  res.once("close", () => stream.destroy());
+  stream.on("error", (error) => {
     if (!res.headersSent) writeJson(res, 500, { ok: false, message: error instanceof Error ? error.message : String(error) });
     else res.destroy(error);
   }).pipe(res);

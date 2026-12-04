@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import type { NarcName } from "../pokeweb/constants";
-import { scanGen5ScriptPokemonCommands } from "../pokeweb/gen5ScriptPokemonScanner";
+import { resolveBw2GiftOperands, scanGen5ScriptPokemonCommands } from "../pokeweb/gen5ScriptPokemonScanner";
 import { GEN5_INGAME_TRADE_FIELDS } from "../pokeweb/ingameTradeModel";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 import {
@@ -51,6 +51,26 @@ describe("gen5ScriptPokemonScanner", () => {
     expect(scan.commands[1]!.entryIndex).toBe(1);
     expect(scan.commands[1]!.fields.species).toMatchObject({ writable: true, value: 133, variableId: 0x4001 });
     expect(scan.diagnostics.some((diagnostic) => diagnostic.code === "ambiguous_value")).toBe(true);
+  });
+
+  it("traces the selected actor's extended gift and captures the starter choice at the grant", () => {
+    const otherActor = bytes(...words(0x10c, 0x8010, 133, 0, 5, 0x02));
+    const selectedActor = bytes(...words(
+      0x28, 0x4030, 2,
+      0x28, 0x8025, 585,
+      0x10e, 0x8010, 0x8025, 0, 30, 3, 2, 0, 0, 4,
+      0x02,
+      0x10c, 0x8010, 25, 0, 5,
+    ));
+    const traced = resolveBw2GiftOperands(makeMultiEntryScript(otherActor, selectedActor), { entryIndices: [1], captureWork: 0x4030 });
+
+    expect(traced).toMatchObject([{ command: 0x10e, values: [585], workValue: 2 }]);
+  });
+
+  it("leaves a reachable gift unresolved when its species depends on unknown work", () => {
+    const script = makeScriptFile(bytes(...words(0x10c, 0x8010, 25, 0, 5, 0x10c, 0x8010, 0x8025, 0, 5, 0x02)));
+
+    expect(resolveBw2GiftOperands(script, { entryIndices: [0] })).toBeUndefined();
   });
 
   it("uses the BW-specific wild and trade command IDs", () => {

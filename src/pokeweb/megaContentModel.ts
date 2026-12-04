@@ -9,7 +9,7 @@ import { writeItemSprite } from "./itemSpriteModel";
 import { stageMegaBattleMessages } from "./megaBattleMessages";
 import { megaFormSuffix, nameMegaForm } from "./megaEditorModel";
 import { UNIVERSAL_STONE_CLASSES, getMegaEvolutionStatus, isMegaEvolutionInstalled, materializeMegaEvolutionTable, megaEvolutionVersion, stageMegaEvolution, type MegaEvolutionConfig, type MegaRoute } from "./megaEvolutionModel";
-import { allocateMoveExpansionParticleAssets, detectMoveExpansionPatch } from "./moveExpansionPatch";
+import { allocateMoveExpansionParticleAssets, detectMoveExpansionPatch, MOVE_ANIMATION_ARCHIVE_OFFSET } from "./moveExpansionPatch";
 import { addPokemonForm } from "./pokemonFormModel";
 import { addFairyTypeSupport, addMoveExpansion, detectFairyTypePatch } from "./romPatchModel";
 import { updatePokemonField } from "./pokemonModel";
@@ -435,7 +435,7 @@ function installAnimation(project: ProjectState, files: Record<string, Uint8Arra
     animations.fileCount = animations.rawFiles.length;
     animations.records.delete(member);
     markDirty(project, "move_animations", member);
-    return member + 115;
+    return member + MOVE_ANIMATION_ARCHIVE_OFFSET;
   }
   const effects = project.narcs.battle_animations!;
   let member = effects.rawFiles.findIndex((existing) => existing.length === script.length && existing.every((byte, index) => byte === script[index]));
@@ -460,8 +460,8 @@ async function stageAnimation(project: ProjectState, rom: NintendoDSRom, files: 
 /** Adds the transformation animation to a project whose Mega Pokémon were installed without it. */
 export async function stageMegaAnimation(project: ProjectState): Promise<number> {
   const config = project.codeInjection?.megaEvolution;
-  if (!config?.content) throw new Error("Install Mega Evolution first.");
-  if (!project.originalRomBytes) throw new Error("Reload the ROM before installing the Mega content.");
+  if (!config || !isMegaEvolutionInstalled(project)) throw new Error("Install Mega Evolution first.");
+  if (!project.originalRomBytes) throw new Error("Reload the ROM before adding the Mega Evolution animation.");
   const animationMove = await stageAnimation(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }), await loadContentFiles());
   project.codeInjection!.megaEvolution = { ...config, animationMove, revealFrame: MEGA_CONTENT.animation.revealFrame };
   materializeMegaEvolutionTable(project);

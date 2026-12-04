@@ -1,7 +1,8 @@
+import type { NintendoDSRom } from "../nds/rom";
 import manifest from "../assets/codeinjection/megaEvolutionManifest.json";
 import { recordGenericChange } from "./actionChangelog";
 import { canOpenMapStudio } from "./mapStudioAccess";
-import { canRemoveStagedCodeInjectionDll, detectBlack2UpgradeDlls, detectWhite2UpgradeDlls, listCodeInjectionDlls, removeStagedCodeInjectionDll, stageCodeInjectionDll } from "./pmcModel";
+import { canRemoveStagedCodeInjectionDll, detectBlack2UpgradeDlls, detectWhite2UpgradeDlls, listCodeInjectionDlls, readCodeInjectionFile, removeStagedCodeInjectionDll, stageCodeInjectionDll } from "./pmcModel";
 import { isRemovedPokemonForm, pokemonSpeciesLabel } from "./pokemonLabels";
 import { decodeRecord, type ProjectState } from "./projectStore";
 import { parseRpm } from "./rpm";
@@ -194,6 +195,17 @@ function findTable(bytes: Uint8Array): number {
     if (view.getUint32(0, true) === TABLE_MAGIC && TABLE_VERSIONS.includes(view.getUint16(4, true))) return i;
   }
   return -1;
+}
+
+/** Animation effect ID from the current project or the runtime in an imported ROM. Zero uses the native form change. */
+export function megaEvolutionAnimationEffectId(project: ProjectState, rom?: NintendoDSRom): number | undefined {
+  if (isMegaEvolutionInstalled(project)) return project.codeInjection!.megaEvolution!.animationMove;
+  const version = megaEvolutionVersion(project);
+  const bytes = version && readCodeInjectionFile(project, rom, dllPath(version));
+  if (!bytes) return undefined;
+  const at = findTable(bytes);
+  if (at < 0 || at + 16 > bytes.length) return undefined;
+  return new DataView(bytes.buffer, bytes.byteOffset + at).getUint16(14, true);
 }
 
 /**

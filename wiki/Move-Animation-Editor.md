@@ -2,6 +2,12 @@
 
 This guide documents the Gen 5 move animation workflow in Pokeweb-Serverless. It is written for end users editing animations in the browser UI and for future AI agents that need to reason about what a decompiled move animation script will produce visually.
 
+## Mega Animation
+
+With Pokeweb Mega Evolution installed, select **Moves → Mega Animation** to edit the transformation's script and
+referenced SPA particles. Changes apply to the shared transformation for all Mega forms. A runtime-only project
+using the native form change can add the scripted effect with **Install Transformation Animation**.
+
 ## Core Rule
 
 Visible battle animation behavior belongs in the move animation VM script and SPA particle assets whenever possible. C or C++ hooks may choose when an animation starts or update battle state, but visual choreography such as particles, fades, sounds, waits, shakes, camera movement, and reveal timing should live in the script/SPA animation path.

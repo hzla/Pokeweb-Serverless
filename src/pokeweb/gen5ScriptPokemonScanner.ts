@@ -1,5 +1,6 @@
 import { readU16, readU32 } from "../nds/binary";
 import type { BaseRom } from "./constants";
+import { gen5ResolvedScriptOperands, gen5ScriptCommandOffsets, type ResolvedScriptOperand, type ScriptOperandOptions } from "./gen5ScriptCommands";
 
 const POINTER_TABLE_END = 0xfd13;
 const WORK_SET_CONST = 0x28;
@@ -19,6 +20,26 @@ const BW2_TRADE_START = 0x1b4;
 const BW2_TRADE_CHECK = 0x1b5;
 const BW_TRADE_START = 0x1be;
 const BW_TRADE_CHECK = 0x1bf;
+
+const BW2_GIFT_SPECIES_OPERANDS: Readonly<Record<number, number[]>> = {
+  [POKE_PARTY_ADD]: [4],
+  [POKE_PARTY_ADD_EX]: [4],
+  [POKE_PARTY_ADD_EGG]: [4],
+  [BOX_ADD]: [4],
+  [BOX_ADD_EX]: [4],
+  [POKE_PARTY_ADD_N]: [4],
+};
+
+/** Resolve the species on every reachable gift command, including gifts inside local helpers. */
+export function resolveBw2GiftOperands(bytes: Uint8Array, options: Omit<ScriptOperandOptions, "requireKnownOnAllPaths">): ResolvedScriptOperand[] | undefined {
+  const offsets = gen5ScriptCommandOffsets(bytes, "BW2", options)
+    .filter((offset) => Object.hasOwn(BW2_GIFT_SPECIES_OPERANDS, readU16(bytes, offset)));
+  if (offsets.length === 0) return undefined;
+  const resolved = gen5ResolvedScriptOperands(bytes, "BW2", BW2_GIFT_SPECIES_OPERANDS, { ...options, requireKnownOnAllPaths: true });
+  const knownOffsets = new Set(resolved.map((operand) => operand.offset));
+  if (offsets.some((offset) => !knownOffsets.has(offset))) return undefined;
+  return resolved;
+}
 
 export type ScriptPokemonCommandType =
   | "party_gift"

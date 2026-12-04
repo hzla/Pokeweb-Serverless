@@ -1,10 +1,11 @@
 import { MANDATORY_NARCS, SELECTABLE_NARCS, type NarcName } from "../pokeweb/constants";
-import { canUseLocalRomBridge, pickLocalRomFile, type LocalRomFile } from "../pokeweb/localRomBridge";
+import { canUseLocalRomBridge, pickLocalRomFile, type LocalRomFile, type LocalRomSelection } from "../pokeweb/localRomBridge";
 import { menuLabelUrl } from "../pokeweb/gen5MenuFont";
 import type { ChangelogResult } from "../pokeweb/changelogModel";
 import type { RomRepairResult } from "../pokeweb/romRepairModel";
 import { bytesBlob, downloadBlob } from "./dom";
 import { attachHomeTabs, homeTabUrl, type HomeTab } from "./homeTabs";
+import { readRomFileGameCode, rejectBoundlessBlackRom } from "./romImportGuard";
 import { showRomLoadProgressOverlay, waitForNextPaint } from "./romLoadProgress";
 
 export type UploadSource = File | LocalRomFile;
@@ -352,23 +353,33 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
   }
 
   let uploading = false;
-  const openRom = async (source: UploadSource) => {
-    const overlay = showRomLoadProgressOverlay(source instanceof File ? source.name : source.fileName);
-    const update = (message: string) => {
-      statusText(status, message);
-      overlay.setStage(message);
-    };
+  const openRom = async (source: File | LocalRomSelection) => {
     uploadControls(true);
+    let overlay: ReturnType<typeof showRomLoadProgressOverlay> | undefined;
     try {
+      if (source instanceof File) {
+        if (rejectBoundlessBlackRom(await readRomFileGameCode(source))) return;
+      } else if (rejectBoundlessBlackRom(source.gameCode, source.cancel)) {
+        return;
+      }
+      const progress = showRomLoadProgressOverlay(source instanceof File ? source.name : source.fileName);
+      overlay = progress;
+      const update = (message: string) => {
+        statusText(status, message);
+        progress.setStage(message);
+      };
       update("Starting ROM load");
       await waitForNextPaint();
-      await options.openRom(source, getSelectedNarcs(root), update);
-      overlay.finish("ROM loaded");
-      overlay.close();
+      const selectedNarcs = getSelectedNarcs(root);
+      if (!(source instanceof File)) update("Reading ROM file");
+      const upload = source instanceof File ? source : await source.read();
+      await options.openRom(upload, selectedNarcs, update);
+      progress.finish("ROM loaded");
+      progress.close();
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       statusText(status, message);
-      overlay.setError(message);
+      overlay?.setError(message);
     } finally {
       input.value = "";
       uploadControls(false);
@@ -387,7 +398,6 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
     if (uploading) return;
     uploadControls(true);
     try {
-      statusText(status, "Opening local ROM picker");
       const source = await pickLocalRomFile();
       if (source) await openRom(source);
       else statusText(status, "Local ROM selection cancelled.");

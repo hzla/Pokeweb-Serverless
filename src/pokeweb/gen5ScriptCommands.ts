@@ -4,7 +4,8 @@ import { FIELD_PORTRAIT_OPCODE } from "./dialoguePortraitArt";
 import { BW2_OVERLAY_COMMAND_BYTES } from "./gen5ScriptOverlayCommands";
 
 export type ScriptWalkOptions = { overlayId?: number; entryIndices?: readonly number[] };
-export type ResolvedScriptOperand = { offset: number; command: number; operandOffset: number; values: number[] };
+export type ScriptOperandOptions = ScriptWalkOptions & { requireKnownOnAllPaths?: boolean; captureWork?: number };
+export type ResolvedScriptOperand = { offset: number; command: number; operandOffset: number; values: number[]; workValue?: number };
 
 export function gen5ScriptCommandSize(command: number, baseRom: BaseRom, overlayId?: number): number {
   if (baseRom === "BW2" && command === FIELD_PORTRAIT_OPCODE) return 4;
@@ -67,7 +68,7 @@ export function gen5ResolvedScriptOperands(
   bytes: Uint8Array,
   baseRom: BaseRom,
   commandOperands: Readonly<Record<number, readonly number[]>>,
-  options: ScriptWalkOptions & { requireKnownOnAllPaths?: boolean } = {},
+  options: ScriptOperandOptions = {},
 ): ResolvedScriptOperand[] {
   if (baseRom !== "BW" && baseRom !== "BW2") return [];
   const entries = gen5ScriptEntries(bytes);
@@ -77,6 +78,7 @@ export function gen5ResolvedScriptOperands(
   const tableEnd = entries.length * 4 + 2;
   const reachableOffsets = gen5ScriptCommandOffsets(bytes, baseRom, options);
   const trackedWork = new Set<number>();
+  if (options.captureWork !== undefined) trackedWork.add(options.captureWork);
   for (const offset of reachableOffsets) {
     const command = readU16(bytes, offset);
     const size = gen5ScriptCommandSize(command, baseRom, options.overlayId);
@@ -129,8 +131,10 @@ export function gen5ResolvedScriptOperands(
       for (const operandOffset of commandOperands[command] ?? []) {
         if (operandOffset + 2 > size) continue;
         const value = valueOf(readU16(bytes, offset + operandOffset), state);
-        if (value !== undefined) resolved.push({ offset, command, operandOffset, values: [value] });
-        else if (options.requireKnownOnAllPaths) unresolved.add(`${offset}:${operandOffset}`);
+        if (value !== undefined) {
+          const workValue = options.captureWork === undefined ? undefined : state.get(options.captureWork);
+          resolved.push({ offset, command, operandOffset, values: [value], ...(workValue === undefined ? {} : { workValue }) });
+        } else if (options.requireKnownOnAllPaths) unresolved.add(`${offset}:${operandOffset}`);
       }
 
       if (options.requireKnownOnAllPaths && (command === 0x12 || command === 0x13)) {

@@ -11,6 +11,10 @@
   font-size: 14px;
 }
 
+#move-anim-data.-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 #move-anim-data [hidden] {
   display: none !important;
 }

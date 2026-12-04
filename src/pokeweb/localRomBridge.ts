@@ -4,6 +4,13 @@ export type LocalRomFile = {
   fileName: string;
 };
 
+export type LocalRomSelection = {
+  fileName: string;
+  gameCode: string;
+  read: () => Promise<LocalRomFile>;
+  cancel: () => void;
+};
+
 const LOCAL_ROM_PATH_STORAGE_KEY = "pokeweb.localRom.path";
 
 export function canUseLocalRomBridge(): boolean {
@@ -31,23 +38,23 @@ export function rememberLocalRomPath(romPath: string): void {
   }
 }
 
-export async function pickLocalRomFile(currentPath = readStoredLocalRomPath()): Promise<LocalRomFile | undefined> {
+export async function pickLocalRomFile(currentPath = readStoredLocalRomPath()): Promise<LocalRomSelection | undefined> {
   return requestLocalRomFile("/__pokeweb_rom/pick", currentPath ? { romPath: currentPath } : {});
 }
 
-export async function readLocalRomFile(romPath = readStoredLocalRomPath()): Promise<LocalRomFile> {
+export async function openLocalRomFile(romPath = readStoredLocalRomPath()): Promise<LocalRomSelection> {
   const result = await requestLocalRomFile("/__pokeweb_rom/read", { romPath });
   if (!result) throw new Error("ROM selection was cancelled.");
   return result;
 }
 
-export async function readDevRomFile(): Promise<LocalRomFile> {
+export async function openDevRomFile(): Promise<LocalRomSelection> {
   const result = await requestLocalRomFile("/__pokeweb_rom/dev", {});
   if (!result) throw new Error("Development ROM loading was cancelled.");
   return result;
 }
 
-async function requestLocalRomFile(url: string, body: Record<string, string>): Promise<LocalRomFile | undefined> {
+async function requestLocalRomFile(url: string, body: Record<string, string>): Promise<LocalRomSelection | undefined> {
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -64,10 +71,19 @@ async function requestLocalRomFile(url: string, body: Record<string, string>): P
   if (!response.ok) throw new Error(`Local ROM request failed with HTTP ${response.status}.`);
   const pathHeader = response.headers.get("X-Pokeweb-Rom-Path") ?? "";
   const nameHeader = response.headers.get("X-Pokeweb-Rom-File-Name") ?? "";
-  const bytes = new Uint8Array(await response.arrayBuffer());
   const romPath = decodeURIComponent(pathHeader);
   const fileName = decodeURIComponent(nameHeader) || romPath.split(/[\\/]/u).pop() || "local-rom.nds";
   if (!romPath) throw new Error("Local ROM response did not include a file path.");
-  rememberLocalRomPath(romPath);
-  return { bytes, path: romPath, fileName };
+  return {
+    fileName,
+    gameCode: response.headers.get("X-Pokeweb-Rom-Game-Code") ?? "",
+    async read() {
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      rememberLocalRomPath(romPath);
+      return { bytes, path: romPath, fileName };
+    },
+    cancel() {
+      void response.body?.cancel().catch(() => {});
+    },
+  };
 }

@@ -3,6 +3,7 @@ import { installMoveRecipeEditor } from "./moveRecipeEditor";
 import { renderMoveDllFlags, installMoveDllFlags } from "./moveDllFlagsEditor";
 import { renderAbilityRuntimeUpdate, installAbilityRuntimeUpdate, refreshAbilityRuntimeUpdate } from "./abilityRuntimeUpdate";
 import { inspectMoveEffects, MOVE_RECIPE_MANAGED_FIELDS, supportsMoveRecipes } from "../pokeweb/moveEffectsModel";
+import { getMoveDuration, updateMoveDuration } from "../pokeweb/moveDurationModel";
 import { PROPERTIES, CATEGORIES, typeNamesForProject } from "../pokeweb/constants";
 import {
   getMoveAutofills,
@@ -156,6 +157,36 @@ export function renderMoveEditor(
     const tab = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-move-tab]");
     if (tab) showTab(tab.dataset.moveTab as MoveDetailTab);
   });
+  detail.addEventListener("submit", async event => {
+    const form = event.target as HTMLFormElement;
+    if (!form.matches("[data-move-duration]")) return;
+    event.preventDefault();
+    const moveId = Number(form.dataset.moveDuration);
+    const data = new FormData(form);
+    const button = form.querySelector<HTMLButtonElement>("button")!;
+    const notice = form.querySelector<HTMLElement>("[role=status]")!;
+    button.disabled = true;
+    try {
+      const duration = data.has("permanent") ? "permanent" : { min: Number(data.get("min")), max: Number(data.get("max")) };
+      const changed = await updateMoveDuration(project, moveId, duration);
+      if (changed) {
+        const status = form.parentElement?.querySelector<HTMLElement>("[data-field-name=status]");
+        if (status) status.textContent = String(getMoveRecord(project, moveId).readable.status ?? "");
+        onDirty?.();
+        refreshMoveEditState(project, root, selection.moveId);
+      }
+      notice.textContent = changed ? "Duration applied." : "Duration is already set.";
+    } catch (error) {
+      notice.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
+  detail.addEventListener("change", event => {
+    const input = event.target as HTMLInputElement;
+    if (!input.matches("[data-move-duration] input[name=permanent]")) return;
+    input.form?.querySelectorAll<HTMLInputElement>("input[type=number]").forEach(field => { field.disabled = input.checked; });
+  });
   // Field commits happen on focusout/change; resync the list row and edit marks after them.
   const resync = () => window.setTimeout(() => refreshMoveEditState(project, root, selection.moveId), 0);
   detail.addEventListener("focusout", resync);
@@ -305,6 +336,7 @@ function renderMoveDataPanel(project: ProjectState, moveId: number): string {
     `<span class="md-label" data-mark-fields="${fields.join(" ")}">${label}</span><div class="md-value">${body}</div>`;
   const single = (label: string, field: string, unit = "") => row(label, [field], `${value(field)}${unit ? `<span class="md-unit">${unit}</span>` : ""}`);
   const range = (label: string, min: string, max: string) => row(label, [min, max], `${value(min)}<span class="md-unit">to</span>${value(max)}`);
+  const duration = managed ? "" : renderMoveDuration(project, moveId);
   return `
     <div class="expanded-card-content expanded-move md-data">
       <div class="md-grid">
@@ -326,8 +358,9 @@ function renderMoveDataPanel(project: ProjectState, moveId: number): string {
             ${single("Effect", "result_effect")}
             ${single("Chance", "effect_chance", "%")}
             ${single("Status", "status")}
-            ${range("Effect turns", "min_turns", "max_turns")}
+            ${duration ? "" : range("Effect turns", "min_turns", "max_turns")}
           </div>
+          ${duration}
         </section>
         <section>
           <div class="section-bar">Stat changes</div>
@@ -354,6 +387,26 @@ function renderMoveDataPanel(project: ProjectState, moveId: number): string {
       </section>
     </div>
   `;
+}
+
+function renderMoveDuration(project: ProjectState, moveId: number): string {
+  try {
+    const duration = getMoveDuration(project, moveId);
+    if (!duration) return "";
+    const disabled = duration.permanent ? " disabled" : "";
+    return `<form class="md-duration" data-move-duration="${moveId}">
+      <div class="md-label" data-mark-fields="duration min_turns max_turns">${escapeHtml(duration.label)}</div>
+      ${duration.canBePermanent ? `<label class="md-duration__permanent"><input type="checkbox" name="permanent"${duration.permanent ? " checked" : ""}> Permanent</label>` : ""}
+      <div class="md-duration__inputs">
+        <label>Minimum <input type="number" name="min" min="1" max="${duration.limit}" value="${duration.min}" required${disabled}></label>
+        <label>Maximum <input type="number" name="max" min="1" max="${duration.limit}" value="${duration.max}" required${disabled}></label>
+        <button class="btn sm" type="submit" title="Use the same minimum and maximum for a fixed duration">Apply</button>
+      </div>
+      <div role="status"></div>
+    </form>`;
+  } catch (error) {
+    return `<div class="md-duration" role="status">${escapeHtml(error instanceof Error ? error.message : String(error))}</div>`;
+  }
 }
 
 function renderMoveEffectField(move: MoveRecord): string {
