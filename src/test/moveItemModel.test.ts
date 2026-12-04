@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NarcName } from "../pokeweb/constants";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
 import { EFFECTS, getMoveAutofills, getItemRecord, getMoveGeneration, getMoveRecord, moveMatchesSearch, updateItemField, updateItemPackedField, updateMoveEffectId, updateMoveField } from "../pokeweb/moveItemModel";
+import { getMoveDuration, updateMoveDuration } from "../pokeweb/moveDurationModel";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 
 describe("moveItemModel", () => {
@@ -38,6 +39,44 @@ describe("moveItemModel", () => {
     expect(move.readable.max_hits).toBe(3);
     expect(move.readable.magnitude_1).toBe(-1);
     expect(move.readable.contact).toBe(1);
+  });
+
+  it("edits a native binding range in damage ticks and preserves the release round", async () => {
+    const project = makeProject();
+    const move = getMoveRecord(project, 1);
+    Object.assign(move.raw, { result_effect: 8, status: 4, min_turns: 5, max_turns: 6 });
+
+    expect(getMoveDuration(project, 1)).toMatchObject({ min: 4, max: 5 });
+    await expect(updateMoveDuration(project, 1, { min: 5, max: 3 })).rejects.toThrow(/minimum/u);
+    await expect(updateMoveDuration(project, 1, { min: 5, max: 8 })).rejects.toThrow(/1 to 7/u);
+    await expect(updateMoveDuration(project, 1, "permanent")).rejects.toThrow(/finite duration/u);
+    expect(getMoveRecord(project, 1).raw).toMatchObject({ min_turns: 5, max_turns: 6 });
+    expect(await updateMoveDuration(project, 1, { min: 2, max: 3 })).toBe(true);
+    expect(getMoveRecord(project, 1).raw).toMatchObject({ min_turns: 3, max_turns: 4, power: 40 });
+    expect(getMoveDuration(project, 1)).toMatchObject({ min: 2, max: 3 });
+    expect(await updateMoveDuration(project, 1, { min: 2, max: 3 })).toBe(false);
+    expect(project.codeInjection).toBeUndefined();
+  });
+
+  it("sets a native permanent status and can return it to a finite range", async () => {
+    const project = makeProject();
+    const move = getMoveRecord(project, 1);
+    Object.assign(move.raw, { result_effect: 19, status: 2, min_turns: 5, max_turns: 5 });
+    expect(getMoveDuration(project, 1)).toMatchObject({ canBePermanent: true, min: 5, max: 5 });
+    expect(await updateMoveDuration(project, 1, "permanent")).toBe(true);
+    expect(getMoveRecord(project, 1).raw).toMatchObject({ status: 1, min_turns: 0, max_turns: 0, result_effect: 19 });
+    expect(getMoveDuration(project, 1)).toMatchObject({ permanent: true });
+    expect(await updateMoveDuration(project, 1, "permanent")).toBe(false);
+    expect(await updateMoveDuration(project, 1, { min: 2, max: 4 })).toBe(true);
+    expect(getMoveRecord(project, 1).raw).toMatchObject({ status: 2, min_turns: 2, max_turns: 4, result_effect: 19 });
+    expect(project.codeInjection).toBeUndefined();
+  });
+
+  it("does not offer the toxic marker as a duration", () => {
+    const project = makeProject();
+    const move = getMoveRecord(project, 1);
+    Object.assign(move.raw, { result_effect: 5, status: 1, min_turns: 15, max_turns: 15 });
+    expect(getMoveDuration(project, 1)).toBeUndefined();
   });
 
   it("updates move text fields, numeric fields, hits, and property packing", () => {

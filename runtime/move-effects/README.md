@@ -56,6 +56,37 @@ operations reused by a recipe are identified independently by their checked code
 and event lists; moving their assignments does not change the operation imported
 by a template. Unedited moves continue through the ROM's native dispatcher.
 
+### Native durations
+
+On the Moves page, open **Data → Secondary effect** for a supported native
+effect. Enter the same minimum and maximum for a fixed duration. Different
+values give an inclusive random range. The controls use the effect's native
+unit, such as damage ticks for binding or move attempts for sleep and
+confusion. Native cures, switching, and target-action timing still apply.
+
+The four weather moves, Gravity and the three Rooms, Reflect, Light Screen,
+Safeguard, Mist, Lucky Chant, Tailwind, the Pledge combos, Taunt, Encore,
+Disable, Magnet Rise, Mind Reader and Lock-On use checked native setup
+callbacks. Pledge moves share one combo duration and Mind Reader and Lock-On
+share one accuracy window. These edits install one `MoveDurations.dll`.
+Returning all of its durations to their stock values removes that module.
+The patch adds no subscriptions or per-turn processing.
+
+Binding, sleep, confusion, Embargo, Heal Block, Telekinesis, Yawn and Perish
+Song use their existing move data. Light Clay, weather rocks, and Grip Claw
+retain their native extension rules. Screen inputs go up to seven base turns
+because the native Light Clay extension applies below eight. Binding inputs
+go up to seven damage ticks, the native Grip Claw total.
+
+Enable **Permanent** to skip the countdown for weather, Gravity, rooms,
+screens, Mist, Safeguard, Tailwind, Lucky Chant, Pledge combos, Taunt, Encore,
+Disable, Magnet Rise, Mind Reader, Lock-On, Embargo, Heal Block, or Telekinesis.
+Another weather can replace permanent weather. Native removal still
+applies, including room toggles, screen removal, Pokémon switching, and
+other effect-specific cures. Held items extend finite durations as usual.
+
+### Recipes
+
 Import an effect template into the draft, adjust its cards and conditions, then
 apply it. Importing does not immediately change the ROM. Effects retain their
 list order within each native timing boundary; arrow buttons reorder cards.

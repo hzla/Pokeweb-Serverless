@@ -1,4 +1,5 @@
 import { announceMastersheet } from "../pokeweb/mastersheetSync";
+import { buildBw2MastersheetTemplate } from "../pokeweb/mastersheetTemplate";
 import {
   buildMastersheetPreview,
   enrichMastersheetTrainerLocations,
@@ -18,7 +19,7 @@ import {
   resolveMastersheetRomConflict,
   setMastersheetSavesInRom,
 } from "../pokeweb/mastersheetRomFile";
-import type { ProjectState } from "../pokeweb/projectStore";
+import type { MastersheetHighlightMap, ProjectState } from "../pokeweb/projectStore";
 import type { TextDownloadFile } from "../pokeweb/docGeneratorModel";
 import { escapeHtml } from "./dom";
 
@@ -30,7 +31,7 @@ type RenderOptions = {
 
 /**
  * The Mastersheet page. The sheet is written in the Mastersheet Viewer (it edits in place, with the template beside
- * it), so this page opens the viewer and keeps the calc export, Import JS and the ROM option.
+ * it), so this page opens the viewer and handles imports, calc exports, and the ROM option.
  */
 export function renderMastersheetEditor(project: ProjectState, root: HTMLElement, options: RenderOptions = {}): void {
   let enrichmentStatus = "";
@@ -41,6 +42,7 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
         <div class="mastersheet-sidebar__header">
           <h1>Mastersheet</h1>
           <div class="mastersheet-actions">
+            ${project.session.baseRom === "BW2" ? `<button class="btn -default" id="mastersheet-template-btn" type="button">Import Template</button>` : ""}
             <button class="btn -default" id="mastersheet-import-btn" type="button">Import JS</button>
             <button class="btn -default" id="mastersheet-download-btn" type="button">Download JS</button>
             <button class="btn -default" id="mastersheet-copy-btn" type="button">Copy JS</button>
@@ -60,6 +62,7 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
   `;
 
   const status = root.querySelector<HTMLElement>("#mastersheet-status");
+  const templateButton = root.querySelector<HTMLButtonElement>("#mastersheet-template-btn");
   const importButton = root.querySelector<HTMLButtonElement>("#mastersheet-import-btn");
   const importInput = root.querySelector<HTMLInputElement>("#mastersheet-import-input");
   const downloadButton = root.querySelector<HTMLButtonElement>("#mastersheet-download-btn");
@@ -134,6 +137,34 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
     options.onDirty?.();
   });
 
+  const applyImportedSheet = (markdown: string, highlights: MastersheetHighlightMap | undefined, message: string): void => {
+    setMastersheetMarkdown(project, markdown);
+    setMastersheetHighlights(project, highlights);
+    checkSheet();
+    // An open viewer takes the imported sheet (unless it has unsaved edits of its own).
+    announceMastersheet(markdown);
+    if (status && !lastExport?.warnings.length) status.textContent = message;
+    options.onDirty?.();
+  };
+
+  templateButton?.addEventListener("click", async () => {
+    templateButton.disabled = true;
+    try {
+      const { markdown, unresolvedGifts } = await buildBw2MastersheetTemplate(project);
+      if (!templateButton.isConnected) return;
+      const hasExistingSheet = hasAuthoredMastersheet(project) || project.docs?.mastersheetHighlights;
+      if (hasExistingSheet && !window.confirm("Replace this project's mastersheet with the BW2 template?")) return;
+      const message = unresolvedGifts > 0
+        ? `Imported the BW2 template. ${unresolvedGifts} gift ${unresolvedGifts === 1 ? "list needs" : "lists need"} review.`
+        : "Imported the BW2 template.";
+      applyImportedSheet(markdown, undefined, message);
+    } catch (error) {
+      if (status) status.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      templateButton.disabled = false;
+    }
+  });
+
   importButton?.addEventListener("click", () => importInput?.click());
   importInput?.addEventListener("change", async () => {
     const file = importInput.files?.[0];
@@ -142,13 +173,7 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
       if (status) status.textContent = `Importing ${file.name}...`;
       const source = await file.text();
       const markdown = mastersheetMarkdownFromLegacyJs(source);
-      setMastersheetMarkdown(project, markdown);
-      setMastersheetHighlights(project, mastersheetHighlightsFromLegacyJs(source));
-      checkSheet();
-      // An open viewer takes the imported sheet (unless it has unsaved edits of its own).
-      announceMastersheet(markdown);
-      if (status && !lastExport?.warnings.length) status.textContent = `Imported ${file.name}.`;
-      options.onDirty?.();
+      applyImportedSheet(markdown, mastersheetHighlightsFromLegacyJs(source), `Imported ${file.name}.`);
     } catch (error) {
       if (status) status.textContent = error instanceof Error ? error.message : String(error);
     } finally {

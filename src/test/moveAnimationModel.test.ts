@@ -9,12 +9,14 @@ import {
   decompileMoveAnimationBytes,
   EMPTY_MOVE_ANIMATION_SCRIPT,
   formatMoveAnimationScriptParameters,
+  getMegaAnimationTargetInfo,
   getMoveAnimationParticleIds,
   getMoveAnimationTargetInfo,
   parseMoveAnimationScript,
   remapMoveAnimationParticleIds,
   repairLegacyMoveAnimationArchives,
   repairMoveAnimationScriptBytes,
+  updateMegaAnimationScript,
   updateMoveAnimationScript,
 } from "../pokeweb/moveAnimationModel";
 import { updateMoveField } from "../pokeweb/moveItemModel";
@@ -88,6 +90,30 @@ SCRIPT_B:
 `;
 
 describe("moveAnimationModel", () => {
+  it.each([["BW", true, 676, "battle_animations", 115], ["BW2", false, 676, "battle_animations", 115],
+    ["BW2", true, 676, "battle_animations", 115], ["BW2", true, 1115, "move_animations", 1000]] as const)(
+    "uses the %s loader with expansion %s for Mega effect %i",
+    (baseRom, expanded, effectId, storeName, index) => {
+      const project = makeProject();
+      project.session.baseRom = baseRom;
+      project.session.baseVersion = baseRom === "BW" ? "W" : "W2";
+      if (expanded) project.patches = { dirtyOverlayIds: [], applied: { moveExpansion: true } };
+      const destination = project.narcs[storeName]!;
+      const original = compileMoveAnimation(project, 0, "LoadSPA 165\nTerminateMoveScript");
+      while (destination.rawFiles.length <= index) destination.rawFiles.push(compileMinimalScript());
+      destination.rawFiles[index] = original;
+      destination.fileCount = destination.rawFiles.length;
+      const unrelated = project.narcs.move_animations!.rawFiles[1];
+      expect(getMegaAnimationTargetInfo(project, 0)).toBeUndefined();
+      expect(getMegaAnimationTargetInfo(project, effectId)).toMatchObject({ storeName, index });
+
+      updateMegaAnimationScript(project, effectId, "LoadSPA 766\nTerminateMoveScript");
+      expect(decompileMoveAnimationBytes(destination.rawFiles[index])).toContain("LoadSPA 766");
+      expect(destination.dirty).toEqual(new Set([index]));
+      expect(project.narcs.move_animations!.rawFiles[1]).toBe(unrelated);
+    },
+  );
+
   it("decompiles uniform one-script animations as a simple body", () => {
     const project = makeProject();
     const bytes = compileMoveAnimation(project, 1, SINGLE_SCRIPT);

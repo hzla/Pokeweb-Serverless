@@ -148,6 +148,15 @@ function moveEffectFiles(project: ProjectState, source: Source): Map<string, Uin
   return files;
 }
 
+/** Read a battle patch from the hydrated source when the original ROM is in browser storage. */
+export function readMoveBattleSource(project: ProjectState, path: string): { game: string; revision: number; bytes?: Uint8Array } | undefined {
+  const source = sources.get(project);
+  if (!source) return undefined;
+  const files = moveEffectFiles(project, source);
+  const bytes = files.get(path);
+  return { game: source.game, revision: source.revision, bytes: bytes?.length ? bytes : undefined };
+}
+
 function context(project: ProjectState, requireMoves = true) {
   if (!supportsMoveRecipes(project)) throw Error("Move recipes currently support Black, White, Black 2 and White 2.");
   if(!sources.has(project)&&project.originalRomBytes)hydrateMoveEffectsSource(project,new NintendoDSRom(project.originalRomBytes,{fileData:"view"}));

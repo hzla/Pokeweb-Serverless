@@ -15,6 +15,8 @@ import { ProjectSaveQueue, createProjectSaveScheduler, type ProjectSaveScheduler
 import { createProjectDocument, readProjectDocument, type ProjectDocument } from "./projectDocument";
 import { openProjectSession, refreshProjectSessionIndexes } from "./projectSession";
 import { cacheBw2ScriptRuntimeContext } from "./bw2ScriptOverlayContext";
+import { readAscii } from "../nds/binary";
+import { assertRomImportAllowed } from "./romImportGuard";
 import { decompressCode } from "../nds/codeCompression";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
@@ -74,6 +76,7 @@ export async function loadActiveProject(): Promise<ProjectState | undefined> {
   if (stored === undefined) return undefined;
   const { document, originalRomBytes } = readProjectDocument(stored);
   const project = openProjectSession(document);
+  assertRomImportAllowed(project.romInfo.idCode);
   if (originalRomBytes) {
     await saveActiveRomBytes(originalRomBytes, activeRomMetadataFromProject(project));
   }
@@ -126,6 +129,7 @@ export async function saveActiveRomBytes(bytes: Uint8Array, metadata?: ActiveRom
 
 /** Reattach a missing export base without discarding the saved project's edits. */
 export async function reconnectActiveRom(project: ProjectState, bytes: Uint8Array, fileName: string): Promise<void> {
+  assertRomImportAllowed(readAscii(bytes, 12, 4));
   const rom = new NintendoDSRom(bytes, { fileData: "view" });
   if (rom.idCode !== project.romInfo.idCode || rom.name !== project.romInfo.title ||
       bytes.length !== project.romInfo.size || fileName !== project.romInfo.fileName)

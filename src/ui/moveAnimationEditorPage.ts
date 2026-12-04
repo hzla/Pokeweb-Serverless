@@ -1,3 +1,8 @@
+import { NintendoDSRom } from "../nds/rom";
+import { installCodeInjectionPatch, loadCodeInjectionNarcs } from "../pokeweb/codeInjectionInstall";
+import { stageMegaAnimation } from "../pokeweb/megaContentModel";
+import { isMegaEvolutionInstalled, megaEvolutionAnimationEffectId } from "../pokeweb/megaEvolutionModel";
+import { activeRomMatchesProject, loadActiveRomBytes } from "../pokeweb/persistence";
 import { getMoveCount, getMoveRecord, titleize } from "../pokeweb/moveItemModel";
 import { buildMoveAnimationPreview, loadMoveBackground, loadMoveSpaArchive, type MoveAnimationTimelineEvent } from "../pokeweb/moveAnimationPreviewModel";
 import { loadBattleBackgroundCatalog, type BattleBackgroundVariant } from "../pokeweb/battleBackgroundModel";
@@ -10,12 +15,15 @@ import {
   decompileMoveAnimationBytes,
   EMPTY_MOVE_ANIMATION_SCRIPT,
   formatMoveAnimationScriptParameters,
+  getMegaAnimationTargetInfo,
   getMoveAnimationParticleIds,
   getMoveAnimationTargetInfo,
-  hasMoveAnimationScript,
+  megaAnimationScriptSlot,
   moveAnimationScriptCommandLines,
   remapMoveAnimationParticleIds,
+  updateMegaAnimationScript,
   updateMoveAnimationScript,
+  type MoveAnimationTargetInfo,
   type MoveAnimationParamDisplayMode,
 } from "../pokeweb/moveAnimationModel";
 import {
@@ -229,6 +237,8 @@ export type MoveAnimationPageOptions = {
   onSelect?: (moveId: number) => void;
 };
 
+type AnimationSelection = { moveId: number } | { megaEffectId: number };
+
 type BodyTab = "script" | "particles" | "sounds";
 
 type PageState = {
@@ -254,7 +264,57 @@ type DetailSession = {
 };
 
 const pageStates = new WeakMap<ProjectState, PageState>();
+const megaPageStates = new WeakMap<ProjectState, PageState>();
 const sessions = new WeakMap<HTMLElement, DetailSession>();
+
+export async function renderMegaAnimationPage(project: ProjectState, root: HTMLElement, options: Pick<MoveAnimationPageOptions, "onDirty"> = {}): Promise<void> {
+  sessions.get(root)?.destroy();
+  sessions.delete(root);
+  root.innerHTML = `<div class="move-anim-data -solo" id="move-anim-data">
+    <section class="md-detail ma-detail" id="moves" data-ma-detail><div class="ma-empty">Loading Mega Animation…</div></section>
+  </div>`;
+  const detail = root.querySelector<HTMLElement>("[data-ma-detail]")!;
+  let effectId = megaEvolutionAnimationEffectId(project);
+  try {
+    if (effectId === undefined || (effectId && (!project.narcs.move_animations ||
+        !project.narcs[megaAnimationScriptSlot(project, effectId).storeName]))) {
+      const bytes = project.originalRomBytes ?? (await activeRomMatchesProject(project) ? await loadActiveRomBytes() : undefined);
+      if (!detail.isConnected) return;
+      if (bytes) {
+        project.originalRomBytes ??= bytes;
+        const rom = new NintendoDSRom(bytes, { fileData: "view" });
+        effectId ??= megaEvolutionAnimationEffectId(project, rom);
+        if (effectId) loadCodeInjectionNarcs(project, rom, ["move_animations", megaAnimationScriptSlot(project, effectId).storeName]);
+      }
+    }
+    if (effectId === undefined) throw new Error("Reload the ROM to read its Mega Evolution animation.");
+    if (effectId === 0) {
+      detail.innerHTML = `<h1>Mega Animation</h1><p>The game is using its native form change.</p>
+        ${isMegaEvolutionInstalled(project) ? `<div><button class="btn sm -primary" type="button" data-add-mega-animation>Install Transformation Animation</button></div>` : ""}
+        <div class="ma-status" role="status"></div>`;
+      detail.querySelector<HTMLButtonElement>("[data-add-mega-animation]")?.addEventListener("click", async (event) => {
+        const button = event.currentTarget as HTMLButtonElement;
+        button.disabled = true;
+        try {
+          await installCodeInjectionPatch(project, stageMegaAnimation);
+          options.onDirty?.();
+          if (detail.isConnected) await renderMegaAnimationPage(project, root, options);
+        } catch (error) {
+          button.disabled = false;
+          detail.querySelector<HTMLElement>(".ma-status")!.textContent = errorText(error);
+        }
+      });
+      return;
+    }
+    if (!detail.isConnected) return;
+    const state = megaPageStates.get(project) ?? { search: "", editedOnly: false, tab: "script", rawNumbers: false };
+    megaPageStates.set(project, state);
+    const session = installMoveAnimationDetail(project, detail, { megaEffectId: effectId }, state, { scenes: new Map() }, options);
+    sessions.set(root, session);
+  } catch (error) {
+    detail.innerHTML = `<div class="ma-empty">${escapeHtml(errorText(error))}</div>`;
+  }
+}
 
 export function renderMoveAnimationPage(project: ProjectState, root: HTMLElement, moveId: number, options: MoveAnimationPageOptions = {}): void {
   sessions.get(root)?.destroy();
@@ -321,7 +381,7 @@ export function renderMoveAnimationPage(project: ProjectState, root: HTMLElement
       pendingTimer = window.setTimeout(() => {
         if (!detail.isConnected || currentId !== id) return;
         detail.classList.remove("-switching");
-        const session = installMoveAnimationDetail(project, detail, id, state, context, {
+        const session = installMoveAnimationDetail(project, detail, { moveId: id }, state, context, {
           ...options,
           onDirty: () => {
             refreshRow(id);
@@ -408,9 +468,11 @@ function revealRow(list: HTMLElement, row: HTMLElement): void {
 
 // ---------- Detail ----------
 
-function renderDetailShell(project: ProjectState, moveId: number, state: PageState, context: PageContext, canTest: boolean, recoveryNotice?: string): string {
-  const target = getMoveAnimationTargetInfo(project, moveId);
-  const source = target ? `${target.white2UpgradeLayout ? "W2U" : "Retail"} ${target.sourcePath} #${target.index}` : "";
+function renderDetailShell(project: ProjectState, selection: AnimationSelection, target: MoveAnimationTargetInfo, state: PageState,
+  context: PageContext, canTest: boolean, recoveryNotice?: string): string {
+  const mega = "megaEffectId" in selection;
+  const title = mega ? "Mega Animation" : moveName(project, selection.moveId);
+  const source = `${mega ? "" : target.white2UpgradeLayout ? "W2U " : "Retail "}${target.sourcePath} #${target.index}`;
   const pokemonOptions = context.pokemonOptions ??= pokemonPersonalDisplayIds(project).filter((id) => id > 0)
     .map((id) => `<option value="${id}" ${id === 1 ? "selected" : ""}>${escapeHtml(pokemonSpeciesLabel(project, id) || `Pokémon ${id}`)}</option>`).join("");
   const tab = (id: BodyTab, label: string) => `<button class="uv-tab" type="button" role="tab" aria-selected="${state.tab === id}" tabindex="${state.tab === id ? 0 : -1}" data-ma-tab="${id}">${label}</button>`;
@@ -418,11 +480,11 @@ function renderDetailShell(project: ProjectState, moveId: number, state: PageSta
     <header class="ma-head">
       <div class="ma-ident">
         <div class="ma-title">
-          <h1>${escapeHtml(moveName(project, moveId))}</h1>
-          <span class="ma-num">#${moveId}</span>
+          <h1>${escapeHtml(title)}</h1>
+          <span class="ma-num">${mega ? `Effect ${selection.megaEffectId}` : `#${selection.moveId}`}</span>
           <span class="ma-dirty" hidden>Unsaved changes</span>
         </div>
-        ${source ? `<div class="ma-source">Animation file ${escapeHtml(source)}</div>` : ""}
+        <div class="ma-source">Animation file ${escapeHtml(source)}</div>
       </div>
       <div class="ma-actions">
         <span class="ma-status" role="status" aria-live="polite"></span>
@@ -431,7 +493,7 @@ function renderDetailShell(project: ProjectState, moveId: number, state: PageSta
         <details class="ma-more">
           <summary class="btn sm -default" aria-label="More actions" title="More actions">More</summary>
           <div class="ma-more-pop" role="menu">
-            <button type="button" role="menuitem" data-ma-action="test" ${canTest ? "" : "disabled"}>Test in game</button>
+            ${mega ? "" : `<button type="button" role="menuitem" data-ma-action="test" ${canTest ? "" : "disabled"}>Test in game</button>`}
             <button type="button" role="menuitem" data-ma-action="copy">Copy from another move…</button>
             <hr>
             <button type="button" role="menuitem" data-ma-action="import">Import binary…</button>
@@ -447,7 +509,7 @@ function renderDetailShell(project: ProjectState, moveId: number, state: PageSta
       <span>Copy animation from</span>
       <select data-ma-copy-source>${context.donorOptions ??= renderDonorOptions(project)}</select>
       <button class="btn sm -default" type="button" data-ma-action="copy-script" disabled>Script only</button>
-      <button class="btn sm -default" type="button" data-ma-action="copy-script-spa" title="Also clone the donor's particle file into this move's slot" disabled>Script + particles</button>
+      ${mega ? "" : `<button class="btn sm -default" type="button" data-ma-action="copy-script-spa" title="Also clone the donor's particle file into this move's slot" disabled>Script + particles</button>`}
       <button class="btn sm -ghost" type="button" data-ma-action="copy-cancel">Cancel</button>
     </div>
     ${recoveryNotice ? `<div class="ma-notice" role="status">${escapeHtml(recoveryNotice)}</div>` : ""}
@@ -507,17 +569,26 @@ function shortcutLabel(): string {
   return /Mac|iPhone|iPad/u.test(navigator.platform) ? "⌘" : "Ctrl";
 }
 
-function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, moveId: number, state: PageState, context: PageContext, options: MoveAnimationPageOptions): DetailSession {
+function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, selection: AnimationSelection, state: PageState, context: PageContext, options: MoveAnimationPageOptions): DetailSession {
+  const mega = "megaEffectId" in selection;
+  // Mega Evolution is an effect rather than a move. A distinct preview ID avoids move-specific preview behavior.
+  const moveId = mega ? -1 : selection.moveId;
+  const target = mega ? getMegaAnimationTargetInfo(project, selection.megaEffectId) : getMoveAnimationTargetInfo(project, moveId);
+  const saveScript = (script: string) => mega
+    ? updateMegaAnimationScript(project, selection.megaEffectId, script)
+    : updateMoveAnimationScript(project, moveId, script);
   const abort = new AbortController();
   const signal = abort.signal;
-  if (!hasMoveAnimationScript(project, moveId)) {
-    detail.innerHTML = `<div class="ma-empty">Move animation files were not loaded for this ROM.</div>`;
+  if (!target) {
+    const message = mega ? `Mega Evolution animation effect ${selection.megaEffectId} could not be found in the ROM.`
+      : "Move animation files were not loaded for this ROM.";
+    detail.innerHTML = `<div class="ma-empty">${escapeHtml(message)}</div>`;
     return { isDirty: () => false, destroy: () => abort.abort() };
   }
   let script = EMPTY_MOVE_ANIMATION_SCRIPT;
   let recoveryNotice: string | undefined;
   try {
-    script = decompileMoveAnimation(project, moveId);
+    script = decompileMoveAnimationBytes(project.narcs[target.storeName]!.rawFiles[target.index]);
   } catch (error) {
     recoveryNotice = `${errorText(error)}. A new empty script is ready.`;
   }
@@ -525,7 +596,7 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
   if (paramDisplayMode === "numeric") {
     try { script = formatMoveAnimationScriptParameters(script, "numeric"); } catch { paramDisplayMode = "semantic"; }
   }
-  detail.innerHTML = renderDetailShell(project, moveId, state, context, Boolean(options.onTestMove), recoveryNotice);
+  detail.innerHTML = renderDetailShell(project, selection, target, state, context, Boolean(options.onTestMove), recoveryNotice);
 
   const q = <T extends Element>(selector: string) => detail.querySelector<T>(selector) ?? undefined;
   const status = q<HTMLElement>(".ma-status");
@@ -857,7 +928,7 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
     try {
       const scriptText = editor.getValue();
       if (scriptText !== lastGood) {
-        updateMoveAnimationScript(project, moveId, scriptText);
+        saveScript(scriptText);
         lastGood = scriptText;
       }
       const savedSpa = spaDirty ? await spaEditor?.saveDirty() : 0;
@@ -906,7 +977,7 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
         spaStatus = ` and particle file ${sourceSpaId}`;
         if (donorSpaIds.length > 1) spaStatus += ` (${donorSpaIds.length - 1} more stay shared)`;
       }
-      updateMoveAnimationScript(project, moveId, scriptText);
+      saveScript(scriptText);
       const shown = paramDisplayMode === "numeric" ? formatMoveAnimationScriptParameters(scriptText, "numeric") : formatMoveAnimationScriptParameters(scriptText, "semantic");
       editor.setValue(shown);
       lastGood = shown;
@@ -976,7 +1047,7 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
     else if (action === "import") importInput?.click();
     else if (action === "export" && editor) {
       try {
-        downloadBytes(compileMoveAnimation(project, moveId, editor.getValue()), `move_${moveId}_animation.bin`);
+        downloadBytes(compileMoveAnimation(project, moveId, editor.getValue()), mega ? "mega_animation.bin" : `move_${moveId}_animation.bin`);
         editor.setInvalid(false);
         setStatus("Exported binary");
       } catch (error) {

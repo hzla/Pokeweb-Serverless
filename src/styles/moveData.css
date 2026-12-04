@@ -623,3 +623,35 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+.move-data .md-duration {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+}
+
+.move-data .md-duration__inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.4rem;
+}
+
+.move-data .md-duration__permanent {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: fit-content;
+}
+
+.move-data .md-duration__inputs label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.move-data .md-duration__inputs input {
+  width: 4.25rem;
+}
+
+.move-data .md-duration [role="status"]:empty {
+  display: none;
+}
