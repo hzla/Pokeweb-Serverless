@@ -74,7 +74,8 @@ import {
 } from "../pokeweb/pokemonFlipbookRig";
 import { PWAN_HEIGHT, PWAN_WIDTH, pwanFramePixels, pwanTimeline } from "../pokeweb/pwanCompiler";
 import { ensurePwanSidePreview } from "../pokeweb/animStreamsFullSize";
-import { findPwanOverrideForSpecies, getPwanRuntimeStatus } from "../pokeweb/pwanAnimationModel";
+import { countAnimatedNaturePalettes, findOriginalPokemonSprite, findPwanOverrideForSpecies, getPwanRuntimeStatus, restoreOriginalPokemonSprite, restorePokemonSpriteFiles } from "../pokeweb/pwanAnimationModel";
+import { donorGameNames, readOriginalSpriteFromRom, retailSpriteFor } from "../pokeweb/pokemonSpriteDonor";
 import { w2animPokemonPreviewPalette } from "../pokeweb/w2animAnimationModel";
 import { getPokemonPersonalIds } from "../pokeweb/pokemonModel";
 import { findPokemonPersonalFormOwner, pokemonSpeciesLabel } from "../pokeweb/pokemonLabels";
@@ -82,7 +83,7 @@ import { trainerPokemonSpriteSlug } from "../pokeweb/trainerModel";
 import { publicAsset } from "../assetUrl";
 import "../styles/moveData.css";
 import "../styles/spriteData.css";
-import { concatBytes } from "../nds/binary";
+import { concatBytes, equalBytes } from "../nds/binary";
 import { parsePokemonCustomSpriteBundle } from "../pokeweb/pokemonSpriteWriters";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
@@ -572,6 +573,14 @@ export function renderPokemonSpriteEditor(
 
     const speciesName = titleize(pokemonSpeciesLabel(project, speciesId));
     const formNote = forms.length > 1 ? `${selectedForm.formIndex === 0 ? "Base form" : selectedForm.label} · ` : "";
+    const canRestoreOriginal = Boolean(findOriginalPokemonSprite(project, speciesId, selectedForm.formIndex));
+    const hasRetailSprite = Boolean(retailSpriteFor(project, speciesId, selectedForm.formIndex));
+    const donorTitle = escapeHtml(`Choose an unedited ${donorGameNames(project)} ROM to copy ${speciesName}'s original sprite from`);
+    const restoreAction = canRestoreOriginal
+      ? `<button class="btn sm -default" id="sprite-restore-original" type="button" title="Remove the imported GIF animation and put back this sprite as it was before the import">Restore original sprite</button>`
+      : hasRetailSprite && hasAnimatedSprite(project, speciesId, selectedForm.formIndex)
+        ? `<label class="btn sm -default file-btn" title="${donorTitle}">Restore original from ROM<input class="sprite-restore-donor" type="file" accept=".nds"></label>`
+        : "";
     root.innerHTML = `
       <header class="td-head fd-head -no-sprite sp-head">
         <div class="td-ident">
@@ -579,6 +588,7 @@ export function renderPokemonSpriteEditor(
           <div class="fd-subtitle">${escapeHtml(formNote)}Sprite file ${spriteId}${entry.hasFemale ? " · has female sprites" : ""}</div>
         </div>
         <div class="sp-actions">
+          ${restoreAction}
           <label class="btn sm -default file-btn sp-bundle" id="sprite-bundle-drop" title="Import a .pkmonspritebundle or .pksprdat (or drop one here)">Import bundle<input id="sprite-bundle-import" type="file" accept=".pkmonspritebundle,.pksprdat"></label>
           <details class="sp-raw">
             <summary class="btn sm -default">Raw files</summary>
@@ -590,6 +600,7 @@ export function renderPokemonSpriteEditor(
                 <button class="btn sm -default" id="raw-dump" type="button">Export all (ZIP)</button>
                 <label class="btn sm -default file-btn">Import ZIP<input id="raw-import-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed"></label>
                 <button class="btn sm -default" id="raw-export-package" type="button">Export .pksprdat</button>
+                ${hasRetailSprite ? `<label class="btn sm -default file-btn" title="${donorTitle}">Restore from unedited ROM<input class="sprite-restore-donor" type="file" accept=".nds"></label>` : ""}
               </div>
             </div>
           </details>
@@ -877,6 +888,78 @@ function attachSpriteEditor(
   installBundleImportEvents(project, root, spriteId, options, setStatus, rerender);
   installGifFlipbookImportEvents(project, root, spriteId, options, setStatus, rerender);
   installSpritePwanImportEvents(project, root, options, rerender);
+  installRestoreOriginalSpriteEvents(project, root, speciesId, formIndex, spriteId, options, setStatus, rerender);
+}
+
+function installRestoreOriginalSpriteEvents(
+  project: ProjectState,
+  root: HTMLElement,
+  speciesId: number,
+  formIndex: number,
+  spriteId: number,
+  options: RenderOptions,
+  setStatus: (message: string) => void,
+  rerender: () => void,
+): void {
+  const name = titleize(pokemonSpeciesLabel(project, speciesId));
+  const paletteNote = (count: number) => count > 0 ? ` The ${count} nature palette${count === 1 ? "" : "s"} made for the GIF will be cleared.` : "";
+  const finish = (message: string) => {
+    // Frame edits and drafts belong to the replaced files.
+    for (let index = animationEditHistory.length - 1; index >= 0; index -= 1) {
+      if (animationEditHistory[index]?.spriteId === spriteId) animationEditHistory.splice(index, 1);
+    }
+    clearAnimationDraft(spriteId);
+    if (animationFileDraft?.spriteId === spriteId) animationFileDraft = undefined;
+    state.paletteSource = "native";
+    resetImportedSpriteState(state.animationSide);
+    options.onDirty?.();
+    rerender();
+    const status = root.querySelector<HTMLElement>("#sprite-status");
+    if (status) status.textContent = message;
+  };
+  root.querySelector<HTMLButtonElement>("#sprite-restore-original")?.addEventListener("click", () => {
+    try {
+      const original = findOriginalPokemonSprite(project, speciesId, formIndex);
+      if (!original) throw new Error("This project has no saved original for this sprite.");
+      if (!window.confirm(`Restore ${name}'s original sprite? This removes the imported GIF animation (front and back) and puts back the frames, rig, animations and palettes from before the import.${paletteNote(original.animatedNaturePalettes)}`)) return;
+      if (!restoreOriginalPokemonSprite(project, speciesId, formIndex)) throw new Error("This project has no saved original for this sprite.");
+      finish("Restored the original sprite");
+    } catch (error) {
+      setStatus(errorMessage(error));
+    }
+  });
+  root.querySelectorAll<HTMLInputElement>(".sprite-restore-donor").forEach((input) => input.addEventListener("change", async () => {
+    const rom = input.files?.[0];
+    input.value = "";
+    if (!rom) return;
+    try {
+      setStatus(`Reading ${rom.name}`);
+      const files = await readOriginalSpriteFromRom(project, rom, speciesId, formIndex);
+      const animated = hasAnimatedSprite(project, speciesId, formIndex);
+      const current = getPokemonSpriteEntry(project, spriteId).files;
+      if (!animated && files.every((file, index) => equalBytes(file, current[index]))) {
+        setStatus(`${name}'s sprite already matches ${rom.name}`);
+        return;
+      }
+      const removes = animated ? " removes the imported GIF animation (front and back) and" : "";
+      if (!window.confirm(`Restore ${name}'s original sprite from ${rom.name}? This${removes} replaces the frames, rig, animations and palettes with the ones in that ROM.${paletteNote(countAnimatedNaturePalettes(project, spriteId))}`)) {
+        setStatus("");
+        return;
+      }
+      restorePokemonSpriteFiles(project, speciesId, formIndex, files);
+      finish(`Restored the original sprite from ${rom.name}`);
+    } catch (error) {
+      setStatus(errorMessage(error));
+    }
+  }));
+}
+
+function hasAnimatedSprite(project: ProjectState, speciesId: number, formIndex: number): boolean {
+  try {
+    return Boolean(findPwanOverrideForSpecies(project, speciesId, formIndex));
+  } catch {
+    return false;
+  }
 }
 
 function installSpritePwanImportEvents(project: ProjectState, root: HTMLElement, options: RenderOptions, rerender: () => void): void {

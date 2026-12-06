@@ -1,7 +1,7 @@
 import { isAddedSpecies } from "./speciesExpansionIds";
 import { recordGenericChange } from "./actionChangelog";
 import { installCodeInjectionPatch } from "./codeInjectionInstall";
-import { protectPwanNaturePalettes } from "./naturePaletteModel";
+import { countNaturePaletteSource, protectPwanNaturePalettes, resetNaturePaletteSource } from "./naturePaletteModel";
 import { getNaturePaletteRuntimeStatus, isNaturePaletteRuntimeInstalled, removePwanPreservingNature, stageNaturePaletteRuntime } from "./naturePaletteRuntime";
 import { readAscii, writeU16, writeU32, readU16, readU32 } from "../nds/binary";
 import { addRomFile, setRomFileReplacement } from "./fileSystemModel";
@@ -482,7 +482,7 @@ export function ensurePwanOverrideBackNcecY(override: PwanAnimationOverride): 43
 export function upsertPwanOverride(project: ProjectState, override: PwanAnimationOverride, options: { resetNaturePalettes?: boolean } = {}): void {
   const state = ensurePwanAnimationState(project);
   const normalized = normalizePwanOverride(override);
-  captureNativeCarrierBackup(project, pwanAssetIndex(normalized));
+  captureOriginalSpriteBeforeFirstOverride(project, pwanAssetIndex(normalized));
   const index = findPwanOverrideIndex(state, normalized.speciesId, normalized.formIndex);
   protectPwanNaturePalettes(project, index < 0 ? undefined : state.overrides[index], normalized, options.resetNaturePalettes);
   if (index === -1) state.overrides.push(normalized);
@@ -508,7 +508,7 @@ export function upsertPwanOverrideSide(project: ProjectState, input: PwanOverrid
     nativePaletteSource: input.nativePaletteSource ?? previous?.nativePaletteSource ?? input.side,
     carrierTemplate: "w2u-gen6-placeholder",
   });
-  captureNativeCarrierBackup(project, pwanAssetIndex(override));
+  captureOriginalSpriteBeforeFirstOverride(project, pwanAssetIndex(override));
   protectPwanNaturePalettes(project, previous, override, input.resetNaturePalettes);
   if (index === -1) state.overrides.push(override);
   else state.overrides[index] = override;
@@ -528,6 +528,100 @@ export function removePwanOverride(project: ProjectState, speciesId: number): vo
   if (removed.length > 0) state.dirty = true;
   recordGenericChange(project, "pokemon_sprites", `PWAN override removed for species ${speciesId}.`, `Species ${speciesId}`, {
     key: `pwan-override-remove:${speciesId}`,
+  });
+}
+
+export type OriginalPokemonSprite = {
+  override: PwanAnimationOverride;
+  /** Native sprite id that nature palette records are keyed by. */
+  spriteId: number;
+  /** Nature palettes made for the imported animation; restoring clears them. */
+  animatedNaturePalettes: number;
+};
+
+/**
+ * The species form's own sprite files, saved by this project before its first
+ * animated import, if they can still be put back.
+ */
+export function findOriginalPokemonSprite(project: ProjectState, speciesId: number, formIndex = 0): OriginalPokemonSprite | undefined {
+  let override: PwanAnimationOverride | undefined;
+  try {
+    override = findPwanOverrideForSpecies(project, speciesId, formIndex);
+  } catch {
+    return undefined;
+  }
+  if (!override || !project.pwanAnimations?.nativeCarrierBackups?.[String(pwanAssetIndex(override))]) return undefined;
+  const spriteId = resolvePokemonSpriteId(project, override.speciesId, override.formIndex ?? 0);
+  return { override, spriteId, animatedNaturePalettes: countAnimatedNaturePalettes(project, spriteId) };
+}
+
+/** Nature palettes recorded against a sprite's animated sides rather than its native frames. */
+export function countAnimatedNaturePalettes(project: ProjectState, spriteId: number): number {
+  return countNaturePaletteSource(project, spriteId, "pwan-front") + countNaturePaletteSource(project, spriteId, "pwan-back");
+}
+
+function clearAnimatedNaturePalettes(project: ProjectState, spriteId: number): void {
+  if (countAnimatedNaturePalettes(project, spriteId) === 0) return;
+  resetNaturePaletteSource(project, spriteId, "pwan-front");
+  resetNaturePaletteSource(project, spriteId, "pwan-back");
+}
+
+/**
+ * Undoes GIF imports for one species form: drops its animated override and puts
+ * back the sprite files saved before the first import. Returns false when this
+ * project holds no saved original for it.
+ */
+export function restoreOriginalPokemonSprite(project: ProjectState, speciesId: number, formIndex = 0): boolean {
+  const original = findOriginalPokemonSprite(project, speciesId, formIndex);
+  if (!original) return false;
+  const state = ensurePwanAnimationState(project);
+  const assetIndex = pwanAssetIndex(original.override);
+  state.overrides = state.overrides.filter((entry) => pwanAssetIndex(entry) !== assetIndex);
+  restoreNativeCarrierBackup(project, assetIndex);
+  clearAnimatedNaturePalettes(project, original.spriteId);
+  state.dirty = true;
+  recordGenericChange(project, "pokemon_sprites", `Restored the original sprite for species ${original.override.speciesId}.`, `Species ${original.override.speciesId}`, {
+    key: `pwan-override-restore:${original.override.speciesId}:${original.override.formIndex ?? 0}`,
+  });
+  return true;
+}
+
+/**
+ * Puts a species form's sprite files back from another source (the same files in an unedited ROM), for
+ * projects with no saved original. Any animated override on the slot goes with them, so an export no
+ * longer streams it or patches the files again.
+ */
+export function restorePokemonSpriteFiles(project: ProjectState, speciesId: number, formIndex: number, files: readonly Uint8Array[]): void {
+  const store = project.narcs.pokemon_sprites;
+  if (!store) throw new Error("Pokemon sprite NARC is not loaded");
+  if (files.length !== FILES_PER_SPRITE) throw new Error(`A sprite needs ${FILES_PER_SPRITE} files, not ${files.length}.`);
+  const spriteId = resolvePokemonSpriteId(project, speciesId, formIndex);
+  const base = spriteId * FILES_PER_SPRITE;
+  if (base + FILES_PER_SPRITE > store.rawFiles.length) throw new Error(`Sprite ${spriteId} is missing data`);
+  let override: PwanAnimationOverride | undefined;
+  try {
+    override = findPwanOverrideForSpecies(project, speciesId, formIndex);
+  } catch {
+    override = undefined;
+  }
+  const assets = new Set([spriteId, ...(override ? [pwanAssetIndex(override)] : [])]);
+  const state = project.pwanAnimations;
+  if (state) {
+    const kept = state.overrides.filter((entry) => !assets.has(pwanAssetIndex(entry)));
+    if (kept.length !== state.overrides.length) {
+      state.overrides = kept;
+      state.dirty = true;
+    }
+    // Copied before an import, these files are now older than what is in the slot.
+    for (const asset of assets) delete state.nativeCarrierBackups?.[String(asset)];
+  }
+  files.forEach((file, offset) => {
+    store.rawFiles[base + offset] = file.slice();
+    markDirty(project, "pokemon_sprites", base + offset);
+  });
+  clearAnimatedNaturePalettes(project, spriteId);
+  recordGenericChange(project, "pokemon_sprites", `Restored the original sprite for species ${speciesId} from an unedited ROM.`, `Species ${speciesId}`, {
+    key: `pokemon-sprite-original:${spriteId}`,
   });
 }
 
@@ -1078,6 +1172,17 @@ function captureNativeCarrierBackup(project: ProjectState, speciesId: number): v
   const base = speciesId * FILES_PER_SPRITE;
   if (base + FILES_PER_SPRITE > store.rawFiles.length) return;
   state.nativeCarrierBackups![String(speciesId)] = store.rawFiles.slice(base, base + FILES_PER_SPRITE).map((file) => file.slice());
+}
+
+/**
+ * Saves a sprite slot's files before its first animated override. A slot that
+ * already has one, such as an animation loaded from the ROM, may already hold
+ * carrier files, which are not an original to go back to.
+ */
+function captureOriginalSpriteBeforeFirstOverride(project: ProjectState, assetIndex: number): void {
+  const state = ensurePwanAnimationState(project);
+  if (state.overrides.some((entry) => pwanAssetIndex(entry) === assetIndex)) return;
+  captureNativeCarrierBackup(project, assetIndex);
 }
 
 function restoreNativeCarrierBackup(project: ProjectState, speciesId: number): void {

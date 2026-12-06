@@ -258,6 +258,11 @@ export function getPokemonSpriteFormOptions(project: ProjectState, speciesId: nu
   }));
 }
 
+/** First alternate-form slot in a retail ROM's pokegra archive. */
+export function retailFormSpriteStart(baseRom: "BW" | "BW2"): number {
+  return baseRom === "BW2" ? BW2_ALT_FORM_SPRITE_START : BW_ALT_FORM_SPRITE_START;
+}
+
 export function resolvePokemonSpriteId(project: ProjectState, speciesId: number, formIndex = 0): number {
   const usesExpandedPokegra = usesW2uExpandedPokegra(project);
   const formSpriteStart = usesExpandedPokegra ? W2U_FORM_SPRITE_START : project.session.baseRom === "BW2" ? BW2_ALT_FORM_SPRITE_START : BW_ALT_FORM_SPRITE_START;
