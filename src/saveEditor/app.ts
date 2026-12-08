@@ -4,11 +4,13 @@
  * is read-only. Export downloads a new file straight away; the original is never changed.
  */
 import { h } from "./ui";
+import { readAscii } from "../nds/binary";
 import { buildSaveContainer, editedSaveName, openSaveContainer, type SaveContainer } from "../pokeweb/save/container";
 import { GAME_NAMES, SaveDocument } from "../pokeweb/save/document";
 import { detectProfile, type Profile } from "../pokeweb/save/profile";
 import { RomContext } from "../pokeweb/save/romContext";
 import { Trainer } from "../pokeweb/save/trainer";
+import { readRomFileGameCode, rejectBoundlessBlackRom } from "../ui/romImportGuard";
 import { clearImageCache } from "./images";
 import { clearRememberedRom, loadRememberedRom, loadPokewebRom, rememberRom } from "./romStore";
 import { pokemonView } from "./pokemonView";
@@ -133,13 +135,19 @@ export class SaveEditorApp {
   }
 
   private async useFile(file: File): Promise<void> {
+    const isRom = /\.nds$/iu.test(file.name);
+    if (isRom && rejectBoundlessBlackRom(await readRomFileGameCode(file))) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (/\.nds$/iu.test(file.name)) this.pendingRom = { bytes, name: file.name };
+    if (isRom) this.pendingRom = { bytes, name: file.name };
     else this.pendingSave = { bytes, name: file.name };
     await this.tryOpen();
   }
 
   private async tryOpen(): Promise<void> {
+    if (!this.rom && this.pendingRom && rejectBoundlessBlackRom(readAscii(this.pendingRom.bytes, 12, 4))) {
+      this.pendingRom = undefined;
+      return;
+    }
     this.message = "";
     if (this.pendingSave && !this.container) {
       try {
@@ -298,8 +306,10 @@ export class SaveEditorApp {
     const action = element.dataset.act!;
     switch (action) {
       case "file": {
-        const file = (element as HTMLInputElement).files?.[0];
+        const input = element as HTMLInputElement;
+        const file = input.files?.[0];
         if (file) {
+          input.value = "";
           if (!/\.nds$/iu.test(file.name)) { this.container = undefined; this.doc = undefined; this.profile = undefined; }
           void this.useFile(file);
         }

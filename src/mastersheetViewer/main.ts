@@ -6,6 +6,7 @@ import { ImageCache, RomAssetProvider } from "./assets";
 import { mountViewer } from "./app";
 import { MastersheetSession } from "./session";
 import { ensureMastersheetMarkdown } from "../pokeweb/mastersheetModel";
+import { readRomFileGameCode, rejectBoundlessBlackRom } from "../ui/romImportGuard";
 import { addCacheAlias, cacheKeyFor, loadDraft } from "./editor/storage";
 import { installGameFonts } from "./gameFonts";
 import { applyViewerSettings, setGameFontsAvailable } from "./settings";
@@ -69,8 +70,12 @@ async function openRomFile(file: File): Promise<void> {
  * a remembered ROM that no longer opens is forgotten.
  */
 async function openRom(file: Blob, name: string, from: { remembered: boolean; cacheKey?: string }): Promise<void> {
-  showStatus(`${from.remembered ? "Reopening" : "Reading"} ${name}…`);
   try {
+    if (rejectBoundlessBlackRom(await readRomFileGameCode(file))) {
+      if (from.remembered) showOpenScreen();
+      return;
+    }
+    showStatus(`${from.remembered ? "Reopening" : "Reading"} ${name}…`);
     const bytes = new Uint8Array(await file.arrayBuffer());
     const { loadProjectFromRomBytes } = await import("../pokeweb/loader");
     const project = await loadProjectFromRomBytes(bytes, name);
@@ -163,6 +168,7 @@ function showOpenScreen(problem?: string): void {
   const drop = root.querySelector<HTMLElement>("#msv-drop")!;
   input.addEventListener("change", () => {
     const file = input.files?.[0];
+    input.value = "";
     if (file) void openRomFile(file);
   });
   drop.addEventListener("dragover", (event) => {

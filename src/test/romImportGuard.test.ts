@@ -19,7 +19,7 @@ describe("ROM import guard", () => {
 
     expect(rejectBoundlessBlackRom(gameCode, cancel)).toBe(true);
     expect(cancel).toHaveBeenCalledOnce();
-    expect(alert).toHaveBeenCalledOnce();
+    expect(alert.mock.calls).toEqual([["lmao no"]]);
   });
 
   it.each(["IRBO", "IRAO", "IREO", "IRDO"])("allows the retail game code %s", (gameCode) => {
