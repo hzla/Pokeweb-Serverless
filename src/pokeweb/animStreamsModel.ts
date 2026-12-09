@@ -71,6 +71,13 @@ export function hasAnimStreamsRuntime(project: ProjectState): boolean {
   return Boolean(path) && listCodeInjectionDlls(project).some((module) => module.path.toLowerCase() === path);
 }
 
+export function animStreamsRuntimeUpdateAvailable(project: ProjectState): boolean {
+  const path = animStreamsRuntimePath(project)?.toLowerCase();
+  if (!path) return false;
+  const version = Number(listCodeInjectionDlls(project).find((module) => module.path.toLowerCase() === path)?.version);
+  return Number.isInteger(version) && version > 0 && version < manifest.version;
+}
+
 /** PWAN runtime DLLs (any of the split ones, the trainer one or the retired single White 2 DLL) still in the ROM. */
 export function legacyPwanRuntimePaths(project: ProjectState): string[] {
   const game = gameOf(project);
@@ -164,9 +171,11 @@ export async function stageAnimStreamsRuntime(project: ProjectState): Promise<{ 
   if (!game) throw new Error("Animated sprites support US Black, White, Black 2 and White 2.");
   const bytes = await loadAnimStreamsRuntime(game);
   if (!getPmcInstallStatus(project).installed) await installBundledPmc(project);
+  const alreadyStreaming = hasAnimStreamsRuntime(project);
   const removed = legacyPwanRuntimePaths(project);
   for (const path of removed) removeDll(project, path);
   stageCodeInjectionDll(project, ANIM_STREAMS_FILENAMES[game], bytes, "patches");
+  if (alreadyStreaming && removed.length === 0) return { removed };
   project.pwanAnimations ??= { overrides: [] };
   project.pwanAnimations.runtimeInstalled = true;
   project.pwanAnimations.dirty = true;

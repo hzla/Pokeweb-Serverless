@@ -60,11 +60,13 @@ void MorphDrawPieces(void *work);
 void MI_UncompressLZ8(const void *src, void *dst);
 void DC_FlushRange(const void *addr, u32 size);
 void GX_BeginLoadTex(void);
+u32 GX_GetBankForTex(void);
 void GX_LoadTex(const void *src, u32 offset, u32 size);
 void GX_EndLoadTex(void);
 void GX_BeginLoadTexPltt(void);
 void GX_LoadTexPltt(const void *src, u32 offset, u32 size);
 void GX_EndLoadTexPltt(void);
+void MIi_CpuCopy32(const void *src, void *dst, u32 size);
 void *HeapAlloc(u16 heapId, u32 size, BOOL clear, const char *file, u16 line);
 void HeapFree(void *p);
 typedef struct TCB TCB;
@@ -257,14 +259,31 @@ static void Free(Stream *s) {
 
 // ---- VBlank upload -----------------------------------------------------------------------------------------
 // While an upload runs, texture / palette VRAM is mapped to the CPU and the 3D engine reads nothing from it. The 3D
-// engine starts drawing the next frame at about scanline 214, so every upload has to end before then. A TEX4 frame
-// costs about 9 scanlines per 96 rows (one call per row). An upload that would not end by UPLOAD_LAST_LINE waits for
-// the next VBlank (its sprite's frame shows 1/60 s later).
+// engine starts drawing the next frame at about scanline 214. Start each transfer only when it can finish
+// within the remaining VBlank budget.
 #define UPLOAD_LAST_LINE 211u
 #define VCOUNT() (*(volatile u16 *)0x04000006)
+#define TEX_BANK_BYTES 0x20000u
+#define LCDC_VRAM_A 0x06800000u
 
-static u32 StreamUploadLines(const Stream *s) {
-    return (s->flags & MANI_TEX4) ? s->boxH * 3u / 32u + 1u : s->boxH * A3I5_ROW_BYTES / 4096u + 1u;
+// The SDK packs texture banks in A-to-D order. GX_BeginLoadTex maps each of those banks to its physical LCDC address.
+// A word-aligned frame contained in one bank can use CPU copies without calling GX_LoadTex for every short row.
+static u8 *Tex4UploadAddress(u32 banks, u32 offset, const Stream *s) {
+    u32 bank, slot = offset / TEX_BANK_BYTES, within = offset % TEX_BANK_BYTES;
+    if (((offset | s->rowBytes) & 3u) || within + s->boxH * NATIVE_ROW_BYTES > TEX_BANK_BYTES) return NULL;
+    for (bank = 0; bank < 4; bank++) {
+        if (!(banks & (1u << bank))) continue;
+        if (slot == 0) return (u8 *)(LCDC_VRAM_A + bank * TEX_BANK_BYTES + within);
+        slot--;
+    }
+    return NULL;
+}
+
+static u32 StreamUploadLines(const Stream *s, const u8 *tex4Address) {
+    if (!(s->flags & MANI_TEX4)) return s->boxH * A3I5_ROW_BYTES / 4096u + 1u;
+    if (!tex4Address) return s->boxH * 3u / 32u + 1u;
+    // Allow for both the row calls and transfer size, plus the bank switches.
+    return (s->boxH * ((s->rowBytes + 31u) / 32u + 1u) + 63u) / 64u + 2u;
 }
 
 static void SetA3I5(u8 *spr) {
@@ -276,38 +295,39 @@ static void SetA3I5(u8 *spr) {
 static void VBlankUpload(TCB *task, void *unused);
 
 static void EnsureVBlankTask(void) {
-    if (!sVBlankTask) sVBlankTask = AddUploadTask(VBlankUpload, NULL, 0);
+    // Native uploads have priority 0. Schedule after them without yielding the entire VBlank
+    // whenever the game queues another upload, as it does for the sleep palette.
+    if (!sVBlankTask) sVBlankTask = AddUploadTask(VBlankUpload, NULL, 1);
 }
 
 static void VBlankUpload(TCB *task, void *unused) {
-    // Native MCSS / particle uploads need to START on lines 192..200. Equal priorities run in insertion order, so a
-    // persistent priority-0 task would starve newly queued native uploads: yield and rejoin the end of priority 0
-    // (TCB {manager, prev, next, priority, ...}; the manager's list head is at +8).
-    u8 *t = (u8 *)task;
-    u8 *next = *(u8 **)(t + 8);
-    u8 *head = *(u8 **)t + 8;
     BOOL begun = FALSE;
-    u32 i, y;
+    u32 i, y, textureBanks;
     u16 vcount;
+    (void)task;
     (void)unused;
-    if (next != head && *(u32 *)(next + 12) == 0) {
-        RemoveUploadTask(task);
-        sVBlankTask = AddUploadTask(VBlankUpload, NULL, 0);
-        return;
-    }
     vcount = VCOUNT();
-    if (vcount < 0xC0 || vcount > 0xC8) return; // like MCSS's own upload: only at the start of VBlank
+    if (vcount < 192u || vcount >= UPLOAD_LAST_LINE) return;
+    textureBanks = GX_GetBankForTex();
     for (i = 0; i < MAX_STREAMS; i++) {
         Stream *s = &sStreams[(sUploadCursor + i) % MAX_STREAMS]; // round robin: no sprite waits forever
-        u32 tex;
+        u32 tex, startLine;
+        u8 *tex4Address;
         if (!s->active || !s->pending) continue;
-        if (VCOUNT() + StreamUploadLines(s) > UPLOAD_LAST_LINE) continue;
+        tex = SYS_TEX_BASE(s->sys) + s->slot * SLOT_TEX_BYTES;
+        tex4Address = (s->flags & MANI_TEX4) ? Tex4UploadAddress(textureBanks, tex, s) : NULL;
+        startLine = VCOUNT();
+        if ((s->flags & MANI_TEX4) && !tex4Address && startLine > 200u) continue; // SDK row uploads need the early window
+        if (startLine + StreamUploadLines(s, tex4Address) > UPLOAD_LAST_LINE) continue;
         if (!begun) {
             GX_BeginLoadTex();
             begun = TRUE;
         }
-        tex = SYS_TEX_BASE(s->sys) + s->slot * SLOT_TEX_BYTES;
-        if (s->flags & MANI_TEX4) {
+        if (tex4Address) {
+            for (y = 0; y < s->boxH; y++) {
+                MIi_CpuCopy32(s->staging + y * s->rowBytes, tex4Address + y * NATIVE_ROW_BYTES, s->rowBytes);
+            }
+        } else if (s->flags & MANI_TEX4) {
             // the native 256-texel rows: only the part the sprite's cells show is replaced
             for (y = 0; y < s->boxH; y++) GX_LoadTex(s->staging + y * s->rowBytes, tex + y * NATIVE_ROW_BYTES, s->rowBytes);
         } else {

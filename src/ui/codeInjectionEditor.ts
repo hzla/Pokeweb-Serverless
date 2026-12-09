@@ -107,7 +107,7 @@ import { getIntroSkipStatus, stageIntroSkip, uninstallIntroSkip } from "../pokew
 import { TESTING_PATCHES, getTestingPatchStatus, installTestingPatch, uninstallTestingPatch, type TestingPatchId } from "../pokeweb/testingPatchesModel";
 import { getBattleTypeHudStatus, installBattleTypeHud, uninstallBattleTypeHud, getMoveEffectivenessStatus, installMoveEffectiveness, uninstallMoveEffectiveness, DEFAULT_MOVE_HIGHLIGHT_COLORS, moveHighlightRgb555, typeIconVariantHasBorder, type MoveHighlightColors, type TypeIconVariant } from "../pokeweb/battleTypeHudModel";
 import { getQuickPokeBallStatus, installQuickPokeBall, uninstallQuickPokeBall } from "../pokeweb/quickPokeBallModel";
-import { detectAnimStreamsCompatibility } from "../pokeweb/animStreamsModel";
+import { detectAnimStreamsCompatibility, hasAnimStreamsRuntime } from "../pokeweb/animStreamsModel";
 import {
   pwanCompatibilityFailureSummary,
   type PwanCompatibilityCheck,
@@ -525,7 +525,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           ${pwanUpdateAvailable ? `<p class="code-injection-note">${escapeHtml(pwanRuntimeStatus.message)}</p>` : ""}
           <div class="code-injection-facts">
             ${supportedRomsFact(US_GEN5)}
-            <div><span>Runtime</span><strong>${pwanUpdateAvailable ? "PWAN (split)" : "Streaming"}</strong></div>
+            <div><span>Runtime</span><strong>${pwanUpdateAvailable && !pwanStreaming ? "PWAN (split)" : "Streaming"}</strong></div>
             <div><span>PMC</span><strong>${status.installed ? "Installed" : "Will Install"}</strong></div>
             <div><span>Compatibility</span><strong>${pwanCompatibility.compatible ? "Passed" : pwanCompatibility.supportedBase ? "Failed" : "Unsupported"}</strong></div>
             <div><span>Hook Checks</span><strong>${pwanCompatibility.passed}/${pwanCompatibility.checks.length}</strong></div>
@@ -533,7 +533,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           ${renderPwanCompatibilityDetails(project, pwanCompatibility)}
           <div class="code-injection-actions">
             <button class="btn -primary" id="install-pwan-runtime-btn" type="button" ${pwanCanInstall ? "" : "disabled"}>
-              ${pwanUpdateAvailable ? "Update to Streaming Runtime" : pwanRuntimeInstalled ? "Reinstall PWAN GIF Support" : pwanLegacyInstalled ? "Upgrade PWAN GIF Support" : "Install PWAN GIF Support"}
+              ${pwanUpdateAvailable ? (pwanStreaming ? "Update Streaming Runtime" : "Update to Streaming Runtime") : pwanRuntimeInstalled ? "Reinstall PWAN GIF Support" : pwanLegacyInstalled ? "Upgrade PWAN GIF Support" : "Install PWAN GIF Support"}
             </button>
             <button class="btn -default" id="uninstall-pwan-runtime-btn" type="button" ${pwanRuntimeCanUninstall ? "" : "disabled"}
               title="${pwanRuntimeInstalled && !pwanRuntimeCanUninstall ? "DLLs already built into the loaded ROM cannot be removed yet." : pwanStreaming ? "Remove the animated sprite runtime and its streams; imported animations stay in the project." : "Remove the staged PWAN runtime DLLs."}">
@@ -1745,6 +1745,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const pwanNote = root.querySelector<HTMLDivElement>("#pwan-runtime-note");
   pwanButton?.addEventListener("click", async () => {
     const previousText = pwanButton.textContent ?? "Install PWAN GIF Support";
+    const alreadyStreaming = hasAnimStreamsRuntime(project);
     try {
       const compatibility = detectAnimStreamsCompatibility(project);
       if (!compatibility.compatible) {
@@ -1761,7 +1762,9 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       renderCodeInjectionEditor(project, root, onDirty);
       const refreshedNote = root.querySelector<HTMLDivElement>("#pwan-runtime-note");
       if (refreshedNote) {
-        refreshedNote.textContent = "The streaming runtime is staged. Export the ROM to write the animations as streams (an older PWAN archive is converted and removed).";
+        refreshedNote.textContent = alreadyStreaming
+          ? "The streaming runtime update is staged. Export the ROM to apply it."
+          : "The streaming runtime is staged. Export the ROM to write the animations as streams.";
       }
     } catch (error) {
       pwanButton.disabled = false;

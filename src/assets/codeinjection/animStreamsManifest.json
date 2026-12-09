@@ -1,11 +1,11 @@
 {
-  "version": 1,
+  "version": 3,
   "streamsPath": "w2anim/streams.bin",
   "games": {
     "B": {
       "fileName": "PokewebAnimStreamsB.dll",
-      "size": 5712,
-      "sha256": "1d5ab06163253356909dabe4a90141f1f4a8f53b0c666962eff44adedaa3f36f",
+      "size": 5840,
+      "sha256": "d9f04715c124b588250765eee1ba6e9caaf807f977dba3f0a4ac0cbee7ec3da1",
       "targets": [
         {
           "kind": "THUMB_BRANCH_LINK",
@@ -170,8 +170,8 @@
     },
     "W": {
       "fileName": "PokewebAnimStreamsW.dll",
-      "size": 5712,
-      "sha256": "ea5c589dae4b1cdefab486fbc2fc0576caaaff8603e7c11d6b12e8122b9ec9b1",
+      "size": 5840,
+      "sha256": "3aea5bb81ebaa38f15a5606f9f98a2420c66bc47948d96371235b5b07d78531b",
       "targets": [
         {
           "kind": "THUMB_BRANCH_LINK",
@@ -336,8 +336,8 @@
     },
     "B2": {
       "fileName": "PokewebAnimStreamsB2.dll",
-      "size": 7008,
-      "sha256": "cb123f137adef9fc7fdd2d17452ba621f8380c586267da5b63920bdaed53d7ae",
+      "size": 7136,
+      "sha256": "311282d213c29c7fe43c3e8b0d4dfdfca6d6bd87869a8ec5a132251d50c2cbb9",
       "targets": [
         {
           "kind": "THUMB_BRANCH_LINK",
@@ -554,8 +554,8 @@
     },
     "W2": {
       "fileName": "PokewebAnimStreamsW2.dll",
-      "size": 7008,
-      "sha256": "7fc26039e2e9bc3d44d23fd015d5a4a7f452a9a739390ca8c9ab5c8bb66d61c8",
+      "size": 7136,
+      "sha256": "2874166484b41d1edfa1dd07747fac11eca244c25969f3af6fd881c66c19fb7c",
       "targets": [
         {
           "kind": "THUMB_BRANCH_LINK",

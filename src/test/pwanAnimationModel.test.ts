@@ -110,6 +110,26 @@ describe("pwanAnimationModel", () => {
     expect(getPwanRuntimeStatus(project)).toMatchObject({ installed: true, streaming: true });
   });
 
+  it.each(["1", "2"])("updates streaming runtime v%s without rebuilding its animation archives", async (version) => {
+    const project = makeRuntimeInstallProject("B2");
+    const path = "patches/PokewebAnimStreamsB2.dll";
+    project.codeInjection!.modules = [{ path, target: "patches", fileName: "PokewebAnimStreamsB2.dll", version }];
+    const streams = Uint8Array.of(1, 2, 3);
+    project.fileSystem!.additions!["w2anim/streams.bin"] = streams;
+    project.pwanAnimations = { overrides: [], runtimeInstalled: true, dirty: false };
+    project.trainerPwanAnimations = { overrides: [], runtimeInstalled: true, dirty: false };
+    stubRuntimeAssetFetch();
+    expect(getPwanRuntimeStatus(project)).toMatchObject({ installed: true, streaming: true, updateAvailable: true });
+
+    await installPwanRuntime(project);
+
+    expect(project.codeInjection!.modules).toEqual([expect.objectContaining({ path, version: "3" })]);
+    expect(project.fileSystem!.additions!["w2anim/streams.bin"]).toBe(streams);
+    expect(project.pwanAnimations.dirty).toBe(false);
+    expect(project.trainerPwanAnimations.dirty).toBe(false);
+    expect(getPwanRuntimeStatus(project)).toMatchObject({ installed: true, streaming: true, updateAvailable: false });
+  });
+
   it("shows all five GIF source links alongside the manual imports", () => {
     const project = makeRuntimeInstallProject("W2");
     for (const path of PWAN_W2_RUNTIME_PATHS) project.fileSystem!.additions![path] = new Uint8Array();

@@ -23,6 +23,9 @@ replacing the split PWAN runtimes (`PokewebPwan{Battle,Summary,Misc,Trainer}`, B
   own texture uploads run.
 - Memory: a resident ARM9 DLL (~7 KB); each animated sprite's buffers (timeline, one compressed frame, one decoded
   frame) are allocated on that sprite's own heap (the battle / scene heap); at most 8 at once.
+- Streaming uploads run after the native sprite and palette uploads. Sleeping Pokémon follow the native
+  one-third animation speed. Aligned TEX4 frames use strided CPU copies after the SDK maps their texture bank
+  for CPU access, leaving enough of VBlank for streams to advance when multiple sleep palettes are active.
 - Entry flags: 1 = W2U carrier (pokegra block), 2 = Pokeweb trainer carrier (the trainer graphic Pokeweb appends to
   the trainer sprite archive, the PWAN runtime's carrier; arc 71 in Black 2 / White 2, 72 in Black / White).
 - MANI flags: TEX4 (96x96 PWAN frames into the native 4 bpp sheet) or A3I5 + morph (full size, up to 128x128,

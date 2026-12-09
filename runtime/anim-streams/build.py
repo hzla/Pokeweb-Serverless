@@ -30,6 +30,7 @@ CFLAGS = ["-std=gnu99", "-mthumb", "-mcpu=arm946e-s", "-Os", "-ffreestanding", "
           "-fno-asynchronous-unwind-tables", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Werror"]
 INCLUDES = [items.VENDOR / "include", items.VENDOR / "lib/nitro/include"]
 MANIFEST = REPO / "src/assets/codeinjection/animStreamsManifest.json"
+RUNTIME_VERSION = 3
 
 # The runtime's neutral extern names (see the top of src/anim_streams.c) -> each family's symbol.
 ALIASES = {
@@ -191,10 +192,11 @@ def main():
     args = parser.parse_args()
     cfg = json.loads((REPO / "runtime/item-expansion/games.json").read_text())
     out_root = HERE / "build"
-    shipped = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"version": 1, "games": {}}
+    shipped = json.loads(MANIFEST.read_text()) if MANIFEST.exists() else {"games": {}}
+    shipped["version"] = RUNTIME_VERSION
     shipped["streamsPath"] = "w2anim/streams.bin"
     for game in args.game or ["B", "W", "B2", "W2"]:
-        manifest = build_game(game, cfg, 1, out_root)
+        manifest = build_game(game, cfg, RUNTIME_VERSION, out_root)
         shipped["games"][game] = manifest
         print(f"{game} {manifest['fileName']}: {manifest['size']} bytes, {len(manifest['hooks'])} hooks")
         if not args.test:

@@ -25,7 +25,7 @@ import { compileGifToPwan, parsePwanHeader, PWAN_MAX_TIMELINE, pwanFramesPerSeco
 import { compileGifToPwanAsync } from "./pwanCompilerClient";
 import { detectPwanRuntimeCompatibility, pwanCompatibilityFailureSummary } from "./pwanCompatibilityModel";
 import { hydrateW2AnimPokemonTarget, isW2AnimProject, materializeW2AnimAnimations } from "./w2animAnimationModel";
-import { animStreamsRuntimePath, applyFullSizeBlockFiles, detectAnimStreamsCompatibility, hasAnimStreamsRuntime, legacyPwanRuntimePaths, stageAnimStreamsRuntime, unstageAnimStreamsRuntime, writeAnimStreams } from "./animStreamsModel";
+import { animStreamsRuntimePath, animStreamsRuntimeUpdateAvailable, applyFullSizeBlockFiles, detectAnimStreamsCompatibility, hasAnimStreamsRuntime, legacyPwanRuntimePaths, stageAnimStreamsRuntime, unstageAnimStreamsRuntime, writeAnimStreams } from "./animStreamsModel";
 import { ensurePwanSidePreview } from "./animStreamsFullSize";
 import {
   buildTrainerPwanConfig,
@@ -179,8 +179,9 @@ export function getPwanRuntimeStatus(project: ProjectState): PwanRuntimeStatus {
   }
   const pmc = getPmcInstallStatus(project);
   if (hasAnimStreamsRuntime(project)) {
+    const updateAvailable = animStreamsRuntimeUpdateAvailable(project);
     return { supported: true, installed: true, pmcInstalled: pmc.installed, legacyInstalled: false, streaming: true,
-      message: "Animated sprites stream from w2anim/streams.bin (Pokémon and trainers)." };
+      updateAvailable, message: updateAvailable ? "Update to keep sleeping Pokémon animated." : "Animated sprites stream from w2anim/streams.bin (Pokémon and trainers)." };
   }
   const installed = hasPwanRuntimeDll(project);
   const legacyInstalled = hasLegacyPwanRuntimeDll(project);
@@ -243,10 +244,14 @@ async function stagePwanRuntime(project: ProjectState): Promise<void> {
     const compatibility = detectAnimStreamsCompatibility(project);
     if (!compatibility.compatible) throw new Error(pwanCompatibilityFailureSummary(compatibility));
   }
+  const alreadyStreaming = hasAnimStreamsRuntime(project);
   const { removed } = await stageAnimStreamsRuntime(project);
-  if (natureEnabled && (project.session.baseVersion === "W2" || project.session.baseVersion === "B2")) await stageNaturePaletteRuntime(project, false);
+  if (natureEnabled && (!alreadyStreaming || removed.length > 0) && (project.session.baseVersion === "W2" || project.session.baseVersion === "B2")) {
+    await stageNaturePaletteRuntime(project, false);
+  }
   recordGenericChange(project, "code_injection",
-    removed.length ? `Animated sprite streaming runtime installed; replaced ${removed.map((path) => path.replace(/^patches\//u, "")).join(", ")}.` : "Animated sprite streaming runtime installed.",
+    removed.length ? `Animated sprite streaming runtime installed; replaced ${removed.map((path) => path.replace(/^patches\//u, "")).join(", ")}.`
+      : alreadyStreaming ? "Animated sprite streaming runtime updated." : "Animated sprite streaming runtime installed.",
     "PWAN Runtime", { key: "pwan-runtime" });
 }
 
