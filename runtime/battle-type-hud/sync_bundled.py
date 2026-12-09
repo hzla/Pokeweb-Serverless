@@ -7,11 +7,34 @@ ROOT=Path(os.environ.get('BTH_WORKSPACE_ROOT',HERE.parents[2] if HERE.parent.nam
 APP=ROOT/'Pokeweb-Serverless';ASSETS=APP/'src/assets/codeinjection';RUNTIME=APP/'runtime/battle-type-hud'
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--moves',action='store_true',help='Sync only BW2 Move Effectiveness.')
+parser.add_argument('--chips', action='store_true', help='Sync only verified BW2 italic chips.')
 options=parser.parse_args()
+if options.moves and options.chips: parser.error('Select only one component.')
 version='0.4.31'
 manifest=json.loads((ASSETS/'battleTypeHudManifest.json').read_text())
 manifest['version']=version;manifest.setdefault('moveGames',{})
 memory=json.loads((HERE/'build/memory-report.json').read_text())
+if options.chips:
+ chips_verified=json.loads((HERE/'build/chips-verification.json').read_text())
+ dsi_verified=json.loads((HERE/'build/dsi-verification.json').read_text())
+ types=['NULL','VALUE','FUNCTION_ARM','FUNCTION_THM','SECTION']
+ for game in ('B2','W2'):
+  name=f'TypeIconsChips{game}.dll'
+  data=(HERE/'build'/name).read_bytes()
+  rpm=read_rpm(data)
+  digest=hashlib.sha256(data).hexdigest()
+  assert digest==memory[name]['sha256']==chips_verified['release_sha256'][game]
+  assert digest==dsi_verified['release_sha256'][game]['TypeIconsChips']
+  assert rpm['bss']==364 and len([r for r in rpm['relocations'] if r['module']=='168'])==17
+  assert all(r['module'] in ('base','168') for r in rpm['relocations']) and all(not s['attributes']&2 for s in rpm['symbols'])
+  profile=manifest['games'][game]
+  build=rpm['metadata']['PMCVersion']
+  profile['builds'][build]={'codeHex':rpm['code'].hex(),'relocations':rpm['relocations'],'bssSize':rpm['bss'],
+    'symbols':[dict(address=s['address'],type=types[s['type']],attributes=s['attributes']) for s in rpm['symbols']]}
+  profile['variants']['chips']={'label':'Italic chips','version':build,'dllSha256':digest}
+  (ASSETS/name).write_bytes(data)
+ (ASSETS/'battleTypeHudManifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+ raise SystemExit(0)
 move_verified=json.loads((HERE/'build/move-verification.json').read_text())
 dsi_verified=json.loads((HERE/'build/dsi-verification.json').read_text())
 modules=[('MoveEffectiveness','moveGames',24,6,'0.4.7')]
@@ -55,7 +78,7 @@ for game in ('B2','W2'):
    for variant,module_name,variant_version,label,checked in (
      ('circular','TypeIconsCircular','0.3.25-circular','Circular icons',circular_verified),
      ('solid','TypeIconsSolid','0.3.24-solid','Angular HUD wedges',solid_verified),
-     ('chips','TypeIconsChips','0.3.25-chips','Italic chips',chips_verified)):
+     ('chips','TypeIconsChips','0.3.26-chips','Italic chips',chips_verified)):
     variant_name=f'{module_name}{game}.dll';variant_data=(HERE/'build'/variant_name).read_bytes()
     variant_rpm=read_rpm(variant_data);variant_digest=hashlib.sha256(variant_data).hexdigest()
     assert variant_rpm['bss']==state and len([r for r in variant_rpm['relocations'] if r['module']!='base'])==hooks

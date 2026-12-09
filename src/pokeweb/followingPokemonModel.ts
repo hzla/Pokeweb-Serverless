@@ -208,13 +208,21 @@ export function decodeFollowerRegistry(bytes: Uint8Array): FollowerRegistry {
   validateFollowerRegistry(registry); return registry;
 }
 
-/** Convert an installed registry without rehashing its stored zone diagnostics. */
+/** Re-encode appearance edits while retaining the installed zone records and their reason checksums. */
+export function encodeFollowerAppearanceEdits(registry: FollowerRegistry, original: Uint8Array,
+  compact = [2, 4].includes(readU16(original, 4))): Uint8Array {
+  const bytes = encodeFollowerRegistry(registry, compact);
+  const zoneBytes = registry.zones.length * 8;
+  if (zoneBytes) {
+    bytes.set(original.subarray(original.length - zoneBytes), bytes.length - zoneBytes);
+    writeU32(bytes, 24, 0);
+    writeU32(bytes, 24, followerCrc32(bytes));
+  }
+  return bytes;
+}
+
 export function compactFollowerRegistry(bytes: Uint8Array): Uint8Array {
-  const decoded = decodeFollowerRegistry(bytes), compact = encodeFollowerRegistry(decoded, true);
-  const zoneBytes = decoded.zones.length * 8;
-  compact.set(bytes.subarray(bytes.length - zoneBytes), compact.length - zoneBytes);
-  writeU32(compact, 24, 0); writeU32(compact, 24, followerCrc32(compact));
-  return compact;
+  return encodeFollowerAppearanceEdits(decodeFollowerRegistry(bytes), bytes, true);
 }
 
 export type FollowerStockAppearance = { species: number; gender: number; form: number; code: number };

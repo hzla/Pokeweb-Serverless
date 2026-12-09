@@ -1,3 +1,8 @@
+import fieldModernKnockTemplate from "../assets/data/moveRuleRuntimeModernKnockCompactSideConditionsCustomFieldSetters.json";
+import fieldPersistentTemplate from "../assets/data/moveRuleRuntimePersistentCompactSideConditionsCustomFieldSetters.json";
+import fieldHistoryTemplate from "../assets/data/moveRuleRuntimeHistoryCompactSideConditionsCustomFieldSetters.json";
+import fieldTemplate from "../assets/data/moveRuleRuntimeCompactSideConditionsCustomFieldSetters.json";
+import {isCustomField,linkCustomFieldReader} from "./customFieldReader";
 import { resolveBattleConditionReaders } from "./battleFieldConditionBindings";
 import compactSideTemplate from "../assets/data/moveRuleRuntimeCompactSideConditions.json";
 import compactHistorySideTemplate from "../assets/data/moveRuleRuntimeHistoryCompactSideConditions.json";
@@ -229,6 +234,10 @@ function context(project: ProjectState, requireMoves = true) {
   const abilityCatalog=source.game==="IRBO"?black1Bindings.abilityCatalog:source.game==="IRAO"?white1Bindings.abilityCatalog:abilityContracts;
   return { project, source, base, overlay, resolver, getters, assignments, files, signatures:nativeSignatures, overlayModule:String(overlayId), abilityCatalog, catalog, moveCount: project.narcs.moves?.fileCount ?? 65535 };
 }
+/** Shared signature resolver for field recipes and their battle event observer. */
+export function fieldRecipeBattleContext(project: ProjectState) {
+  return context(project);
+}
 type Context = ReturnType<typeof context>;
 function resolveNativeSideState(c:Context):number {
   const id=c.project.session.baseRom==="BW"?95:169,overlay=c.source.sideOverlay;
@@ -392,7 +401,9 @@ function moduleFor(c: Context, saved: Saved, variant = currentVariant(saved.rule
     throw Error("Side conditions require the current move runtime.");
   const sideTemplate = variant === "modernKnock" ? compactKnockSideTemplate : variant === "persistent" ? compactPersistentSideTemplate
     : variant === "history" ? compactHistorySideTemplate : variant === "current" ? compactSideTemplate : undefined;
-  const selectedRuntime = sideConditions ? sideTemplate : optimized?(variant==="modernKnock"?compactKnockTemplate:variant==="persistent"?compactPersistentTemplate:variant==="history"?compactHistoryTemplate:variant==="current"?compactTemplate:undefined):runtime;
+  const fieldSetters = [...rules.values()].flatMap(rule=>rule.effects.filter(e=>e.kind==="setCustomField").map(e=>e.parameters?.field??16));
+  const setterTemplate = variant==="modernKnock"?fieldModernKnockTemplate:variant==="persistent"?fieldPersistentTemplate:variant==="history"?fieldHistoryTemplate:fieldTemplate;
+  const selectedRuntime = fieldSetters.length ? setterTemplate : sideConditions ? sideTemplate : optimized?(variant==="modernKnock"?compactKnockTemplate:variant==="persistent"?compactPersistentTemplate:variant==="history"?compactHistoryTemplate:variant==="current"?compactTemplate:undefined):runtime;
   if(!selectedRuntime)throw Error("Optimized packaging requires a current move runtime.");
   const rpm = structuredClone(selectedRuntime) as unknown as RpmModule; rpm.code = Uint8Array.from(selectedRuntime.code);
   const bssBase = (rpm.code.length + 3) & ~3, bss = rpm.symbols.filter(s => !(s.attributes & 4) && s.address >= bssBase);
@@ -419,7 +430,8 @@ function moduleFor(c: Context, saved: Saved, variant = currentVariant(saved.rule
   const api = named("MoveRuleApi").address;
   const kinds=new Set([...rules.values()].flatMap(r=>r.effects.map(e=>e.kind)));
   if(!legacy&&kinds.has("ignoreAbilities"))anchorMoldBreaker(c);
-  const visit=(node:import("./moveRules").MoveCondition)=>{if(node.kind==="group")node.children.forEach(visit);else kinds.add(`condition:${node.kind}`);};
+  const customFieldIds = new Set<number>();
+  const visit=(node:import("./moveRules").MoveCondition)=>{if(node.kind==="group")node.children.forEach(visit);else {kinds.add(`condition:${node.kind}`);if(node.kind==="field" && isCustomField(node.value)) customFieldIds.add(node.value);}};
   for(const rule of rules.values()){visit(rule.conditions);visit(rule.prerequisites);rule.effects.forEach(e=>{visit(e.conditions);if(e.kind==="historyPower")kinds.add(`condition:${e.parameters?.source===1?"partyFaints":"hitsTaken"}`);if(e.kind==="selectionGate"&&e.parameters?.requireSuccess)kinds.add("condition:selectedMove");});}
   if (variant!=="history"&&!persistent&&hasHistory(rules)) throw Error("This saved move runtime cannot support battle history.");
   if(!persistent&&hasPersistent(rules))throw Error("This saved move runtime cannot support persistent effects.");
@@ -702,8 +714,14 @@ function moduleFor(c: Context, saved: Saved, variant = currentVariant(saved.rule
     if (id >= c.moveCount) throw Error("The move does not exist in this ROM.");
   }
   const shift = ((rpm.code.length + 3) & ~3) - bssBase; bss.forEach(s => s.address += shift);
+  if(customFieldIds.size) linkCustomFieldReader(rpm,api+25*4,c.resolver.resolve("BattleEvent_SeekItem").address);
   rpm.metadata = { PMCGameID: c.project.session.baseVersion, PMCVersion: "1.0.0", PMCModulePriority: 4, PokewebMoveRecipes: sideConditions?12:legacy?1:variant==="modernKnock"?11:variant==="persistent"?10:variant==="persistent9"?9:variant==="history"?8:variant==="current"?7:variant==="v6"?6:variant==="v5"?5:variant==="v4"?4:variant==="v3"?3:2, MoveRecipeBook: encodeMoveRecipeBook(rules, saved.originals, MOVE_RECIPE_MANAGED_FIELDS,latest&&packedBook) };
-  if(modern&&saved.messageBase!==undefined)rpm.metadata.MoveItemMessageBase=saved.messageBase;
+  if (fieldSetters.length) {
+    writeU32(rpm.code,named("CustomFieldSetterApi").address,c.resolver.resolve("BattleEvent_SeekItem").address|1);
+    fieldSetters.forEach(id=>customFieldIds.add(id));
+  }
+  if (customFieldIds.size) rpm.metadata.PokewebCustomFieldIds = JSON.stringify([...customFieldIds].sort((a,b)=>a-b));
+    if(modern&&saved.messageBase!==undefined)rpm.metadata.MoveItemMessageBase=saved.messageBase;
   if(hasFullMessages&&saved.swapMessageBase!==undefined)rpm.metadata.MoveSwapMessageBase=saved.swapMessageBase;
   if(hasFullMessages&&saved.typeLossMessageBase!==undefined)rpm.metadata.MoveTypeLossMessageBase=saved.typeLossMessageBase;
   if(persistent&&saved.powderCoverBase!==undefined)rpm.metadata.MovePowderCoverBase=saved.powderCoverBase;
@@ -864,6 +882,8 @@ export async function configureMoveRuleSets(project: ProjectState, edits: readon
   moduleFor(c, saved);const upgrade=needsAbilityUpgrade(c);
   await installCodeInjectionPatch(project, async staged => {
     if(upgrade)await upgradeAbilityRuntime(staged);
+    const {prepareCustomFieldSetters} = await import("./fieldRecipeModel");
+    prepareCustomFieldSetters(staged,"moves",edits.map(e=>({id:e.moveId,fields:e.rules.effects.filter(effect=>effect.kind==="setCustomField").map(effect=>effect.parameters?.field??16)})));
     ensureBattleMessages(staged,saved);
     stageMoveRecipes(staged,saved);
     for (const edit of edits) recipeFields(staged, edit.moveId, saved.rules.get(edit.moveId)!);

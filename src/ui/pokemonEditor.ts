@@ -43,6 +43,7 @@ import { escapeHtml } from "./dom";
 import { attachListArrows, markSelectedRow } from "./detailFields";
 import { attachPokemonInteractions } from "./pokemonInteractions";
 import { attachPokemonMegaSection, renderPokemonMegaSection } from "./pokemonMegaPanel";
+import { megaEditorAvailable, megaFormPersonalIds } from "../pokeweb/megaEditorModel";
 import "../styles/moveData.css";
 import "../styles/pokemonData.css";
 import { observeNearViewport } from "./nearViewport";
@@ -108,6 +109,7 @@ export function renderPokemonEditor(
   pokemonDataSelection.set(project, selection);
   const pageActions = document.getElementById("page-actions");
   if (pageActions) pageActions.innerHTML = "";
+  const megaForms = () => megaEditorAvailable(project) ? megaFormPersonalIds(project) : new Set<number>();
 
   root.innerHTML = `
     <div class="pokemon-data" id="pokemon-data">
@@ -117,6 +119,7 @@ export function renderPokemonEditor(
           <div class="md-chips">
             ${renderPokemonFilter("Type", "type-filters", typeNamesForProject(project).map((type) => `<button class="type-plate -${typeClass(type)} md-type-toggle" data-ptype="${type.toLowerCase()}" type="button" aria-pressed="false">${escapeHtml(type)}</button>`).join(""))}
             ${renderPokemonFilter("Generation", "gen-filters", (speciesExpansionConfig(project) ? [1, 2, 3, 4, 5, 6, 7, 8, 9] : [1, 2, 3, 4, 5]).map((gen) => `<button class="btn sm" data-gen="${gen}" type="button" aria-pressed="false">Gen ${gen}</button>`).join(""))}
+            ${megaForms().size ? `<button class="btn sm" type="button" data-mega-filter aria-pressed="false" title="Only the Mega forms: the forms a Mega Evolution route leads to">Megas</button>` : ""}
           </div>
         </div>
         <div class="md-list-head" aria-hidden="true"><span>#</span><span></span><span>Name</span><span>Type</span></div>
@@ -149,6 +152,7 @@ export function renderPokemonEditor(
     onFiltered: () => {
       updatePokemonFilterCounts(root);
     },
+    megaForms,
     onBulkApplied: (speciesIds) => {
       speciesIds.forEach((id) => refreshPokemonListRow(project, root, id));
       refreshPokemonEditState(project, root, selection.speciesId);

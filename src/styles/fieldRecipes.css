@@ -1,0 +1,13 @@
+.field-recipes { max-width: 68rem; margin: 1.5rem auto; padding: 0 1rem; }
+.field-recipes form { display: grid; gap: 1rem; margin-top: 1.5rem; }
+.field-recipes fieldset { min-width: 0; padding: 1rem; }
+.field-recipes label { display: grid; gap: .35rem; }
+.field-recipes input, .field-recipes select { max-width: 100%; padding: .4rem; }
+.field-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem; }
+.field-recipes fieldset .field-controls { margin-bottom: .65rem; }
+.field-recipes .btn.-remove { background: #983444; color: white; }
+
+.field-messages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1.25rem; }
+.field-messages textarea { box-sizing: border-box; width: 100%; padding: .65rem; resize: vertical; font: inherit; }
+.field-messages details { margin-top: .5rem; }
+.field-messages canvas { display: block; width: min(100%, 512px); height: auto; margin-top: .5rem; image-rendering: pixelated; background: linear-gradient(#292a31, #13141a); border: 2px solid #565865; }

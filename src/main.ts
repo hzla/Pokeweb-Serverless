@@ -179,6 +179,7 @@ type AppRoute =
   | "encounters"
   | "moves"
   | "moveAnimation"
+  | "fieldRecipes"
   | "megaAnimation"
   | "items"
   | "abilities"
@@ -287,6 +288,7 @@ const APP_ROUTES: AppRoute[] = [
   "encounters",
   "moves",
   "moveAnimation",
+  "fieldRecipes",
   "megaAnimation",
   "items",
   "abilities",
@@ -352,6 +354,7 @@ const EDITOR_REQUIREMENTS: Record<
   wbtFacilities: ["moves", "items"],
   encounters: ["encounters", "personal"],
   moves: ["moves"],
+  fieldRecipes: ["moves", "message_texts"],
   moveAnimation: ["moves"],
   megaAnimation: [],
   items: ["items"],
@@ -1227,6 +1230,15 @@ function renderApp(): void {
     return;
   }
 
+  if (route === "fieldRecipes") {
+    const current = project;
+    void import("./ui/fieldRecipeEditor").then(({renderFieldRecipes}) => {
+      if (route === "fieldRecipes" && project === current && content.isConnected)
+        renderFieldRecipes(current, content, () => { dirty = true; scheduleSave(current); renderDirtyIndicator(); });
+    }).catch(error => { if (content.isConnected) content.textContent = errorMessage(error); });
+    return;
+  }
+
   if (route === "abilities") {
     const currentProject = project;
     content.textContent = "Loading Abilities…";
@@ -1716,13 +1728,14 @@ function renderItemsMenu(): string {
 }
 
 function renderMovesMenu(): string {
-  const active = route === "moves" || route === "moveAnimation" || route === "megaAnimation" || route === "tms"
+  const active = route === "fieldRecipes" || route === "moves" || route === "moveAnimation" || route === "megaAnimation" || route === "tms"
     || route === "tutorMoves" || route === "moveEffectHandlers" || route === "moveBackgrounds";
   return `
     <div class="header-more ${active ? "-active" : ""}">
       <button class="header-item header-more-trigger ${active ? "-active" : ""}" type="button" aria-haspopup="true" aria-expanded="false">Moves</button>
       <div class="header-more-menu">
         ${navItem("moves", "Move data")}
+        ${(project?.session.baseRom === "BW" || project?.session.baseRom === "BW2") ? navItem("fieldRecipes", "Field conditions") : ""}
         ${navItem("moveAnimation", "Animations")}
         ${project && listedMegaEvolutionDll(project) ? navItem("megaAnimation", "Mega Animation") : ""}
         ${navItem("tms", "TMs")}
@@ -2497,6 +2510,7 @@ function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grotto
     const status = getPwanRuntimeStatus(project);
     return Boolean(project.narcs.personal) && status.supported && status.installed;
   }
+  if (nextRoute === "fieldRecipes") return (project.session.baseRom === "BW" || project.session.baseRom === "BW2") && Boolean(project.narcs.moves && project.narcs.message_texts);
   if (nextRoute === "abilities") return supportsAbilityEditor(project) && Boolean(project.narcs.personal && project.narcs.message_texts);
   if (nextRoute === "types") {
     return (project.session.baseRom === "BW" || project.session.baseRom === "BW2") && Boolean(project.narcs.type_chart || project.overlays[typeChartOverlayId(project)]);

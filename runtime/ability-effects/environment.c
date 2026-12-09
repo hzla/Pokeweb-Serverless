@@ -37,10 +37,17 @@ static u32 environmentDamageGuard(void*f,u8 owner,const volatile u8*e,u32 event)
  if(event==0x80&&damageOrigin&&damageOrigin->flow==f&&damageOrigin->target==owner&&VALUE(4)==owner&&(mask&damageOrigin->source))REWRITE(0x51,0);
  return 0;
 }
+#ifdef CUSTOM_FIELD_SETTERS
+PUBLIC const volatile u32 CustomFieldSetterApi[1]={0};
+#include "../field-recipes/setter.h"
+#endif
 static void environmentEntry(void*f,u8 owner,const volatile u8*e,u32 event){
  if(!onEntry(event,owner)||preview(f)||!STAT(MON(f,owner),13))return;
  u32 kind=e[0],condition=e[1],duration=e[4],cont=duration?EX(1,u32(*)(u8))((u8)duration):1;
  if(kind==168){
+#ifdef CUSTOM_FIELD_SETTERS
+  if(condition>=16){setRecipeField(f,owner,condition,0);return;}
+#endif
   u32 active=EX(0,u32(*)(u32))(condition);if(active&&!e[5])return;
   popup(f,2,owner);u8*p=PUSH(f,active?28:27,owner);
   put32(p+4,condition);

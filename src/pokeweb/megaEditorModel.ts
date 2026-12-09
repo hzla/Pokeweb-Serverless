@@ -1,4 +1,5 @@
-import { canUseMegaEvolutionInstaller, isMegaEvolutionInstalled, MEGA_ROUTE_CAPACITY, setMegaEvolutionConfig, type MegaRoute } from "./megaEvolutionModel";
+import { NintendoDSRom } from "../nds/rom";
+import { canUseMegaEvolutionInstaller, isMegaEvolutionInstalled, MEGA_ROUTE_CAPACITY, megaEvolutionRoutes, megaEvolutionVersion, setMegaEvolutionConfig, type MegaRoute } from "./megaEvolutionModel";
 import { BW2_MESSAGE_BANKS, BW_MESSAGE_BANKS } from "./constants";
 import { findPokemonPersonalFormOwner, pokemonSpeciesLabel } from "./pokemonLabels";
 import { decodeRecord, type ProjectState } from "./projectStore";
@@ -112,6 +113,39 @@ export function getMegaEditorState(project: ProjectState, personalId: number, ho
   };
 }
 
+const romRoutes = new WeakMap<Uint8Array, MegaRoute[]>();
+
+/**
+ * The personal IDs of the forms a Mega route leads to (the Pokémon editor's Megas filter): the project's routes, else,
+ * for a project made from a ROM that already has Mega Evolution, the ones in the ROM's Mega DLL.
+ */
+export function megaFormPersonalIds(project: ProjectState): Set<number> {
+  let routes = project.codeInjection?.megaEvolution?.routes;
+  if (!routes && megaEvolutionVersion(project) && project.originalRomBytes) {
+    routes = romRoutes.get(project.originalRomBytes);
+    if (!routes) {
+      try {
+        routes = megaEvolutionRoutes(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }));
+      } catch {
+        routes = [];
+      }
+      romRoutes.set(project.originalRomBytes, routes);
+    }
+  }
+  const ids = new Set<number>();
+  for (const route of routes ?? []) {
+    if (route.targetForm <= 0) continue;
+    try {
+      const raw = decodeRecord(project, "personal", route.species).raw ?? {};
+      const first = Number(raw.form_id ?? 0);
+      if (first > 0 && route.targetForm < Number(raw.num_forms ?? 1)) ids.add(first + route.targetForm - 1);
+    } catch {
+      // A route to a species the ROM doesn't have.
+    }
+  }
+  return ids;
+}
+
 /** The route table, without routes whose Mega form was deleted since (the runtime can't use them either). */
 function currentRoutes(project: ProjectState): MegaRoute[] {
   const config = project.codeInjection?.megaEvolution;
@@ -136,6 +170,7 @@ export function updateMegaRoute(project: ProjectState, index: number, change: Pa
   if (!stored) throw new Error(`Route ${index + 1} does not exist.`);
   const routes = currentRoutes(project);
   const next = { ...stored, ...change, moveTrigger: (change.moveTrigger ?? stored.moveTrigger) || undefined };
+  if (next.species !== stored.species || next.targetForm !== stored.targetForm) delete next.megaClass;
   const at = routes.findIndex((route) => sameRoute(route, stored));
   if (at < 0) routes.push(next); else routes[at] = next;
   setMegaEvolutionConfig(project, { routes });

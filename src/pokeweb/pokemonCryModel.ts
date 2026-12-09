@@ -1,5 +1,6 @@
-import { readAscii, readU32, writeU32 } from "../nds/binary";
+import { align, readAscii, readU32, writeU16, writeU32 } from "../nds/binary";
 import { recordGenericChange } from "./actionChangelog";
+import { decodeAudioBuffer } from "./audioFile";
 import { setRomFileReplacement } from "./fileSystemModel";
 import { findPokemonPersonalFormOwner, pokemonSpeciesLabel } from "./pokemonLabels";
 import {
@@ -53,6 +54,56 @@ export async function renderPokemonCryPcm(project: ProjectState, requestedPerson
   return renderNitroWaveArchivePcm((await getPokemonCryInfo(project, requestedPersonalId)).bytes);
 }
 
+export async function importPokemonCryFile(project: ProjectState, personalId: number, file: File): Promise<PokemonCryInfo> {
+  if (!/\.(mp3|wav)$/iu.test(file.name)) {
+    return importPokemonCryArchive(project, personalId, new Uint8Array(await file.arrayBuffer()));
+  }
+  const current = await getPokemonCryInfo(project, personalId);
+  const context = new OfflineAudioContext(1, 1, current.sampleRate);
+  const decoded = await decodeAudioBuffer(file, context);
+  const channels = Array.from({ length: decoded.numberOfChannels }, (_, i) => decoded.getChannelData(i));
+  return importPokemonCryArchive(project, personalId, encodePokemonCryAudio(current.bytes, channels));
+}
+
+/** Replace wave zero with one-shot PCM8, keeping the native playback rate and timer. */
+export function encodePokemonCryAudio(archive: Uint8Array, channels: Float32Array[]): Uint8Array {
+  const frames = channels[0]?.length ?? 0;
+  if (!frames || channels.some((channel) => channel.length !== frames)) throw new Error("The decoded cry has invalid channel data.");
+  const waveCount = readU32(archive, 0x38);
+  const wave = readU32(archive, 0x3c);
+  const samples = wave + 12;
+  if (!waveCount || wave < 0x3c + 4 * waveCount || samples > archive.length) throw new Error("The cry has an invalid wave header.");
+  let end = archive.length;
+  for (let i = 1; i < waveCount; i++) {
+    const offset = readU32(archive, 0x3c + 4 * i);
+    if (offset > wave) end = Math.min(end, offset);
+  }
+  if (samples > end) throw new Error("The cry has overlapping wave headers.");
+  const paddedFrames = align(frames, 4);
+  const delta = samples + paddedFrames - end;
+  if (archive.length + delta > MAX_CRY_ARCHIVE_BYTES) throw new Error("The converted cry archive is larger than 32 MB.");
+  const out = new Uint8Array(archive.length + delta);
+  out.set(archive.subarray(0, samples));
+  out.set(archive.subarray(end), samples + paddedFrames);
+  writeU32(out, 0x08, out.length);
+  writeU32(out, 0x14, out.length - 0x10);
+  for (let i = 1; i < waveCount; i++) {
+    const entry = 0x3c + 4 * i;
+    const offset = readU32(archive, entry);
+    if (offset >= end) writeU32(out, entry, offset + delta);
+  }
+  out[wave] = 0; // signed PCM8
+  out[wave + 1] = 0; // one-shot
+  writeU16(out, wave + 6, 0);
+  writeU32(out, wave + 8, paddedFrames / 4);
+  for (let i = 0; i < frames; i++) {
+    let sum = 0;
+    for (const channel of channels) sum += channel[i];
+    out[samples + i] = Math.max(-128, Math.min(127, Math.round(sum * 128 / channels.length)));
+  }
+  return out;
+}
+
 export async function importPokemonCryArchive(project: ProjectState, requestedPersonalId: number, bytes: Uint8Array): Promise<PokemonCryInfo> {
   validatePokemonCryArchive(bytes);
   const before = await getPokemonCryInfo(project, requestedPersonalId);
@@ -70,7 +121,7 @@ export async function importPokemonCryArchive(project: ProjectState, requestedPe
 export function validatePokemonCryArchive(bytes: Uint8Array): NitroWaveArchiveMetadata {
   if (bytes.length > MAX_CRY_ARCHIVE_BYTES) throw new Error("The imported cry archive is larger than 32 MB.");
   if (bytes.length < 0x40 || readAscii(bytes, 0, 4) !== "SWAR" || readAscii(bytes, 0x10, 4) !== "DATA") {
-    throw new Error("Choose a Nintendo DS SWAR sound archive exported by this editor.");
+    throw new Error("Choose an MP3, WAV, or Nintendo DS SWAR file.");
   }
   const declaredLength = readU32(bytes, 0x08);
   if (declaredLength !== bytes.length) throw new Error(`The SWAR header declares ${declaredLength} bytes, but the file contains ${bytes.length}.`);
@@ -93,11 +144,22 @@ export function replaceSdatFile(sdatBytes: Uint8Array, fileId: number, replaceme
   const oldOffset = readU32(sdatBytes, targetFatOffset);
   const oldLength = readU32(sdatBytes, targetFatOffset + 4);
   if (oldOffset < fileOffset || oldOffset + oldLength > sdatBytes.length) throw new Error(`SDAT file ${fileId} has invalid bounds.`);
-  const delta = replacement.length - oldLength;
+  const oldEnd = oldOffset + oldLength;
+  let nextOffset = sdatBytes.length;
+  for (let id = 0; id < fileCount; id++) {
+    const offset = readU32(sdatBytes, fatOffset + 12 + id * 16);
+    if (offset > oldOffset) nextOffset = Math.min(nextOffset, offset);
+  }
+  // Retail SDATs pad each member to 32 bytes. Keep subsequent files aligned.
+  const padded = oldOffset % 32 === 0 && align(oldEnd, 32) === nextOffset;
+  const copyFrom = padded ? nextOffset : oldEnd;
+  const newEnd = oldOffset + replacement.length;
+  const copyTo = padded ? align(newEnd, 32) : newEnd;
+  const delta = copyTo - copyFrom;
   const out = new Uint8Array(sdatBytes.length + delta);
   out.set(sdatBytes.subarray(0, oldOffset));
   out.set(replacement, oldOffset);
-  out.set(sdatBytes.subarray(oldOffset + oldLength), oldOffset + replacement.length);
+  out.set(sdatBytes.subarray(copyFrom), copyTo);
 
   for (let currentId = 0; currentId < fileCount; currentId += 1) {
     const entryOffset = fatOffset + 12 + currentId * 16;

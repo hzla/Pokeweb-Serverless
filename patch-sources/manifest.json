@@ -9234,6 +9234,102 @@
           "normalized": false
         }
       ]
+    },
+    {
+      "name": "auto-hm-field-usage",
+      "title": "Auto HM Field Usage",
+      "artifacts": [
+        {
+          "name": "AutoHmFieldUsageB.dll",
+          "sha256": "6afe995c4cb3da77497faeda1981f5a9aaf239c8d86d9ce745c36401508b8ea6"
+        },
+        {
+          "name": "AutoHmFieldUsageW.dll",
+          "sha256": "119dc0b446cd7bb33e0afdcae365514e03d118202a6a21756be96497cd9e6540"
+        },
+        {
+          "name": "AutoHmFieldUsageB2.dll",
+          "sha256": "2df9cba77d322c6eb2250f1843c17928c286873c80f4c49bdaf9b683a4a642f2"
+        },
+        {
+          "name": "AutoHmFieldUsageW2.dll",
+          "sha256": "1daf31f8736ca9a870c7155cdbc3b78d1a3fca81c53557c631a09c84517eadeb"
+        }
+      ],
+      "note": "Owned HMs and native party compatibility in terrain, field scripts and the Party menu for US revision-0 Black, White, Black 2 and White 2.",
+      "status": "source-available",
+      "files": [
+        {
+          "path": "auto-hm-field-usage/build.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/auto-hm-field-usage/build.py"
+          },
+          "kind": "build-tool",
+          "sha256": "48c2b1606e30a18e4884b72939fa28e75a9ba07f1515da61d7276c89ee316c0a",
+          "normalized": false
+        },
+        {
+          "path": "auto-hm-field-usage/games.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/auto-hm-field-usage/games.json"
+          },
+          "kind": "metadata",
+          "sha256": "7debe051d19ac9b3bd21874856fc7c5ed4b82eed8dee9437d575efd70849bf21",
+          "normalized": false
+        },
+        {
+          "path": "auto-hm-field-usage/runtime-notes.md",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/auto-hm-field-usage/README.md"
+          },
+          "kind": "documentation",
+          "sha256": "19dc260719480017351b4611a4d04312dfdca140a8c72c45035adcd1339eb85b",
+          "normalized": false
+        },
+        {
+          "path": "auto-hm-field-usage/runtime.c",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/auto-hm-field-usage/runtime.c"
+          },
+          "kind": "source",
+          "sha256": "9aa3164db443a214097b7ac1eed63fc60046008d4986bcfa98e0c6e1b7906291",
+          "normalized": false
+        },
+        {
+          "path": "auto-hm-field-usage/verify.py",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "runtime/auto-hm-field-usage/verify.py"
+          },
+          "kind": "test",
+          "sha256": "05e425f1a048419a3e04759947697981bfb15102f8a040284018b69b37688e27",
+          "normalized": false
+        },
+        {
+          "path": "auto-hm-field-usage/integration/autoHmFieldUsageModel.ts",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "src/pokeweb/autoHmFieldUsageModel.ts"
+          },
+          "kind": "support-only",
+          "sha256": "0cb23e6af1dac0b3b45aca632ae16c2dedcdbb54c136ecde25d1655de210cbaa",
+          "normalized": false
+        },
+        {
+          "path": "auto-hm-field-usage/metadata/autoHmFieldUsageManifest.json",
+          "origin": {
+            "repository": "pokeweb",
+            "path": "src/assets/codeinjection/autoHmFieldUsageManifest.json"
+          },
+          "kind": "metadata",
+          "sha256": "ed6cc50317fc68a1e9624ce929431d39a88485a31b03445423b479b8d4fc6c1d",
+          "normalized": false
+        }
+      ]
     }
   ],
   "sharedFiles": [

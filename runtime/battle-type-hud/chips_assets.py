@@ -103,7 +103,7 @@ def main():
     (HERE / 'assets-chips.json').write_text(json.dumps(dict(
         names=NAMES, fill=fill, outline=outline, symbols=rows, rgb555=colors,
         iconWidth=WIDTH, iconHeight=HEIGHT, chipWidth=CHIP, lean=LEAN,
-        stackDx=-4, stackDy=8, stackTop=15, monoDx=2, monoTop=19,
+        stackDx=-4, stackDy=7, stackTop=16, monoDx=2, monoTop=19,
         backgroundWidth=BACK_WIDTH, variant='chips'), indent=2) + '\n')
     redux = HERE / 'build/redux-fixtures/build'
     if all((redux / f'W2-resource-{m}.bin').exists() for m in (438, 435, 444, 441)):

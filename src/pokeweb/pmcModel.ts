@@ -1241,8 +1241,10 @@ export function removeStagedCodeInjectionDll(project: ProjectState, path: string
   }
 }
 
+export type RomFileLookup = { filenames: Pick<Folder, "idOf">; files: Uint8Array[] };
+
 /** Read a managed file from the effective project, including an exported installation. */
-export function readCodeInjectionFile(project: ProjectState, rom: NintendoDSRom | undefined, path: string): Uint8Array | undefined {
+export function readCodeInjectionFile(project: ProjectState, rom: RomFileLookup | undefined, path: string): Uint8Array | undefined {
   const match = Object.keys(project.fileSystem?.additions ?? {}).find(key => key.toLowerCase() === path.toLowerCase());
   if (match !== undefined) return project.fileSystem?.additions?.[match];
   const id = rom?.filenames.idOf(path);

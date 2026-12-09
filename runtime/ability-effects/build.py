@@ -36,7 +36,8 @@ source_path=ROOT/'src/assets/data/abilityRuleRuntimeStatSource.json'
 source={}
 compact_path=ROOT/'src/assets/data/abilityRuleRuntimeCompact.json'
 compact={}
-stat_stage_conditions='--stat-stage-conditions-only' in sys.argv
+custom_setters='--custom-field-setters' in sys.argv
+stat_stage_conditions='--stat-stage-conditions-only' in sys.argv or custom_setters
 effect_conditions='--effect-conditions-only' in sys.argv or stat_stage_conditions
 field_conditions='--field-conditions-only' in sys.argv or effect_conditions
 zen_mode_messages='--zen-mode-messages-only' in sys.argv or field_conditions
@@ -50,6 +51,8 @@ native_flags='--native-flags-only' in sys.argv or environment
 native_flags_path=ROOT/('src/assets/data/abilityRuleRuntimeEffectConditions.json' if effect_conditions else 'src/assets/data/abilityRuleRuntimeFieldConditions.json' if field_conditions else 'src/assets/data/abilityRuleRuntimeZenModeMessages.json' if zen_mode_messages else 'src/assets/data/abilityRuleRuntimeFormConversion.json' if form_conversion else 'src/assets/data/abilityRuleRuntimeStatusExtensions.json' if status_extensions else 'src/assets/data/abilityRuleRuntimeWeatherMoves.json' if weather_moves else 'src/assets/data/abilityRuleRuntimeProtect.json' if protect else 'src/assets/data/abilityRuleRuntimeStrikes.json' if strikes else 'src/assets/data/abilityRuleRuntimeEnvironment.json' if environment else 'src/assets/data/abilityRuleRuntimeNativeFlags.json')
 if stat_stage_conditions:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeStatStageConditions.json'
+if custom_setters:
+    native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeCustomFieldSetters.json'
 if effect_conditions and os.environ.get('ABILITY_EFFECT_CONDITION_OUTPUT'):
     native_flags_path=Path(os.environ['ABILITY_EFFECT_CONDITION_OUTPUT']).resolve()
 compact_mode='--compact-only' in sys.argv or native_flags
@@ -58,6 +61,9 @@ variants=[(suffix,defines,asset,fast,slots) for suffix,defines,asset,fast in var
 if field_conditions:
     variants += [(suffix,defines,asset+'-form',fast,slots) for suffix,defines,asset,fast,slots in variants if '-DABILITY_RECIPES' in defines]
 for suffix,defines,asset,fast,slots in variants:
+    if custom_setters:
+        if '-DABILITY_RECIPES' not in defines: continue
+        defines=defines+['-DCUSTOM_FIELD_SETTERS']
     stat_source="--stat-source-only" in sys.argv or compact_mode
     action_results="--action-results-only" in sys.argv or stat_source
     custom_flags="--custom-flags-only" in sys.argv or action_results

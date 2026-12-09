@@ -1,11 +1,12 @@
-import { equalBytes, writeU16, writeU32 } from "../nds/binary";
+import { equalBytes, readU16, writeU16, writeU32 } from "../nds/binary";
 import { loadOverlayTable } from "../nds/code";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
-import { installCodeInjectionPatch } from "./codeInjectionInstall";
+import { installCodeInjectionPatch, withProjectMutationLock } from "./codeInjectionInstall";
 import { FOLLOWER_DIRECTIONS, FOLLOWING_CODE_BASE, FOLLOWING_MAX_ASSETS, FOLLOWING_STOCK_ROWS,
-  followerPreview, readFollowerStockAppearances, type FollowerRegistry } from "./followingPokemonModel";
+  deriveFollowerGrounding, encodeFollowerAppearanceEdits, followerAnimationSelector, followerBillboardDrawMode,
+  followerPreview, followerSheetFromFrames, followerSideGap, readFollowerStockAppearances, validateFollowerResource, type FollowerRegistry } from "./followingPokemonModel";
 import { listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
 import type { ProjectState } from "./projectStore";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
@@ -163,18 +164,86 @@ export async function installPokemonOverworldSprites(project: ProjectState): Pro
       [FOLLOWER_RUNTIME_REGISTRY_PATH]: bank.registryBytes,
       [FOLLOWER_FIELD_SPRITES_PATH]: MARKER,
     };
-    const replacements = { ...staged.fileSystem?.replacements };
-    const additions = { ...staged.fileSystem?.additions };
-    const tombstones = { ...staged.fileSystem?.tombstones };
-    for (const [path, data] of Object.entries(files)) {
-      const id = rom.filenames.idOf(path);
-      if (id === undefined) additions[path] = data;
-      else { replacements[id] = data; delete tombstones[id]; }
-    }
-    staged.fileSystem = { ...staged.fileSystem, replacements, additions, tombstones };
+    writeSpriteFiles(staged, rom, files);
     stageCodeInjectionDll(staged, profile.name, encodeRuntime(game, bank.registry.descriptorCount));
     recordGenericChange(staged, "code_injection", "Installed Pokémon overworld sprites for NPCs and Hidden Grottos.",
       "Pokémon Overworld Sprites", { key: "pokemon-overworld-sprites" });
+  });
+}
+
+function writeSpriteFiles(project: ProjectState, rom: Pick<NintendoDSRom, "filenames">, files: Record<string, Uint8Array>): void {
+  const replacements = { ...project.fileSystem?.replacements };
+  const additions = { ...project.fileSystem?.additions };
+  const tombstones = { ...project.fileSystem?.tombstones };
+  for (const [path, data] of Object.entries(files)) {
+    const id = rom.filenames.idOf(path);
+    if (id === undefined) additions[path] = data;
+    else {
+      replacements[id] = data;
+      delete additions[path];
+      delete tombstones[id];
+    }
+  }
+  project.fileSystem = { ...project.fileSystem, replacements, additions, tombstones };
+}
+
+export async function importPokemonOverworldSprite(project: ProjectState, species: number, form: number, artwork: Uint8Array): Promise<void> {
+  await withProjectMutationLock(project, async () => {
+    if (pokemonOverworldSpritesStatus(project) !== "installed") throw new Error("Install Pokémon Overworld Sprites first.");
+    const { followerRom, readFollowingFile, readFollowerSpriteBank, FOLLOWER_DESCRIPTOR_PATH, FOLLOWER_RESOURCE_PATH,
+      FOLLOWER_RUNTIME_REGISTRY_PATH, FOLLOWER_INSTALL_PATH, FOLLOWER_FIELD_SPRITES_PATH } = await import("./followingPokemonProject");
+    const rom = await followerRom(project);
+    if (readFollowingFile(project, rom, FOLLOWER_INSTALL_PATH)) throw new Error("This bank is managed by Following Pokémon. Use Edit Follower Graphics there.");
+    const marker = readFollowingFile(project, rom, FOLLOWER_FIELD_SPRITES_PATH);
+    if (!marker || !equalBytes(marker, MARKER)) throw new Error("Unknown Pokémon overworld sprite bank.");
+    const profile = "pokemon-asymmetric";
+    const { size } = validateFollowerResource(artwork, profile);
+    const bank = readFollowerSpriteBank(project, rom);
+    const targets = bank.registry.entries.filter(e => e.key.species === species && e.key.form === form && !e.key.shiny);
+    if (!targets.length) throw new Error("Select a species and form in the installed overworld sprite bank.");
+
+    const resources = new NARC(bank.resources);
+    let resourceId = resources.files.findIndex(file => equalBytes(file, artwork));
+    if (resourceId < 0) {
+      resourceId = resources.files.length;
+      if (resourceId >= 0xffff) throw new Error("The overworld sprite archive is full.");
+      resources.files.push(artwork);
+    }
+    const descriptors = new NARC(bank.descriptors);
+    const sideGap = followerSideGap(artwork, profile);
+    for (const entry of targets) {
+      const row = 4 + entry.descriptorRow * 28, data = descriptors.files[0];
+      writeU16(data, row + 16, resourceId);
+      data[row + 7] = followerBillboardDrawMode(size);
+      data[row + 9] = followerAnimationSelector(profile);
+      Object.assign(entry, { resourceId, size, animationProfile: profile, sideGap, placeholder: false, placeholderReason: undefined });
+      entry.offsets[1] = (data[row + 14] << 24) >> 24;
+    }
+    const personal = readFollowingFile(project, rom, "a/0/1/6");
+    if (!personal) throw new Error("Missing Pokémon personal archive.");
+    deriveFollowerGrounding({ ...bank.registry, entries: targets }, resources.files, new NARC(personal).files);
+    bank.registry.resourceCount = resources.files.length;
+    const registry = encodeFollowerAppearanceEdits(bank.registry, bank.registryBytes);
+
+    const appearanceBytes = readFollowingFile(project, rom, APPEARANCE_PATH);
+    if (!appearanceBytes) throw new Error("Missing Pokémon field appearance table.");
+    const appearances = new NARC(appearanceBytes), rows = appearances.files[0];
+    if (appearances.files.length !== 1 || rows.length % 8) throw new Error("Invalid Pokémon field appearance table.");
+    let mapped = false;
+    for (let at = 0; at < rows.length; at += 8) {
+      if (readU16(rows, at) !== species || readU16(rows, at + 4) !== form) continue;
+      // A native wildcard can precede the added rows. Redirect it too, keeping its priority.
+      const entry = targets.find(e => e.key.gender === readU16(rows, at + 2)) ?? targets[0];
+      writeU16(rows, at + 6, spriteCode(entry.descriptorRow));
+      mapped = true;
+    }
+    if (!mapped) throw new Error("This form has no installed field appearance mapping.");
+    writeSpriteFiles(project, rom, {
+      [APPEARANCE_PATH]: appearances.save(), [FOLLOWER_DESCRIPTOR_PATH]: descriptors.save(),
+      [FOLLOWER_RESOURCE_PATH]: resources.save(), [FOLLOWER_RUNTIME_REGISTRY_PATH]: registry,
+    });
+    recordGenericChange(project, "code_injection", `Imported Pokémon overworld artwork for species ${species}, form ${form}.`,
+      "Pokémon Overworld Sprites", { key: `pokemon-overworld-sprite-${species}-${form}` });
   });
 }
 
@@ -184,6 +253,7 @@ type SpriteCatalog = {
   resources: readonly Uint8Array[];
   previews: Map<string, string>;
   fileSystem: ProjectState["fileSystem"];
+  followerOwned: boolean;
 };
 const catalogs = new WeakMap<ProjectState, SpriteCatalog>();
 
@@ -192,13 +262,35 @@ export async function preparePokemonOverworldSprites(project: ProjectState): Pro
   if (pokemonOverworldSpritesStatus(project) !== "installed" || (previous && previous.fileSystem === project.fileSystem)) return;
   const bytes = project.originalRomBytes ?? await loadActiveRomBytes();
   if (!bytes) return;
-  const { readFollowerSpriteBank } = await import("./followingPokemonProject");
+  const { readFollowerSpriteBank, readFollowingFile, FOLLOWER_INSTALL_PATH } = await import("./followingPokemonProject");
   const rom = new NintendoDSRom(bytes, { fileData: "view" });
   const bank = readFollowerSpriteBank(project, rom);
   catalogs.set(project, {
     entries: new Map(bank.registry.entries.map(entry => [spriteCode(entry.descriptorRow), entry])),
+    followerOwned: !!readFollowingFile(project, rom, FOLLOWER_INSTALL_PATH),
     resources: bank.resourceFiles, previews: new Map(), fileSystem: project.fileSystem,
   });
+}
+
+export async function editablePokemonOverworldForms(project: ProjectState) {
+  await preparePokemonOverworldSprites(project);
+  const catalog = catalogs.get(project);
+  if (!catalog) throw new Error("Reload the ROM to edit overworld sprites.");
+  if (catalog.followerOwned) throw new Error("This bank is managed by Following Pokémon. Use Edit Follower Graphics there.");
+  const forms = new Map<number, { species: number; form: number }>();
+  for (const { key } of catalog.entries.values()) {
+    if (!key.shiny) forms.set(key.species * 256 + key.form, { species: key.species, form: key.form });
+  }
+  return [...forms.values()];
+}
+
+export function pokemonOverworldSpriteSheet(project: ProjectState, species: number, form: number) {
+  const catalog = catalogs.get(project);
+  const entry = catalog && [...catalog.entries.values()].find(e => e.key.species === species && e.key.form === form && !e.key.shiny);
+  if (!catalog || !entry) throw new Error("Select a species and form.");
+  const resource = catalog.resources[entry.resourceId];
+  return followerSheetFromFrames(FOLLOWER_DIRECTIONS.flatMap(direction =>
+    [0, 10].map(tick => followerPreview(resource, entry.animationProfile, direction, tick))));
 }
 
 export function pokemonOverworldSpriteLabels(project: ProjectState): Map<number, string> {

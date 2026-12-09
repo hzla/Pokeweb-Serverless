@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import manifest from "../assets/codeinjection/megaEvolutionManifest.json";
-import { MEGA_ROUTE_CAPACITY, megaClassOf, writeMegaEvolutionTable, type MegaEvolutionConfig } from "../pokeweb/megaEvolutionModel";
+import { MEGA_ROUTE_CAPACITY, getMegaEvolutionStatus, megaClassOf, writeMegaEvolutionTable, type MegaEvolutionConfig } from "../pokeweb/megaEvolutionModel";
+import { NintendoDSRom } from "../nds/rom";
+import { NARC } from "../nds/narc";
+import { exportModifiedRom } from "../pokeweb/exportRom";
+import { loadProjectFromRomBytes } from "../pokeweb/loader";
+import { updateMegaRoute } from "../pokeweb/megaEditorModel";
+import { PMC_OVERLAY_ID_PATH } from "../pokeweb/pmcModel";
+import { makePaddedRom } from "./fixtures/projectRom";
 import { parseRpm } from "../pokeweb/rpm";
 
 const dll = (game: "W2" | "B2" | "B" | "W") => new Uint8Array(readFileSync(new URL(`../assets/codeinjection/PokewebMega${game}.dll`, import.meta.url)));
@@ -90,4 +97,39 @@ describe("Mega Evolution runtime", () => {
     const routes = Array.from({ length: MEGA_ROUTE_CAPACITY + 1 }, (_, index) => ({ species: index + 1, trigger: 1, sourceForm: 0, targetForm: 1 }));
     expect(() => writeMegaEvolutionTable(dll("W2"), { ...config, routes })).toThrow(/192/);
   });
+});
+
+it("opens and edits an existing ROM's Mega table and preserves its other routes on export", async () => {
+  const routes = Array.from({ length: 31 }, (_, i) => ({
+    species: i + 1, trigger: 639, sourceForm: 0, targetForm: 1, megaClass: i % 6,
+  }));
+  const original = { ...config, version: manifest.version, universalStones: 740,
+    routes: [...routes, { species: 647, trigger: 548, sourceForm: 0, targetForm: 1, moveTrigger: true, megaClass: 0 }] };
+  const path = "patches/PokewebMegaB2.dll";
+  const bytes = writeMegaEvolutionTable(dll("B2"), original);
+  const rom = new NintendoDSRom(makePaddedRom("IREO"));
+  const personal = new NARC();
+  personal.files = Array.from({ length: 648 }, () => {
+    const entry = new Uint8Array(76);
+    entry[32] = 2;
+    return entry;
+  });
+  rom.files[rom.filenames.idOf("a/0/1/6")!] = personal.save();
+  const base = rom.save({ addedFiles: [
+    { path: PMC_OVERLAY_ID_PATH, bytes: new TextEncoder().encode("344") }, { path, bytes },
+  ] });
+  const load = (data: Uint8Array) => loadProjectFromRomBytes(data, "test.nds", { selectedNarcs: ["personal"] });
+  const opened = await load(base);
+  expect(getMegaEvolutionStatus(opened)).toMatchObject({ installed: true, updateAvailable: false, routes: 32, canUninstall: false });
+  expect(opened.codeInjection!.megaEvolution).toEqual(original);
+  const firstExport = await exportModifiedRom(opened);
+  expect(new NintendoDSRom(firstExport).getFileByName(path)).toEqual(bytes);
+
+  const editable = await load(firstExport);
+  updateMegaRoute(editable, 0, { trigger: 1 });
+  const exported = await exportModifiedRom(editable);
+  const expected = structuredClone(original);
+  expected.routes[0].trigger = 1;
+  expect(new NintendoDSRom(exported).getFileByName(path)).toEqual(writeMegaEvolutionTable(bytes, expected));
+  expect((await load(exported)).codeInjection!.megaEvolution).toEqual(expected);
 });

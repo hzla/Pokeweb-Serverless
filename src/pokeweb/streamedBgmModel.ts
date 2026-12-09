@@ -1,4 +1,5 @@
 import { concatBytes, readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
+import { decodeAudioBuffer } from "./audioFile";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
 import { addRomFile, getRomFileBytes, replaceRomFile, setRomFileReplacement } from "./fileSystemModel";
@@ -1100,11 +1101,8 @@ export async function decodeAudioFile(file: File): Promise<StereoPcm> {
   if (!AudioContextCtor) throw new Error("This browser does not support MP3/WAV decoding through Web Audio.");
   const context = new AudioContextCtor();
   try {
-    const decoded = await context.decodeAudioData(await file.arrayBuffer());
-    if (decoded.length === 0 || decoded.numberOfChannels === 0) throw new Error("The imported audio is empty.");
+    const decoded = await decodeAudioBuffer(file, context);
     return downmixToStereo(Array.from({ length: decoded.numberOfChannels }, (_value, channel) => decoded.getChannelData(channel)), decoded.sampleRate);
-  } catch (error) {
-    throw new Error(`Could not decode ${file.name}: ${error instanceof Error ? error.message : String(error)}`);
   } finally {
     await context.close();
   }

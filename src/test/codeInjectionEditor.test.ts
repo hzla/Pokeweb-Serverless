@@ -18,6 +18,7 @@ import * as megaEvolutionModel from "../pokeweb/megaEvolutionModel";
 import * as speciesExpansionModel from "../pokeweb/speciesExpansionModel";
 import * as abilityExpansionModel from "../pokeweb/abilityExpansionModel";
 import * as bw2ApFix from "../pokeweb/bw2ApFixModel";
+import * as autoHmFieldUsage from "../pokeweb/autoHmFieldUsageModel";
 import { readFileSync } from "node:fs";
 import manifest from "../assets/codeinjection/quickPokeBallManifest.json";
 import { NARC } from "../nds/narc";
@@ -636,6 +637,9 @@ describe("code-injection patch categories", () => {
   it("places every patch in its functional tab and keeps PMC in the sidebar", () => {
     vi.spyOn(megaEvolutionModel, "canUseMegaEvolutionInstaller").mockReturnValue(true);
     vi.spyOn(speciesExpansionModel, "canUseSpeciesExpansionInstaller").mockReturnValue(true);
+    vi.spyOn(autoHmFieldUsage, "getAutoHmFieldUsageStatus").mockReturnValue({
+      supported: true, installed: false, compatible: true, updateAvailable: false, canUninstall: false, message: "",
+    });
     const html = renderFixture("W2");
     const headings = (section: string) => [...section.matchAll(/<h2>([^<]+)<\/h2>/g)].map(match => match[1]);
     const panelIds = ["infrastructure", "graphics", "quality-of-life", "major-features", "add-ons", "debug-helpers"];
@@ -658,12 +662,12 @@ describe("code-injection patch categories", () => {
     ]);
     expect(headings(panels[2])).toEqual([
       "Season", "Quick Poké Ball", "Instant Fast Text", "Background Music Toggle", "Shiny Odds", "Black 2 / White 2 AP Fix",
-      "Challenge Mode Stat Fix", "Early Challenge Mode", "Early National Pokédex", "Pokémon Overworld Sprites",
-      "Forgettable HMs", "Make HM Moves Forgettable", "Autorun", "Skip Intro",
+      "Challenge Mode Stat Fix", "Early Challenge Mode", "Early National Pokédex",
+      "Auto HM Field Usage", "Forgettable HMs", "Make HM Moves Forgettable", "Autorun", "Skip Intro",
     ]);
     expect(headings(panels[3])).toEqual(["Frostbite", "Snow", "Modern Status Effects", "Fairy Type Support", "Move Expansion", "Mega Evolution", "Regional Forms", "Species Expansion"]);
     expect(headings(panels[4])).toEqual([
-      "Critical Hits", "Six-Pokémon PWT", "PWT Ability Selection", "Infinite Rare Candy", "Hard Level Caps", "Trainer Level Caps",
+      "Pokémon Overworld Sprites", "Critical Hits", "Six-Pokémon PWT", "PWT Ability Selection", "Infinite Rare Candy", "Hard Level Caps", "Trainer Level Caps",
       "Trainer Field Conditions", "Nuzlocke Style Encounters", "Porta PC",
     ]);
     expect(headings(panels[5])).toEqual(["Debug Save Flag", "Walk Through Walls", "Instant Battle Victory"]);

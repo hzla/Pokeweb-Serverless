@@ -1,5 +1,5 @@
 import { downloadBytes } from "../pokeweb/fileSystemModel";
-import { getPokemonCryInfo, importPokemonCryArchive, type PokemonCryInfo } from "../pokeweb/pokemonCryModel";
+import { getPokemonCryInfo, importPokemonCryFile, type PokemonCryInfo } from "../pokeweb/pokemonCryModel";
 import { pokemonSpeciesLabel } from "../pokeweb/pokemonLabels";
 import { renderNitroWaveArchivePcm } from "../pokeweb/nitroSound";
 import type { ProjectState } from "../pokeweb/projectStore";
@@ -18,14 +18,14 @@ export function renderPokemonCryPanel(speciesId: number): string {
       <div class="pokemon-cry-editor">
         <div class="pokemon-cry-heading">
           <strong>Pokemon Cry</strong>
-          <span class="pokemon-cry-description">Play or replace this Pokemon's native Nintendo DS sound archive.</span>
+          <span class="pokemon-cry-description">Import an MP3, WAV, or SWAR file.</span>
         </div>
         <div class="pokemon-cry-actions">
           <button class="btn -default pokemon-cry-play" type="button" disabled>Play Cry</button>
           <button class="btn -default pokemon-cry-export" type="button" disabled>Export SWAR</button>
           <label class="btn -default pokemon-cry-import-label -disabled">
-            Import SWAR
-            <input class="pokemon-cry-import" type="file" accept=".swar,application/octet-stream" hidden disabled>
+            Import Cry
+            <input class="pokemon-cry-import" type="file" accept=".mp3,.wav,.swar" hidden disabled>
           </label>
         </div>
         <div class="pokemon-cry-metadata" aria-live="polite">
@@ -154,9 +154,7 @@ export async function installPokemonCryPanel(
     importInput.disabled = true;
     importLabel.classList.add("-disabled");
     setStatus(`Importing ${file.name}…`);
-    void file
-      .arrayBuffer()
-      .then((buffer) => importPokemonCryArchive(project, speciesId, new Uint8Array(buffer)))
+    void importPokemonCryFile(project, speciesId, file)
       .then((next) => {
         setReady(next);
         options.onDirty?.();

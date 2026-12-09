@@ -1,8 +1,9 @@
-import type { NintendoDSRom } from "../nds/rom";
+import { NintendoDSRom } from "../nds/rom";
 import manifest from "../assets/codeinjection/megaEvolutionManifest.json";
 import { recordGenericChange } from "./actionChangelog";
+import { setRomFileReplacement } from "./fileSystemModel";
 import { canOpenMapStudio } from "./mapStudioAccess";
-import { canRemoveStagedCodeInjectionDll, detectBlack2UpgradeDlls, detectWhite2UpgradeDlls, listCodeInjectionDlls, readCodeInjectionFile, removeStagedCodeInjectionDll, stageCodeInjectionDll } from "./pmcModel";
+import { canRemoveStagedCodeInjectionDll, detectBlack2UpgradeDlls, detectWhite2UpgradeDlls, listCodeInjectionDlls, readCodeInjectionFile, removeStagedCodeInjectionDll, stageCodeInjectionDll, type RomFileLookup } from "./pmcModel";
 import { isRemovedPokemonForm, pokemonSpeciesLabel } from "./pokemonLabels";
 import { decodeRecord, type ProjectState } from "./projectStore";
 import { parseRpm } from "./rpm";
@@ -18,7 +19,7 @@ import { parseRpm } from "./rpm";
  *
  * Universal stones (Megite, Megite X, Y, Z and G, five consecutive item IDs from `universalStones`) also trigger
  * every route whose Mega form is named that way: "-Mega", "-Mega-X", "-Mega-Y", "-Mega-Z" or "-Mega-G". The class is
- * read from the form's name whenever the table is written (so Megas added in the Pokémon editor get it too).
+ * derived from the form's name for new routes. Imported routes keep the class encoded in the ROM.
  *
  * Credits: Dararo (original Mega Evolution implementation), Hibiki (Battle UI and transformation animation), both
  * from White2Upgrade.
@@ -111,7 +112,8 @@ function stagedPath(project: ProjectState, version: MegaEvolutionVersion): strin
 
 export function isMegaEvolutionInstalled(project: ProjectState): boolean {
   const version = megaEvolutionVersion(project);
-  return Boolean(version && project.codeInjection?.megaEvolution && stagedPath(project, version));
+  return Boolean(version && project.codeInjection?.megaEvolution && (stagedPath(project, version) ||
+    project.codeInjection.modules?.some(module => module.path === dllPath(version))));
 }
 
 /** Patch ranges of the runtime's hooks: a branch over a function entry takes 12 bytes, a call-site hook 4. */
@@ -189,12 +191,52 @@ export function validateMegaRoutes(project: ProjectState, routes: MegaRoute[]): 
   return problems;
 }
 
-function findTable(bytes: Uint8Array): number {
+function findTable(bytes: Uint8Array, writable = false): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   for (let i = 0; i + 8 <= bytes.length; i += 4) {
-    const view = new DataView(bytes.buffer, bytes.byteOffset + i, 8);
-    if (view.getUint32(0, true) === TABLE_MAGIC && TABLE_VERSIONS.includes(view.getUint16(4, true))) return i;
+    if (view.getUint32(i, true) !== TABLE_MAGIC) continue;
+    const version = view.getUint16(i + 4, true);
+    const count = view.getUint16(i + 6, true);
+    const slots = writable ? MEGA_ROUTE_CAPACITY : count;
+    if (TABLE_VERSIONS.includes(version) && count <= MEGA_ROUTE_CAPACITY && i + headerSize(version) + slots * 8 <= bytes.length) return i;
   }
   return -1;
+}
+
+function readMegaTable(bytes: Uint8Array, writable = false): Omit<MegaEvolutionConfig, "version"> | undefined {
+  const at = findTable(bytes, writable);
+  if (at < 0) return undefined;
+  const view = new DataView(bytes.buffer, bytes.byteOffset + at, bytes.length - at);
+  const word = (offset: number) => view.getUint16(offset, true);
+  const header = headerSize(word(4));
+  return {
+    messages: { reacting: word(8), evolved: word(10), wish: word(12) },
+    animationMove: word(14), revealFrame: word(20), autoFoes: Boolean(word(22) & 1),
+    ...(header >= 28 ? { ringItem: word(24), universalStones: word(26) } : {}),
+    routes: Array.from({ length: word(6) }, (_, index) => {
+      const offset = header + index * 8;
+      return {
+        species: word(offset), trigger: word(offset + 2),
+        sourceForm: view.getUint8(offset + 4), targetForm: view.getUint8(offset + 5),
+        ...(view.getUint8(offset + 6) & 1 ? { moveTrigger: true } : {}),
+        megaClass: view.getUint8(offset + 7),
+      };
+    }),
+  };
+}
+
+/** Restore the editor's configuration from the runtime already in the ROM. */
+export function hydrateMegaEvolutionFromRom(project: ProjectState, rom: NintendoDSRom): void {
+  const version = megaEvolutionVersion(project);
+  const injection = project.codeInjection;
+  if (!version || !injection?.pmc || injection.megaEvolution) return;
+  const module = injection.modules?.find(entry => entry.path === dllPath(version));
+  if (module?.gameId !== version || !module.version) return;
+  const runtimeVersion = Number(module.version);
+  if (!Number.isSafeInteger(runtimeVersion) || runtimeVersion < 1) return;
+  const bytes = readCodeInjectionFile(project, rom, module.path);
+  const table = bytes && readMegaTable(bytes, true);
+  if (table) injection.megaEvolution = { version: runtimeVersion, ...table };
 }
 
 /** Animation effect ID from the current project or the runtime in an imported ROM. Zero uses the native form change. */
@@ -202,38 +244,22 @@ export function megaEvolutionAnimationEffectId(project: ProjectState, rom?: Nint
   if (isMegaEvolutionInstalled(project)) return project.codeInjection!.megaEvolution!.animationMove;
   const version = megaEvolutionVersion(project);
   const bytes = version && readCodeInjectionFile(project, rom, dllPath(version));
-  if (!bytes) return undefined;
-  const at = findTable(bytes);
-  if (at < 0 || at + 16 > bytes.length) return undefined;
-  return new DataView(bytes.buffer, bytes.byteOffset + at).getUint16(14, true);
+  const at = bytes ? findTable(bytes) : -1;
+  return bytes && at >= 0 ? new DataView(bytes.buffer, bytes.byteOffset + at + 14, 2).getUint16(0, true) : undefined;
 }
 
-/**
- * The project's Mega routes, else the ones in the ROM's Mega Evolution DLL (a project made from a ROM that has it).
- */
-export function megaEvolutionRoutes(project: ProjectState, rom?: { filenames: { idOf(path: string): number | undefined }; files: Uint8Array[] }): MegaRoute[] {
+export function megaEvolutionRoutes(project: ProjectState, rom?: RomFileLookup): MegaRoute[] {
   const routes = project.codeInjection?.megaEvolution?.routes;
   if (routes) return routes;
   const version = megaEvolutionVersion(project);
-  if (!version) return [];
-  const staged = stagedPath(project, version);
-  const fileId = rom?.filenames.idOf(dllPath(version));
-  const bytes = staged ? project.fileSystem!.additions![staged] : fileId === undefined ? undefined : project.fileSystem?.replacements?.[fileId] ?? rom!.files[fileId];
-  if (!bytes) return [];
-  const at = findTable(bytes);
-  if (at < 0) return [];
-  const view = new DataView(bytes.buffer, bytes.byteOffset + at);
-  const header = headerSize(view.getUint16(4, true));
-  return Array.from({ length: Math.min(view.getUint16(6, true), MEGA_ROUTE_CAPACITY) }, (_, index) => ({
-    species: view.getUint16(header + index * 8, true), trigger: view.getUint16(header + index * 8 + 2, true),
-    sourceForm: view.getUint8(header + index * 8 + 4), targetForm: view.getUint8(header + index * 8 + 5),
-  }));
+  const bytes = version && readCodeInjectionFile(project, rom, dllPath(version));
+  return (bytes && readMegaTable(bytes)?.routes) ?? [];
 }
 
 /** The DLL with the project's routes and settings written into its PWMG table. */
 export function writeMegaEvolutionTable(bytes: Uint8Array, config: MegaEvolutionConfig): Uint8Array {
   const out = bytes.slice();
-  const at = findTable(out);
+  const at = findTable(out, true);
   if (at < 0) throw new Error("The Mega Evolution DLL has no route table.");
   if (config.routes.length > MEGA_ROUTE_CAPACITY) throw new Error(`At most ${MEGA_ROUTE_CAPACITY} Mega routes fit the runtime.`);
   const header = headerSize(new DataView(out.buffer, out.byteOffset + at, 8).getUint16(4, true));
@@ -244,7 +270,7 @@ export function writeMegaEvolutionTable(bytes: Uint8Array, config: MegaEvolution
   view.setUint16(12, config.messages.wish, true);
   view.setUint16(14, config.animationMove, true);
   view.setUint16(20, config.revealFrame, true);
-  view.setUint16(22, config.autoFoes ? 1 : 0, true);
+  view.setUint16(22, (view.getUint16(22, true) & ~1) | Number(config.autoFoes), true);
   if (header >= 28) {
     view.setUint16(24, config.ringItem ?? 0, true);
     view.setUint16(26, config.universalStones ?? 0, true);
@@ -291,18 +317,29 @@ export function pruneRemovedMegaForms(project: ProjectState): void {
   if (config.content) config.content.forms = config.content.forms.filter((form) => !isRemovedPokemonForm(project, form.species, form.form));
 }
 
-/** Writes the project's routes into the staged DLL; called on install, on edits and before every export. */
-export function materializeMegaEvolutionTable(project: ProjectState): void {
+/** Write into the effective DLL. After autosave releases the ROM bytes, export supplies the base ROM. */
+export function materializeMegaEvolutionTable(project: ProjectState, rom?: NintendoDSRom): void {
   const version = megaEvolutionVersion(project);
   const config = project.codeInjection?.megaEvolution;
-  const path = version && stagedPath(project, version);
-  const additions = project.fileSystem?.additions;
-  if (!version || !config || !path || !additions) return;
+  if (!version || !config) return;
+  const path = dllPath(version);
+  const staged = stagedPath(project, version);
+  if (!staged && !rom && project.originalRomBytes) rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
+  const bytes = readCodeInjectionFile(project, rom, path);
+  if (!bytes) return;
   pruneRemovedMegaForms(project);
   if (config.universalStones && project.narcs.personal) {
-    for (const route of config.routes) route.megaClass = routeClass(project, route) ?? route.megaClass;
+    for (const route of config.routes) {
+      // An imported ROM can assign a class independently of the form's display name.
+      if (staged || route.megaClass === undefined) route.megaClass = routeClass(project, route) ?? route.megaClass;
+    }
   }
-  additions[path] = writeMegaEvolutionTable(additions[path], config);
+  const next = writeMegaEvolutionTable(bytes, config);
+  if (staged) project.fileSystem!.additions![staged] = next;
+  else {
+    const fileId = rom?.filenames.idOf(path);
+    if (fileId !== undefined && next.some((byte, index) => byte !== bytes[index])) setRomFileReplacement(project, fileId, next);
+  }
 }
 
 async function fetchBytes(url: URL): Promise<Uint8Array> {
@@ -351,7 +388,7 @@ export function setMegaEvolutionConfig(project: ProjectState, change: Partial<Om
 export function uninstallMegaEvolution(project: ProjectState): void {
   const version = megaEvolutionVersion(project);
   if (!version) return;
-  if (stagedPath(project, version)) removeStagedCodeInjectionDll(project, dllPath(version));
+  if (isMegaEvolutionInstalled(project)) removeStagedCodeInjectionDll(project, dllPath(version));
   // The Mega content's forms and stones stay in the ROM; keep its routes for a reinstall.
   if (project.codeInjection && !project.codeInjection.megaEvolution?.content) delete project.codeInjection.megaEvolution;
   recordGenericChange(project, "code_injection", "Mega Evolution removed.", "Mega Evolution", { key: "code-injection:mega-evolution" });

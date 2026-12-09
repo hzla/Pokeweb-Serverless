@@ -1,14 +1,14 @@
 import { romFixtureExists } from "./romFixtures";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { readAscii } from "../nds/binary";
+import { align, readAscii, readU32, writeU16, writeU32 } from "../nds/binary";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
-import { getPokemonCryInfo, importPokemonCryArchive, replaceSdatFile, validatePokemonCryArchive } from "../pokeweb/pokemonCryModel";
+import { encodePokemonCryAudio, getPokemonCryInfo, importPokemonCryArchive, replaceSdatFile, validatePokemonCryArchive } from "../pokeweb/pokemonCryModel";
 import { loadNitroSdatFromProject, parseNitroSdat, renderNitroWaveArchivePcm } from "../pokeweb/nitroSound";
 
 describe("pokemonCryModel", () => {
   for (const fixture of [
-    { fileName: "white.nds", baseRom: "BW", sdatFileId: 241 },
+    { fileName: "cleanwhite.nds", baseRom: "BW", sdatFileId: 241 },
     { fileName: "cleanwhite2.nds", baseRom: "BW2", sdatFileId: 346 },
   ] as const) {
     const romUrl = new URL(`../../../${fixture.fileName}`, import.meta.url);
@@ -31,10 +31,10 @@ describe("pokemonCryModel", () => {
     });
   }
 
-  it.skipIf(!romFixtureExists(new URL("../../../white.nds", import.meta.url)))("imports a different-sized SWAR and reparses the resized SDAT", async () => {
-    const romUrl = new URL("../../../white.nds", import.meta.url);
+  it.skipIf(!romFixtureExists(new URL("../../../cleanwhite.nds", import.meta.url)))("imports a different-sized SWAR and reparses the resized SDAT", async () => {
+    const romUrl = new URL("../../../cleanwhite.nds", import.meta.url);
 
-    const project = await loadProjectFromRomBytes(new Uint8Array(readFileSync(romUrl)), "white.nds", { selectedNarcs: [] });
+    const project = await loadProjectFromRomBytes(new Uint8Array(readFileSync(romUrl)), "cleanwhite.nds", { selectedNarcs: [] });
     const bulbasaur = await getPokemonCryInfo(project, 1);
     const ivysaur = await getPokemonCryInfo(project, 2);
     const originalSdatLength = (await loadNitroSdatFromProject(project)).bytes.length;
@@ -46,8 +46,31 @@ describe("pokemonCryModel", () => {
     expect(replacement).toBeDefined();
     expect(imported.bytes).toEqual(ivysaur.bytes);
     expect(imported.cryId).toBe(1);
-    expect(replacement!.length).toBe(originalSdatLength + ivysaur.bytes.length - bulbasaur.bytes.length);
+    expect(replacement!.length).toBe(originalSdatLength + align(ivysaur.bytes.length, 32) - align(bulbasaur.bytes.length, 32));
     expect(parseNitroSdat(replacement!).files[bulbasaur.archiveFileId].data).toEqual(ivysaur.bytes);
+  });
+
+  it("encodes one-shot signed mono PCM8 and preserves a second wave when the first changes size", () => {
+    const archive = new Uint8Array(0x64);
+    writeAscii(archive, 0, "SWAR");
+    writeAscii(archive, 0x10, "DATA");
+    writeU32(archive, 0x38, 2);
+    writeU32(archive, 0x3c, 0x44);
+    writeU32(archive, 0x40, 0x54);
+    archive.set([1, 1], 0x44); // Replace a looping PCM16 wave.
+    writeU16(archive, 0x46, 10512);
+    writeU16(archive, 0x48, 1594);
+    writeU16(archive, 0x4a, 1);
+    writeU32(archive, 0x54 + 8, 1);
+    archive.set([4, 3, 2, 1], 0x60);
+    const left = Float32Array.of(-1, 1, 1, -1, 0.25);
+    const right = Float32Array.of(-1, 1, -1, 0, 0.25);
+    const cry = encodePokemonCryAudio(archive, [left, right]);
+    expect(validatePokemonCryArchive(cry)).toMatchObject({ waveCount: 2, sampleRate: 10512, format: "PCM8", loops: false, sampleCount: 8 });
+    expect(cry.slice(0x48, 0x4c)).toEqual(Uint8Array.of(0x3a, 6, 0, 0));
+    expect(Array.from(cry.slice(0x50, 0x58))).toEqual([128, 127, 0, 192, 32, 0, 0, 0]);
+    expect(readU32(cry, 0x40)).toBe(0x58);
+    expect(cry.slice(0x58)).toEqual(archive.slice(0x54));
   });
 
   it("updates SDAT FAT offsets and block lengths when a file changes size", () => {

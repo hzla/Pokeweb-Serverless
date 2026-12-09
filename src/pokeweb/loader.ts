@@ -1,4 +1,5 @@
 import { hydrateSpeciesExpansion } from "./speciesExpansionIds";
+import { hydrateMegaEvolutionFromRom } from "./megaEvolutionModel";
 import { hydrateItemExpansionFromRom } from "./itemExpansionModel";
 import { hydrateMoveEffectsSource } from "./moveEffectsModel";
 import { hasInstalledAbilityRuntime, hydrateAbilityEffectsSource } from "./abilityRuntimeContext";
@@ -143,6 +144,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   };
   if (isGen5BaseRom(version.baseRom)) {
     project.codeInjection = detectPmcInstallFromRom(rom);
+    hydrateMegaEvolutionFromRom(project, rom);
     hydrateItemExpansionFromRom(project, rom);
     hydrateSpeciesExpansion(project, rom);
     const standaloneManifestId = rom.filenames.idOf(STANDALONE_STREAM_MANIFEST_PATH);

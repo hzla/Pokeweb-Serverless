@@ -98,7 +98,9 @@ whose `megaClass` is n (1-5) is also triggered by item `universalItem + n - 1`, 
 Mega Rayquaza's move). Such a stone is protected from Knock Off and Trick like the route's own stone. When a
 move-triggered route is taken with a universal stone, the "reacting" message is shown.
 
-Pokeweb sets the class whenever it writes the table. It reads the class from the name of the route's Mega form:
+When you open a ROM with the Pokeweb Mega runtime installed, the editor reads each route’s stone class from the DLL.
+For a new route, the target form’s name determines its class.
+
 - "-Mega" → 1, "-Mega-X" → 2, "-Mega-Y" → 3, "-Mega-Z" → 4 and "-Mega-G" → 5;
 - or the package's "Mega Charizard X" form.
 
@@ -141,6 +143,9 @@ does not start a double battle trainer, so only their singles are checked in des
 battles (a rotation on the same turn moves the fight into a new action word), hardware.
 
 ## Installing the runtime
+
+Opening a ROM that already contains the Pokeweb Mega runtime restores its settings and routes.
+To edit a mapping, open the source Pokémon’s **Evolutions → Mega Evolution** tab. Export saves the edits to the existing DLL.
 
 **Install Runtime Only** installs the Mega Evolution DLL and PMC when needed. It starts with an empty route table
 and uses the game's native form-change animation. It adds battle dialogue for play without a Mega Ring. In the

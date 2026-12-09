@@ -1,3 +1,4 @@
+import {isCustomField} from "./customFieldReader";
 import { encodeSideBattleCondition, usesBattleCondition, validateBattleFieldCondition, type SideBattleCondition } from "./battleFieldEffects";
 /** Move-local recipes. Native move data continues to own ordinary attack properties. */
 export type MoveSubject = "user" | "target";
@@ -103,6 +104,7 @@ export const MOVE_PRIMITIVES: readonly MovePrimitive[] = [
   primitive("fieldSwitchLock",56,"Temporarily prevent switching","Prevent eligible Pokémon from switching or fleeing for a number of turns.",2,1,255,1,1,"turns",["status"]),
   primitive("entryStatHazard",57,"Place an entry stat hazard","Change a grounded Pokémon’s chosen stat stage when it enters the selected side.",-1,-6,6,1,1,"stages",["status"],[parameter("stat","Stat",5,1,7,MOVE_STAT_LABELS),parameter("side","Side",1,0,2,{0:"User’s side",1:"Opposing side",2:"Both sides"})]),
   primitive("swapSideEffects",58,"Exchange side effects","Exchange supported native side effects and entry stat hazards between the two sides.",1,1,1,1,1,"",["status"]),
+  primitive("setCustomField",60,"Set a field condition","Start the chosen custom field on successful move use.",1,1,1,1,1,"",["hit","status"],[parameter("field","Field condition",16,16,79)]),
   primitive("modernKnockOff",59,"Knock Off with power bonus","Multiply power when native checks allow the recipient’s held item to be removed, then remove it after a successful hit.",1.5,1,8,.001,4096,"× power",["power"]),
 ];
 export const MOVE_STATUS_LABELS: Record<number,string> = {1:"Paralysis",2:"Sleep",3:"Freeze",4:"Burn",5:"Poison",6:"Confusion"};
@@ -160,7 +162,7 @@ export function validateMoveCondition(input: MoveCondition): MoveCondition {
     if (c.kind === "sideEffect") return validateBattleFieldCondition(c) as SideBattleCondition;
     const ranges: Record<string, [number, number]> = { ateBerry:[0,1],moveFailed:[0,1],hitsTaken:[1,255],partyFaints:[1,255],statRaised:[0,1],statLowered:[0,1],selectedMove:[0,65534],persistentFromMove:[0,65534],adjacent:[0,1],hidden:[0,1],heldItem:[1,65534],hasItem:[0,1],berry:[0,1],type: [0, 17], status: [0, 35], species: [1, 65534], ability: [1, 255], weather: [0, 4], field: [1, 8], effectiveness: [0, 5], targetActed: [0, 1], firstTurn: [0, 1], grounded: [0, 1], ally: [0, 1], pendingPriority: [-7, 7], sameMon: [0, 1] };
     const bounds = ranges[c.kind];
-    if (!bounds || !integer(c.value, ...bounds) || c.subject !== undefined && !["user", "target"].includes(c.subject) || c.negate !== undefined && typeof c.negate !== "boolean") throw Error("Invalid move condition.");
+    if (!bounds || (!integer(c.value, ...bounds) && !(c.kind === "field" && isCustomField(c.value))) || c.subject !== undefined && !["user", "target"].includes(c.subject) || c.negate !== undefined && typeof c.negate !== "boolean") throw Error("Invalid move condition.");
     return { kind: c.kind, ...(c.kind === "weather" || c.kind === "field" ? {} : { subject: c.subject ?? "target" }), value: c.value, ...(c.negate ? { negate: true } : {}) } as MoveCondition;
   }
   return visit(input, 0);

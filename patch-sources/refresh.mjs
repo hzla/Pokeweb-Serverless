@@ -89,6 +89,15 @@ function runtimeFiles(group) {
 }
 const additions = [
   {
+    name: 'auto-hm-field-usage', title: 'Auto HM Field Usage',
+    artifacts: ['B', 'W', 'B2', 'W2'].map(game => `AutoHmFieldUsage${game}.dll`),
+    note: 'Owned HMs and native party compatibility in terrain, field scripts and the Party menu for US revision-0 Black, White, Black 2 and White 2.',
+    extra: [
+      file('auto-hm-field-usage', 'integration/autoHmFieldUsageModel.ts', 'support-only', 'src/pokeweb/autoHmFieldUsageModel.ts'),
+      file('auto-hm-field-usage', 'metadata/autoHmFieldUsageManifest.json', 'metadata', 'src/assets/codeinjection/autoHmFieldUsageManifest.json'),
+    ],
+  },
+  {
     name: 'tag-battle-stabilization', title: 'Tag-battle AI stabilization',
     artifacts: ['B', 'W', 'B2', 'W2'].map(game => `TagBattleStabilization${game}.dll`),
     note: 'One trainer AI scheduler with independently checked US revision-0 bindings for Black, White, Black 2 and White 2. White 2 retains its original runtime and Cascade DLL detection.',

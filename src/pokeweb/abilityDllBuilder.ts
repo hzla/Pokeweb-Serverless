@@ -1,4 +1,5 @@
-import { writeU16 } from "../nds/binary";
+import {isCustomField,linkCustomFieldReader} from "./customFieldReader";
+import { writeU16, writeU32 } from "../nds/binary";
 import { needsAbilityActionRuntime } from "./abilityActionEffects";
 import {
     appendAbilitySection, assertNoCompetingMoveParamProviders, requireAbilitySymbol, linkAbilityClientTraps,
@@ -126,6 +127,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if(strikes&&!environment)throw Error("Additional strikes require the current ability runtime.");
     if(protect&&!strikes)throw Error("Hitting through protection requires the current ability runtime.");
     const conditionKinds = new Set<string>();
+    const customFieldIds = new Set<number>();
     let usesLocalConditions = false, usesConditionSubjects = false;
     function collectConditionKinds(node: AbilityRuleSet["conditions"]): void {
         if (node.kind === "group") {
@@ -133,6 +135,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
             node.children.forEach(collectConditionKinds);
         } else {
             conditionKinds.add(node.kind);
+            if(node.kind==="fieldEffect" && isCustomField(node.value)) customFieldIds.add(node.value);
             if (node.kind === "type" || node.kind === "knowsMove") usesConditionSubjects ||= Boolean(node.subject && node.subject !== "holder");
             if (node.kind === "knowsMove" && c.project.narcs.moves && node.value >= c.project.narcs.moves.fileCount)
                 throw Error(`Move ${node.value} is outside this ROM’s move table.`);
@@ -192,7 +195,9 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     const weatherGuard = [...entries.values()].some(r => r.effects.some(e => e.kind === "abilityRecipe:weatherGuard"));
     const actions = [...entries.values()].some(r=>r.effects.some(needsAbilityActionRuntime));
     const scoped = actions || [...entries.values()].some(r=>r.effects.some(e=>SCOPED_ABILITY_EFFECTS.some(s=>s.kind===e.kind)));
+    const setterIds = [...entries.values()].flatMap(rule => rule.effects.filter(e => e.kind === "abilityRecipe:fieldEntry").map(e => e.parameters?.condition ?? 1)).filter(isCustomField);
     const rpm = createAbilityRuntimeModule({
+        setsCustomFields: setterIds.length > 0,
         actions, scoped, weatherGuard, traps, recipes, library, priority,
         needsFormConversion: useFormConversion, needsZenModeMessages: useZenModeMessages,
         needsFieldConditions: usesFieldConditions, needsEffectConditions: usesEffectConditions,
@@ -279,6 +284,12 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if (weatherGuard) rpm.metadata.PokewebAbilityWeatherGuard = 1;
     if (scoped) rpm.metadata.PokewebAbilityScoped = 1;
     if (actions) rpm.metadata.PokewebAbilityActions = 1;
+    if(customFieldIds.size) linkCustomFieldReader(rpm,requireAbilitySymbol(rpm,"AbilityFieldConditionApi").address,c.resolver.resolve("BattleEvent_SeekItem").address);
+    if (setterIds.length) {
+        writeU32(rpm.code, requireAbilitySymbol(rpm,"CustomFieldSetterApi").address,c.resolver.resolve("BattleEvent_SeekItem").address|1);
+        setterIds.forEach(id=>customFieldIds.add(id));
+    }
+    if (customFieldIds.size) rpm.metadata.PokewebCustomFieldIds = JSON.stringify([...customFieldIds].sort((a,b)=>a-b));
     if(chainOwner&&!recipes)throw Error("The ability runtime has no move-parameter adapter to share.");
     if(chainOwner)assertNoCompetingMoveParamProviders(c);
     const result=chainOwner?chainAbilityMoveParam(rpm,c.overlayModule).module:rpm;

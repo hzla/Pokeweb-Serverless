@@ -100,7 +100,7 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   materializeCGearButtonSource(project, rom);
   materializeSystemShopSource(project, rom);
   (await import("./itemExpansionModel")).materializeItemExpansionTables(project, rom);
-  (await import("./megaEvolutionModel")).materializeMegaEvolutionTable(project);
+  (await import("./megaEvolutionModel")).materializeMegaEvolutionTable(project, rom);
   repairLegacyMoveAnimationArchives(project);
   repairMoveExpansionOverlayLoadSize(project, rom);
   await (await import("./abilityEffectsModel")).refreshExpandedAbilityMoveFlags(project, true);

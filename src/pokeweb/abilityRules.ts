@@ -44,7 +44,7 @@ export function validateAbilityRule(input: AbilityRuleSet): AbilityRuleSet {
             const parameters:Record<string,number>={};
             if(effect.parameters!==undefined){
                 if(!effect.parameters||typeof effect.parameters!=="object"||Array.isArray(effect.parameters))throw new Error("Invalid library ability parameters.");
-                for(const[key,value]of Object.entries(effect.parameters).sort(([a],[b])=>a.localeCompare(b))){const p=library.parameters.find(p=>p.key===key);if(!p||!Number.isFinite(value)||value<p.min||value>p.max||Math.abs(value/p.step-Math.round(value/p.step))>1e-7||p.choices&&!p.choices.includes(value)&&!(key==="moveClass"&&customMoveFlagId(value)!==undefined))throw new Error(`Invalid library ability parameter: ${key}`);parameters[key]=value;}
+                for(const[key,value]of Object.entries(effect.parameters).sort(([a],[b])=>a.localeCompare(b))){const p=library.parameters.find(p=>p.key===key);if(!p||!Number.isFinite(value)||value<p.min||value>p.max||Math.abs(value/p.step-Math.round(value/p.step))>1e-7||p.choices&&!p.choices.includes(value)&&!(library.code===168&&key==="condition"&&value>=16&&value<80)&&!(key==="moveClass"&&customMoveFlagId(value)!==undefined))throw new Error(`Invalid library ability parameter: ${key}`);parameters[key]=value;}
             }
             if(parameters.types!==undefined&&(parameters.moveClass??0)!==9)throw Error("Type sets require the move-type filter.");
             if(library.code===167){

@@ -81,22 +81,23 @@ def prepare(path):
                    graphicsArchive='a/0/1/1', resources=resources, panelExpansion=expansion)
     (HERE / 'redux-profile.json').write_text(json.dumps(profile, indent=2) + '\n')
 
-def bundle():
+def bundle(chips_only=False):
     assets = HERE.parents[1] / 'src/assets/codeinjection'
     manifest = json.loads((HERE / 'redux-profile.json').read_text())
     # Keep every earlier build so an installed older Redux DLL is still
     # recognized and offered the update.
     current = assets / 'battleTypeHudReduxManifest.json'
-    previous = json.loads(current.read_text())['games']['W2']['builds'] if current.exists() else {}
-    manifest['games'] = {'W2': dict(variants={}, builds=dict(previous))}
+    previous = json.loads(current.read_text())['games']['W2'] if current.exists() else {}
+    manifest['games'] = {'W2': dict(variants=dict(previous.get('variants', {})), builds=dict(previous.get('builds', {})))}
     game = manifest['games']['W2']
     types = ['NULL', 'VALUE', 'FUNCTION_ARM', 'FUNCTION_THM', 'SECTION']
     for module, variant, version, label in (
         ('TypeIcons', 'letters', '0.3.18-redux', 'Hexagonal letters'),
         ('TypeIconsCircular', 'circular', '0.3.25-circular-redux', 'Circular icons'),
         ('TypeIconsSolid', 'solid', '0.3.24-solid-redux', 'Angular HUD wedges'),
-        ('TypeIconsChips', 'chips', '0.3.25-chips-redux', 'Italic chips'),
+        ('TypeIconsChips', 'chips', '0.3.26-chips-redux', 'Italic chips'),
     ):
+        if chips_only and variant != 'chips': continue
         name = f'{module}ReduxW2.dll'
         data = (HERE / 'build' / name).read_bytes()
         rpm = read_rpm(data)

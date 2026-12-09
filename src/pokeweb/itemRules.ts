@@ -157,7 +157,7 @@ export function validateRuleConditions(input: ItemRuleCondition, ability = false
     }
     if ((node.kind === "weather") && Number.isInteger(node.value) && node.value >= 0 && node.value < 5 && (node.negate === undefined || typeof node.negate === "boolean"))
       return { kind: node.kind, value: node.value, negate: Boolean(node.negate) };
-    if (node.kind === "fieldEffect" || node.kind === "sideEffect") return validateBattleFieldCondition(node);
+    if (node.kind === "fieldEffect" || node.kind === "sideEffect") return validateBattleFieldCondition(node, ability);
     if (["species", "moveType", "category", "status"].includes(node.kind)) {
       const value = (node as { value: number }).value, kind = node.kind as "species" | "moveType" | "category" | "status";
       const limit = kind === "species" ? 1024 : kind === "moveType" ? 18 : kind === "category" ? 3 : 7;

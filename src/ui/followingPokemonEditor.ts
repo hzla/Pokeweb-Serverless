@@ -1,3 +1,4 @@
+import { encodeOverworldSpritePng, downloadOverworldSpritePng } from "./overworldSpritePng";
 import { unzipSync, zipSync } from "fflate";
 import { decodeRecord, type ProjectState } from "../pokeweb/projectStore";
 import { NARC } from "../nds/narc";
@@ -9,17 +10,13 @@ import { findPokemonBaseSpeciesId, findPokemonPersonalFormOwner, pokemonSpeciesL
 import { FOLLOWER_DIALOGUE_ANIMATIONS, type FollowerDialogueAnimation, type FollowerDialogueRule } from "../pokeweb/followingPokemonDialogues";
 import { FOLLOWER_TILE_BOUND_KEYS, type FollowerTileBounds } from "../pokeweb/followingPokemonTileBounds";
 import type { FollowerItemRule } from "../pokeweb/followingPokemonItems";
-import { FOLLOWER_DIRECTIONS, decodeFollowerRegistry, encodeFollowerFrames, followerFramesFromSheet, followerKey, followerPreview, followerSheetFromFrames, type FollowerAssetEntry, type FollowerFrame } from "../pokeweb/followingPokemonModel";
+import { FOLLOWER_DIRECTIONS, decodeFollowerRegistry, followerKey, followerPreview, followerSheetFromFrames, type FollowerAssetEntry } from "../pokeweb/followingPokemonModel";
 import { parseHeaders } from "../pokeweb/headerModel";
 import { escapeHtml } from "./dom";
 import { createFollowerPositionEditor } from "./followingPokemonPositionEditor";
 import { installBw2DialoguePreview, type Bw2DialoguePreview } from "./bw2DialoguePreview";
 import { installFollowerZonePicker } from "./followingPokemonZonePicker";
 
-const templates = {
-  32: new URL("../assets/following/template-32-8.btx", import.meta.url),
-  64: new URL("../assets/following/template-64-8.btx", import.meta.url),
-};
 export const FOLLOWER_SPRITE_CREDITS = "Smogon Sprite Project, TraviS, LennyBitao, MyMarshlands, DarkusShadow, CarmaNekko, kiriaura, Gnomowladny, Krune, n-kin, JaegerLucciano23, joshr691, Jefelin, MultiDiegoDani, onigin_pixelart, Prodigal96, zerudez, leparagon, arinoelle, diegotoon20, gardow, greyenna, conyjams, kingofthe-x-roads, RayquazaFlygon, metalflygon08 on DeviantArt, and MaMe, maple, Layell, SelenaFF, Sopita Yorita, zlolxd - Pokémon Sprites";
 const FOLLOWER_OVERWORLD_CREDITS: Array<[string, string]> = [
   ["Gen 1-5 Pokemon Overworlds", "MissingLukey, help-14, Kymoyonian, cSc-A7X, 2and2makes5, Pokegirl4ever, Fernandojl, Silver-Skies, TyranitarDark, Getsuei-H, Kid1513, Milomilotic11, Kyt666, kdiamo11, Chocosrawlooid, Syledude, Gallanty, Gizamimi-Pichu, 2and2makes5, Zyon17,LarryTurbo, spritesstealer, LarryTurbo"],
@@ -123,21 +120,6 @@ function parseItemValue(project: ProjectState, value: string): number {
   if (matches.length === 1) return matches[0];
   if (matches.length > 1) throw new Error(`Multiple items are named ${value.trim()}; choose the suggestion containing its #ID.`);
   throw new Error(`Unknown item: ${value.trim()}`);
-}
-async function pngFrame(file: File): Promise<FollowerFrame> {
-  const image = await createImageBitmap(file);
-  try {
-    if (![64, 128].includes(image.width) || image.height !== image.width * 2) throw new Error("PNG must use the four-direction template (64×128 or 128×256).");
-    const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
-    const context = canvas.getContext("2d"); if (!context) throw new Error("Canvas is unavailable.");
-    context.drawImage(image, 0, 0);
-    return { width: image.width, height: image.height, rgba: new Uint8Array(context.getImageData(0, 0, image.width, image.height).data) };
-  } finally { image.close(); }
-}
-function pngDownload(image: FollowerFrame, name: string): void {
-  const canvas = document.createElement("canvas"); canvas.width = image.width; canvas.height = image.height;
-  canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(image.rgba), image.width, image.height), 0, 0);
-  canvas.toBlob(async blob => { if (blob) downloadBytes(new Uint8Array(await blob.arrayBuffer()), name); }, "image/png");
 }
 function beginSaveFeedback(button: HTMLButtonElement): void {
   button.disabled = true;
@@ -565,9 +547,7 @@ export function renderFollowingPokemonEditor(project: ProjectState, root: HTMLEl
     png.addEventListener("change", async () => {
       const file = png.files?.[0], entry = current(); if (!file || !entry || !rom) return;
       try {
-        const frames = followerFramesFromSheet(await pngFrame(file));
-        const response = await fetch(templates[frames[0].width as 32 | 64]); if (!response.ok) throw new Error("Missing billboard template.");
-        const bytes = encodeFollowerFrames(frames, new Uint8Array(await response.arrayBuffer()));
+        const bytes = await encodeOverworldSpritePng(file);
         workspace = replaceFollowerAssets(project, rom, [{ key: entry.key, bytes, profile: "pokemon-asymmetric", source: "png", label: file.name }]);
         error.textContent = ""; onDirty(); renderAssets(); await refreshRuntime(await readFollowerAlphaInstall(project, rom));
       } catch (reason) { fail(reason); }
@@ -575,7 +555,7 @@ export function renderFollowingPokemonEditor(project: ProjectState, root: HTMLEl
     assets.querySelector("[data-fw-export]")!.addEventListener("click", () => {
       const entry = current(); if (!entry) return;
       try { const bytes = getAsset(entry); const frames = FOLLOWER_DIRECTIONS.flatMap(direction => [0, 10].map(tick => followerPreview(bytes, entry.animationProfile, direction, tick)));
-        pngDownload(followerSheetFromFrames(frames), `follower-${followerKey(entry.key).replaceAll(":", "-")}.png`);
+        downloadOverworldSpritePng(followerSheetFromFrames(frames), `follower-${followerKey(entry.key).replaceAll(":", "-")}.png`);
       } catch (reason) { fail(reason); }
     });
     assets.querySelector("[data-fw-pack-export]")!.addEventListener("click", () => {

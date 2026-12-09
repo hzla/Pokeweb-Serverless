@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--moves-tune',action='store_true',help='Build a separate White 2 ROM patch for positioning the doubles move label.')
     parser.add_argument('--redux',action='store_true',help='Build and bundle the checked White 2 Redux graphics profile.')
     parser.add_argument('--redux-rom',type=Path,help='Prepare the Redux profile from a local US White 2 ROM, then build it.')
+    parser.add_argument('--chips', action='store_true', help='Build only the BW2 italic chips.')
     options=parser.parse_args()
     redux=options.redux or options.redux_rom is not None
     if options.moves_tune and (redux or options.moves or options.bw1 or options.bw1_moves or options.bw1_moves_trace):
@@ -35,9 +36,12 @@ def main():
         ('TypeIcons','battle_type_hud.cpp',364,17,None,'0.3.18'),
         ('TypeIconsCircular','battle_type_hud.cpp',364,17,'ICON_VARIANT_CIRCULAR','0.3.25-circular'),
         ('TypeIconsSolid','battle_type_hud.cpp',364,17,'ICON_VARIANT_SOLID','0.3.24-solid'),
-        ('TypeIconsChips','battle_type_hud.cpp',364,17,'ICON_VARIANT_CHIPS','0.3.25-chips'),
+        ('TypeIconsChips','battle_type_hud.cpp',364,17,'ICON_VARIANT_CHIPS','0.3.26-chips'),
         ('MoveEffectiveness','move_effectiveness.cpp',24,6,None,'0.4.7'),
     )
+    if options.chips:
+        assert not (options.bw1 or options.bw1_moves or options.bw1_moves_trace or options.moves or options.moves_tune)
+        modules=tuple(m for m in modules if m[0]=='TypeIconsChips')
     if options.moves:
         assert not (options.bw1 or options.bw1_moves or options.bw1_moves_trace or redux)
         modules=tuple(m for m in modules if m[0]=='MoveEffectiveness')
@@ -126,9 +130,9 @@ def main():
         (build/(name+'.disassembly.txt')).write_bytes(subprocess.check_output(
             [str(TOOLS/'arm-none-eabi-objdump'),'-dr',str(elf)]))
     report_name='memory-report-moves-tune.json' if options.moves_tune else 'memory-report-redux.json' if redux else 'memory-report-bw1-moves-trace.json' if options.bw1_moves_trace else 'memory-report-bw1-moves.json' if options.bw1_moves else 'memory-report-bw1.json' if options.bw1 else 'memory-report.json'
-    if options.moves and (build/report_name).exists():
+    if (options.moves or options.chips) and (build/report_name).exists():
         reports={**json.loads((build/report_name).read_text()),**reports}
     (build/report_name).write_text(json.dumps(reports,indent=2)+'\n')
-    if redux: bundle()
+    if redux: bundle(chips_only=options.chips)
     print(json.dumps(reports,indent=2))
 if __name__=='__main__': main()

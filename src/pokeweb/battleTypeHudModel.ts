@@ -158,9 +158,9 @@ function iconVariantForBuild(version: Version, build: string): TypeIconVariant |
   }
   const current = (Object.entries(variants) as [TypeIconVariant, { version: string }][]).find(([, value]) => value.version === build)?.[0];
   if (current) return current;
-  if (/^0\.3\.\d+-solid$/u.test(build)) return "solid";
-  if (/^0\.3\.\d+-circular$/u.test(build)) return "circular";
-  if (/^0\.3\.\d+-chips$/u.test(build)) return "chips";
+  if (/^0\.3\.\d+-solid(?:-redux)?$/u.test(build)) return "solid";
+  if (/^0\.3\.\d+-circular(?:-redux)?$/u.test(build)) return "circular";
+  if (/^0\.3\.\d+-chips(?:-redux)?$/u.test(build)) return "chips";
   const historical = /^0\.3\.(\d+)$/u.exec(build);
   if (historical) return Number(historical[1]) <= 11 ? "circular" : "letters";
   return build === "0.1.0" || build === "0.2.0" ? "circular" : undefined;

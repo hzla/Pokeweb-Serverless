@@ -53,9 +53,11 @@ def test(game):
     for t in range(4):
         for left in ((0,) if t in (0,2) else (5,1,9)):
             back=lambda x,y:(tables[t][((y-15)*30+x)//2]>>((((y-15)*30+x)&1)*4))&15
-            for places in ([(left+4,15),(left,23)],[(left+2,19)]):
+            for places in ([(left+4,16),(left,23)],[(left+2,19)]):
                 n=sum(1 for L,T in places for y in range(9) for x in range(16)
-                      if a['outline'][y]&bit(x) and back(L+x,T+y) in (3,13))
+                      if not (T==16 and y==8)
+                      and a['outline'][8 if T==16 and y==7 else y]&bit(x)
+                      and back(L+x,T+y) in (3,13))
                 worst=max(worst,n)
     assert worst<=144,worst
     checks.append(f'the widest chip stack needs {worst} of the 144 one-bit checker backups')
@@ -68,6 +70,24 @@ def test(game):
         h.invoke('Del',verify.G,p)
     checks.append('all 18 type IDs draw as mono/dual icons in all player and enemy slots')
 
+    # Native text rasterization puts shadow ink on the old top edge.
+    # Include both sides of a double battle and test mono/dual transitions.
+    for pos in (2,3,4,5):
+        key=(0,pos&1)
+        original=h.raw[key]
+        header=bytearray(original)
+        x=19 if pos==3 else 10
+        verify.setpixel(header,x,15,2)
+        h.raw[key]=bytes(header)
+        mon=h.add(pos,(12,12),1)
+        h.check(pos,(12,12),1)
+        h.liveTypes[mon]=(5,2)
+        h.invoke('Main',verify.G)
+        h.check(pos,(5,2),1)
+        h.invoke('Del',verify.G,pos)
+        assert h.image(pos,1)==verify.normalized(bytes(header))
+        h.raw[key]=original
+
     status_label_checks(h,checks,positions,(9,2))
 
     # A native write over one painted checker pixel stays, and the bits of the
@@ -76,7 +96,7 @@ def test(game):
         mon=h.add(p,(9,2),layout)
         a=verify.ASSETS;left=(65-{1:60,3:64,5:60,7:56}[p]) if p&1 else 0
         x,y=next((x,y) for y in range(9) for x in range(16) if a['outline'][y]&(0x8000>>x) and not a['fill'][y]&(0x8000>>x))
-        X,Y=left+4+x,15+y
+        X,Y=left+4+x,16+y
         image=bytearray(h.image(p,layout));verify.setpixel(image,X,Y,1)
         h.c.mem_write(0x06400000+p*0x1000,bytes(image))
         h.liveTypes[mon]=(10,11);h.invoke('Main',verify.G)

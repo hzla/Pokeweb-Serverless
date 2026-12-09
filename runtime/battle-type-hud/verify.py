@@ -95,16 +95,21 @@ def paint_expected(data,pair,p,t,origin=None):
                 setpixel(data,left+x,18+y,color)
         return
     if ASSETS.get('variant')=='chips':
-        # Dual: first type's chip 4 px right of the second, sharing row 23.
-        positions=[(base+ASSETS['monoDx'],ASSETS['monoTop'],a)] if a==b else [(base+4,15,a),(base,23,b)]
+        # The upper chip is eight rows to avoid the native text in row 15.
+        positions=[(base+ASSETS['monoDx'],ASSETS['monoTop'],a)] if a==b else [(base+4,16,a),(base,23,b)]
         width=ASSETS['iconWidth']
         for kind,(left,top,typ) in enumerate(positions):
             for y in range(ASSETS['iconHeight']):
                 for x in range(width):
                     mask=(1<<(width-1))>>x
-                    if not ASSETS['outline'][y]&mask:continue
-                    inside=ASSETS['fill'][y]&mask
-                    white=inside and ASSETS['symbols'][typ][y]&mask
+                    upper = a!=b and kind==0
+                    if upper and y==8: continue
+                    row = 8 if upper and y==7 else y
+                    if not ASSETS['outline'][row]&mask:continue
+                    inside=ASSETS['fill'][row]&mask
+                    symbol=ASSETS['symbols'][typ][row]
+                    if upper and y==6: symbol |= ASSETS['symbols'][typ][7]
+                    white=inside and symbol&mask
                     color=1 if white else (4 if kind==0 else 15) if inside else 2
                     setpixel(data,left+x,top+y,color)
         return

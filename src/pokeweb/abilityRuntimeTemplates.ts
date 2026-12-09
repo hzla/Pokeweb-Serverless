@@ -50,6 +50,7 @@ type RuntimeTemplateOptions = {
     needsZenModeMessages: boolean;
     needsFieldConditions: boolean;
     needsEffectConditions: boolean;
+    setsCustomFields?: boolean;
     needsStatStageConditions: boolean;
 
     // New builds use the builder's current defaults. The recipe reader supplies
@@ -117,8 +118,8 @@ function pickCompactTemplate(name: TemplateName, options: RuntimeTemplateOptions
     // The compact builds are variants of the templates in the stat-source pack.
     if (!loadTemplate<LegacyPack>("abilityRuleRuntimeStatSource.json")[name]) return undefined;
     const { workSlots, needsEffectConditions, needsFieldConditions, needsFormConversion, needsStatStageConditions } = options;
-    if (needsEffectConditions || needsFieldConditions || needsStatStageConditions) {
-        const pack = needsStatStageConditions ? "abilityRuleRuntimeStatStageConditions.json"
+    if (options.setsCustomFields || needsEffectConditions || needsFieldConditions || needsStatStageConditions) {
+        const pack = options.setsCustomFields ? "abilityRuleRuntimeCustomFieldSetters.json" : needsStatStageConditions ? "abilityRuleRuntimeStatStageConditions.json"
             : needsEffectConditions ? "abilityRuleRuntimeEffectConditions.json"
                 : "abilityRuleRuntimeFieldConditions.json";
         const key = needsFormConversion ? `${name}-form` as const : name;

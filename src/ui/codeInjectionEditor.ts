@@ -1,3 +1,4 @@
+import { attachOverworldSpriteImport, overworldSpriteImportControls } from "./pokemonOverworldSpriteImport";
 import {renderPmcCapacity,formatPmcKiB} from "./pmcCapacity";
 import { attachNaturePaletteInstaller, renderNaturePaletteInstaller } from "./naturePaletteInstaller";
 import { naturePalettesSupported } from "../pokeweb/naturePaletteModel";
@@ -67,6 +68,7 @@ import {
 } from "../pokeweb/tagBattleStabilizationModel";
 import { getRotationBattleAiStatus, stageRotationBattleAi, uninstallRotationBattleAi } from "../pokeweb/rotationBattleAiModel";
 import { applyAbilityStorageFix, getAbilityStorageFixStatus } from "../pokeweb/abilityStorageFixModel";
+import { getAutoHmFieldUsageStatus, installAutoHmFieldUsage, uninstallAutoHmFieldUsage } from "../pokeweb/autoHmFieldUsageModel";
 import { getPortaPcStatus, installPortaPc, uninstallPortaPc } from "../pokeweb/portaPcModel";
 import { CGEAR_QUICK_ACTIONS_VERSION, getCGearQuickActionsStatus, installCGearQuickActions, disableCGearQuickActions, removeCGearQuickActions } from "../pokeweb/cgearQuickActionsModel";
 import { CGEAR_QUICK_ACTIONS_BW1_VERSION } from "../pokeweb/cgearQuickActionsBw1Model";
@@ -268,6 +270,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const bgmToggleStatus = detectBundledBgmToggleDll(project);
   const bgmToggleSupported = bgmToggleStatus !== "unsupported";
   const forgettableHmsStatus = getForgettableHmsPmcStatus(project);
+  const autoHmFieldUsage = getAutoHmFieldUsageStatus(project);
   const seasonStatus = getSeasonPolicyStatus(project);
   const activeLockedSeason = LOCKED_SEASONS.find(season => season === seasonStatus.policy);
   const shinyOddsStatus = getShinyOddsStatus(project);
@@ -1044,18 +1047,21 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div class="code-injection-note" id="early-national-dex-note" aria-live="polite"></div>
           </div>
         </section>
-        <section class="code-injection-panel" ${patchVisibility(pokemonOverworldSprites !== "unsupported")}>
+        <section class="code-injection-panel" ${patchVisibility(autoHmFieldUsage.supported)}>
           <div class="code-injection-panel__header">
             <div>
-              <h2>Pokémon Overworld Sprites</h2>
-              <p>Adds the follower sprite library to the Overworld sprite picker and fills in missing Hidden Grotto sprites.</p>
+              <h2>Auto HM Field Usage</h2>
+              <p>Use owned HMs with the selected Pokémon from Field HMs. Overworld checks use the first compatible party member.</p>
             </div>
-            ${renderInlineStatus({ unsupported: "Unsupported", ready: "Ready", installed: "Installed" }[pokemonOverworldSprites], { className: "code-injection-status" })}
+            ${renderInlineStatus(!autoHmFieldUsage.supported ? "Unsupported" : !autoHmFieldUsage.compatible ? "Incompatible" : autoHmFieldUsage.updateAvailable ? "Update Available" : autoHmFieldUsage.installed ? "Installed" : "Ready", { className: "code-injection-status" })}
           </div>
-          ${renderSupportedRoms(US_BW2_REV0)}
+          ${renderSupportedRoms(US_GEN5_REV0)}
           <div class="code-injection-actions">
-            <button class="btn -primary" id="install-pokemon-overworld-sprites-btn" type="button" ${pokemonOverworldSprites === "ready" ? "" : "disabled"}>Apply Patch</button>
-            <div class="code-injection-note" id="pokemon-overworld-sprites-note" aria-live="polite"></div>
+            ${!autoHmFieldUsage.installed || autoHmFieldUsage.updateAvailable
+              ? `<button class="btn -primary" id="install-auto-hm-field-usage-btn" type="button" ${autoHmFieldUsage.compatible ? "" : "disabled"}>${autoHmFieldUsage.updateAvailable ? "Update" : "Install"} Auto HM Field Usage</button>` : ""}
+            ${autoHmFieldUsage.installed
+              ? `<button class="btn -default -remove" id="uninstall-auto-hm-field-usage-btn" type="button" ${autoHmFieldUsage.canUninstall ? "" : "disabled"}>Uninstall Auto HM Field Usage</button>` : ""}
+            <div class="code-injection-note" id="auto-hm-field-usage-note" aria-live="polite">${autoHmFieldUsage.supported && (!autoHmFieldUsage.compatible || (autoHmFieldUsage.installed && !autoHmFieldUsage.canUninstall)) ? escapeHtml(autoHmFieldUsage.message) : ""}</div>
           </div>
         </section>
         <section class="code-injection-panel" ${patchVisibility(forgettableHmsSupported)}>
@@ -1348,6 +1354,21 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
         </section>` : ""}
         </section>
         <section class="code-injection-tab-panel" id="code-injection-panel-add-ons" role="tabpanel" aria-labelledby="code-injection-tab-add-ons" tabindex="0" ${activeTab === "add-ons" ? "" : "hidden"}>
+        <section class="code-injection-panel" ${patchVisibility(pokemonOverworldSprites !== "unsupported")}>
+          <div class="code-injection-panel__header">
+            <div>
+              <h2>Pokémon Overworld Sprites</h2>
+              <p>Adds the follower sprite library to the Overworld sprite picker and fills in missing Hidden Grotto sprites.</p>
+            </div>
+            ${renderInlineStatus({ unsupported: "Unsupported", ready: "Ready", installed: "Installed" }[pokemonOverworldSprites], { className: "code-injection-status" })}
+          </div>
+          ${renderSupportedRoms(US_BW2_REV0)}
+          <div class="code-injection-actions">
+            <button class="btn -primary" id="install-pokemon-overworld-sprites-btn" type="button" ${pokemonOverworldSprites === "ready" ? "" : "disabled"}>Apply Patch</button>
+            <div class="code-injection-note" id="pokemon-overworld-sprites-note" aria-live="polite"></div>
+          </div>
+          ${pokemonOverworldSprites === "installed" ? overworldSpriteImportControls : ""}
+        </section>
         <section class="code-injection-panel" ${patchVisibility(criticalHits.state !== "unsupported")}>
           <div class="code-injection-panel__header"><h2>Critical Hits</h2>
             ${renderInlineStatus(criticalHits.state === "installed" ? "Installed" : criticalHits.state === "ready" ? "Ready" : criticalHits.state === "unsupported" ? "Unsupported" : "Incompatible", { className: "code-injection-status" })}
@@ -1867,6 +1888,8 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   romPatchButton("apply-ability-storage-fix-btn", "ability-storage-fix-note", undefined, () => applyAbilityStorageFix(project));
   romPatchButton("apply-early-challenge-btn", "early-challenge-note", undefined, () => applyEarlyChallengeMode(project));
   romPatchButton("apply-early-national-dex-btn", "early-national-dex-note", undefined, () => applyEarlyNationalDex(project));
+  const spriteImport = root.querySelector<HTMLDetailsElement>("#overworld-sprite-import");
+  if (spriteImport) attachOverworldSpriteImport(project, spriteImport, onDirty);
   romPatchButton("install-pokemon-overworld-sprites-btn", "pokemon-overworld-sprites-note", undefined, async () => {
     await installPokemonOverworldSprites(project);
     return { status: "applied" };
@@ -1989,6 +2012,25 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     }
   });
 
+  for (const [action, change] of [["install", installAutoHmFieldUsage], ["uninstall", uninstallAutoHmFieldUsage]] as const) {
+    const actionButton = root.querySelector<HTMLButtonElement>(`#${action}-auto-hm-field-usage-btn`);
+    actionButton?.addEventListener("click", async () => {
+      const note = () => root.querySelector<HTMLDivElement>("#auto-hm-field-usage-note");
+      try {
+        actionButton.disabled = true;
+        await change(project);
+        onDirty();
+        renderCodeInjectionEditor(project, root, onDirty);
+        const message = note();
+        if (message) message.textContent = "Export the ROM to apply the change.";
+      } catch (error) {
+        actionButton.disabled = false;
+        const message = note();
+        if (message) message.textContent = (error as Error).message;
+      }
+    });
+  }
+
   const forgettableHmsButton = root.querySelector<HTMLButtonElement>("#install-forgettable-hms-btn");
   forgettableHmsButton?.addEventListener("click", async () => {
     const note = root.querySelector<HTMLDivElement>("#forgettable-hms-note");
@@ -2092,8 +2134,11 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const megaNote = () => root.querySelector<HTMLDivElement>("#mega-evolution-note");
   const readMegaRoutes = (): MegaRoute[] => [...root.querySelectorAll<HTMLTableRowElement>("[data-mega-route]")].map((row) => {
     const value = (field: string) => Number(row.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.value ?? 0);
+    const previous = project.codeInjection?.megaEvolution?.routes[row.sectionRowIndex];
+    const species = value("species"), targetForm = value("targetForm");
     return {
-      species: value("species"), trigger: value("trigger"), sourceForm: value("sourceForm"), targetForm: value("targetForm"),
+      species, trigger: value("trigger"), sourceForm: value("sourceForm"), targetForm,
+      ...(previous?.species === species && previous.targetForm === targetForm ? { megaClass: previous.megaClass } : {}),
       ...(row.querySelector<HTMLInputElement>('[data-field="moveTrigger"]')?.checked ? { moveTrigger: true } : {}),
     };
   });

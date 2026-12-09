@@ -1,3 +1,4 @@
+import {installFieldSetter} from "./fieldSetter";
 import { nativeAbilityProfile } from "../pokeweb/abilityNativeRuntime";
 import { optimizeAbilityRule } from "../pokeweb/abilityRecipeOptimization";
 import { ABILITY_IMPORT_LIBRARY, abilityImport } from "../pokeweb/abilityLibrary";
@@ -75,6 +76,7 @@ export function renderAbilityEditor(project: ProjectState, root: HTMLElement, on
           <label class="ability-name">Name<input data-ability-name aria-label="Ability name" maxlength="15" value="${escapeHtml(name)}" ${state.editable?"":"disabled"}></label>
           <section class="ability-description-editor"><label>Description<textarea data-ability-description aria-label="Ability description" spellcheck="false" ${descriptionError?"disabled":""}>${escapeHtml(description)}</textarea></label>${descriptionError?"":descriptionPreviewMarkup}<p role="status" data-ability-description-status>${escapeHtml(descriptionError)}</p></section>
           ${state.editable?noTemplate?`<button type="button" class="btn -default" data-ability-custom-draft>Create custom effects</button>`:`<div data-ability-rules>${renderItemRuleForm(project,{...optimizeAbilityRule(adding||customDraft?BLANK_ABILITY_DRAFT:rule??native??BLANK_ABILITY_DRAFT),consumable:false},options)}</div>${rule?`<button type="button" class="btn -default ${selected>164?"-remove":""}" data-ability-restore>${selected<=164?"Restore native behavior":"Remove custom effects"}</button>`:""}${adding?`<button type="button" class="btn -default" data-ability-cancel>Cancel</button>`:""}`:`<p role="status">${escapeHtml(state.message)}</p>`}`;
+        if(!adding && state.editable) installFieldSetter(target,project,"abilities",selected,onChange);
         const descriptionField=target.querySelector<HTMLTextAreaElement>("[data-ability-description]")!;
         const descriptionDetails=target.querySelector<HTMLDetailsElement>("[data-description-preview]");
         const preview=descriptionDetails?installLazyDescriptionPreview(project,descriptionDetails,"ability",()=>descriptionField.value,()=>{const value=target.querySelector<HTMLInputElement>("[data-ability-name]")!.value;return adding||value!==name?value:getAbilitySummaryName(project,selected);}):undefined;

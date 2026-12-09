@@ -1,3 +1,4 @@
+import {isCustomField} from "./customFieldReader";
 /** Native whole-field and side-effect IDs shared by BW and BW2. */
 export const BATTLE_FIELD_EFFECTS: Readonly<Record<number, string>> = {
   1: "Trick Room", 2: "Gravity", 4: "Water Sport", 5: "Mud Sport",
@@ -17,9 +18,9 @@ export type SideBattleCondition = {
 };
 export type BattleFieldCondition = { kind: "fieldEffect"; value: number; negate?: boolean } | SideBattleCondition;
 
-export function validateBattleFieldCondition(condition: BattleFieldCondition): BattleFieldCondition {
+export function validateBattleFieldCondition(condition: BattleFieldCondition, allowCustom = false): BattleFieldCondition {
   const labels = condition.kind === "fieldEffect" ? BATTLE_FIELD_EFFECTS : BATTLE_SIDE_EFFECTS;
-  if (!Number.isInteger(condition.value) || !Object.hasOwn(labels, condition.value) ||
+  if (!Number.isInteger(condition.value) || (!Object.hasOwn(labels, condition.value) && !(allowCustom && condition.kind === "fieldEffect" && isCustomField(condition.value))) ||
       condition.negate !== undefined && typeof condition.negate !== "boolean") throw Error("Invalid activation condition.");
   const negate = Boolean(condition.negate);
   if (condition.kind === "fieldEffect") return { kind: condition.kind, value: condition.value, negate };

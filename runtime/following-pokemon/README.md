@@ -6,14 +6,23 @@ package and save family. Stock species are 1–649; the expansion profile suppor
 through 1023. Use the manifests in `src/assets/following/` for current versions.
 Saves and emulator states are not interchangeable between profiles.
 
-On US Black 2 and White 2 revision 0, **Code Injection → Quality of
-Life → Pokémon Overworld Sprites** installs the sprite bank for map NPCs
+On US Black 2 and White 2 revision 0, **Code Injection → Minor Features/Add-ons
+→ Pokémon Overworld Sprites** installs the sprite bank for map NPCs
 and Hidden Grottos. Search for a species in the Overworld editor’s Sprite
 picker. Grottos use the species, form and gender to look up an appearance
 and retain existing field animations and encounter behavior, including the
 Foongus and Amoonguss item disguise. Artwork coverage and placeholders match
 the installed follower catalog. The sprite bank can be installed on its own
 or shared with Following Pokémon.
+
+For a standalone sprite bank, open **Custom overworld sprites** in the same
+patch panel, select the species slot and form, and use **Import PNG**.
+**Export PNG template** supplies a sheet in the expected layout. Use 32×32 or
+64×64 frames in two columns (idle, step) and four rows (up, down, left, right),
+with up to 15 opaque DS colors plus transparency. The import sets the ordinary
+overworld art for all genders of that form, including existing grotto mappings.
+Select the same species and form in the Hidden Grotto encounter slot and export
+the ROM. Banks managed by Following Pokémon use its graphics editor.
 
 New installs use the base package: grounded following, L/R party selection,
 dialogue, gifts, ball effects and scene guards. The optional full package adds

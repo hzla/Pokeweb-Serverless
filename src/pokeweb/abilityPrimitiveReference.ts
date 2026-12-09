@@ -48,7 +48,7 @@ export const ABILITY_PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = 
   "abilityRecipe:intimidateCounter": "Block a chosen ability’s entry stat drop and raise a chosen stat instead.",
   "abilityRecipe:windAbsorb": "Block matching moves and raise a chosen stat; optionally react to Tailwind too.",
   "abilityRecipe:moveGuard": "Block matching moves aimed at the holder, optionally allowing its own moves.",
-  "abilityRecipe:fieldEntry": "Start a native field condition on entry or ability gain, with an adjustable duration and optional toggle when already active.",
+  "abilityRecipe:fieldEntry": "Start a native or custom field condition on entry or ability gain. Custom fields use the duration and messages set in Field conditions.",
   "abilityRecipe:sideEntry": "Place a native side condition on entry or ability gain. Hazards use native layer limits and removal rules.",
   "abilityRecipe:damageGuard": "Prevent checked sources of indirect HP damage without curing their conditions or removing other status penalties. Native message IDs classify queued damage; unclassified custom damage uses Other indirect damage.",
   "abilityRecipe:ignoreRedirection": "Matching moves keep their selected target through Follow Me, Rage Powder and redirection abilities. Reflection and the selected target's immunities still apply.",

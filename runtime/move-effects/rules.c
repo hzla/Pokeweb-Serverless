@@ -31,6 +31,10 @@ PUBLIC const volatile u32 MoveFieldConditionApi[3]={0};
 #define FN(i,t) ((t)(uintptr_t)MoveRuleApi[i])
 #define GET(k) FN(0,u32(*)(u32))(k)
 #define TRY(k,p) FN(1,u32(*)(u32,s32*))(k,p)
+#ifdef CUSTOM_FIELD_SETTERS
+PUBLIC const volatile u32 CustomFieldSetterApi[1]={0};
+#include "../field-recipes/setter.h"
+#endif
 #define SET(k,v) FN(2,u32(*)(u32,u32))(k,v)
 #define MUL(k,v) FN(3,void(*)(u32,u32))(k,v)
 #define MON(f,id) FN(4,void*(*)(void*,u8))(f,id)
@@ -429,6 +433,13 @@ static u32 action(void*item,void*f,u8 owner,u8 target,const volatile u8*e,u32*w,
   u8*p=PUSH(f,43,owner);if(!p)return 0;p[4]=target;p[5]=v;POP(f,p);return 1;
  }
  if(!actionChance(f,owner,target,e))return 0;
+#ifdef CUSTOM_FIELD_SETTERS
+ if(kind==60){
+  u32 changed=setRecipeField(f,owner,arg,x->move);
+  if(changed&&e[1]==6)forceSuccess(f,owner);
+  return changed;
+ }
+#endif
 #ifdef MOVE_PERSISTENT
  if(kind==45||kind==46){u32 added=addResidual(f,e,owner,target,x->move);if(added&&e[1]==6)forceSuccess(f,owner);return added;}
  if(kind==55){if(FN(55,u32(*)(void*,u32))(m,9)||moveCritBoost[target])return 0;u32 amount=type(m,half(e+8))?half(e+10):v;if(!amount||amount>4)return 0;u8*p=PUSH(f,23,owner);if(!p)return 0;put32(p+4,9);p[8]=target;POP(f,p);moveCritBoost[target]=(u8)amount;p=PUSH(f,4,owner);if(p){FN(56,void(*)(void*,u32,u32))(p+4,2,1041);FN(57,void(*)(void*,u32))(p+4,target);POP(f,p);}forceSuccess(f,owner);return 1;}
@@ -741,6 +752,7 @@ static void dispatch(void*item,void*f,u8 owner,u32*w,u32 event){
  if(event==r[3]&&!match(requirements,&x,r[2])){SET(event==0x1f?0x22:0x40,event==0x1f?0x1a:1);return;}
  u32 power=0,powerChanged=0;
  for(u32 n=0;n<r[0];++n){const volatile u8*e=effects;effects+=32+e[5]*8;u32 kind=e[0],phase=e[1],v=half(e+6);
+
 #ifdef MOVE_MODERN_KNOCK
   if(kind==59){
    if(event==0x37&&target>=0&&target<24&&match(global,&x,r[1])&&match(e+32,&x,e[5])){

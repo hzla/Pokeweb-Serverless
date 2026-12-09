@@ -1,0 +1,659 @@
+{
+  "version": "1.0.2",
+  "previousHashes": {
+    "B": [
+      "a482f7a7a90756d41ab5f6e2a28f45ec857efcf03fb99d5417c5aacde6eec38f",
+      "4ec6c3a8045ae838f635d94798a3263db284d9d11ea0e0c5ad3f22a52e96b7c8"
+    ],
+    "W": [
+      "9d1c8ee154df0b396cbb42fcd0681db2d1ff486edc85fdedae88c75499cec14c",
+      "f5f4a7d68b57161955ad27b3b5d048f10418aa7b94f7505646b583828ca6413a"
+    ],
+    "B2": [
+      "bbd41748f11ad689b3da48c8a5abb2d413c3702faabc0ba0c585c0571afaf0aa",
+      "6e85cb416bf36598b546faa1713d12243e32f65ece83e84616242303c5b863a1"
+    ],
+    "W2": [
+      "2a3e37238dd926acddab23ff8edcd913c37e6d9397781d865af975769fc72160",
+      "70953585ce706b7193784a451bd5f19c881b3500e99569eb9f1a1019cff50b41"
+    ]
+  },
+  "games": {
+    "B": {
+      "idCode": "IRBO",
+      "hooks": {
+        "SCRIPT_HOOK": {
+          "segment": "10",
+          "address": "0x215baf4",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b50d1c041c281cfef772fd"
+        },
+        "TERRAIN_HOOK": {
+          "segment": "21",
+          "address": "0x218b630",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b582b00d1c87f67df90090"
+        },
+        "SET_ITEMS_HOOK": {
+          "segment": "91",
+          "address": "0x21bbb00",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f080f8"
+        },
+        "CHOOSE_HOOK": {
+          "segment": "91",
+          "address": "0x21b9074",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f07af8"
+        }
+      },
+      "bindings": {
+        "GET_PARTY": {
+          "segment": "ARM9",
+          "address": "0x2012935",
+          "bytes": "6521890040587047"
+        },
+        "GET_BAG": {
+          "segment": "ARM9",
+          "address": "0x201292d",
+          "bytes": "1921090140587047"
+        },
+        "HAS_ITEM": {
+          "segment": "ARM9",
+          "address": "0x2007f69",
+          "bytes": "08b5fff7c5ff002801d0"
+        },
+        "MACHINE_BIT": {
+          "segment": "ARM9",
+          "address": "0x202130d",
+          "bytes": "10b5041cfff7baff"
+        },
+        "CAN_LEARN": {
+          "segment": "ARM9",
+          "address": "0x20188ad",
+          "bytes": "004b1847b5880102"
+        },
+        "PARTY_COUNT": {
+          "segment": "ARM9",
+          "address": "0x201aa19",
+          "bytes": "40687047"
+        },
+        "PARTY_MEMBER": {
+          "segment": "ARM9",
+          "address": "0x201ab29",
+          "bytes": "dc2208304a4380187047"
+        },
+        "MON_PARAM": {
+          "segment": "ARM9",
+          "address": "0x2017e1d",
+          "bytes": "70b5051c0c1c161c"
+        },
+        "SCRIPT_GAME": {
+          "segment": "10",
+          "address": "0x215a5e5",
+          "bytes": "006a80687047"
+        },
+        "SCRIPT_OUT": {
+          "segment": "10",
+          "address": "0x2159ae9",
+          "bytes": "70b50e1c051c301c00f078fd"
+        },
+        "SCRIPT_VALUE": {
+          "segment": "10",
+          "address": "0x2159b11",
+          "bytes": "70b50e1c051c301c00f064fd"
+        },
+        "CHECK_FIELD": {
+          "segment": "10",
+          "address": "0x215ea15",
+          "bytes": "10b5021c0c1c201c111c00f0"
+        },
+        "SET_ITEMS": {
+          "segment": "91",
+          "address": "0x21bbc05",
+          "bytes": "f0b583b0061c101c00680c1c"
+        },
+        "OPEN_MENU": {
+          "segment": "91",
+          "address": "0x21bbaf9",
+          "bytes": "30b585b0051c0c1c00f080f8"
+        },
+        "DIM_MENU": {
+          "segment": "91",
+          "address": "0x21b907d",
+          "bytes": "38b5051c062028730020194ca873201c"
+        },
+        "DO_ITEM": {
+          "segment": "91",
+          "address": "0x21b916d",
+          "bytes": "f8b58ab00a25041cad0161590a1c6332"
+        },
+        "ITEM_NAME": {
+          "segment": "91",
+          "address": "0x21bbd99",
+          "bytes": "38b5051c102a17db132a15dc"
+        },
+        "KNOWN_RESULT": {
+          "segment": "91",
+          "address": "0x21b99e5",
+          "bytes": "08b5363100225ef617fa7f28"
+        },
+        "LOAD_MSG": {
+          "segment": "ARM9",
+          "address": "0x2045b38",
+          "bytes": "f8472de904d04de2b8409fe5"
+        },
+        "LOAD_STRING": {
+          "segment": "ARM9",
+          "address": "0x2045ec0",
+          "bytes": "70402de90050a0e10140a0e1"
+        },
+        "FREE_MSG": {
+          "segment": "ARM9",
+          "address": "0x2045c04",
+          "bytes": "10402de90040a0e1140094e5"
+        },
+        "STRING_CREATE": {
+          "segment": "ARM9",
+          "address": "0x20457b0",
+          "bytes": "38402de90050a0e10040a0e3"
+        },
+        "STRING_FREE": {
+          "segment": "ARM9",
+          "address": "0x2045808",
+          "bytes": "08c09fe50010a0e3"
+        }
+      },
+      "layout": {
+        "WORK_PARAM": 640,
+        "WORK_CHOICE": 60,
+        "WORK_MON": 56,
+        "WORK_SLOT": 44,
+        "WORK_MENU": 340,
+        "PARAM_MODE": 52,
+        "PARAM_ACTION": 28,
+        "PARAM_INDEX": 60,
+        "PARAM_RESULT": 64,
+        "PARAM_EXIT": 99,
+        "MOVE_NAMES_BANK": 203
+      }
+    },
+    "W": {
+      "idCode": "IRAO",
+      "hooks": {
+        "SCRIPT_HOOK": {
+          "segment": "10",
+          "address": "0x215bb14",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b50d1c041c281cfef772fd"
+        },
+        "TERRAIN_HOOK": {
+          "segment": "21",
+          "address": "0x218b650",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b582b00d1c87f66df90090"
+        },
+        "SET_ITEMS_HOOK": {
+          "segment": "91",
+          "address": "0x21bbb20",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f080f8"
+        },
+        "CHOOSE_HOOK": {
+          "segment": "91",
+          "address": "0x21b9094",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f07af8"
+        }
+      },
+      "bindings": {
+        "GET_PARTY": {
+          "segment": "ARM9",
+          "address": "0x2012935",
+          "bytes": "6521890040587047"
+        },
+        "GET_BAG": {
+          "segment": "ARM9",
+          "address": "0x201292d",
+          "bytes": "1921090140587047"
+        },
+        "HAS_ITEM": {
+          "segment": "ARM9",
+          "address": "0x2007f69",
+          "bytes": "08b5fff7c5ff002801d0"
+        },
+        "MACHINE_BIT": {
+          "segment": "ARM9",
+          "address": "0x2021329",
+          "bytes": "10b5041cfff7baff"
+        },
+        "CAN_LEARN": {
+          "segment": "ARM9",
+          "address": "0x20188c9",
+          "bytes": "004b1847d1880102"
+        },
+        "PARTY_COUNT": {
+          "segment": "ARM9",
+          "address": "0x201aa35",
+          "bytes": "40687047"
+        },
+        "PARTY_MEMBER": {
+          "segment": "ARM9",
+          "address": "0x201ab45",
+          "bytes": "dc2208304a4380187047"
+        },
+        "MON_PARAM": {
+          "segment": "ARM9",
+          "address": "0x2017e39",
+          "bytes": "70b5051c0c1c161c"
+        },
+        "SCRIPT_GAME": {
+          "segment": "10",
+          "address": "0x215a605",
+          "bytes": "006a80687047"
+        },
+        "SCRIPT_OUT": {
+          "segment": "10",
+          "address": "0x2159b09",
+          "bytes": "70b50e1c051c301c00f078fd"
+        },
+        "SCRIPT_VALUE": {
+          "segment": "10",
+          "address": "0x2159b31",
+          "bytes": "70b50e1c051c301c00f064fd"
+        },
+        "CHECK_FIELD": {
+          "segment": "10",
+          "address": "0x215ea35",
+          "bytes": "10b5021c0c1c201c111c00f0"
+        },
+        "SET_ITEMS": {
+          "segment": "91",
+          "address": "0x21bbc25",
+          "bytes": "f0b583b0061c101c00680c1c"
+        },
+        "OPEN_MENU": {
+          "segment": "91",
+          "address": "0x21bbb19",
+          "bytes": "30b585b0051c0c1c00f080f8"
+        },
+        "DIM_MENU": {
+          "segment": "91",
+          "address": "0x21b909d",
+          "bytes": "38b5051c062028730020194ca873201c"
+        },
+        "DO_ITEM": {
+          "segment": "91",
+          "address": "0x21b918d",
+          "bytes": "f8b58ab00a25041cad0161590a1c6332"
+        },
+        "ITEM_NAME": {
+          "segment": "91",
+          "address": "0x21bbdb9",
+          "bytes": "38b5051c102a17db132a15dc"
+        },
+        "KNOWN_RESULT": {
+          "segment": "91",
+          "address": "0x21b9a05",
+          "bytes": "08b5363100225ef615fa7f28"
+        },
+        "LOAD_MSG": {
+          "segment": "ARM9",
+          "address": "0x2045b50",
+          "bytes": "f8472de904d04de2b8409fe5"
+        },
+        "LOAD_STRING": {
+          "segment": "ARM9",
+          "address": "0x2045ed8",
+          "bytes": "70402de90050a0e10140a0e1"
+        },
+        "FREE_MSG": {
+          "segment": "ARM9",
+          "address": "0x2045c1c",
+          "bytes": "10402de90040a0e1140094e5"
+        },
+        "STRING_CREATE": {
+          "segment": "ARM9",
+          "address": "0x20457c8",
+          "bytes": "38402de90050a0e10040a0e3"
+        },
+        "STRING_FREE": {
+          "segment": "ARM9",
+          "address": "0x2045820",
+          "bytes": "08c09fe50010a0e3"
+        }
+      },
+      "layout": {
+        "WORK_PARAM": 640,
+        "WORK_CHOICE": 60,
+        "WORK_MON": 56,
+        "WORK_SLOT": 44,
+        "WORK_MENU": 340,
+        "PARAM_MODE": 52,
+        "PARAM_ACTION": 28,
+        "PARAM_INDEX": 60,
+        "PARAM_RESULT": 64,
+        "PARAM_EXIT": 99,
+        "MOVE_NAMES_BANK": 203
+      }
+    },
+    "B2": {
+      "idCode": "IREO",
+      "hooks": {
+        "SCRIPT_HOOK": {
+          "segment": "12",
+          "address": "0x2156860",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b50d1c041c281cfef784fc"
+        },
+        "TERRAIN_HOOK": {
+          "segment": "36",
+          "address": "0x2182f14",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b582b00d1c94f61ffa0090"
+        },
+        "SET_ITEMS_HOOK": {
+          "segment": "165",
+          "address": "0x219fb5c",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f080f8"
+        },
+        "CHOOSE_HOOK": {
+          "segment": "165",
+          "address": "0x219cee4",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f07ef8"
+        }
+      },
+      "bindings": {
+        "GET_PARTY": {
+          "segment": "ARM9",
+          "address": "0x201735d",
+          "bytes": "6521890040587047"
+        },
+        "GET_BAG": {
+          "segment": "ARM9",
+          "address": "0x2017355",
+          "bytes": "1921090140587047"
+        },
+        "HAS_ITEM": {
+          "segment": "ARM9",
+          "address": "0x2008475",
+          "bytes": "08b5fff737ff002801d0"
+        },
+        "MACHINE_BIT": {
+          "segment": "ARM9",
+          "address": "0x2026b41",
+          "bytes": "10b5041cfff7a6ff"
+        },
+        "CAN_LEARN": {
+          "segment": "ARM9",
+          "address": "0x201d8dd",
+          "bytes": "004b1847e5d80102"
+        },
+        "PARTY_COUNT": {
+          "segment": "ARM9",
+          "address": "0x201fdf9",
+          "bytes": "40687047"
+        },
+        "PARTY_MEMBER": {
+          "segment": "ARM9",
+          "address": "0x201ff09",
+          "bytes": "dc2208304a4380187047"
+        },
+        "MON_PARAM": {
+          "segment": "ARM9",
+          "address": "0x201ccf9",
+          "bytes": "70b5051c0c1c161c"
+        },
+        "SCRIPT_GAME": {
+          "segment": "12",
+          "address": "0x2155175",
+          "bytes": "006a80687047"
+        },
+        "SCRIPT_OUT": {
+          "segment": "12",
+          "address": "0x21548e9",
+          "bytes": "70b50e1c051c301c00f040fc"
+        },
+        "SCRIPT_VALUE": {
+          "segment": "12",
+          "address": "0x2154911",
+          "bytes": "70b50e1c051c301c00f02cfc"
+        },
+        "CHECK_FIELD": {
+          "segment": "12",
+          "address": "0x21593fd",
+          "bytes": "10b5021c0c1c201c111c00f0"
+        },
+        "SET_ITEMS": {
+          "segment": "165",
+          "address": "0x219fc61",
+          "bytes": "f0b583b0061c101c00680c1c"
+        },
+        "OPEN_MENU": {
+          "segment": "165",
+          "address": "0x219fb55",
+          "bytes": "30b585b0051c0c1c00f080f8"
+        },
+        "DIM_MENU": {
+          "segment": "165",
+          "address": "0x219ceed",
+          "bytes": "38b5051c0620287300201b4ca873201c"
+        },
+        "DO_ITEM": {
+          "segment": "165",
+          "address": "0x219cfe5",
+          "bytes": "f0b591b0a325041cad0061590a1c7332"
+        },
+        "ITEM_NAME": {
+          "segment": "165",
+          "address": "0x219fe11",
+          "bytes": "38b5051c102a17db132a15dc"
+        },
+        "KNOWN_RESULT": {
+          "segment": "165",
+          "address": "0x219d9b9",
+          "bytes": "08b5363100227ff69bf97f28"
+        },
+        "LOAD_MSG": {
+          "segment": "ARM9",
+          "address": "0x204875d",
+          "bytes": "f8b582b0061c01921d1c6820"
+        },
+        "LOAD_STRING": {
+          "segment": "ARM9",
+          "address": "0x204898d",
+          "bytes": "70b5051c0c1c00f0d7f8e87e"
+        },
+        "FREE_MSG": {
+          "segment": "ARM9",
+          "address": "0x20487d5",
+          "bytes": "10b5041c606900280ad02068"
+        },
+        "STRING_CREATE": {
+          "segment": "ARM9",
+          "address": "0x2048531",
+          "bytes": "38b5051c64200090081c6900"
+        },
+        "STRING_FREE": {
+          "segment": "ARM9",
+          "address": "0x2048565",
+          "bytes": "014b002141601847"
+        }
+      },
+      "layout": {
+        "WORK_PARAM": 652,
+        "WORK_CHOICE": 64,
+        "WORK_MON": 60,
+        "WORK_SLOT": 48,
+        "WORK_MENU": 344,
+        "PARAM_MODE": 68,
+        "PARAM_ACTION": 44,
+        "PARAM_INDEX": 76,
+        "PARAM_RESULT": 80,
+        "PARAM_EXIT": 115,
+        "MOVE_NAMES_BANK": 403
+      }
+    },
+    "W2": {
+      "idCode": "IRDO",
+      "hooks": {
+        "SCRIPT_HOOK": {
+          "segment": "12",
+          "address": "0x21568a0",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b50d1c041c281cfef784fc"
+        },
+        "TERRAIN_HOOK": {
+          "segment": "36",
+          "address": "0x2182f54",
+          "type": "THUMB_BRANCH",
+          "bytes": "f8b582b00d1c94f6fff90090"
+        },
+        "SET_ITEMS_HOOK": {
+          "segment": "165",
+          "address": "0x219fb9c",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f080f8"
+        },
+        "CHOOSE_HOOK": {
+          "segment": "165",
+          "address": "0x219cf24",
+          "type": "THUMB_BRANCH_LINK",
+          "bytes": "00f07ef8"
+        }
+      },
+      "bindings": {
+        "GET_PARTY": {
+          "segment": "ARM9",
+          "address": "0x201735d",
+          "bytes": "6521890040587047"
+        },
+        "GET_BAG": {
+          "segment": "ARM9",
+          "address": "0x2017355",
+          "bytes": "1921090140587047"
+        },
+        "HAS_ITEM": {
+          "segment": "ARM9",
+          "address": "0x2008475",
+          "bytes": "08b5fff737ff002801d0"
+        },
+        "MACHINE_BIT": {
+          "segment": "ARM9",
+          "address": "0x2026b6d",
+          "bytes": "10b5041cfff7a6ff"
+        },
+        "CAN_LEARN": {
+          "segment": "ARM9",
+          "address": "0x201d909",
+          "bytes": "004b184711d90102"
+        },
+        "PARTY_COUNT": {
+          "segment": "ARM9",
+          "address": "0x201fe25",
+          "bytes": "40687047"
+        },
+        "PARTY_MEMBER": {
+          "segment": "ARM9",
+          "address": "0x201ff35",
+          "bytes": "dc2208304a4380187047"
+        },
+        "MON_PARAM": {
+          "segment": "ARM9",
+          "address": "0x201cd25",
+          "bytes": "70b5051c0c1c161c"
+        },
+        "SCRIPT_GAME": {
+          "segment": "12",
+          "address": "0x21551b5",
+          "bytes": "006a80687047"
+        },
+        "SCRIPT_OUT": {
+          "segment": "12",
+          "address": "0x2154929",
+          "bytes": "70b50e1c051c301c00f040fc"
+        },
+        "SCRIPT_VALUE": {
+          "segment": "12",
+          "address": "0x2154951",
+          "bytes": "70b50e1c051c301c00f02cfc"
+        },
+        "CHECK_FIELD": {
+          "segment": "12",
+          "address": "0x215943d",
+          "bytes": "10b5021c0c1c201c111c00f0"
+        },
+        "SET_ITEMS": {
+          "segment": "165",
+          "address": "0x219fca1",
+          "bytes": "f0b583b0061c101c00680c1c"
+        },
+        "OPEN_MENU": {
+          "segment": "165",
+          "address": "0x219fb95",
+          "bytes": "30b585b0051c0c1c00f080f8"
+        },
+        "DIM_MENU": {
+          "segment": "165",
+          "address": "0x219cf2d",
+          "bytes": "38b5051c0620287300201b4ca873201c"
+        },
+        "DO_ITEM": {
+          "segment": "165",
+          "address": "0x219d025",
+          "bytes": "f0b591b0a325041cad0061590a1c7332"
+        },
+        "ITEM_NAME": {
+          "segment": "165",
+          "address": "0x219fe51",
+          "bytes": "38b5051c102a17db132a15dc"
+        },
+        "KNOWN_RESULT": {
+          "segment": "165",
+          "address": "0x219d9f9",
+          "bytes": "08b5363100227ff691f97f28"
+        },
+        "LOAD_MSG": {
+          "segment": "ARM9",
+          "address": "0x2048789",
+          "bytes": "f8b582b0061c01921d1c6820"
+        },
+        "LOAD_STRING": {
+          "segment": "ARM9",
+          "address": "0x20489b9",
+          "bytes": "70b5051c0c1c00f0d7f8e87e"
+        },
+        "FREE_MSG": {
+          "segment": "ARM9",
+          "address": "0x2048801",
+          "bytes": "10b5041c606900280ad02068"
+        },
+        "STRING_CREATE": {
+          "segment": "ARM9",
+          "address": "0x204855d",
+          "bytes": "38b5051c64200090081c6900"
+        },
+        "STRING_FREE": {
+          "segment": "ARM9",
+          "address": "0x2048591",
+          "bytes": "014b002141601847"
+        }
+      },
+      "layout": {
+        "WORK_PARAM": 652,
+        "WORK_CHOICE": 64,
+        "WORK_MON": 60,
+        "WORK_SLOT": 48,
+        "WORK_MENU": 344,
+        "PARAM_MODE": 68,
+        "PARAM_ACTION": 44,
+        "PARAM_INDEX": 76,
+        "PARAM_RESULT": 80,
+        "PARAM_EXIT": 115,
+        "MOVE_NAMES_BANK": 403
+      }
+    }
+  }
+}

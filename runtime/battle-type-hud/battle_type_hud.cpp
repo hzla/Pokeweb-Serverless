@@ -93,8 +93,8 @@ bool solidCompact(const Record& r) { return (r.pos&1)||r.layout>=2; }
 #define ICON_HEIGHT(r) (solidCompact(r)?7u:11u)
 #elif defined(ICON_VARIANT_CHIPS)
 // Two 16x9 chips: the first type's chip sits four pixels right of the second
-// and the two share one outline row (y=23), so y=15..31 holds the stack. A
-// monotype is one chip centered on the stack.
+// and the two share one outline row (y=23). The upper chip is one row
+// shorter so the stack fits y=16..31 below the native name shadows.
 #define ICON_COUNT(r) (mono(r)?1u:2u)
 #define ICON_HEIGHT(r) 9u
 #else
@@ -108,7 +108,7 @@ unsigned iconY(const Record& r,unsigned kind) {
 #ifdef ICON_VARIANT_SOLID
     (void)r;(void)kind;return 18;
 #elif defined(ICON_VARIANT_CHIPS)
-    return mono(r)?19:15+8*kind;
+    return mono(r)?19:(kind?23:16);
 #else
     return 15+(mono(r)?2:6*kind);
 #endif
@@ -241,11 +241,14 @@ bool ink(const Record& r,unsigned x,unsigned y) {
     return (solidCompact(r)?SolidCompactMask[y]:SolidTallMask[y])&(2048u>>x);
 }
 bool backedInk(const Record& r,unsigned x,unsigned y) { return ink(r,x,y); }
-#define ICON_INK(r,x,y) ink(r,x,y)
+#define ICON_INK(r,kind,x,y) ink(r,x,y)
 #define ICON_BACKED_INK(r,x,y) backedInk(r,x,y)
 #elif defined(ICON_VARIANT_CHIPS)
-bool ink(unsigned x,unsigned y) { return Outline[y]&ICON_BIT(x); }
-#define ICON_INK(r,x,y) ink(x,y)
+bool chipInk(unsigned x,unsigned y,bool upper) {
+    if(upper && y>=7) return y==7 && (Outline[8]&ICON_BIT(x));
+    return Outline[y]&ICON_BIT(x);
+}
+#define ICON_INK(r,kind,x,y) chipInk(x,y,kind==0&&!mono(r))
 // Only pixels on the native gray checker (3/13) can differ from the sampled
 // table, and only by phase. Each takes one bit, numbered in paint order; every
 // other ink pixel restores from the table. The widest stack needs 94 bits.
@@ -264,7 +267,7 @@ bool backedInk(unsigned x,unsigned y) {
     return ink(x,y) && y!=6 && !((y==1||y==9)&&(x==3||x==8));
 #endif
 }
-#define ICON_INK(r,x,y) ink(x,y)
+#define ICON_INK(r,kind,x,y) ink(x,y)
 #define ICON_BACKED_INK(r,x,y) backedInk(x,y)
 #endif
 #ifdef ICON_VARIANT_CHIPS
@@ -280,7 +283,7 @@ bool snapshot(Record& r) {
     unsigned slot=0;
     for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
         for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
-            if(!ICON_INK(r,x,y)) continue;
+            if(!ICON_INK(r,kind,x,y)) continue;
             const unsigned c=pixel(r,iconLeft(r,kind)+x,iconY(r,kind)+y);
             const unsigned want=nativeBack(r,iconLeft(r,kind)+x,iconY(r,kind)+y);
             if(checker(want)) {
@@ -328,7 +331,7 @@ bool snapshot(Record& r) {
 #endif
     for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
         for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<12;++x) {
-            if(!ICON_INK(r,x,y)) continue;
+            if(!ICON_INK(r,kind,x,y)) continue;
             const unsigned c=pixel(r,iconLeft(r,kind)+x,iconY(r,kind)+y);
             const unsigned want=nativeBack(r,iconLeft(r,kind)+x,iconY(r,kind)+y);
             unsigned bits=0;
@@ -368,8 +371,15 @@ unsigned expected(const Record& r,unsigned kind,unsigned x,unsigned y) {
     if(secondaryShade&mask) return ((x+y)&1)?15:2;
     return 2;
 #else
-    if(!(Fill[y]&mask)) return 2;
     const unsigned type=kind?(r.types&255):(r.types>>8);
+#ifdef ICON_VARIANT_CHIPS
+    if(!kind && !mono(r)) {
+        if(y==7) return 2;
+        // Keep the bottom of the symbol inside the shorter upper chip.
+        if(y==6 && (Fill[y]&mask)) return ((Symbols[type][6]|Symbols[type][7])&mask)?1:4;
+    }
+#endif
+    if(!(Fill[y]&mask)) return 2;
     return (Symbols[type][y]&mask)?1:kind?15:4;
 #endif
 }
@@ -379,7 +389,7 @@ void restore(Record& r) {
     unsigned slot=0;
     for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
         for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
-            if(!ICON_INK(r,x,y)) continue;
+            if(!ICON_INK(r,kind,x,y)) continue;
             const unsigned left=iconLeft(r,kind),top=iconY(r,kind);
             // Read the slot even when a native write replaced our pixel, so
             // later pixels keep their own bits.
@@ -389,7 +399,7 @@ void restore(Record& r) {
 #else
     for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
         for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<12;++x) {
-            if(!ICON_INK(r,x,y)) continue;
+            if(!ICON_INK(r,kind,x,y)) continue;
             const unsigned left=iconLeft(r,kind);
             // Preserve native writes since the previous repaint.
             if(pixel(r,left+x,iconY(r,kind)+y)==expected(r,kind,x,y))
@@ -586,7 +596,7 @@ bool layoutBackground(const Record& r) {
     // Validate only the native light face that this style replaces. The mask
     // never includes the panel's black outer edge, bottom shadow or background.
     for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<12;++x) {
-        if(!ICON_INK(r,x,y)) continue;
+        if(!ICON_INK(r,0,x,y)) continue;
         unsigned c=pixel(r,iconLeft(r,0)+x,iconY(r,0)+y);
         if(c==4||c==15) c=2;
         if(c!=nativeBack(r,iconLeft(r,0)+x,iconY(r,0)+y)) return false;
@@ -596,9 +606,9 @@ bool layoutBackground(const Record& r) {
     // exact sampled panel before any palette entry is reclaimed.
     for(unsigned kind=0;kind<3;++kind)
         for(unsigned y=0;y<9;++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
-            if(!ICON_INK(r,x,y)) continue;
+            if(!chipInk(x,y,kind==0)) continue;
             const unsigned left=stackLeft(r)+(kind==2?2:kind?0:4);
-            const unsigned top=kind==2?19:15+8*kind;
+            const unsigned top=kind==2?19:(kind?23:16);
             unsigned c=pixel(r,left+x,top+y);
             if(c==4||c==15) c=2;
             if(c!=nativeBack(r,left+x,top+y)) return false;
@@ -609,7 +619,7 @@ bool layoutBackground(const Record& r) {
     // an unknown panel variant from receiving even a partially painted icon.
     for(unsigned kind=0;kind<3;++kind)
         for(unsigned y=0;y<11;++y) for(unsigned x=0;x<12;++x) {
-            if(!ICON_INK(r,x,y)) continue;
+            if(!ICON_INK(r,kind,x,y)) continue;
             const unsigned left=stackLeft(r)+(kind==2?2:5*kind);
             const unsigned top=kind==2?17:15+6*kind;
             unsigned c=pixel(r,left+x,top+y);
@@ -710,7 +720,7 @@ void update(Record& r) {
         r.painted=1;
         for(unsigned kind=0;kind<ICON_COUNT(r);++kind)
             for(unsigned y=0;y<ICON_HEIGHT(r);++y) for(unsigned x=0;x<ICON_WIDTH;++x) {
-                if(!ICON_INK(r,x,y)) continue;
+                if(!ICON_INK(r,kind,x,y)) continue;
                 const unsigned left=iconLeft(r,kind),top=iconY(r,kind);
                 const unsigned c=expected(r,kind,x,y);
                 // Compare against the live pixel so overlapping icon styles

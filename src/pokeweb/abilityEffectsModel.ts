@@ -174,6 +174,8 @@ export async function configureAbilityRuleSets(project: ProjectState, edits: rea
         // The legacy inline helper shares memory with the live DLL loader.
         // Preserve the installed feature through its verified PMC migration.
         if (detectSpecifyTrainerNaturesPatch(staged) === "legacy") await specifyTrainerNatures(staged);
+        const {prepareCustomFieldSetters} = await import("./fieldRecipeModel");
+        prepareCustomFieldSetters(staged,"abilities",checked.map(e=>({id:e.abilityId,fields:e.rules.effects.filter(effect=>effect.kind==="abilityRecipe:fieldEntry").map(effect=>effect.parameters?.condition??1).filter(id=>id>=16)})));
         const stagedContext=getAbilityRuntimeContext(staged),stagedItem:{present:boolean;module?:RpmModule;address?:number}=stagedContext.files.has("patches/ItemEffects.dll")?prepareItemMoveParamForAbility(staged,needsProvider):{present:false};
         const stagedChain=needsProvider&&stagedItem.present;
         const blockMessage=ensureAbilityBlockMessages(staged,rules)??readAbilityBlockMessage(stagedContext);

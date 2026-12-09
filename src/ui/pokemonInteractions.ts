@@ -50,6 +50,8 @@ export type PokemonInteractionOptions = {
   onFormDeleted?: (result: DeletePokemonFormResult) => void;
   /** Called with the visible list rows after every search or filter change. */
   onFiltered?: (visible: HTMLElement[]) => void;
+  /** The Megas filter's rows: the personal IDs of the Mega forms (read when the filter runs, so new routes count). */
+  megaForms?: () => ReadonlySet<number>;
   /** Called after a right-click "apply to all listed" edit with the species it changed. */
   onBulkApplied?: (speciesIds: number[]) => void;
 };
@@ -66,11 +68,12 @@ export function attachPokemonInteractions(root: HTMLElement, project: ProjectSta
   const listenerOptions = { signal: installation.signal };
   const activeGenerations = new Set<number>();
   const activeTypes = new Set<string>();
+  let megasOnly = false;
   const searchInput = root.querySelector<HTMLInputElement>("#search-text");
   const searchButton = root.querySelector<HTMLButtonElement>("#search-text-btn");
 
   const runFilter = () => {
-    const visible = filterPokemon(root, project, searchInput?.value ?? "", activeGenerations, activeTypes);
+    const visible = filterPokemon(root, project, searchInput?.value ?? "", activeGenerations, activeTypes, megasOnly ? options.megaForms?.() : undefined);
     syncEvolutionMethodInfo(root);
     stripeRows(root);
     options.onFiltered?.(visible);
@@ -95,6 +98,12 @@ export function attachPokemonInteractions(root: HTMLElement, project: ProjectSta
       runFilter();
     }, listenerOptions);
   });
+
+  root.querySelector<HTMLButtonElement>("[data-mega-filter]")?.addEventListener("click", (event) => {
+    megasOnly = !megasOnly;
+    (event.currentTarget as HTMLButtonElement).setAttribute("aria-pressed", String(megasOnly));
+    runFilter();
+  }, listenerOptions);
 
   root.querySelectorAll<HTMLButtonElement>(".type-filters [data-ptype]").forEach((button) => {
     button.addEventListener("click", () => {
@@ -577,12 +586,13 @@ export function filterPokemon(
   searchText: string,
   generations = new Set<number>(),
   types = new Set<string>(),
+  only?: ReadonlySet<number>,
 ): HTMLElement[] {
   const visible: HTMLElement[] = [];
   const unfiltered = !searchText.split(",").some((term) => term.trim()) && generations.size === 0 && types.size === 0;
   root.querySelectorAll<HTMLElement>("[data-pokemon-row]").forEach((card) => {
     const speciesId = Number(card.dataset.pokemonRow);
-    const show = Number.isInteger(speciesId) && (unfiltered || pokemonMatchesSearch(getPokemonSummaryRecord(project, speciesId), searchText, generations, types, [pokemonSpeciesLabel(project, speciesId)]));
+    const show = Number.isInteger(speciesId) && (!only || only.has(speciesId)) && (unfiltered || pokemonMatchesSearch(getPokemonSummaryRecord(project, speciesId), searchText, generations, types, [pokemonSpeciesLabel(project, speciesId)]));
     card.style.display = show ? "" : "none";
     if (show) visible.push(card);
   });

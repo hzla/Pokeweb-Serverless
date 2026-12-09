@@ -34,7 +34,7 @@ import type { ProjectState } from "./projectStore";
 import { getPmcInstallStatus, installBundledPmc, listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
 import { isOptionRowsModulePath, optionRowsDllPath, readTable as readOptionRowsTable, reconcileOptionRows } from "./optionRowsModel";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
-import { FOLLOWING_CODE_BASE, FOLLOWING_STOCK_ROWS, buildFollowerCatalog, deriveFollowerGrounding, deriveFollowerSpacing, encodeFollowerLandAnchors, validateFollowerLandAnchors, followerSideGap, followerBillboardDrawMode, followerAnimationSelector, decodeFollowerRegistry, encodeFollowerRegistry, followerCrc32, followerKey, followerDefaultDirectionalGaps, readFollowerStockAppearances, validateFollowerRegistry, validateFollowerResource,
+import { FOLLOWING_CODE_BASE, FOLLOWING_STOCK_ROWS, buildFollowerCatalog, deriveFollowerGrounding, deriveFollowerSpacing, encodeFollowerLandAnchors, validateFollowerLandAnchors, followerSideGap, followerBillboardDrawMode, followerAnimationSelector, encodeFollowerAppearanceEdits, decodeFollowerRegistry, encodeFollowerRegistry, followerCrc32, followerKey, followerDefaultDirectionalGaps, readFollowerStockAppearances, validateFollowerRegistry, validateFollowerResource,
   type FollowerAppearanceKey, type FollowerAssetEntry, type FollowerRegistry } from "./followingPokemonModel";
 import { FOLLOWER_POSITIONING_PATH, encodeFollowerPositioningNarc, decodeFollowerPositioningNarc,
   validateSurfAdjustments, type FollowerRiderAdjustments, type FollowerSurfAdjustments } from "./followingPokemonPositioning";
@@ -687,11 +687,16 @@ export function buildGen5FollowerArchives(personalBytes: Uint8Array, appearanceB
       continue;
     }
     const exact = byKey.get(followerKey(entry.key));
-    const source = exact ?? (later ? byKey.get(followerKey({ ...entry.key, form: 0 })) : undefined);
+    // ROM hacks can add forms or change a slot’s available genders. Keep the
+    // requested key in the registry and only substitute artwork within its slot and palette.
+    const sameFormArt = (form: number) => manifest.appearances.find(item =>
+      item.species === entry.key.species && item.form === form && item.shiny === entry.key.shiny);
+    const source = exact ?? sameFormArt(entry.key.form)
+      ?? byKey.get(followerKey({ ...entry.key, form: 0 })) ?? sameFormArt(0);
     if (!source) throw new Error(`Missing bundled Gen 5 follower ${followerKey(entry.key)}.`);
     validateFollowerResource(imported.files[source.member], source.profile as "pokemon-mirrored" | "pokemon-asymmetric");
     Object.assign(entry, { resourceId: resources.files.length + source.member, size: source.size,
-      animationProfile: source.profile, placeholder: !exact, placeholderReason: exact ? undefined : "Expanded form uses the Gen 5 base-form artwork.",
+      animationProfile: source.profile, placeholder: !exact, placeholderReason: exact ? undefined : "No matching form and gender artwork. Uses a bundled variant for this species.",
       source: "hg-engine", sourceLabel: `Bundled Gen 5 overworld ${manifest.resources[source.member].gfx}` });
   }
   resources.files.push(...imported.files.map(file => file.slice()), ...(later?.files.map(file => file.slice()) ?? []));
@@ -1104,13 +1109,7 @@ export async function installFollowerAlpha(project: ProjectState, rom?: Follower
         if (heights.has(followerKey(e.key))) e.offsets[1] = heights.get(followerKey(e.key))!;
       }
     }
-    registry = encodeFollowerRegistry(decoded, profile === "white2upgrade");
-    // Preserve hashed diagnostic records verbatim through this data migration.
-    const previous = readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH)!;
-    const zoneBytes = decoded.zones.length * 8;
-    registry.set(previous.subarray(previous.length - zoneBytes), registry.length - zoneBytes);
-    new DataView(registry.buffer).setUint32(24, 0, true);
-    new DataView(registry.buffer).setUint32(24, followerCrc32(registry), true);
+    registry = encodeFollowerAppearanceEdits(decoded, readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH)!, profile === "white2upgrade");
     config = encodeFollowerNativeConfig(registry, decoded.descriptorCount, decoded.resourceCount);
     if (!existing.enabled && !existing.removed) new DataView(config.buffer).setUint32(4, 0, true);
   } else {
@@ -1169,11 +1168,7 @@ export async function installFollowerAlpha(project: ProjectState, rom?: Follower
     deriveFollowerGrounding(decoded, resourceArchive.files, new NARC(readFollowingFile(project, rom, "a/0/1/6")!).files);
     for (const entry of decoded.entries) descriptorArchive.files[0][4 + entry.descriptorRow * 28 + 14] = 0;
     resources = resourceArchive.save(); descriptors = descriptorArchive.save();
-    const previous = registry, zoneBytes = decoded.zones.length * 8;
-    registry = encodeFollowerRegistry(decoded);
-    registry.set(previous.subarray(previous.length - zoneBytes), registry.length - zoneBytes);
-    new DataView(registry.buffer).setUint32(24, 0, true);
-    new DataView(registry.buffer).setUint32(24, followerCrc32(registry), true);
+    registry = encodeFollowerAppearanceEdits(decoded, registry, false);
     config = encodeFollowerNativeConfig(registry, decoded.descriptorCount, decoded.resourceCount);
   }
   // Normalize only follower-owned rows. Existing imported BTX bytes can already
