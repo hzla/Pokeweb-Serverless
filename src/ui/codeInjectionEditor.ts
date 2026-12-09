@@ -1418,7 +1418,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <h2>Infinite Rare Candy</h2>
               <p>Adds a reusable level-up item to Key Items. Grant the selected item through an event or save editor.</p>
             </div>
-            <span id="infinite-candy-status">${renderInlineStatus(infiniteCandyStatus.installed ? "Installed" : infiniteCandyStatus.compatible ? "Ready" : infiniteCandyStatus.supported ? "Incompatible" : "Unsupported", { className: "code-injection-status" })}</span>
+            <span id="infinite-candy-status">${renderInlineStatus(infiniteCandyStatus.giftCutinUpdateAvailable ? "Update Available" : infiniteCandyStatus.installed ? "Installed" : infiniteCandyStatus.compatible ? "Ready" : infiniteCandyStatus.supported ? "Incompatible" : "Unsupported", { className: "code-injection-status" })}</span>
           </div>
           <div class="code-injection-facts">
             ${supportedRomsFact(US_GEN5_REV0)}
@@ -1428,9 +1428,9 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           </div>
           <div class="code-injection-actions">
             <button class="btn -primary" id="install-infinite-candy-btn" type="button" ${infiniteCandyStatus.compatible ? "" : "disabled"}>
-              ${infiniteCandyStatus.installed ? "Reinstall Infinite Candy" : "Install Infinite Candy"}
+              ${infiniteCandyStatus.giftCutinUpdateAvailable ? "Update Infinite Candy" : infiniteCandyStatus.installed ? "Reinstall Infinite Candy" : "Install Infinite Candy"}
             </button>
-            <div class="code-injection-note" id="infinite-candy-note" aria-live="polite">${infiniteCandyStatus.compatible ? "" : escapeHtml(infiniteCandyStatus.message)}</div>
+            <div class="code-injection-note" id="infinite-candy-note" aria-live="polite">${infiniteCandyStatus.compatible && !infiniteCandyStatus.giftCutinUpdateAvailable ? "" : escapeHtml(infiniteCandyStatus.message)}</div>
             <div class="code-injection-credits">Item behavior adapted from PW2Code by Dararo.</div>
           </div>
         </section>
@@ -2543,11 +2543,17 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     infiniteCandyButton.disabled = true;
     const itemId = candyItemInput?.valueAsNumber ?? infiniteCandyItemId;
     if (candyItemInput) candyItemInput.disabled = true;
-    if (note) note.textContent = `Checking item ${itemId} and installing the patch...`;
+    if (note) note.textContent = infiniteCandyStatus.giftCutinUpdateAvailable
+      ? `Updating the gift animation for item ${itemId}...`
+      : `Checking item ${itemId} and installing the patch...`;
     try {
       await install(candidate => installInfiniteCandy(candidate, itemId));
       onDirty();
       renderCodeInjectionEditor(project, root, onDirty);
+      const refreshedNote = root.querySelector<HTMLDivElement>("#infinite-candy-note");
+      if (refreshedNote && infiniteCandyStatus.giftCutinUpdateAvailable) {
+        refreshedNote.textContent = "Gift animation fix staged. Export the ROM to apply it.";
+      }
     } catch (error) {
       infiniteCandyButton.disabled = false;
       if (candyItemInput) candyItemInput.disabled = false;

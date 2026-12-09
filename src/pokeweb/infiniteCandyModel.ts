@@ -7,6 +7,7 @@ import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
 import { getRomFileBytes, replaceNarcFile } from "./fileSystemModel";
+import { getOverlayInfo, getOverlayWorkingBytes } from "./overlayEditModel";
 import { loadActiveRomBytes } from "./persistence";
 import {
   detectBlack2UpgradeDlls, detectWhite2UpgradeDlls, getPmcInstallStatus,
@@ -31,6 +32,13 @@ export const INFINITE_CANDY_DESCRIPTION = "A reusable candy that\\nraises a PokÃ
 const ITEM_DATA_HEX = "00000000000000003f020100010000000005000000001c00000000000000000503020000";
 const RETAIL_ITEM_DATA_HEX = "00000000000000001f020000000000ff0000000000000000000000000000000000000000";
 const ITEM_DATA = fromHex(ITEM_DATA_HEX);
+const GIFT_CUTIN_OVERLAY = 36;
+const GIFT_CUTIN_ROWS = 31;
+const GIFT_CUTIN_LOOKUP_HEX = "1149031c00250026b200885a834203d10e480125845a02e0761c1f2ef4d3002d0ed0";
+const giftCutinLayouts = {
+  B2: { lookup: 0x021c2032, table: 0x021d22d0 },
+  W2: { lookup: 0x021c206a, table: 0x021d2304 },
+} as const;
 
 const LAYOUTS = {
   B: {
@@ -61,6 +69,7 @@ export type InfiniteCandyStatus = {
   supported: boolean;
   compatible: boolean;
   installed: boolean;
+  giftCutinUpdateAvailable?: boolean;
   message: string;
   itemId?: number;
   maxItemId?: number;
@@ -111,6 +120,17 @@ export function getInfiniteCandyStatus(project: ProjectState, selectedItemId?: n
   }
   if (installedItemId !== undefined && installedItemId !== itemId) {
     return { supported: true, compatible: false, installed, itemId, message: `Infinite Candy already uses item ${installedItemId}. Keep that ID when reinstalling.` };
+  }
+  if (installedItemId === itemId && !layout.bw1 && project.originalRomBytes) {
+    try {
+      const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
+      if (candyGiftCutinEdit(project, rom, version as "B2" | "W2", itemId)) {
+        return { supported: true, compatible: true, installed, itemId, giftCutinUpdateAvailable: true,
+          message: `Remove the old item ${itemId} gift animation.` };
+      }
+    } catch (error) {
+      return { supported: true, compatible: false, installed, itemId, message: (error as Error).message };
+    }
   }
   const capsModules = modules.filter(m => /^HardLevelCaps(?:B|W)2?\.dll$/iu.test(m.fileName));
   if (capsModules.length > 1 || (capsModules.length && !getLevelCapsRuntime(project))) {
@@ -213,6 +233,7 @@ export function getInfiniteCandyStatus(project: ProjectState, selectedItemId?: n
           return { supported: true, compatible: false, installed, message: `The ${module.fileName} DLL already hooks Infinite Candy's party path.` };
         }
       }
+      if (!layout.bw1 && installedItemId === undefined) candyGiftCutinEdit(project, rom, version as "B2" | "W2", itemId);
     } catch {
       return { supported: true, compatible: false, installed, message: "Could not verify the native party code and item mapping." };
     }
@@ -245,6 +266,16 @@ async function stageInfiniteCandy(project: ProjectState, selectedItemId?: number
   const version = project.session.baseVersion as Version;
   const layout = LAYOUTS[version];
   const itemId = status.itemId!;
+  const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
+  const giftCutin = layout.bw1 ? undefined : candyGiftCutinEdit(project, rom, version as "B2" | "W2", itemId);
+  if (status.giftCutinUpdateAvailable && giftCutin) {
+    const module = listCodeInjectionDlls(project).find(m => m.path.toLowerCase() === `patches/${layout.fileName}`.toLowerCase())!;
+    stageCandyGiftCutinEdit(project, giftCutin);
+    recordGenericChange(project, "code_injection", `Removed the old gift animation for Infinite Candy (item ${itemId}).`, "Infinite Candy", {
+      key: "code-injection:infinite-candy-gift",
+    });
+    return module;
+  }
   const response = await fetch(layout.url);
   if (!response.ok) throw new Error(`Could not load Infinite Candy (${response.status}).`);
   let bytes: Uint8Array = new Uint8Array(await response.arrayBuffer());
@@ -260,7 +291,7 @@ async function stageInfiniteCandy(project: ProjectState, selectedItemId?: number
   await synchronizeLevelCapsForCandy(project, itemId);
   if (!getPmcInstallStatus(project).installed) await installBundledPmc(project);
   const result = stageCodeInjectionDll(project, layout.fileName, bytes);
-  const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
+  if (giftCutin) stageCandyGiftCutinEdit(project, giftCutin);
   const iconNarcId = rom.filenames.idOf("a/0/2/5")!;
   const iconNarc = new NARC(getRomFileBytes(project, rom, iconNarcId));
   if (itemId === 622) {
@@ -282,6 +313,53 @@ async function stageInfiniteCandy(project: ProjectState, selectedItemId?: number
     key: "code-injection:infinite-candy",
   });
   return result;
+}
+
+function candyGiftCutinEdit(project: ProjectState, rom: NintendoDSRom, version: "B2" | "W2", itemId: number) {
+  const { lookup, table } = giftCutinLayouts[version];
+  const overlay = getOverlayInfo(project, rom, GIFT_CUTIN_OVERLAY);
+  if (!overlay || rom.idCode !== LAYOUTS[version].idCode || rom.data[0x1e] !== 0) {
+    throw new Error("Could not verify the field item gift animation lookup for this ROM.");
+  }
+  const data = getOverlayWorkingBytes(project, rom, GIFT_CUTIN_OVERLAY);
+  const start = lookup - overlay.ramAddress;
+  const tableStart = table - overlay.ramAddress;
+  if (start < 0 || start + 0x4e > data.length || tableStart < 0 || tableStart + GIFT_CUTIN_ROWS * 4 > data.length
+    || toHex(data.subarray(start, start + GIFT_CUTIN_LOOKUP_HEX.length / 2)) !== GIFT_CUTIN_LOOKUP_HEX
+    || readU32(data, start + 0x46) !== table || readU32(data, start + 0x4a) !== table + 2) {
+    throw new Error("The field item gift animation lookup differs from the verified ROM layout.");
+  }
+  const rows = Array.from({ length: GIFT_CUTIN_ROWS }, (_, i) => tableStart + i * 4);
+  const removed = rows.filter(at => readU16(data, at) === itemId);
+  if (!removed.length) return;
+  const donor = rows.find(at => readU16(data, at) !== itemId);
+  if (donor === undefined) throw new Error("The field item gift animation table has no other item entries.");
+  for (const module of listCodeInjectionDlls(project)) {
+    const bytes = codeInjectionModuleBytes(project, rom, module.path);
+    if (!bytes?.length) continue;
+    let rpm: RpmModule;
+    try { rpm = parseRpm(bytes, { allowedMagics: ["DLXF"] }); } catch { continue; }
+    if (rpm.relocations.some(({ target, sourceSymbolIndex }) => {
+      if (target.module !== String(GIFT_CUTIN_OVERLAY)) return false;
+      const size = target.type === "FULL_COPY" ? rpm.symbols[sourceSymbolIndex]?.size ?? 0
+        : target.type === "THUMB_BRANCH_SAFESTACK" ? 16 : target.type === "THUMB_BRANCH" ? 12 : 4;
+      const at = target.address - overlay.ramAddress;
+      return (at < start + GIFT_CUTIN_LOOKUP_HEX.length / 2 && at + size > start)
+        || (at < start + 0x4e && at + size > start + 0x46)
+        || (at < tableStart + GIFT_CUTIN_ROWS * 4 && at + size > tableStart);
+    })) throw new Error(`${module.fileName} already modifies the field item gift animation lookup.`);
+  }
+  return { data, removed, donor };
+}
+
+function stageCandyGiftCutinEdit(project: ProjectState, { data, removed, donor }: NonNullable<ReturnType<typeof candyGiftCutinEdit>>): void {
+  const next = data.slice();
+  // Duplicate the first other record so the lookup keeps the same result for
+  // that item, even when the removed entries are earlier in the table.
+  for (const at of removed) next.set(data.subarray(donor, donor + 4), at);
+  project.overlays[GIFT_CUTIN_OVERLAY] = next;
+  project.patches ??= { dirtyOverlayIds: [], applied: {} };
+  if (!project.patches.dirtyOverlayIds.includes(GIFT_CUTIN_OVERLAY)) project.patches.dirtyOverlayIds.push(GIFT_CUTIN_OVERLAY);
 }
 
 function textEntryIndex(project: ProjectState, bankId: number, itemId: number): number {

@@ -22,7 +22,8 @@ WORK, PARAM, MENU, ITEMS, STRING = (0x02201000 + n * 0x1000 for n in range(5))
 DATA_REGS = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
 MOVES = [15, 19, 57, 70, 127, 291]
 RETURN_MODES = [11, 15, 12, 14, 13, 21]
-FIELD, CHOICE, OVERFLOW = 0x100, 0x101, 0x110
+FIELD, CHOICE = 0x100, 0x101
+EVOLVE, RELEARN, LEARNSET = 11, 7, 0x4c53
 
 
 def verify(game, profile):
@@ -38,6 +39,7 @@ def verify(game, profile):
     learned = [[15, 249, 0, 0], [0] * 4, [0] * 4, [0] * 4]
     compatible = [set(range(95, 101)), set(), set(range(95, 101)), set(range(95, 101))]
     native_choices = []
+    closed = []
     opened = []
     freed = []
     slot_reads = []
@@ -94,12 +96,17 @@ def verify(game, profile):
         elif name == "SET_ITEMS":
             assert (r0, r1) == (WORK, MENU)
             items = [6] if word(r2) == 6 else [0, 16, 3, 4, 6]
-            if learned[1] == [148, 100, 91, 230] and word(r2) != 6:
+            if word(r2 + 16) == EVOLVE and word(r2) != 6:
+                items = [0, 1, 3, 4, EVOLVE, RELEARN, LEARNSET, 6]
+            elif learned[1] == [148, 100, 91, 230] and word(r2) != 6:
                 items = [0, 16, 17, 18, 19, 3, 4, 6]
             put(MENU, len(items), 1)
             for index, item in enumerate(items):
                 put(MENU + 2 + index * 2, item, 2)
                 put(MENU + 20 + index * 12, STRING + index * 64)
+                label = "Learnset" if item == LEARNSET else str(item)
+                put(STRING + index * 64 + 2, len(label), 2)
+                cpu.mem_write(STRING + index * 64 + 8, (label + "\uffff").encode("utf-16le"))
         elif name == "STRING_CREATE":
             assert r1 == 7
             result = STRING + 0x400
@@ -113,18 +120,18 @@ def verify(game, profile):
             result = STRING + r1
         elif name == "FREE_MSG":
             assert r0 == STRING + 0x500
-        elif name == "KNOWN_RESULT":
-            result = (16 + r1) if learned[r0 - PARTY - 1][r1] in (148, 100, 91, 230) else 0
-        elif name == "ITEM_NAME":
-            assert (r0, r1, r2) == (WORK, MENU, 19)
-            result = STRING + 0x740
         elif name == "DIM_MENU":
             assert r0 == WORK
         elif name == "OPEN_MENU":
             assert (r0, r1) == (WORK, MENU)
             opened.append(word(r2))
-        elif name == "DO_ITEM":
-            native_choices.append(word(WORK + layout["WORK_CHOICE"]))
+        elif name == "UPDATE_MENU":
+            assert r0 == WORK
+            if word(WORK + layout["WORK_MENU_STATE"], 1) == 2:
+                native_choices.append(word(WORK + layout["WORK_CHOICE"]))
+        elif name == "CLOSE_MENU":
+            assert r0 == WORK
+            closed.append(word(WORK + layout["WORK_CHOICE"]))
         else:
             raise AssertionError(name)
         uc.reg_write(UC_ARM_REG_R0, int(result))
@@ -173,8 +180,9 @@ def verify(game, profile):
         put(WORK + layout["WORK_SLOT"], slot)
         put(WORK + layout["WORK_MON"], PARTY + slot + 1)
 
-    def choose(choice):
+    def choose(choice, state=2):
         put(WORK + layout["WORK_CHOICE"], choice)
+        put(WORK + layout["WORK_MENU_STATE"], state, 1)
         call("CHOOSE", WORK)
 
     def menu_items(submenu=False):
@@ -200,12 +208,13 @@ def verify(game, profile):
     select_slot(3)
     assert CHOICE + 1 in menu_items(submenu=True)
     choose(FIELD)
-    assert opened == [FIELD]
+    assert opened == [FIELD] and closed == [FIELD]
     for index, move in enumerate(MOVES):
         slot_reads.clear()
         choose(CHOICE + index)
         assert word(PARAM + layout["PARAM_INDEX"]) == 3
         assert word(PARAM + layout["PARAM_RESULT"]) == RETURN_MODES[index]
+        assert closed[-1] == CHOICE + index
         assert not slot_reads
         assert call("TERRAIN", ENV, move) == 2
         assert call("SCRIPT", VM, ENV) == 0 and word(RESULT, 2) == 2
@@ -218,9 +227,18 @@ def verify(game, profile):
     learned[1] = [148, 100, 91, 230]
     items = menu_items()
     assert len(items) == 8 and items[1] == FIELD and 19 not in items
-    assert menu_items(submenu=True) == [*range(CHOICE, CHOICE + 6), OVERFLOW + 3, 6]
-    choose(OVERFLOW + 3)
+    assert menu_items(submenu=True) == [*range(CHOICE, CHOICE + 6), 19, 6]
+    choose(19)
     assert native_choices[-1] == 19
+    choose(FIELD, state=1)
+    assert opened == [FIELD]
+    cpu.mem_write(ITEMS, struct.pack("<8I", 0, 1, 3, 4, EVOLVE, RELEARN, 6, 16))
+    assert menu_items() == [0, FIELD, 1, 3, 4, EVOLVE, RELEARN, 6]
+    assert menu_items(submenu=True) == [*range(CHOICE, CHOICE + 6), LEARNSET, 6]
+    assert cpu.mem_read(STRING + 0x408, 18).decode("utf-16le") == "Learnset\uffff"
+    for command in [EVOLVE, RELEARN, LEARNSET]:
+        choose(command)
+        assert native_choices[-1] == command
 
     print(f"{game}: owned HMs use the selected menu slot or first compatible overworld slot")
 

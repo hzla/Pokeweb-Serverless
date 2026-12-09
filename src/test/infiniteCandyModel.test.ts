@@ -46,6 +46,20 @@ async function fixture(game: "W2" | "B2", custom622 = true): Promise<ProjectStat
   for (const [id, address, hook, data] of battleHooks) rom.files[id]!.set(Buffer.from(data, "hex"), hook - address);
   // The B2 Day Care commit call has a different BL displacement.
   if (!white) rom.files[36]!.set(Buffer.from("5ff63cfb", "hex"), 0x021bd6a0 - 0x021bd300);
+  const field = new Uint8Array(0x16000);
+  field.set(rom.files[36]!);
+  rom.files[36] = field;
+  writeU32(rom.arm9OverlayTable, 36 * 32 + 8, field.length);
+  const lookup = (white ? 0x021c206a : 0x021c2032) - 0x021bd300;
+  const table = white ? 0x021d2304 : 0x021d22d0;
+  field.set(Buffer.from("1149031c00250026b200885a834203d10e480125845a02e0761c1f2ef4d3002d0ed0", "hex"), lookup);
+  writeU32(field, lookup + 0x46, table);
+  writeU32(field, lookup + 0x4a, table + 2);
+  for (const [row, id, animation] of [[0, 616, 0], [1, 617, 39], [2, 622, 40], [3, 466, 41]]) {
+    const at = table - 0x021bd300 + row * 4;
+    writeU16(field, at, id);
+    writeU16(field, at + 2, animation);
+  }
   expandedParty.set(Buffer.from("f0b587b0171c1a04", "hex"), 0x3da0);
   const pocket = (white ? 0x0208f4fc : 0x0208f4d0) - base;
   const iconsAt = (white ? 0x02090d7c : 0x02090d50) - base;
@@ -72,11 +86,53 @@ async function fixture(game: "W2" | "B2", custom622 = true): Promise<ProjectStat
 }
 
 describe.each(["W2", "B2"] as const)("configurable Infinite Candy %s", game => {
+  const cutins = (game === "W2" ? 0x021d2304 : 0x021d22d0) - 0x021bd300;
   it("retains default item 622 and recognizes existing fixed-ID DLLs", async () => {
     const p = await fixture(game, false); assets();
     await installInfiniteCandy(p);
     expect(getInfiniteCandyStatus(p)).toMatchObject({ compatible: true, installed: true, itemId: 622 });
     deepStrictEqual(p.fileSystem!.additions![`patches/InfiniteCandy${game}.dll`], new Uint8Array(readFileSync(new URL(`../assets/codeinjection/InfiniteCandy${game}.dll`, import.meta.url))));
+    expect(readU16(p.overlays[36]!, cutins + 8)).toBe(616);
+    expect(readU16(p.overlays[36]!, cutins + 12)).toBe(466);
+  });
+
+  it("repairs an installed candy gift animation without replacing its custom icon or runtime", async () => {
+    const p = await fixture(game, false); assets();
+    await installInfiniteCandy(p);
+    // Restore the table row to simulate a ROM exported before the cut-in fix.
+    writeU16(p.overlays[36]!, cutins + 8, 622);
+    writeU16(p.overlays[36]!, cutins + 10, 40);
+    writeU16(p.arm9, (game === "W2" ? 0x02090d7c : 0x02090d50) - 0x02004000 + 622 * 4, 900);
+    const arm9 = p.arm9.slice(), files = structuredClone(p.fileSystem), item = p.narcs.items!.rawFiles[622]!.slice();
+    const field = p.overlays[36]!.slice();
+    vi.mocked(fetch).mockClear();
+    expect(getInfiniteCandyStatus(p)).toMatchObject({ compatible: true, installed: true, itemId: 622, giftCutinUpdateAvailable: true });
+
+    await installInfiniteCandy(p);
+
+    expect(fetch).not.toHaveBeenCalled();
+    deepStrictEqual(p.arm9, arm9);
+    deepStrictEqual(p.fileSystem, files);
+    deepStrictEqual(p.narcs.items!.rawFiles[622], item);
+    field.set(field.subarray(cutins, cutins + 4), cutins + 8);
+    deepStrictEqual(p.overlays[36], field);
+    expect(getInfiniteCandyStatus(p).giftCutinUpdateAvailable).toBeUndefined();
+  });
+
+  it("removes a cut-in for the chosen alternate slot while preserving the original slot 622 cut-in", async () => {
+    const p = await fixture(game); assets();
+    const rom = new NintendoDSRom(p.originalRomBytes!);
+    const original = rom.loadArm9Overlays([36]).get(36)!.data;
+    const field = original.slice();
+    writeU16(field, cutins, 113);
+    p.overlays[36] = field;
+
+    await installInfiniteCandy(p, 113);
+
+    expect(readU16(p.overlays[36]!, cutins)).toBe(617);
+    expect(readU16(p.overlays[36]!, cutins + 2)).toBe(39);
+    expect(readU16(p.overlays[36]!, cutins + 8)).toBe(622);
+    expect(readU16(p.overlays[36]!, cutins + 10)).toBe(40);
   });
   it("preserves a repurposed 622 and shared icons, and retains the chosen ID through export/reimport", async () => {
     const p = await fixture(game); assets();

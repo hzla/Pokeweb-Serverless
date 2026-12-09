@@ -11,6 +11,10 @@ The submenu lists the selected Pokémon's available HMs and uses that Pokémon.
 The game still applies its normal location and progression rules. The patch
 can be updated or removed after exporting and reopening the ROM.
 
+Auto HM Field Usage can coexist with Menu Evolution and Learnset Viewer.
+When the main party menu is full, one extra command moves into **Field HMs**
+and keeps its original action.
+
 Run `python3 runtime/auto-hm-field-usage/build.py` to rebuild the four bundles
 with ARM GCC and RPMTool. Set `ARM_TOOLCHAIN_BIN` to the toolchain's bin folder
 and `RPM_TOOL_JAR` to the converter's JAR if needed. Run

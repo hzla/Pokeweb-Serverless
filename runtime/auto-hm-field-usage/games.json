@@ -1,21 +1,25 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "previousHashes": {
     "B": [
       "a482f7a7a90756d41ab5f6e2a28f45ec857efcf03fb99d5417c5aacde6eec38f",
-      "4ec6c3a8045ae838f635d94798a3263db284d9d11ea0e0c5ad3f22a52e96b7c8"
+      "4ec6c3a8045ae838f635d94798a3263db284d9d11ea0e0c5ad3f22a52e96b7c8",
+      "6afe995c4cb3da77497faeda1981f5a9aaf239c8d86d9ce745c36401508b8ea6"
     ],
     "W": [
       "9d1c8ee154df0b396cbb42fcd0681db2d1ff486edc85fdedae88c75499cec14c",
-      "f5f4a7d68b57161955ad27b3b5d048f10418aa7b94f7505646b583828ca6413a"
+      "f5f4a7d68b57161955ad27b3b5d048f10418aa7b94f7505646b583828ca6413a",
+      "119dc0b446cd7bb33e0afdcae365514e03d118202a6a21756be96497cd9e6540"
     ],
     "B2": [
       "bbd41748f11ad689b3da48c8a5abb2d413c3702faabc0ba0c585c0571afaf0aa",
-      "6e85cb416bf36598b546faa1713d12243e32f65ece83e84616242303c5b863a1"
+      "6e85cb416bf36598b546faa1713d12243e32f65ece83e84616242303c5b863a1",
+      "2df9cba77d322c6eb2250f1843c17928c286873c80f4c49bdaf9b683a4a642f2"
     ],
     "W2": [
       "2a3e37238dd926acddab23ff8edcd913c37e6d9397781d865af975769fc72160",
-      "70953585ce706b7193784a451bd5f19c881b3500e99569eb9f1a1019cff50b41"
+      "70953585ce706b7193784a451bd5f19c881b3500e99569eb9f1a1019cff50b41",
+      "1daf31f8736ca9a870c7155cdbc3b78d1a3fca81c53557c631a09c84517eadeb"
     ]
   },
   "games": {
@@ -42,9 +46,9 @@
         },
         "CHOOSE_HOOK": {
           "segment": "91",
-          "address": "0x21b9074",
+          "address": "0x21b6968",
           "type": "THUMB_BRANCH_LINK",
-          "bytes": "00f07af8"
+          "bytes": "02f05afb"
         }
       },
       "bindings": {
@@ -123,21 +127,6 @@
           "address": "0x21b907d",
           "bytes": "38b5051c062028730020194ca873201c"
         },
-        "DO_ITEM": {
-          "segment": "91",
-          "address": "0x21b916d",
-          "bytes": "f8b58ab00a25041cad0161590a1c6332"
-        },
-        "ITEM_NAME": {
-          "segment": "91",
-          "address": "0x21bbd99",
-          "bytes": "38b5051c102a17db132a15dc"
-        },
-        "KNOWN_RESULT": {
-          "segment": "91",
-          "address": "0x21b99e5",
-          "bytes": "08b5363100225ef617fa7f28"
-        },
         "LOAD_MSG": {
           "segment": "ARM9",
           "address": "0x2045b38",
@@ -162,6 +151,16 @@
           "segment": "ARM9",
           "address": "0x2045808",
           "bytes": "08c09fe50010a0e3"
+        },
+        "UPDATE_MENU": {
+          "segment": "91",
+          "address": "0x21b9021",
+          "bytes": "38b5041ca17b002904d0012907d002291dd038bd"
+        },
+        "CLOSE_MENU": {
+          "segment": "91",
+          "address": "0x21b90f9",
+          "bytes": "38b55525041cad00615902f0"
         }
       },
       "layout": {
@@ -175,7 +174,8 @@
         "PARAM_INDEX": 60,
         "PARAM_RESULT": 64,
         "PARAM_EXIT": 99,
-        "MOVE_NAMES_BANK": 203
+        "MOVE_NAMES_BANK": 203,
+        "WORK_MENU_STATE": 14
       }
     },
     "W": {
@@ -201,9 +201,9 @@
         },
         "CHOOSE_HOOK": {
           "segment": "91",
-          "address": "0x21b9094",
+          "address": "0x21b6988",
           "type": "THUMB_BRANCH_LINK",
-          "bytes": "00f07af8"
+          "bytes": "02f05afb"
         }
       },
       "bindings": {
@@ -282,21 +282,6 @@
           "address": "0x21b909d",
           "bytes": "38b5051c062028730020194ca873201c"
         },
-        "DO_ITEM": {
-          "segment": "91",
-          "address": "0x21b918d",
-          "bytes": "f8b58ab00a25041cad0161590a1c6332"
-        },
-        "ITEM_NAME": {
-          "segment": "91",
-          "address": "0x21bbdb9",
-          "bytes": "38b5051c102a17db132a15dc"
-        },
-        "KNOWN_RESULT": {
-          "segment": "91",
-          "address": "0x21b9a05",
-          "bytes": "08b5363100225ef615fa7f28"
-        },
         "LOAD_MSG": {
           "segment": "ARM9",
           "address": "0x2045b50",
@@ -321,6 +306,16 @@
           "segment": "ARM9",
           "address": "0x2045820",
           "bytes": "08c09fe50010a0e3"
+        },
+        "UPDATE_MENU": {
+          "segment": "91",
+          "address": "0x21b9041",
+          "bytes": "38b5041ca17b002904d0012907d002291dd038bd"
+        },
+        "CLOSE_MENU": {
+          "segment": "91",
+          "address": "0x21b9119",
+          "bytes": "38b55525041cad00615902f0"
         }
       },
       "layout": {
@@ -334,7 +329,8 @@
         "PARAM_INDEX": 60,
         "PARAM_RESULT": 64,
         "PARAM_EXIT": 99,
-        "MOVE_NAMES_BANK": 203
+        "MOVE_NAMES_BANK": 203,
+        "WORK_MENU_STATE": 14
       }
     },
     "B2": {
@@ -360,9 +356,9 @@
         },
         "CHOOSE_HOOK": {
           "segment": "165",
-          "address": "0x219cee4",
+          "address": "0x2199f0c",
           "type": "THUMB_BRANCH_LINK",
-          "bytes": "00f07ef8"
+          "bytes": "02f0c0ff"
         }
       },
       "bindings": {
@@ -441,21 +437,6 @@
           "address": "0x219ceed",
           "bytes": "38b5051c0620287300201b4ca873201c"
         },
-        "DO_ITEM": {
-          "segment": "165",
-          "address": "0x219cfe5",
-          "bytes": "f0b591b0a325041cad0061590a1c7332"
-        },
-        "ITEM_NAME": {
-          "segment": "165",
-          "address": "0x219fe11",
-          "bytes": "38b5051c102a17db132a15dc"
-        },
-        "KNOWN_RESULT": {
-          "segment": "165",
-          "address": "0x219d9b9",
-          "bytes": "08b5363100227ff69bf97f28"
-        },
         "LOAD_MSG": {
           "segment": "ARM9",
           "address": "0x204875d",
@@ -480,6 +461,16 @@
           "segment": "ARM9",
           "address": "0x2048565",
           "bytes": "014b002141601847"
+        },
+        "UPDATE_MENU": {
+          "segment": "165",
+          "address": "0x219ce91",
+          "bytes": "38b5041ca17b002904d0012907d002291dd038bd"
+        },
+        "CLOSE_MENU": {
+          "segment": "165",
+          "address": "0x219cf71",
+          "bytes": "38b55625041cad00615902f0"
         }
       },
       "layout": {
@@ -493,7 +484,8 @@
         "PARAM_INDEX": 76,
         "PARAM_RESULT": 80,
         "PARAM_EXIT": 115,
-        "MOVE_NAMES_BANK": 403
+        "MOVE_NAMES_BANK": 403,
+        "WORK_MENU_STATE": 14
       }
     },
     "W2": {
@@ -519,9 +511,9 @@
         },
         "CHOOSE_HOOK": {
           "segment": "165",
-          "address": "0x219cf24",
+          "address": "0x2199f4c",
           "type": "THUMB_BRANCH_LINK",
-          "bytes": "00f07ef8"
+          "bytes": "02f0c0ff"
         }
       },
       "bindings": {
@@ -600,21 +592,6 @@
           "address": "0x219cf2d",
           "bytes": "38b5051c0620287300201b4ca873201c"
         },
-        "DO_ITEM": {
-          "segment": "165",
-          "address": "0x219d025",
-          "bytes": "f0b591b0a325041cad0061590a1c7332"
-        },
-        "ITEM_NAME": {
-          "segment": "165",
-          "address": "0x219fe51",
-          "bytes": "38b5051c102a17db132a15dc"
-        },
-        "KNOWN_RESULT": {
-          "segment": "165",
-          "address": "0x219d9f9",
-          "bytes": "08b5363100227ff691f97f28"
-        },
         "LOAD_MSG": {
           "segment": "ARM9",
           "address": "0x2048789",
@@ -639,6 +616,16 @@
           "segment": "ARM9",
           "address": "0x2048591",
           "bytes": "014b002141601847"
+        },
+        "UPDATE_MENU": {
+          "segment": "165",
+          "address": "0x219ced1",
+          "bytes": "38b5041ca17b002904d0012907d002291dd038bd"
+        },
+        "CLOSE_MENU": {
+          "segment": "165",
+          "address": "0x219cfb1",
+          "bytes": "38b55625041cad00615902f0"
         }
       },
       "layout": {
@@ -652,7 +639,8 @@
         "PARAM_INDEX": 76,
         "PARAM_RESULT": 80,
         "PARAM_EXIT": 115,
-        "MOVE_NAMES_BANK": 403
+        "MOVE_NAMES_BANK": 403,
+        "WORK_MENU_STATE": 14
       }
     }
   }

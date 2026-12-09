@@ -7,7 +7,8 @@
 enum {
     PARTY_SIZE = 6, FIRST_HM = 420, NO_MACHINE = 128, EGG = 0x4c, MOVE_1 = 0x36,
     MENU_END = 16, MENU_BACK = 6, MENU_CAPACITY = 8,
-    FIELD_HMS = 0x100, FIRST_HM_CHOICE = 0x101, FIRST_KNOWN_CHOICE = 0x110
+    FIELD_HMS = 0x100, FIRST_HM_CHOICE = 0x101,
+    MENU_CHOICE_READY = 2, OVERFLOW_LABEL_CAPACITY = 64
 };
 
 typedef struct {
@@ -111,6 +112,15 @@ typedef struct {
 _Static_assert(offsetof(NativeMenu, entries) == 0x14, "native menu entries");
 _Static_assert(sizeof(NativeMenuEntry) == 12, "native menu entry size");
 
+// The native menu frees its strings when it closes. Keep a copy of the one command
+// that moves into the Field HMs submenu when the main menu is already full.
+static struct {
+    void *work;
+    uint16_t command, color, length;
+    uint32_t type;
+    uint16_t text[OVERFLOW_LABEL_CAPACITY];
+} overflow;
+
 static void *loadPtr(void *base, unsigned offset) {
     return *(void **)((uint8_t *)base + offset);
 }
@@ -170,15 +180,46 @@ static NativeString *submenuLabel(unsigned heap) {
     return label;
 }
 
-static unsigned knownFieldSlots(void *mon, unsigned slots[4]) {
-    unsigned count = 0;
-    for (unsigned slot = 0; slot < 4; ++slot) {
-        unsigned move = monParam(mon, MOVE_1 + slot);
-        if (hiddenMoveIndex(move) == HM_COUNT &&
-            CALL(AH_KNOWN_RESULT, unsigned (*)(void *, unsigned))(mon, slot))
-            slots[count++] = slot;
+static unsigned isMainMenu(const unsigned *items) {
+    if (items[0] != 0 || items[1] != 1 || items[2] != 3 || (items[3] != 4 && items[3] != 5))
+        return 0;
+    // Menu Evolution can add Relearn (7) and Evolve (11) before Back.
+    for (unsigned i = 4; i < 7; ++i) {
+        if (items[i] == MENU_BACK) return items[i + 1] == MENU_END;
+        if (items[i] != 7 && items[i] != 11) return 0;
     }
-    return count;
+    return 0;
+}
+
+static unsigned saveOverflow(void *work, NativeMenu *menu) {
+    // Keep the four base commands on the main menu. Any ready-made extra
+    // command retains its original ID, text and color in the submenu.
+    int row = menu->count - 2;
+    while (row >= 0 && menu->items[row] <= MENU_BACK) --row;
+    if (row < 0) return 0;
+    NativeMenuEntry *entry = &menu->entries[row];
+    NativeString *label = entry->label;
+    if (!label || label->length >= OVERFLOW_LABEL_CAPACITY) return 0;
+    overflow.work = work;
+    overflow.command = menu->items[row];
+    overflow.color = entry->color;
+    overflow.type = entry->type;
+    overflow.length = label->length;
+    for (unsigned i = 0; i <= overflow.length; ++i) overflow.text[i] = label->text[i];
+    removeEntry(menu, row);
+    return 1;
+}
+
+static void appendOverflow(void *work, NativeMenu *menu, unsigned heap) {
+    if (overflow.work != work) return;
+    NativeString *label = CALL(AH_STRING_CREATE, NativeString *(*)(unsigned, unsigned))(overflow.length + 1, heap);
+    if (!label) return;
+    for (unsigned i = 0; i <= overflow.length; ++i) label->text[i] = overflow.text[i];
+    label->length = overflow.length;
+    unsigned row = menu->count - 1;
+    insertEntry(menu, row, overflow.command, label);
+    menu->entries[row].color = overflow.color;
+    menu->entries[row].type = overflow.type;
 }
 
 static void buildHmMenu(void *work, NativeMenu *menu, void *params) {
@@ -196,12 +237,7 @@ static void buildHmMenu(void *work, NativeMenu *menu, void *params) {
         }
         CALL(AH_FREE_MSG, void (*)(void *))(names);
     }
-    unsigned slots[4];
-    // A full main menu keeps its fourth learned non-HM move in this submenu.
-    if (mon && knownFieldSlots(mon, slots) == 4) {
-        NativeString *label = CALL(AH_ITEM_NAME, NativeString *(*)(void *, NativeMenu *, unsigned))(work, menu, MENU_END + slots[3]);
-        if (label) insertEntry(menu, menu->count - 1, FIRST_KNOWN_CHOICE + slots[3], label);
-    }
+    appendOverflow(work, menu, heap);
 }
 
 void AH_SET_ITEMS_HOOK(void *work, NativeMenu *menu, const unsigned *items) {
@@ -211,12 +247,10 @@ void AH_SET_ITEMS_HOOK(void *work, NativeMenu *menu, const unsigned *items) {
         return;
     }
     CALL(AH_SET_ITEMS, void (*)(void *, NativeMenu *, const unsigned *))(work, menu, items);
-    if (!params || items[0] != 0 || items[1] != 1 || items[2] != 3 ||
-        (items[3] != 4 && items[3] != 5) || items[4] != MENU_BACK || items[5] != MENU_END)
-        return;
+    if (!params || !isMainMenu(items)) return;
+    overflow.work = 0;
     void *mon = loadPtr(work, AH_WORK_MON);
     if (!mon || monParam(mon, EGG)) return;
-    unsigned lastKnown = MENU_CAPACITY;
     for (unsigned row = 0; row < menu->count;) {
         unsigned slot = menu->items[row] - MENU_END;
         if (slot < 4) {
@@ -224,7 +258,6 @@ void AH_SET_ITEMS_HOOK(void *work, NativeMenu *menu, const unsigned *items) {
                 removeEntry(menu, row);
                 continue;
             }
-            lastKnown = row;
         }
         ++row;
     }
@@ -233,18 +266,28 @@ void AH_SET_ITEMS_HOOK(void *work, NativeMenu *menu, const unsigned *items) {
         if (!menuAllowsHm(params, mon, i, heap)) continue;
         NativeString *label = submenuLabel(heap);
         if (!label) return;
-        if (menu->count == MENU_CAPACITY) removeEntry(menu, lastKnown);
+        if (menu->count == MENU_CAPACITY && !saveOverflow(work, menu)) {
+            CALL(AH_STRING_FREE, void (*)(NativeString *))(label);
+            return;
+        }
         insertEntry(menu, 1, FIELD_HMS, label);
         return;
     }
 }
 
 void AH_CHOOSE_HOOK(void *work) {
+    // Intercept ready HM choices before the game's menu update reaches the
+    // lower-level selection call used by Menu Evolution and Learnset Viewer.
+    if (((uint8_t *)work)[AH_WORK_MENU_STATE] != MENU_CHOICE_READY) {
+        CALL(AH_UPDATE_MENU, void (*)(void *))(work);
+        return;
+    }
     uint32_t *choice = (uint32_t *)((uint8_t *)work + AH_WORK_CHOICE);
-    void *params = fieldPartyParams(work);
     if (*choice == FIELD_HMS) {
+        void *params = fieldPartyParams(work);
         if (params) {
             const unsigned items[] = {FIELD_HMS, MENU_END};
+            CALL(AH_CLOSE_MENU, void (*)(void *))(work);
             CALL(AH_DIM_MENU, void (*)(void *))(work);
             CALL(AH_OPEN_MENU, void (*)(void *, NativeMenu *, const unsigned *))(work, loadPtr(work, AH_WORK_MENU), items);
             return;
@@ -252,16 +295,16 @@ void AH_CHOOSE_HOOK(void *work) {
         *choice = MENU_BACK;
     } else if (*choice >= FIRST_HM_CHOICE && *choice < FIRST_HM_CHOICE + HM_COUNT) {
         unsigned i = *choice - FIRST_HM_CHOICE;
+        void *params = fieldPartyParams(work);
         unsigned slot = loadWord(work, AH_WORK_SLOT);
         if (params && slot < PARTY_SIZE && menuAllowsHm(params, loadPtr(work, AH_WORK_MON), i, workHeap(work))) {
+            CALL(AH_CLOSE_MENU, void (*)(void *))(work);
             *(uint32_t *)((uint8_t *)params + AH_PARAM_INDEX) = slot;
             *(uint32_t *)((uint8_t *)params + AH_PARAM_RESULT) = hiddenMoves[i].event + 11;
             ((uint8_t *)work)[0x0c] = 19;
             return;
         }
         *choice = MENU_BACK;
-    } else if (*choice >= FIRST_KNOWN_CHOICE && *choice < FIRST_KNOWN_CHOICE + 4) {
-        *choice = params ? *choice - FIRST_KNOWN_CHOICE + MENU_END : MENU_BACK;
     }
-    CALL(AH_DO_ITEM, void (*)(void *))(work);
+    CALL(AH_UPDATE_MENU, void (*)(void *))(work);
 }

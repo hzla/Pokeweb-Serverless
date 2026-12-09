@@ -7,7 +7,10 @@ The selected item is retained after use; ordinary Rare Candy remains unchanged.
 BW1 uses its separate fixed-item-622 build.
 
 The patch does not grant the item to an existing save. Give it through an event
-or save editor. Redux may require unused slot 113 because 622 is occupied.
+or save editor. Black 2 and White 2 suppress the selected item's old special
+gift animation. The normal gift dialogue still works. Use **Update Infinite
+Candy** to apply that fix to an existing installation. Redux may require unused
+slot 113 because 622 is occupied.
 Hard Level Caps follows the selected Candy ID. Party Toolbar currently requires
 622 and cannot be combined with a different selected ID. Upgrade ROMs
 repurposing the slot are unsupported.
