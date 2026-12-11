@@ -17,6 +17,7 @@ import levelCapsManifest from "../assets/codeinjection/levelCapsManifest.json";
 import { parseRpm, writeRpm } from "../pokeweb/rpm";
 import template from "../assets/codeinjection/infiniteCandyBw2Manifest.json";
 import type { ProjectState } from "../pokeweb/projectStore";
+import { seedInfiniteCandyGiftCutin } from "./fixtures/infiniteCandyGiftCutin";
 
 afterEach(() => vi.unstubAllGlobals());
 function assets() { vi.stubGlobal("fetch", vi.fn(async (url: URL) => new Response(new Uint8Array(readFileSync(url))))); }
@@ -46,20 +47,7 @@ async function fixture(game: "W2" | "B2", custom622 = true): Promise<ProjectStat
   for (const [id, address, hook, data] of battleHooks) rom.files[id]!.set(Buffer.from(data, "hex"), hook - address);
   // The B2 Day Care commit call has a different BL displacement.
   if (!white) rom.files[36]!.set(Buffer.from("5ff63cfb", "hex"), 0x021bd6a0 - 0x021bd300);
-  const field = new Uint8Array(0x16000);
-  field.set(rom.files[36]!);
-  rom.files[36] = field;
-  writeU32(rom.arm9OverlayTable, 36 * 32 + 8, field.length);
-  const lookup = (white ? 0x021c206a : 0x021c2032) - 0x021bd300;
-  const table = white ? 0x021d2304 : 0x021d22d0;
-  field.set(Buffer.from("1149031c00250026b200885a834203d10e480125845a02e0761c1f2ef4d3002d0ed0", "hex"), lookup);
-  writeU32(field, lookup + 0x46, table);
-  writeU32(field, lookup + 0x4a, table + 2);
-  for (const [row, id, animation] of [[0, 616, 0], [1, 617, 39], [2, 622, 40], [3, 466, 41]]) {
-    const at = table - 0x021bd300 + row * 4;
-    writeU16(field, at, id);
-    writeU16(field, at + 2, animation);
-  }
+  seedInfiniteCandyGiftCutin(rom, game);
   expandedParty.set(Buffer.from("f0b587b0171c1a04", "hex"), 0x3da0);
   const pocket = (white ? 0x0208f4fc : 0x0208f4d0) - base;
   const iconsAt = (white ? 0x02090d7c : 0x02090d50) - base;

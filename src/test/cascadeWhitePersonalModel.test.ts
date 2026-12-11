@@ -14,6 +14,7 @@ import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
 import { decodeRecord, type ProjectState } from "../pokeweb/projectStore";
 import { copyPokemonTutorCompatibility, getPokemonSummaryRecord, updatePokemonField, updatePokemonTutorCompatibility } from "../pokeweb/pokemonModel";
 import { writeRpm } from "../pokeweb/rpm";
+import { BW2_TUTOR_MOVE_OVERLAY_ID, BW2_TUTOR_MOVE_TABLE_LENGTH, tutorMoveTableOffset } from "../pokeweb/tutorMoveModel";
 import { renderCascadePersonalCard } from "../ui/codeInjectionEditor";
 import { renderCascadeAbilitySlots, renderPokemonExpandedSections } from "../ui/pokemonEditor";
 
@@ -216,6 +217,10 @@ describe("Cascade personal migration", () => {
 
   it("keeps custom fields editable and preserves them through tutor toggles/copies, materialization, and a ROM round trip", async () => {
     const project = makeProject();
+    const tutorOffset = tutorMoveTableOffset(project.session.baseVersion);
+    const tutorOverlay = new Uint8Array(tutorOffset + BW2_TUTOR_MOVE_TABLE_LENGTH);
+    writeU32(tutorOverlay, tutorOffset, 1);
+    project.overlays[BW2_TUTOR_MOVE_OVERLAY_ID] = tutorOverlay;
     await migrateCascadePersonalData(project);
     expect(renderCascadeAbilitySlots(project, 1)).toContain('data-field-name="ability_4"');
     expect(renderCascadeAbilitySlots(project, 1)).not.toContain("-readonly");

@@ -33,6 +33,7 @@ def build(game, profile, version):
     (work / "addresses.h").write_text("\n".join(definitions) + "\n")
     elf = work / "runtime.o"
     run(TOOLCHAIN / "arm-none-eabi-gcc", "-mthumb", "-mcpu=arm946e-s", "-Os", "-std=c11",
+        f"-ffile-prefix-map={REPO}=.",
         "-Wall", "-Wextra", "-Werror", "-ffreestanding", "-fno-builtin", "-fno-jump-tables",
         "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-I", work, "-c", HERE / "runtime.c", "-o", elf)
     if run(TOOLCHAIN / "arm-none-eabi-nm", "-u", elf).strip():

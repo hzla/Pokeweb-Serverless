@@ -13,6 +13,7 @@ import { listCodeInjectionDlls } from "../pokeweb/pmcModel";
 import { getInfiniteCandyStatus, installInfiniteCandy } from "../pokeweb/infiniteCandyModel";
 import { encodeGen5TextBank } from "../pokeweb/text";
 import type { ProjectState } from "../pokeweb/projectStore";
+import { seedInfiniteCandyGiftCutin } from "./fixtures/infiniteCandyGiftCutin";
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 function assets(fail = false) { vi.stubGlobal("fetch", vi.fn(async (input: URL) => fail ? new Response(null, { status: 404 }) : new Response(new Uint8Array(readFileSync(new URL(`../assets/codeinjection/${input.pathname.split("/").pop()}`, import.meta.url)))))); }
 function project(v: "W2" | "B2", bytes?: Uint8Array): ProjectState {
@@ -41,6 +42,7 @@ function project(v: "W2" | "B2", bytes?: Uint8Array): ProjectState {
                 r.files[mod].set(Buffer.from(s.expectedHex, "hex"), s.address - base);
             if (mod === 12) r.files[mod].set(Buffer.from("ac308742", "hex"), candyOpen - base);
         }
+        seedInfiniteCandyGiftCutin(r, v);
         for (const s of manifest.games[v].signatures.filter(s => s.module === "ARM9"))
             r.arm9.set(Buffer.from(s.expectedHex, "hex"), s.address - r.arm9RamAddress);
         r.arm9[(v === "W2" ? 0x208f4fc : 0x208f4d0) - r.arm9RamAddress + 622] = 4;
@@ -58,7 +60,7 @@ function project(v: "W2" | "B2", bytes?: Uint8Array): ProjectState {
         bytes = r.save({ filenames: r.filenames });
     }
     const r = new NintendoDSRom(bytes);
-    return { originalRomBytes: bytes, session: { romName: "fixture.nds", baseRom: "BW2", baseVersion: v }, romInfo: { idCode: r.idCode }, arm9: r.arm9.slice(), arm9Dirty: false, overlays: {}, narcs: {}, texts: { banks: {} }, formats: {}, trpokInfo: [], files: {}, fileSystem: { replacements: {} }, patches: {}, codeInjection: { dlls: [] }, actionChangelog: { entries: [] } } as unknown as ProjectState;
+    return { originalRomBytes: bytes, session: { romName: "fixture.nds", baseRom: "BW2", baseVersion: v }, romInfo: { idCode: r.idCode }, arm9: r.arm9.slice(), arm9Dirty: false, overlays: {}, narcs: {}, texts: { banks: {} }, formats: {}, trpokInfo: [], files: {}, fileSystem: { replacements: {} }, patches: { dirtyOverlayIds: [], applied: {} }, codeInjection: { dlls: [] }, actionChangelog: { entries: [] } } as unknown as ProjectState;
 }
 for (const v of ["B2", "W2"] as const)
     describe(`Party toolbar ${v}`, () => {
