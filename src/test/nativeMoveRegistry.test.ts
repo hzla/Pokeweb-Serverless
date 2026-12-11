@@ -4,7 +4,8 @@ import { NintendoDSRom } from "../nds/rom";
 import * as moveRegistry from "../pokeweb/nativeMoveRegistry";
 import { nativeMoveAssignments, readNativeMoveRegistry, moveHandlerOverlay, moveRegistryDispatcherSignature } from "../pokeweb/nativeMoveRegistry";
 import { battleRuntimeResolver } from "../pokeweb/battleRuntimeBindings";
-import { hydrateMoveEffectsSource, inspectMoveEffects, MOVE_EFFECTS_DLL_PATH } from "../pokeweb/moveEffectsModel";
+import { buildMoveRuleModule, hydrateMoveEffectsSource, inspectMoveEffects, MOVE_EFFECTS_DLL_PATH } from "../pokeweb/moveEffectsModel";
+import { EMPTY_MOVE_RULE } from "../pokeweb/moveRules";
 import black from "../assets/data/moveRecipeBindingsB1.json";
 import white from "../assets/data/moveRecipeBindingsW1.json";
 import bw2 from "../assets/data/moveRecipeBindings.json";
@@ -16,7 +17,8 @@ function fixture(count = 384) {
   writeU32(dispatcher, 108, base + 64); writeU32(dispatcher, 112, count); writeU32(dispatcher, 116, base + 68);
   const layout = readNativeMoveRegistry(overlay, base, dispatcher);
   const entry = (index: number, id: number, getter: number) => { writeU32(overlay, 64 + index * 8, id); writeU32(overlay, 68 + index * 8, getter); };
-  const inspect = () => nativeMoveAssignments(overlay, base, layout, 1000, armBase, 0x1000);
+  const inspect = (unavailableMoves?: Map<number, string>) =>
+    nativeMoveAssignments(overlay, base, layout, 1000, armBase, 0x1000, unavailableMoves);
   return { overlay, dispatcher, layout, entry, inspect };
 }
 describe("native move registry", () => {
@@ -39,7 +41,7 @@ describe("native move registry", () => {
       session: { baseRom: "BW", baseVersion: "B" },
       arm9: new Uint8Array(4),
       overlays: { 93: overlay },
-      narcs: { moves: { fileCount: 1 } },
+      narcs: { moves: { fileCount: 3 } },
       fileSystem: { additions, replacements: {} },
     } as unknown as ProjectState;
     hydrateMoveEffectsSource(project, new NintendoDSRom(romBytes));
@@ -53,6 +55,14 @@ describe("native move registry", () => {
       expect(inspectMoveEffects(project).editable).toBe(false);
       expect(validate).toHaveBeenCalledTimes(2);
       delete additions[MOVE_EFFECTS_DLL_PATH];
+      writeU32(overlay, 0x100, 1);
+      writeU32(overlay, 0x104, 0x04000001);
+      const inspection = inspectMoveEffects(project);
+      expect(inspection.editable).toBe(true);
+      expect(inspection.unavailableMoves?.get(1)).toMatch(/outside loaded battle code/u);
+      expect(inspection.unavailableMoves?.has(2)).toBe(false);
+      expect(() => buildMoveRuleModule(project, new Map([[1, EMPTY_MOVE_RULE]]))).toThrow(/outside loaded battle code/u);
+
       overlay[0] ^= 1;
       expect(inspectMoveEffects(project).editable).toBe(false);
     } finally {
@@ -87,14 +97,26 @@ describe("native move registry", () => {
     writeU32(f.dispatcher, 108, base + 64); writeU32(f.dispatcher, 116, base + 72);
     expect(() => readNativeMoveRegistry(f.overlay, base, f.dispatcher)).toThrow(/registry/);
   });
-  it("rejects ambiguous IDs and bad pointers without forbidding aliases or empty slots", () => {
-    const f = fixture(); f.entry(0, 24, base + 0x4001); f.entry(1, 24, base + 0x4001);
-    expect(f.inspect).toThrow(/Duplicate/);
-    f.entry(1, 1000, 0); expect(f.inspect).toThrow(/Invalid native move ID/);
-    f.entry(1, 0, base + 0x4001); expect(f.inspect).toThrow(/Invalid native move ID/);
-    f.entry(1, 25, 0x04000001); expect(f.inspect).toThrow(/outside loaded battle code/);
-    f.entry(1, 25, 0); expect(f.inspect).toThrow(/no callback/);
-    f.entry(1, 25, armBase + 1); expect(f.inspect().get(25)).toBe(armBase + 1);
+  it("isolates ambiguous IDs and bad pointers without forbidding aliases or empty slots", () => {
+    const f = fixture();
+    f.entry(0, 24, base + 0x4001);
+    f.entry(1, 24, base + 0x4001);
+    f.entry(2, 25, 0x04000001);
+    f.entry(3, 26, 0);
+    f.entry(4, 0x202f, base + 0x4001);
+    f.entry(5, 27, armBase + 1);
+    f.entry(6, 28, armBase + 1);
+    f.entry(7, 24, base + 0x4001);
+    const original = f.overlay.slice();
+    expect(() => f.inspect()).toThrow(/Duplicate/u);
+    const unavailableMoves = new Map<number, string>();
+    const assignments = f.inspect(unavailableMoves);
+    expect([...assignments]).toEqual([[27, armBase + 1], [28, armBase + 1]]);
+    expect(unavailableMoves.get(24)).toMatch(/Duplicate/u);
+    expect(unavailableMoves.get(25)).toMatch(/outside loaded battle code/u);
+    expect(unavailableMoves.get(26)).toMatch(/no callback/u);
+    expect(unavailableMoves.has(0x202f)).toBe(false);
+    expect(f.overlay).toEqual(original);
   });
   it("includes pending address edits beyond row 258 without changing unrelated overlay bytes", () => {
     const f = fixture(), bytes = f.overlay.slice(64, 64 + f.layout.byteLength);

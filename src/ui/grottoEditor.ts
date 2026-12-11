@@ -6,6 +6,7 @@ import {
   type GrottoRefillSettings,
 } from "../pokeweb/grottoRefillModel";
 import {
+  GROTTO_ODDS_FIELDS,
   GROTTO_ITEM_RARITIES,
   GROTTO_ITEM_TYPES,
   GROTTO_POKEMON_RARITIES,
@@ -277,7 +278,7 @@ function itemIcon(name: string): string {
 
 function renderGrottoDetail(project: ProjectState, id: number, version: GrottoVersion, linked: boolean): string {
   const grotto = getGrottoRecord(project, id);
-  const odds = getGrottoOdds(project).readable;
+  const odds = project.narcs.grotto_odds?.rawFiles[0]?.length === GROTTO_ODDS_FIELDS.length ? getGrottoOdds(project).readable : undefined;
   const shownVersion = linked ? "black" : version;
   return `
     <article class="en-card" data-index="${id}">
@@ -286,6 +287,7 @@ function renderGrottoDetail(project: ProjectState, id: number, version: GrottoVe
           <div class="td-title"><h1>${escapeHtml(String(grotto.readable.name ?? `Grotto ${id}`))}</h1><span class="td-num">#${id}</span></div>
         </div>
       </header>
+      ${odds ? "" : '<p class="handler-status">Pokeweb could not locate the shared grotto odds.</p>'}
       <div class="section-bar">Pokémon</div>
       <div class="en-seasons">
         <label class="md-check td-check en-link"><input type="checkbox" data-version-link ${linked ? "checked" : ""}><span>Same in both versions</span></label>
@@ -294,7 +296,7 @@ function renderGrottoDetail(project: ProjectState, id: number, version: GrottoVe
         </div>`}
       </div>
       <div class="en-kinds gr-pokemon" data-structure="${shownVersion}">
-        ${GROTTO_POKEMON_RARITIES.map((rarity) => renderPokemonTable(project, grotto, shownVersion, rarity, Number(odds[`${rarity}_pok_odds_0`] ?? 0))).join("")}
+        ${GROTTO_POKEMON_RARITIES.map((rarity) => renderPokemonTable(project, grotto, shownVersion, rarity, odds && Number(odds[`${rarity}_pok_odds_0`] ?? 0))).join("")}
       </div>
       ${GROTTO_ITEM_TYPES.map((itemType) => `
         <div class="section-bar md-gap">${itemType === "hidden" ? "Hidden items" : "Items"}</div>
@@ -310,7 +312,7 @@ function rateField(key: string, value: number, label: string): string {
   return `<label class="en-rate" data-mark-fields="rate:${key}"><span class="md-label">Rate</span>${editable(`rate:${key}`, value, { type: "int-100", label: `${label} rate`, title: "Shared by every grotto" })}<span class="md-unit">%</span></label>`;
 }
 
-function renderPokemonTable(project: ProjectState, grotto: GrottoRecord, version: GrottoVersion, rarity: string, rate: number): string {
+function renderPokemonTable(project: ProjectState, grotto: GrottoRecord, version: GrottoVersion, rarity: string, rate: number | undefined): string {
   const rows = Array.from({ length: 4 }, (_unused, n) => {
     const base = `${version}_${rarity}`;
     const species = `${base}_pok_${n}`;
@@ -331,7 +333,7 @@ function renderPokemonTable(project: ProjectState, grotto: GrottoRecord, version
   }).join("");
   return `
     <section class="en-kind">
-      <div class="en-kind-head"><h3>${RARITY_LABELS[rarity]}</h3>${rateField(`${rarity}_pok_odds`, rate, RARITY_LABELS[rarity])}</div>
+      <div class="en-kind-head"><h3>${RARITY_LABELS[rarity]}</h3>${rate === undefined ? "" : rateField(`${rarity}_pok_odds`, rate, RARITY_LABELS[rarity])}</div>
       <table class="md-table en-table">
         <thead><tr><th>Pokémon</th><th class="r">Min</th><th class="r">Max</th><th class="r" title="Chance the Pokémon is female">Female %</th><th>Form</th></tr></thead>
         <tbody>${rows}</tbody>
@@ -340,9 +342,9 @@ function renderPokemonTable(project: ProjectState, grotto: GrottoRecord, version
   `;
 }
 
-function renderItemTable(project: ProjectState, grotto: GrottoRecord, itemType: string, rarity: string, odds: Record<string, string | number>): string {
+function renderItemTable(project: ProjectState, grotto: GrottoRecord, itemType: string, rarity: string, odds?: Record<string, string | number>): string {
   const remainder = itemType === "hidden" && rarity === "common";
-  const rate = remainder ? remainingHiddenCommonOdd(project, 0) : Number(odds[`${rarity}_${itemType}_item_odds_0`] ?? 0);
+  const rate = odds && (remainder ? remainingHiddenCommonOdd(project, 0) : Number(odds[`${rarity}_${itemType}_item_odds_0`] ?? 0));
   const rows = Array.from({ length: 4 }, (_unused, n) => {
     const field = `${itemType}_${rarity}_item_${n}`;
     const name = String(grotto.readable[field] ?? "");
@@ -356,7 +358,7 @@ function renderItemTable(project: ProjectState, grotto: GrottoRecord, itemType: 
     <section class="en-kind">
       <div class="en-kind-head">
         <h3>${RARITY_LABELS[rarity]}</h3>
-        ${remainder
+        ${rate === undefined ? "" : remainder
           ? `<span class="en-rate"><span class="md-label">Rate</span><span class="gr-remainder${rate < 0 ? " -over" : ""}" data-derived="hidden-common" title="Whatever the other item rates leave over">${rate}%</span></span>`
           : rateField(`${rarity}_${itemType}_item_odds`, rate, `${RARITY_LABELS[rarity]} ${itemType} item`)}
       </div>

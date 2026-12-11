@@ -45,15 +45,20 @@ function battleServicePatterns(name: string, signature: BattleRuntimeSignature) 
     return patterns.map(pattern => ({bytes: hex(pattern.hex), mask: hex(pattern.mask)}));
 }
 
-export function battleBranchTarget(code: Uint8Array, at: number, base: number): number {
+export function optionalBattleBranchTarget(code: Uint8Array, at: number, base: number): number | undefined {
     const hi = readU16(code, at), lo = readU16(code, at + 2);
-    if ((hi & 0xf800) !== 0xf000 || ![0xf800, 0xe800].includes(lo & 0xf800))
-        throw new Error("Unrecognized battle service call.");
+    if ((hi & 0xf800) !== 0xf000 || ![0xf800, 0xe800].includes(lo & 0xf800)) return undefined;
     let delta = (hi & 0x7ff) << 12 | (lo & 0x7ff) << 1;
     if (delta & 0x400000)
         delta -= 0x800000;
     const target = base + at + 4 + delta;
     return (lo & 0xf800) === 0xe800 ? target & ~3 : target;
+}
+
+export function battleBranchTarget(code: Uint8Array, at: number, base: number): number {
+    const target = optionalBattleBranchTarget(code, at, base);
+    if (target === undefined) throw new Error("Unrecognized battle service call.");
+    return target;
 }
 /** Resolve moved code through signatures and calls from verified callers. */
 export function battleRuntimeResolver(overlay: Uint8Array, overlayBase: number, arm9: Uint8Array, armBase: number, signatures: Record<string, BattleRuntimeSignature> = BATTLE_RUNTIME_SIGNATURES) {
@@ -65,7 +70,9 @@ export function battleRuntimeResolver(overlay: Uint8Array, overlayBase: number, 
         if (!p)
             return false;
         const { bytes, base } = source(name), at = address - base;
-        return at >= 0 && p.some(p=>at + p.bytes.length <= bytes.length && p.bytes.every((v, i) => (bytes[at + i] & p.mask[i]) === (v & p.mask[i])));
+        return at >= 0 &&
+            p.some(p => at + p.bytes.length <= bytes.length && p.bytes.every((v, i) => (bytes[at + i] & p.mask[i]) === (v & p.mask[i]))) &&
+            signatures[name].calls.every(call => optionalBattleBranchTarget(bytes, at + call.offset, base) !== undefined);
     }
     function candidates(name: string): number[] {
         if (scanned.has(name))

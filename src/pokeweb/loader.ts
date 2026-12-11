@@ -22,6 +22,7 @@ import { readAscii, readU16 } from "../nds/binary";
 import { assertRomImportAllowed } from "./romImportGuard";
 import { repairDecompressedArm9CompressionMetadata } from "../nds/arm9ModuleParams";
 import { decompressCode, isCodeCompressed } from "../nds/codeCompression";
+import { hydrateReadableOverlays, overlayRamAddress, readOptionalNativeData } from "./nativeRomData";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { openNitroFsRom } from "../nds/romFileReader";
@@ -32,6 +33,7 @@ import {
   BW_NARCS,
   GEN4_MESSAGE_BANKS,
   HEADER_NARCS,
+  VERSION_BY_ID_CODE_EXACT,
   VERSION_BY_ID_CODE_PREFIX,
   detectVersionInfo,
   gen4NarcDefinitions,
@@ -47,6 +49,7 @@ import {
 } from "./constants";
 import { getNarcFormats } from "./formats";
 import { normalizeEncounterFormReferences } from "./encounterModel";
+import { createGrottoOddsStore } from "./martGrottoModel";
 import { parseHeaders } from "./headerModel";
 import { ensureMoveEffectHandlerStore, moveEffectHandlerOverlayId } from "./moveEffectHandlerModel";
 import { detectPmcInstallFromRom } from "./pmcModel";
@@ -68,12 +71,12 @@ import { cleanDisplayText, decodeGen4TextBank, decodeGen5TextBank, type TextEntr
 import {
   BLACK2UPGRADE_TYPE_CHART_ROMFS_PATH,
   TYPE_CHART_ROMFS_PATH,
+  TYPE_CHART_FAIRY_TYPE_COUNT,
   createRomFsTypeChartStore,
   createTypeChartStore,
-  detectKnownFairyTypeChartOffset,
   typeChartOverlayId,
 } from "./typeChartModel";
-import { parseTms } from "./tmModel";
+import { isTmTableEditable, parseTms } from "./tmModel";
 import { BW2_TUTOR_MOVE_OVERLAY_ID, createTutorMoveStore } from "./tutorMoveModel";
 import { PLEDGE_TUTOR_PICKER_OVERLAY_ID } from "./pledgeTutorPatch";
 
@@ -101,10 +104,10 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
 
   await reportLoadProgress(onProgress, "Decompressing ARM9");
   const arm9Compressed = isCodeCompressed(rom.arm9);
-  const arm9 = decompressCode(rom.arm9);
-  const repairedArm9CompressionMetadata = !arm9Compressed && repairDecompressedArm9CompressionMetadata(arm9);
-  const sample = readU16(arm9, 14);
-  const version = detectVersionInfo(sample, rom.idCode);
+  const arm9 = readOptionalNativeData(() => decompressCode(rom.arm9)) ?? new Uint8Array();
+  const idCode = rom.idCode.toUpperCase();
+  const version = VERSION_BY_ID_CODE_EXACT[idCode] ?? VERSION_BY_ID_CODE_PREFIX[idCode.slice(0, 3)]
+    ?? detectVersionInfo(readU16(arm9, 14), idCode);
   const formats = getNarcFormats(version.baseRom);
   const project: ProjectState = {
     // Keep the input as the export base; rebuilding here duplicates the entire ROM.
@@ -127,7 +130,6 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
     },
     arm9,
     arm9Compressed,
-    arm9Dirty: repairedArm9CompressionMetadata || undefined,
     rigAtlas: detectRigAtlasSettings(rom, arm9),
     overlays: {},
     narcs: {},
@@ -143,38 +145,33 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
     },
   };
   if (isGen5BaseRom(version.baseRom)) {
-    project.codeInjection = detectPmcInstallFromRom(rom);
-    hydrateMegaEvolutionFromRom(project, rom);
-    hydrateItemExpansionFromRom(project, rom);
-    hydrateSpeciesExpansion(project, rom);
+    project.codeInjection = readOptionalNativeData(() => detectPmcInstallFromRom(rom));
+    for (const hydrate of [hydrateMegaEvolutionFromRom, hydrateItemExpansionFromRom, hydrateSpeciesExpansion]) {
+      readOptionalNativeData(() => hydrate(project, rom));
+    }
     const standaloneManifestId = rom.filenames.idOf(STANDALONE_STREAM_MANIFEST_PATH);
     if (standaloneManifestId !== undefined) {
-      try { project.codeInjection!.standaloneStreams = decodeStandaloneStreamManifest(rom.files[standaloneManifestId]); }
-      catch { /* The Music editor validates and reports an incompatible manifest before writing. */ }
+      const manifest = readOptionalNativeData(() => decodeStandaloneStreamManifest(rom.files[standaloneManifestId]));
+      if (manifest) (project.codeInjection ??= {}).standaloneStreams = manifest;
     }
-    hydrateCustomUi(project, rom);
-    hydrateCGearButtons(project, rom);
-    try { hydrateSystemShops(project, rom); }
-    catch { /* Installation status reports a damaged owned shop archive. */ }
-    hydrateCascadePersonalSources(project, rom);
-    hydrateBattleLogInstallMetadata(project, rom);
-    if (!hydrateAnimStreamsFromRom(project, rom) && !hydrateW2AnimFromRom(project, rom)) hydratePwanAnimationsFromRom(project, rom);
-    hydrateKoMoveLearnsetFromRom(project, rom);
-    hydrateTrainerLocationTables(project, rom);
-    hydrateTrainerFieldConditionsSources(project, rom);
-    hydrateTrainerCustomizationSources(project, rom);
-    hydrateTrainerRosters(project, rom);
-    hydrateTrainerLevelCapsSources(project, rom);
-    hydrateNaturePalettes(project, rom);
-    hydrateNaturePaletteRuntime(project, rom);
-    hydrateItemEffectsSource(project, rom);
-    hydrateAbilityEffectsSource(project, rom);
-    if (hasInstalledAbilityRuntime(project)) await prepareAbilityRuntimeTemplates();
-    hydrateMoveEffectsSource(project, rom);
-    hydrateFlyDestinationsFromRom(project, rom);
+    for (const hydrate of [hydrateCustomUi, hydrateCGearButtons, hydrateSystemShops, hydrateCascadePersonalSources, hydrateBattleLogInstallMetadata]) {
+      readOptionalNativeData(() => hydrate(project, rom));
+    }
+    if (!readOptionalNativeData(() => hydrateAnimStreamsFromRom(project, rom)) &&
+        !readOptionalNativeData(() => hydrateW2AnimFromRom(project, rom))) {
+      readOptionalNativeData(() => hydratePwanAnimationsFromRom(project, rom));
+    }
+    for (const hydrate of [
+      hydrateKoMoveLearnsetFromRom, hydrateTrainerLocationTables, hydrateTrainerFieldConditionsSources,
+      hydrateTrainerCustomizationSources, hydrateTrainerRosters, hydrateTrainerLevelCapsSources,
+      hydrateNaturePalettes, hydrateNaturePaletteRuntime, hydrateItemEffectsSource, hydrateAbilityEffectsSource,
+      hydrateMoveEffectsSource, hydrateFlyDestinationsFromRom,
+    ]) {
+      readOptionalNativeData(() => hydrate(project, rom));
+    }
+    if (hasInstalledAbilityRuntime(project)) await prepareAbilityRuntimeTemplates().catch(() => undefined);
   }
-  // A ROM exported with its mastersheet brings it back.
-  hydrateMastersheetFromRom(project, rom);
+  readOptionalNativeData(() => hydrateMastersheetFromRom(project, rom));
 
   const selectedNarcs = new Set<NarcName>(options.selectedNarcs ?? []);
   const shouldExtract = (definition: NarcDefinition) => definition.required || selectedNarcs.size === 0 || selectedNarcs.has(definition.name);
@@ -191,10 +188,10 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
     hydrateAddedTrainerSource(project, rom);
 
     await reportLoadProgress(onProgress, "Parsing Gen 4 headers");
-    project.headers = parseHeaders(project);
+    project.headers = readOptionalNativeData(() => parseHeaders(project)) ?? { count: 0, rows: {} };
 
     await reportLoadProgress(onProgress, "Parsing TM table");
-    project.tms = parseTms(project);
+    loadArm9Tables(project, rom.arm9RamAddress);
     return project;
   }
 
@@ -217,7 +214,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
     await reportLoadProgress(onProgress, "Extracting overlays");
     extractOverlays(rom, project, selectedNarcs);
   }
-  loadTrainerClassBattleMusic(project, rom);
+  readOptionalNativeData(() => loadTrainerClassBattleMusic(project, rom));
 
   await reportLoadProgress(onProgress, "Indexing trainer metadata");
   indexTrpokInfo(project);
@@ -227,7 +224,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   project.headers = parseHeaders(project);
 
   await reportLoadProgress(onProgress, "Parsing TM table");
-  project.tms = parseTms(project);
+  loadArm9Tables(project, rom.arm9RamAddress);
 
   if (project.narcs.scripts) cacheBw2ScriptRuntimeContext(project, rom);
   return project;
@@ -378,6 +375,13 @@ function labelsFromTextBankSource(messageTexts: TextEntry[][], source: TextBankS
   return merged;
 }
 
+function loadArm9Tables(project: ProjectState, ramAddress: number): void {
+  project.tms = parseTms(project, ramAddress);
+  if (!project.arm9Compressed && isTmTableEditable(project) && repairDecompressedArm9CompressionMetadata(project.arm9)) {
+    project.arm9Dirty = true;
+  }
+}
+
 function extractOverlays(rom: NintendoDSRom, project: ProjectState, selectedNarcs = new Set<NarcName>()): void {
   const includeAll = selectedNarcs.size === 0;
   const includeGrottos = includeAll || selectedNarcs.has("grottos");
@@ -387,7 +391,7 @@ function extractOverlays(rom: NintendoDSRom, project: ProjectState, selectedNarc
   const includeStarters = includeAll || selectedNarcs.has("starter_sprites");
   const moveEffectOverlayId = moveEffectHandlerOverlayId(project);
   const ids = [
-    ...(project.session.baseRom === "BW2" && (includeGrottos || includeTutorMoves)
+    ...(project.session.baseRom === "BW2" && (includeGrottos || includeTutorMoves || selectedNarcs.has("personal"))
       ? [BW2_TUTOR_MOVE_OVERLAY_ID, PLEDGE_TUTOR_PICKER_OVERLAY_ID] : []),
     includeMoves ? moveEffectOverlayId : undefined,
     includeItemEffects ? project.session.baseRom==="BW"?93:167 : undefined,
@@ -396,20 +400,15 @@ function extractOverlays(rom: NintendoDSRom, project: ProjectState, selectedNarc
     ...(project.session.baseRom === "BW2" && (includeStarters || selectedNarcs.has("scripts")) ? PROFESSOR_INTRO_OVERLAY_IDS : []),
   ].filter((id): id is number => id !== undefined);
   if (ids.length === 0) return;
-  const overlays = rom.loadArm9Overlays(ids);
-  for (const [id, overlay] of overlays) project.overlays[id] = overlay.data;
+  hydrateReadableOverlays(project, rom, ids);
 
   if (includeMoves || selectedNarcs.has("personal")) {
     const romFsTypeChart = tryCreateRomFsTypeChartStore(rom);
-    const typeChartOverlay = project.overlays[typeChartOverlayId(project)];
+    const id = typeChartOverlayId(project);
+    const nativeChart = romFsTypeChart ?? createTypeChartStore(project, project.overlays[id], overlayRamAddress(rom.arm9OverlayTable, id));
+    if (includeMoves) project.narcs.type_chart = nativeChart;
     if (romFsTypeChart) {
-      project.session.fairy = true;
-      if (includeMoves) project.narcs.type_chart = romFsTypeChart;
-    } else if (typeChartOverlay && includeMoves) {
-      project.narcs.type_chart = createTypeChartStore(project, typeChartOverlay);
-    } else if (typeChartOverlay && detectKnownFairyTypeChartOffset(typeChartOverlay, project.session.baseRom) !== undefined) {
-      // Ability selectors also need Fairy detection when Moves was not loaded.
-      project.session.fairy = true;
+      project.session.fairy = romFsTypeChart.rawFiles[0].length >= TYPE_CHART_FAIRY_TYPE_COUNT ** 2;
     }
   }
 
@@ -421,20 +420,13 @@ function extractOverlays(rom: NintendoDSRom, project: ProjectState, selectedNarc
 
   if (project.session.baseRom === "BW2") {
     const overlay36 = project.overlays[36];
-    if (includeGrottos && overlay36) {
-      const grottoOffset = project.session.baseVersion === "B2" ? 0x00055218 : 0x00055218 - 12;
-      project.narcs.grotto_odds = {
-        name: "grotto_odds",
-        fileId: -1,
-        sourcePath: "overlay36:grotto_odds",
-        fileCount: 1,
-        rawFiles: [overlay36.slice(grottoOffset, grottoOffset + 200)],
-        records: new Map(),
-        dirty: new Set(),
-      };
+    if (includeGrottos) {
+      const store = createGrottoOddsStore(overlay36, project.session.baseVersion);
+      if (store) project.narcs.grotto_odds = store;
     }
     if (includeTutorMoves && overlay36) {
-      project.narcs.tutor_moves = createTutorMoveStore(overlay36, project.session.baseVersion);
+      const store = readOptionalNativeData(() => createTutorMoveStore(overlay36, project.session.baseVersion));
+      if (store) project.narcs.tutor_moves = store;
     }
   }
 }

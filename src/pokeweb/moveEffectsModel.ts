@@ -50,10 +50,11 @@ import { addTextEntries, commitTextBank, getTextBank, parseTextEntryId } from ".
 import { stageCodeInjectionDll } from "./pmcModel";
 import { decodeRecord, markDirty, type NarcStore, type ProjectState } from "./projectStore";
 import { recordGenericChange } from "./actionChangelog";
-import { typeChartTypeCount } from "./typeChartModel";
+import { isReferenceTypeChartStore, typeChartTypeCount } from "./typeChartModel";
 import { moveHistoryInitCall, moveHistoryProtectCall } from "./moveHistoryBindings";
 import { hydrateMoveHandlerTableSource } from "./moveEffectHandlerModel";
 import { readNativeMoveRegistry, moveHandlerOverlay, nativeMoveAssignments, moveRegistryDispatcherSignature } from "./nativeMoveRegistry";
+import { abilityRegistryDispatcherSignature, readNativeAbilityRegistry } from "./nativeAbilityRegistry";
 
 export const MOVE_RECIPE_BOOK_PATH = "pokeweb/move-recipes.dat";
 export const CURRENT_MOVE_PACKAGING = 2;
@@ -175,6 +176,7 @@ function context(project: ProjectState, requireMoves = true) {
   if (overlayId === 93) nativeSignatures.BtlServerFlow_GetSideEffectLayers ??=
     (source.game === "IRAO" ? abilityWhite : abilityBlack).functions.BtlServerFlow_GetSideEffectLayers;
   nativeSignatures.MoveEvent_AddItem=moveRegistryDispatcherSignature(nativeSignatures.MoveEvent_AddItem);
+  nativeSignatures.AbilityEvent_AddItem=abilityRegistryDispatcherSignature(nativeSignatures.AbilityEvent_AddItem);
   nativeSignatures.BattleMon_GetCritStage??={...bw1.BattleMon_GetCritStage,module:String(overlayId)};
   nativeSignatures.BtlCalc_RollCritical??={...bw1.BtlCalc_RollCritical,module:String(overlayId)};
   for(const name of ["IsWildOpponent","BW1_BTL_SERVER_FLOW_GetCompetitor","GetClientIDFromMonID"])nativeSignatures[name]??={...bw1[name],module:String(overlayId)};
@@ -212,7 +214,9 @@ function context(project: ProjectState, requireMoves = true) {
   const layout = readNativeMoveRegistry(overlay, base, dispatcher.code);
   const effective = moveHandlerOverlay(project, overlay, layout);
   if (effective !== overlay) { overlay = effective; resolver = battleRuntimeResolver(overlay, base, project.arm9, source.armBase, nativeSignatures); }
-  const assignments = nativeMoveAssignments(overlay, base, layout, project.narcs.moves?.fileCount ?? 65536, source.armBase, project.arm9.length);
+  const unavailableMoves = new Map<number, string>();
+  const assignments = nativeMoveAssignments(overlay, base, layout, project.narcs.moves?.fileCount ?? 65536,
+    source.armBase, project.arm9.length, unavailableMoves);
   const getters = new Map<number, { name: string; address: number; events: Array<{ event: number; handler: string }> }>();
   for (const [key, getter] of Object.entries(catalog.getters)) {
     // A table edit may move an operation to another move ID, or remove its
@@ -232,7 +236,7 @@ function context(project: ProjectState, requireMoves = true) {
   }
   const files = moveEffectFiles(project, source);
   const abilityCatalog=source.game==="IRBO"?black1Bindings.abilityCatalog:source.game==="IRAO"?white1Bindings.abilityCatalog:abilityContracts;
-  return { project, source, base, overlay, resolver, getters, assignments, files, signatures:nativeSignatures, overlayModule:String(overlayId), abilityCatalog, catalog, moveCount: project.narcs.moves?.fileCount ?? 65535 };
+  return { project, source, base, overlay, resolver, getters, assignments, unavailableMoves, files, signatures:nativeSignatures, overlayModule:String(overlayId), abilityCatalog, catalog, moveCount: project.narcs.moves?.fileCount ?? 65535 };
 }
 /** Shared signature resolver for field recipes and their battle event observer. */
 export function fieldRecipeBattleContext(project: ProjectState) {
@@ -258,12 +262,10 @@ function resolveNativeSideState(c:Context):number {
   return state;
 }
 function anchorMoldBreaker(c:Context):void {
-  const catalog=c.abilityCatalog,dispatch=c.resolver.resolve("AbilityEvent_AddItem"),pointers=catalog.tableRefs.map(ref=>readU32(dispatch.code,ref.offset)-ref.column);
-  if(pointers[0]!==pointers[1])throw Error("Unrecognized native ability registry.");
-  const at=pointers[0]-c.base;
-  if(at<0||at+catalog.rows.length*8>c.overlay.length||!catalog.rows.every((id,n)=>readU32(c.overlay,at+n*8)===id))throw Error("Unrecognized native ability registry.");
+  const catalog=c.abilityCatalog,dispatch=c.resolver.resolve("AbilityEvent_AddItem");
+  const factories=readNativeAbilityRegistry(c.overlay,c.base,dispatch.code,catalog.tableRefs);
   const profile=catalog.profiles.find(p=>p.id===104)!;
-  const factory=(readU32(c.overlay,at+catalog.rows.indexOf(104)*8+4)&~1)-c.base;
+  const factory=((factories.get(104)??0)&~1)-c.base;
   const bytes=Uint8Array.from(profile.factoryHex.match(/../gu)!,v=>parseInt(v,16)),mask=Uint8Array.from(profile.factoryMask.match(/../gu)!,v=>parseInt(v,16));
   if(factory<0||factory+bytes.length>c.overlay.length||!bytes.every((v,n)=>(c.overlay[factory+n]&mask[n])===(v&mask[n])))throw Error("Unrecognized native Mold Breaker factory.");
   const table=readU32(c.overlay,factory+profile.tableRefOffset)-c.base;
@@ -395,6 +397,9 @@ function moduleFor(c: Context, saved: Saved, variant = currentVariant(saved.rule
   if (!saved.rules.size) throw Error("Choose at least one move recipe.");
   const rules = new Map([...saved.rules].sort(([a], [b]) => a - b).map(([id, rule]) => [id, validateMoveRule(rule)]));
   const legacy=variant==="v1",persistent=variant==="persistent"||variant==="persistent9"||variant==="modernKnock";
+  if (!legacy && savedTypeCount === undefined && isReferenceTypeChartStore(c.project.narcs.type_chart)) {
+    throw Error("Move recipes require a verified type chart.");
+  }
   const runtime=variant==="modernKnock"?modernKnockTemplate:legacy?legacyTemplate:variant==="v2a"?version2a:variant==="v2b"?version2b:variant==="v3"?version3:variant==="v4"?version4:variant==="v5"?version5:variant==="v6"?version6:variant==="persistent"?persistentTemplate:variant==="persistent9"?persistentV9:variant==="history"?historyTemplate:template;
   const optimized=compact===2;
   if (moveUsesSideCondition(rules) !== sideConditions || sideConditions && !optimized)
@@ -743,12 +748,19 @@ function moduleFor(c: Context, saved: Saved, variant = currentVariant(saved.rule
   return rpm;
 }
 export function buildMoveRuleModule(project: ProjectState, rules: ReadonlyMap<number, MoveRuleSet>): RpmModule {
-  if(needsAbilityUpgrade(context(project)))throw Error("Update the verified ability runtime before building a move module.");
+  const c = context(project);
+  if(needsAbilityUpgrade(c))throw Error("Update the verified ability runtime before building a move module.");
   const snapshots = new Map<number, Snapshot>();
-  for (const [id] of rules) { const raw = decodeRecord(project, "moves", id).raw; if (!raw) throw Error("Move data unavailable."); snapshots.set(id, Object.fromEntries(MOVE_RECIPE_MANAGED_FIELDS.map(f => [f, raw[f] ?? 0]))); }
-  return moduleFor(context(project), { rules: new Map(rules), originals: snapshots });
+  for (const [id] of rules) {
+    const issue = c.unavailableMoves.get(id);
+    if (issue) throw Error(issue);
+    const raw = decodeRecord(project, "moves", id).raw;
+    if (!raw) throw Error("Move data unavailable.");
+    snapshots.set(id, Object.fromEntries(MOVE_RECIPE_MANAGED_FIELDS.map(f => [f, raw[f] ?? 0])));
+  }
+  return moduleFor(c, { rules: new Map(rules), originals: snapshots });
 }
-export type MoveEffectsInspection={editable:boolean;rules:Map<number,MoveRuleSet>;message:string;runtimeVersion?:number;packagingVersion?:number;updateAvailable:boolean};
+export type MoveEffectsInspection={editable:boolean;rules:Map<number,MoveRuleSet>;message:string;runtimeVersion?:number;packagingVersion?:number;updateAvailable:boolean;unavailableMoves?:Map<number,string>};
 type MoveEffectsInspectionInputs = {
   settings: readonly unknown[];
   binaries: Array<Uint8Array | undefined>;
@@ -812,6 +824,7 @@ export function inspectMoveEffects(project: ProjectState): MoveEffectsInspection
     const saved = stored(c);
     const result: MoveEffectsInspection = {
       editable: true, rules: saved.rules, message: saved.rules.size ? "Custom effects · Shared DLL" : "Native behavior",
+      unavailableMoves: c.unavailableMoves,
       runtimeVersion: saved.runtimeVersion, packagingVersion: saved.packagingVersion, updateAvailable: moveRuntimeNeedsUpdate(saved),
     };
     const hitCountMoves = [...saved.rules].filter(([, rule]) => rule.effects.some(effect => effect.kind === "drainEachHit")).map(([id]) => id);
@@ -870,6 +883,8 @@ export async function configureMoveRuleSets(project: ProjectState, edits: readon
   const c = context(project), saved = stored(c), seen = new Set<number>();
   for (const edit of edits) {
     if (!Number.isInteger(edit.moveId) || edit.moveId <= 0 || edit.moveId >= project.narcs.moves!.fileCount || seen.has(edit.moveId)) throw Error("Choose unique move IDs present in this ROM.");
+    const issue = c.unavailableMoves.get(edit.moveId);
+    if (issue) throw Error(issue);
     seen.add(edit.moveId);const rules=validateMoveRule(edit.rules);validateMoveRuleCategory(rules,decodeRecord(project,"moves",edit.moveId).raw!.category);
     const typeCount=typeChartTypeCount(project);
     if(rules.effects.some(e=>["changeType","typeMatchup"].includes(e.kind)&&e.value>=typeCount||e.kind==="damageWeather"&&(e.parameters?.moveType??10)!==255&&(e.parameters?.moveType??10)>=typeCount||e.kind==="heal"&&(e.parameters?.immunityType??0)>typeCount))throw Error("Choose a type supported by this ROM.");

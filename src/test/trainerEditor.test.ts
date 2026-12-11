@@ -63,6 +63,9 @@ describe("trainer list and detail", () => {
       location.search = "?okWithAI=false";
       expect(detail()).not.toContain("data-balance-report");
       location.hostname = "localhost";
+      location.search = "?okWithAI=0";
+      expect(detail()).not.toContain("data-balance-report");
+      location.search = "";
       expect(detail()).toContain("data-balance-report");
     } finally {
       vi.unstubAllGlobals();

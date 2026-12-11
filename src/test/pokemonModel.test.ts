@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { writeU32 } from "../nds/binary";
 import type { NarcName } from "../pokeweb/constants";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
 import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
@@ -30,6 +31,7 @@ import {
   updatePokemonTutorCompatibility,
 } from "../pokeweb/pokemonModel";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
+import { BW2_TUTOR_MOVE_OVERLAY_ID, BW2_TUTOR_MOVE_TABLE_LENGTH, tutorMoveTableOffset } from "../pokeweb/tutorMoveModel";
 
 describe("pokemonModel", () => {
   it("derives personal, learnset, and evolution editor data from their NARCs", () => {
@@ -200,8 +202,8 @@ describe("pokemonModel", () => {
     expect(record.rawPersonal["tm_1-32"]).toBe(1);
     expect(record.rawPersonal["tm_65-95+hm_1"]).toBe(2 ** 31 + 1);
     expect(record.rawPersonal["hm_2-6"]).toBe(16);
-    expect(record.tmCompatibility.find((slot) => slot.label === "TM1")).toMatchObject({ enabled: true, moveName: "None" });
-    expect(record.tmCompatibility.find((slot) => slot.label === "HM1")).toMatchObject({ enabled: true, moveName: "None" });
+    expect(record.tmCompatibility.find((slot) => slot.label === "TM1")).toMatchObject({ enabled: true, moveName: "" });
+    expect(record.tmCompatibility.find((slot) => slot.label === "HM1")).toMatchObject({ enabled: true, moveName: "" });
     expect(getPokemonMachineCompatibilityRoster(project, "tm", 1)).toEqual([
       { speciesId: 1, type1: "Grass", type2: "Poison", enabled: true },
     ]);
@@ -232,6 +234,7 @@ describe("pokemonModel", () => {
     project.texts.banks.moves?.push("Bug Bite");
     project.narcs.moves?.rawFiles.push(packRows(project.formats.moves!, [{ type: 6, category: 1, power: 60, accuracy: 100 }]));
     if (project.narcs.moves) project.narcs.moves.fileCount += 1;
+    seedTutorTable(project, 3);
 
     updatePokemonTutorCompatibility(project, 1, "driftveil_tutor", 0, true);
     updatePokemonTutorCompatibility(project, 1, "lentimas_tutor", 16, true);
@@ -257,10 +260,14 @@ describe("pokemonModel", () => {
 
     expect(enabledMoves("special")).toEqual(["Grass Pledge"]);
     expect(enabledMoves("humilau")).toEqual(["Bind", "Snore", "Knock Off", "Synthesis", "Giga Drain"]);
+    expect(groups.find((group) => group.group === "humilau")?.slots[0]).toMatchObject({ unverified: true });
+    expect(() => updatePokemonTutorCompatibility(project, 1, "humilau_tutor", 0, false)).toThrow(/unverified/);
+    expect(rawPersonal.humilau_tutor).toBe(1039);
   });
 
   it("copies TM/HM and tutor compatibility from another species", () => {
     const project = makeProject();
+    seedTutorTable(project, 1);
     const personal = project.narcs.personal!;
     personal.rawFiles.push(personal.rawFiles[1].slice());
     personal.fileCount = 3;
@@ -489,6 +496,13 @@ function makeProject(options: { white2Upgrade?: boolean; learnsetEntryCount?: nu
     formats,
     trpokInfo: [],
   };
+}
+
+function seedTutorTable(project: ProjectState, driftveilFirstMoveId: number): void {
+  const offset = tutorMoveTableOffset(project.session.baseVersion);
+  const overlay = new Uint8Array(offset + BW2_TUTOR_MOVE_TABLE_LENGTH);
+  writeU32(overlay, offset + 13 * 12, driftveilFirstMoveId);
+  project.overlays[BW2_TUTOR_MOVE_OVERLAY_ID] = overlay;
 }
 
 function makeSamurottProject(): ProjectState {

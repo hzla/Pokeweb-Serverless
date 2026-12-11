@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { readU16, writeU16 } from "../nds/binary";
-import { battleBranchTarget, battleRuntimeResolver } from "../pokeweb/battleRuntimeBindings";
-import { inspectAbilityEffects } from "../pokeweb/abilityEffectsModel";
+import { readU16, readU32, writeU16, writeU32 } from "../nds/binary";
+import { battleBranchTarget, battleRuntimeResolver, BATTLE_RUNTIME_SIGNATURES } from "../pokeweb/battleRuntimeBindings";
+import { buildAbilityRuleModule, inspectAbilityEffects } from "../pokeweb/abilityEffectsModel";
+import { getAbilityRuntimeContext } from "../pokeweb/abilityRuntimeContext";
+import { ABILITY_RULE_PRESETS } from "../pokeweb/abilityRules";
 import { ITEM_NATIVE_FUNCTIONS } from "../pokeweb/itemNativeRuntime";
 import { makeItemEffectsProject } from "./fixtures/itemEffectsProject";
 
@@ -29,5 +31,41 @@ describe("battle runtime bindings", () => {
     expect(inspectAbilityEffects(project)).toMatchObject({ editable: true });
     overlay[offsets.get("BattleEventVar_MulValue")!] ^= 1;
     expect(inspectAbilityEffects(project).editable).toBe(false);
+  });
+
+  it("preserves an expanded dispatcher while excluding a modified native ability template", () => {
+    const { project, base, offsets } = makeItemEffectsProject(0, 0, true, true);
+    const original = project.overlays[167]!;
+    const dispatcher = offsets.get("AbilityEvent_AddItem")!;
+    const stockTable = readU32(original, dispatcher + 100) - base;
+    const expandedTable = (original.length + 3) & ~3;
+    const overlay = new Uint8Array(expandedTable + 255 * 8);
+    overlay.set(original);
+    overlay.set(original.subarray(stockTable, stockTable + 158 * 8), expandedTable);
+    writeU32(overlay, expandedTable + 254 * 8, 255);
+    writeU32(overlay, expandedTable + 254 * 8 + 4, base + offsets.get("HandlerRivalry")! + 1);
+    writeU32(overlay, dispatcher + 100, base + expandedTable);
+    writeU32(overlay, dispatcher + 104, base + expandedTable + 4);
+    writeU16(overlay, dispatcher + 90, 0x2aff);
+    project.overlays[167] = overlay;
+
+    expect(getAbilityRuntimeContext(project).availableNative.has(79)).toBe(true);
+    const call = BATTLE_RUNTIME_SIGNATURES.HandlerRivalry.calls.find(call => call.target === "BattleEventVar_MulValue")!;
+    writeU32(overlay, offsets.get("HandlerRivalry")! + call.offset, 0);
+
+    expect(getAbilityRuntimeContext(project).availableNative.has(79)).toBe(false);
+    expect(inspectAbilityEffects(project).editable).toBe(true);
+    const rivalry = ABILITY_RULE_PRESETS.find(preset => preset.id === 79)!;
+    expect(() => buildAbilityRuleModule(project, new Map([[79, rivalry.rule]]))).toThrow(/Native ability 79 has unrecognized or modified handlers/u);
+    const moldBreaker = ABILITY_RULE_PRESETS.find(preset => preset.id === 104)!;
+    const module = buildAbilityRuleModule(project, new Map([[104, moldBreaker.rule]]));
+    const api = module.symbols.find(symbol => symbol.name === "AbilityRuleApi")!;
+    const fallback = module.relocations.find(entry => entry.target.module === "base" && entry.target.address === api.address + 18 * 4)!;
+    const copy = module.symbols[fallback.sourceSymbolIndex].address;
+    expect(readU16(module.code, copy + 90)).toBe(0x2aff);
+    expect(readU32(module.code, copy + 100)).toBe(base + expandedTable);
+
+    project.overlays[167] = overlay.subarray(0, -1);
+    expect(inspectAbilityEffects(project).message).toMatch(/Unrecognized native ability assignment table/u);
   });
 });

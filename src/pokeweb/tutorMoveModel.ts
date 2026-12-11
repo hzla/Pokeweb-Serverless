@@ -55,6 +55,7 @@ const PLEDGE_SLOTS = ["Grass", "Fire", "Water"] as const;
 export type TutorCompatibilityMove = {
   moveName: string;
   compatibilityIndex: number;
+  unverified?: true;
 };
 
 export type TutorCompatibilityGroupDefinition = {
@@ -98,12 +99,21 @@ export function tutorMoveTableOffset(baseVersion: BaseVersion): number {
 
 export function createTutorMoveStore(overlay36: Uint8Array, baseVersion: BaseVersion): NarcStore {
   const tableOffset = tutorMoveTableOffset(baseVersion);
+  const bytes = overlay36.slice(tableOffset, tableOffset + BW2_TUTOR_MOVE_TABLE_LENGTH);
+  let hasMoves = false;
+  const valid = bytes.length === BW2_TUTOR_MOVE_TABLE_LENGTH && Array.from({ length: BW2_TUTOR_MOVE_ROW_COUNT }, (_, index) => {
+    const offset = index * BW2_TUTOR_MOVE_ROW_SIZE;
+    const move = readU32(bytes, offset);
+    hasMoves ||= move !== 0;
+    return move <= 0xffff && readU32(bytes, offset + 8) <= 31;
+  }).every(Boolean);
+  if (!valid || !hasMoves) throw new Error("Pokeweb could not verify the ROM's tutor move table.");
   return {
     name: "tutor_moves",
     fileId: -1,
     sourcePath: `overlay${BW2_TUTOR_MOVE_OVERLAY_ID}:tutor_moves`,
     fileCount: 1,
-    rawFiles: [overlay36.slice(tableOffset, tableOffset + BW2_TUTOR_MOVE_TABLE_LENGTH)],
+    rawFiles: [bytes],
     records: new Map(),
     dirty: new Set(),
   };
@@ -112,7 +122,7 @@ export function createTutorMoveStore(overlay36: Uint8Array, baseVersion: BaseVer
 export function ensureTutorMoveStore(project: ProjectState): NarcStore {
   if (project.session.baseRom !== "BW2") throw new Error("Move tutor table editing is currently BW2-only.");
   const existing = project.narcs.tutor_moves;
-  if (existing) return existing;
+  if (existing?.rawFiles[0]?.length === BW2_TUTOR_MOVE_TABLE_LENGTH) return existing;
   const overlay = project.overlays[BW2_TUTOR_MOVE_OVERLAY_ID];
   if (!overlay) throw new Error("Tutor move overlay data is not loaded. Reload the ROM with Moves, Tutor Moves, or Grottos selected.");
   const store = createTutorMoveStore(overlay, project.session.baseVersion);
@@ -203,7 +213,14 @@ export function getTutorMoveCompatibilityGroups(project: ProjectState): TutorCom
   return [
     {
       ...SPECIAL_TUTOR_GROUP,
-      moves: SPECIAL_TUTOR_GROUP.moves.map((move, index) => ({ ...move, moveName: pledges?.[index]?.moveName ?? move.moveName })),
+      moves: SPECIAL_TUTOR_GROUP.moves.map((move, index) => {
+        const verified = index < PLEDGE_SLOTS.length ? Boolean(pledges) : Boolean(rows);
+        return {
+          ...move,
+          moveName: pledges?.[index]?.moveName ?? move.moveName,
+          unverified: verified ? undefined : true,
+        };
+      }),
     },
     ...TUTOR_MOVE_GROUPS.map((group) => ({
       key: group.key,
@@ -255,7 +272,7 @@ function tutorCompatibilityMovesFromRows(rows: TutorMoveRow[], group: TutorMoveG
 }
 
 function fallbackTutorCompatibilityMoves(group: TutorMoveGroupKey): TutorCompatibilityMove[] {
-  return FALLBACK_BW2_TUTOR_MOVES[group].map((moveName, compatibilityIndex) => ({ moveName, compatibilityIndex }));
+  return FALLBACK_BW2_TUTOR_MOVES[group].map((moveName, compatibilityIndex) => ({ moveName, compatibilityIndex, unverified: true }));
 }
 
 function tutorMoveRow(project: ProjectState, bytes: Uint8Array, rowIndex: number): TutorMoveRow {
@@ -280,10 +297,7 @@ function tutorMoveRow(project: ProjectState, bytes: Uint8Array, rowIndex: number
 function tutorMoveBytes(store: NarcStore): Uint8Array {
   const current = store.rawFiles[0];
   if (current && current.length >= BW2_TUTOR_MOVE_TABLE_LENGTH) return current;
-  const bytes = new Uint8Array(BW2_TUTOR_MOVE_TABLE_LENGTH);
-  if (current) bytes.set(current.subarray(0, Math.min(current.length, bytes.length)));
-  store.rawFiles[0] = bytes;
-  return bytes;
+  throw new Error("Pokeweb could not verify the ROM's tutor move table.");
 }
 
 function groupForRow(rowIndex: number): TutorMoveGroupDefinition {

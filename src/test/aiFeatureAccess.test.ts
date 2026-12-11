@@ -14,7 +14,7 @@ function memoryStorage() {
 const hosted = "hzla.github.io";
 
 describe("AI feature unlock", () => {
-  it("is always on locally and off on the hosted site by default", () => {
+  it("defaults to on locally and off on the hosted site", () => {
     for (const host of ["localhost", "127.0.0.1", "::1", "[::1]"]) expect(isLocalPokewebHost(host)).toBe(true);
     for (const host of ["", hosted, "localhost.example"]) expect(isLocalPokewebHost(host)).toBe(false);
     expect(hasAiFeaturesUnlock("", memoryStorage())).toBe(false);
@@ -51,5 +51,22 @@ describe("AI feature unlock", () => {
     expect(hasAiFeaturesUnlock("", storage)).toBe(false);
     // Without storage (blocked), the URL still unlocks the page it's on.
     expect(hasAiFeaturesUnlock("?okWithAI=true", undefined)).toBe(true);
+  });
+
+  it("re-gates with ?okWithAI=0 and clears a prior hosted unlock", () => {
+    const storage = memoryStorage();
+    const notify = vi.fn();
+    expect(applyAiFeaturesParam({ search: "?okWithAI=true", storage, hostname: hosted, notify })).toBe("unlocked");
+    expect(hasAiFeaturesUnlock("?okWithAI=0&route=maps", storage)).toBe(false);
+    vi.stubGlobal("location", { hostname: "localhost", search: "?okWithAI=0" });
+    try {
+      expect(canUseAiFeatures()).toBe(false);
+      expect(canOpenMapStudio()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(applyAiFeaturesParam({ search: "?okWithAI=0", storage, hostname: hosted, notify })).toBe("locked");
+    expect(hasAiFeaturesUnlock("", storage)).toBe(false);
+    expect(notify).toHaveBeenCalledOnce();
   });
 });

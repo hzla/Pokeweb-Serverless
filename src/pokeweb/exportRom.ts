@@ -38,7 +38,9 @@ import { getBw2ApFixStatus, planBw2ApFix } from "./bw2ApFixModel";
 import { moveEffectHandlerOverlayId, moveEffectHandlerTableOffset, moveEffectHandlerTableLayout } from "./moveEffectHandlerModel";
 import { moveHandlerOverlay } from "./nativeMoveRegistry";
 import { BW2_TUTOR_MOVE_OVERLAY_ID, tutorMoveTableOffset } from "./tutorMoveModel";
-import { isRomFsTypeChartStore, typeChartOverlayId, typeChartTableOffset } from "./typeChartModel";
+import { grottoOddsTableOffset } from "./martGrottoModel";
+import { isReferenceTypeChartStore, isRomFsTypeChartStore, typeChartOverlayId, typeChartTableOffset } from "./typeChartModel";
+import { overlayRamAddress } from "./nativeRomData";
 import { repairNarcBytes } from "./romRepairModel";
 import { repairPokemonIconPaletteAssignmentPlacement } from "./pokemonSpriteModel";
 import { repairAppendedPokemonFormNames } from "./pokemonFormModel";
@@ -358,7 +360,8 @@ function patchOverlayFiles(project: ProjectState, rom: NintendoDSRom, fileReplac
   patchOverlayBackedStore(project, "grotto_odds", 36, overlayReplacements);
   patchOverlayBackedStore(project, "tutor_moves", BW2_TUTOR_MOVE_OVERLAY_ID, overlayReplacements);
   patchOverlayBackedStore(project, "move_effects_table", moveEffectHandlerOverlayId(project), overlayReplacements);
-  patchOverlayBackedStore(project, "type_chart", typeChartOverlayId(project), overlayReplacements);
+  const chartOverlayId = typeChartOverlayId(project);
+  patchOverlayBackedStore(project, "type_chart", chartOverlayId, overlayReplacements, overlayRamAddress(baseTable, chartOverlayId));
   for (const overlayId of getDirtyStarterOverlayIds(project)) {
     const overlay = project.overlays[overlayId];
     if (overlay) overlayReplacements.set(overlayId, overlay);
@@ -392,11 +395,13 @@ function patchOverlayFiles(project: ProjectState, rom: NintendoDSRom, fileReplac
   return overlayReplacements.size || apFix || packed.files.size ? packed.table : undefined;
 }
 
-function patchOverlayBackedStore(project: ProjectState, name: NarcName, overlayId: number, overlayReplacements: Map<number, Uint8Array>): void {
+function patchOverlayBackedStore(project: ProjectState, name: NarcName, overlayId: number, overlayReplacements: Map<number, Uint8Array>, ramAddress?: number): void {
   const store = project.narcs[name];
   const overlay = project.overlays[overlayId];
-  if (!store || !overlay || store.dirty.size === 0) return;
+  if (!store?.dirty.size) return;
+  if (isReferenceTypeChartStore(store)) throw new Error("A reference type chart cannot be written to the ROM.");
   if (isRomFsTypeChartStore(store)) return;
+  if (!overlay) throw new Error(`Reconnect the source ROM to export edits from overlay ${overlayId}.`);
   const match = /^overlay\d+:(.+)$/u.exec(store.sourcePath);
   if (!match) return;
   if (name === "move_effects_table") {
@@ -405,7 +410,7 @@ function patchOverlayBackedStore(project: ProjectState, name: NarcName, overlayI
     overlayReplacements.set(overlayId, out);
     return;
   }
-  const offset = overlayTableOffset(project, name, overlay);
+  const offset = overlayTableOffset(project, name, overlay, ramAddress);
   if (offset === undefined) return;
   const out = overlay.slice();
   out.set(store.rawFiles[0] ?? new Uint8Array(), offset);
@@ -413,10 +418,10 @@ function patchOverlayBackedStore(project: ProjectState, name: NarcName, overlayI
   overlayReplacements.set(overlayId, out);
 }
 
-function overlayTableOffset(project: ProjectState, name: NarcName, overlay: Uint8Array): number | undefined {
-  if (name === "grotto_odds") return project.session.baseVersion === "B2" ? 0x00055218 : 0x00055218 - 12;
+function overlayTableOffset(project: ProjectState, name: NarcName, overlay: Uint8Array, ramAddress?: number): number | undefined {
+  if (name === "grotto_odds") return grottoOddsTableOffset(project.session.baseVersion);
   if (name === "tutor_moves") return tutorMoveTableOffset(project.session.baseVersion);
   if (name === "move_effects_table") return moveEffectHandlerTableOffset(project);
-  if (name === "type_chart") return typeChartTableOffset(project, overlay);
+  if (name === "type_chart") return typeChartTableOffset(project, overlay, ramAddress);
   return undefined;
 }

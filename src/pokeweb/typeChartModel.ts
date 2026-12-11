@@ -1,6 +1,8 @@
+import { findPairedTablePointer } from "./nativeRomData";
 import { recordFieldChange } from "./actionChangelog";
 import { TYPES } from "./constants";
 import type { NarcStore, ProjectState } from "./projectStore";
+import { STANDARD_GEN5_TYPE_CHART_BYTES, STANDARD_GEN6_TYPE_CHART_BYTES } from "./standardTypeCharts";
 
 export const BW_TYPE_CHART_OVERLAY_ID = 93;
 export const BW2_TYPE_CHART_OVERLAY_ID = 167;
@@ -17,6 +19,7 @@ export const TYPE_CHART_ROMFS_PATH = "type_chart.bin";
 export const BLACK2UPGRADE_TYPE_CHART_ROMFS_PATH = "data/black2upgrade/type_chart.bin";
 export const TYPE_CHART_TYPES = TYPES.slice(0, TYPE_CHART_VANILLA_TYPE_COUNT);
 export const TYPE_EFFECTIVENESS_VALUES = [0, 2, 4, 8] as const;
+const REFERENCE_CHART_PATH = "reference:type_chart";
 
 export type TypeEffectivenessValue = (typeof TYPE_EFFECTIVENESS_VALUES)[number];
 
@@ -31,26 +34,17 @@ export type TypeChartCell = {
 
 export function ensureTypeChartStore(project: ProjectState): void {
   const existing = project.narcs.type_chart;
-  const overlay = project.overlays[typeChartOverlayId(project)];
-  if (existing) {
-    const expectedLength = typeChartTableLength(project);
-    if (isRomFsTypeChartStore(existing)) {
-      if ((existing.rawFiles[0]?.length ?? 0) >= expectedLength) return;
-      throw new Error("Type chart file data is not loaded. Reload the ROM before editing the type chart.");
-    }
-    if ((existing.rawFiles[0]?.length ?? 0) === expectedLength) return;
-    if (!overlay) return;
-    const refreshed = createTypeChartStore(project, overlay);
-    if (existing.sourcePath === refreshed.sourcePath && existing.rawFiles[0]?.length === refreshed.rawFiles[0].length) return;
-    project.narcs.type_chart = refreshed;
-    return;
-  }
-  if (!overlay) throw new Error("Type chart overlay data is not loaded. Load the Moves NARC or reload the ROM with Moves selected.");
-  project.narcs.type_chart = createTypeChartStore(project, overlay);
+  const length = existing?.rawFiles[0]?.length ?? 0;
+  if (length === STANDARD_GEN5_TYPE_CHART_BYTES.length || length >= STANDARD_GEN6_TYPE_CHART_BYTES.length) return;
+  if (existing?.dirty.size) throw new Error("Reconnect the source ROM to read the saved type chart.");
+  project.narcs.type_chart = createTypeChartStore(project, project.overlays[typeChartOverlayId(project)]);
 }
 
 export function createRomFsTypeChartStore(fileId: number, bytes: Uint8Array, sourcePath = TYPE_CHART_ROMFS_PATH): NarcStore {
-  if (!isPlausibleRomFsTypeChart(bytes)) throw new Error(`Could not locate an 18x18 Fairy type chart in ${sourcePath}.`);
+  const length = bytes.length === STANDARD_GEN5_TYPE_CHART_BYTES.length ? bytes.length : STANDARD_GEN6_TYPE_CHART_BYTES.length;
+  if (bytes.length < length || bytes.subarray(0, length).some((byte) => !isEffectivenessByte(byte))) {
+    throw new Error(`Could not locate a type chart in ${sourcePath}.`);
+  }
   return {
     name: "type_chart",
     fileId,
@@ -62,18 +56,40 @@ export function createRomFsTypeChartStore(fileId: number, bytes: Uint8Array, sou
   };
 }
 
-export function createTypeChartStore(project: ProjectState, overlay: Uint8Array): NarcStore {
-  const { offset, typeCount } = overlayTypeChartLayout(project, overlay);
+export function createTypeChartStore(project: ProjectState, overlay?: Uint8Array, ramAddress?: number): NarcStore {
+  const { offset, typeCount, verified } = overlayTypeChartLayout(project, overlay, ramAddress);
   project.session.fairy = typeCount === TYPE_CHART_FAIRY_TYPE_COUNT;
+  const reference = project.session.fairy ? STANDARD_GEN6_TYPE_CHART_BYTES : STANDARD_GEN5_TYPE_CHART_BYTES;
   return {
     name: "type_chart",
     fileId: -1,
-    sourcePath: typeChartSourcePath(project, offset),
+    sourcePath: offset === undefined ? REFERENCE_CHART_PATH : verified
+      ? typeChartSourcePath(project, offset) : `${REFERENCE_CHART_PATH}@0x${offset.toString(16)}`,
     fileCount: 1,
-    rawFiles: [overlay.slice(offset, offset + typeCount * typeCount)],
+    rawFiles: [overlay && offset !== undefined ? overlay.slice(offset, offset + reference.length) : reference.slice()],
     records: new Map(),
     dirty: new Set(),
   };
+}
+
+export function isReferenceTypeChartStore(store: NarcStore | undefined): boolean {
+  return store?.name === "type_chart" && (store.sourcePath === REFERENCE_CHART_PATH || store.sourcePath.startsWith(`${REFERENCE_CHART_PATH}@`));
+}
+
+export function typeChartReadOnlyReason(project: ProjectState): string | undefined {
+  ensureTypeChartStore(project);
+  const store = project.narcs.type_chart;
+  if (isReferenceTypeChartStore(store)) {
+    return store?.sourcePath === REFERENCE_CHART_PATH
+      ? "Read-only standard chart. Pokeweb could not locate the ROM's type chart."
+      : "Read-only chart preview. Pokeweb could not verify that the game uses this table.";
+  }
+  if (isRomFsTypeChartStore(store)) return undefined;
+  const id = typeChartOverlayId(project);
+  const overlay = project.overlays[id];
+  const match = new RegExp(`^overlay${id}:type_chart@0x([0-9a-f]+)$`, "u").exec(store?.sourcePath ?? "");
+  if (overlay && match && isPlausibleTypeChartAt(overlay, Number.parseInt(match[1], 16), typeChartTypeCount(project))) return undefined;
+  return "Read-only chart. Reconnect the source ROM to verify the chart location.";
 }
 
 export function getTypeChart(project: ProjectState): TypeChartCell[] {
@@ -105,7 +121,8 @@ export function getTypeChartValue(project: ProjectState, attackIndex: number, de
 }
 
 export function updateTypeChartValue(project: ProjectState, attackIndex: number, defendIndex: number, value: TypeEffectivenessValue): void {
-  ensureTypeChartStore(project);
+  const readOnlyReason = typeChartReadOnlyReason(project);
+  if (readOnlyReason) throw new Error(readOnlyReason);
   const types = getTypeChartTypes(project);
   if (!TYPE_EFFECTIVENESS_VALUES.includes(value)) throw new Error(`Unsupported type effectiveness value: ${value}`);
   if (!Number.isInteger(attackIndex) || attackIndex < 0 || attackIndex >= types.length) throw new Error(`Attack type index out of range: ${attackIndex}`);
@@ -136,10 +153,9 @@ export function getTypeChartTypes(project: ProjectState): string[] {
 
 export function typeChartTypeCount(project: ProjectState): number {
   const storeLength = project.narcs.type_chart?.rawFiles[0]?.length ?? 0;
-  if (project.session.fairy || storeLength >= TYPE_CHART_FAIRY_TYPE_COUNT ** 2) return TYPE_CHART_FAIRY_TYPE_COUNT;
+  if (storeLength >= TYPE_CHART_FAIRY_TYPE_COUNT ** 2) return TYPE_CHART_FAIRY_TYPE_COUNT;
   if (storeLength === TYPE_CHART_VANILLA_TYPE_COUNT ** 2) return TYPE_CHART_VANILLA_TYPE_COUNT;
-  const overlay = project.overlays[typeChartOverlayId(project)];
-  return overlay?.length ? overlayTypeChartLayout(project, overlay).typeCount : TYPE_CHART_VANILLA_TYPE_COUNT;
+  return overlayTypeChartLayout(project, project.overlays[typeChartOverlayId(project)]).typeCount;
 }
 
 export function typeChartTableLength(project: ProjectState): number {
@@ -151,33 +167,50 @@ export function typeChartOverlayId(project: Pick<ProjectState, "session">): numb
   return project.session.baseRom === "BW" ? BW_TYPE_CHART_OVERLAY_ID : BW2_TYPE_CHART_OVERLAY_ID;
 }
 
-export function typeChartTableOffset(project: ProjectState, overlay?: Uint8Array): number {
-  if (overlay) {
-    const { offset, typeCount } = overlayTypeChartLayout(project, overlay);
-    const store = project.narcs.type_chart;
-    if (store?.dirty.size && store.rawFiles[0]?.length !== typeCount * typeCount) {
-      throw new Error("Saved type chart edits use a different table size.");
-    }
-    return offset;
+export function typeChartTableOffset(project: ProjectState, overlay: Uint8Array, ramAddress?: number): number {
+  const store = project.narcs.type_chart;
+  const { offset, typeCount, verified } = overlayTypeChartLayout(project, overlay, ramAddress);
+  if (!verified || offset === undefined || isReferenceTypeChartStore(store)) {
+    throw new Error("The ROM's type chart location is unverified.");
   }
-  if (typeChartTypeCount(project) <= TYPE_CHART_VANILLA_TYPE_COUNT) {
-    return project.session.baseRom === "BW" ? BW_TYPE_CHART_OFFSET : TYPE_CHART_OFFSET;
+  if (store?.dirty.size && store.rawFiles[0]?.length !== typeCount * typeCount) {
+    throw new Error("Saved type chart edits use a different table size.");
   }
-  return project.session.baseRom === "BW" ? BW_TYPE_CHART_FAIRY_FROST_OFFSET : TYPE_CHART_FAIRY_FROST_OFFSET;
+  if (store?.dirty.size && store.sourcePath.includes("@") && store.sourcePath !== typeChartSourcePath(project, offset)) {
+    throw new Error("Saved type chart edits use a different overlay offset.");
+  }
+  return offset;
 }
 
-function overlayTypeChartLayout(project: ProjectState, overlay: Uint8Array): { offset: number; typeCount: number } {
+function overlayTypeChartLayout(project: ProjectState, overlay?: Uint8Array, ramAddress?: number): { offset?: number; typeCount: number; verified?: true } {
   const { baseRom, fairy } = project.session;
   const vanillaOffset = baseRom === "BW" ? BW_TYPE_CHART_OFFSET : TYPE_CHART_OFFSET;
-  const storeLength = project.narcs.type_chart?.rawFiles[0]?.length ?? 0;
-  const fairyHint = fairy || storeLength >= TYPE_CHART_FAIRY_TYPE_COUNT ** 2 || detectFairyTypeUsage(project);
-  const fairyOffset = fairyHint ? detectFairyTypeChartOffset(overlay, baseRom) : detectKnownFairyTypeChartOffset(overlay, baseRom);
-  if (fairyOffset !== undefined) return { offset: fairyOffset, typeCount: TYPE_CHART_FAIRY_TYPE_COUNT };
-  // Legacy projects can contain Fairy move data alongside the original battle chart.
-  if (fairyHint && !isPlausibleTypeChartAt(overlay, vanillaOffset, TYPE_CHART_VANILLA_TYPE_COUNT)) {
-    throw new Error(`Could not locate an 18x18 Fairy type chart in overlay ${typeChartOverlayId(project)}.`);
+  if (overlay?.length) {
+    const fairyOffset = detectKnownFairyTypeChartOffset(overlay, baseRom);
+    if (fairyOffset !== undefined) return { offset: fairyOffset, typeCount: TYPE_CHART_FAIRY_TYPE_COUNT, verified: true };
+    const pointers = ramAddress === undefined ? [] : [TYPE_CHART_VANILLA_TYPE_COUNT, TYPE_CHART_FAIRY_TYPE_COUNT].flatMap(typeCount => {
+      const pattern = { ...TYPE_CHART_POINTERS,
+        secondPrefix: [0x1b, 0x06, 0x1b, 0x0e, typeCount, 0x2b, 0xf0, 0xd3, 0x10, 0x1c, 0x30, 0xbc, 0x70, 0x47, 0xc0, 0x46] };
+      const result = findPairedTablePointer(overlay, ramAddress, pattern, (offset, literal) =>
+        isPlausibleTypeChartAt(overlay, offset, typeCount) &&
+        (typeCount === TYPE_CHART_VANILLA_TYPE_COUNT ||
+          FAIRY_TYPE_CHART_INDEX.every((byte, index) => overlay[literal - 0x40 + index] === byte)));
+      return result ? [{ ...result, typeCount }] : [];
+    });
+    if (pointers.length === 1 && pointers[0].offset !== undefined) {
+      return { ...pointers[0], verified: true };
+    }
+    if (!pointers.length && isPlausibleTypeChartAt(overlay, vanillaOffset, TYPE_CHART_VANILLA_TYPE_COUNT)) {
+      return { offset: vanillaOffset, typeCount: TYPE_CHART_VANILLA_TYPE_COUNT, verified: true };
+    }
+    // A standard chart at an unknown location does not establish what the game reads.
+    const relocatedFairy = findRelocatedTypeChart(overlay, STANDARD_GEN6_TYPE_CHART_BYTES);
+    if (relocatedFairy !== undefined) return { offset: relocatedFairy, typeCount: TYPE_CHART_FAIRY_TYPE_COUNT };
+    if (!fairy && !detectFairyTypeUsage(project)) {
+      return { offset: findRelocatedTypeChart(overlay, STANDARD_GEN5_TYPE_CHART_BYTES), typeCount: TYPE_CHART_VANILLA_TYPE_COUNT };
+    }
   }
-  return { offset: vanillaOffset, typeCount: TYPE_CHART_VANILLA_TYPE_COUNT };
+  return { typeCount: fairy || detectFairyTypeUsage(project) ? TYPE_CHART_FAIRY_TYPE_COUNT : TYPE_CHART_VANILLA_TYPE_COUNT };
 }
 
 export function detectFairyTypeUsage(project: ProjectState): boolean {
@@ -185,16 +218,13 @@ export function detectFairyTypeUsage(project: ProjectState): boolean {
   if (fairyTypeId < 0) return false;
 
   const personal = project.narcs.personal;
-  if (personal?.rawFiles.some((file) => file.length > 7 && (file[6] === fairyTypeId || file[7] === fairyTypeId))) return true;
+  const personalRecordLength = project.formats.personal?.reduce((total, [size]) => total + size, 0);
+  if (personal?.rawFiles.some((file) => file.length > 7 &&
+    (!personalRecordLength || file.length === personalRecordLength) &&
+    (file[6] === fairyTypeId || file[7] === fairyTypeId))) return true;
 
   const moves = project.narcs.moves;
   return moves?.rawFiles.some((file) => file.length > 0 && file[0] === fairyTypeId) ?? false;
-}
-
-export function detectFairyTypeChartOffset(overlay: Uint8Array, baseRom: ProjectState["session"]["baseRom"] = "BW2"): number | undefined {
-  const knownOffset = detectKnownFairyTypeChartOffset(overlay, baseRom);
-  if (knownOffset !== undefined) return knownOffset;
-  return findPlausibleFairyTypeChartOffset(overlay);
 }
 
 export function isRomFsTypeChartStore(store: NarcStore | undefined): boolean {
@@ -240,58 +270,44 @@ function isPlausibleTypeChartAt(overlay: Uint8Array, offset: number, typeCount: 
   return hasEffective && hasNotEffective && hasNotVeryEffective && hasSuperEffective;
 }
 
-function isPlausibleRomFsTypeChart(bytes: Uint8Array): boolean {
-  const length = TYPE_CHART_FAIRY_TYPE_COUNT * TYPE_CHART_FAIRY_TYPE_COUNT;
-  if (bytes.length < length) return false;
-  for (let i = 0; i < length; i += 1) {
-    if (!isEffectivenessByte(bytes[i] ?? -1)) return false;
-  }
-  return true;
-}
+// The effectiveness reader and the matchup enumerator use the same chart.
+const TYPE_CHART_POINTERS = {
+  prefix: [0x03, 0x20, 0x70, 0x47, 0x04, 0x20, 0x70, 0x47, 0x00, 0x20, 0x70, 0x47],
+  suffix: [0x78, 0xb5, 0x81, 0xb0, 0x0c, 0x1c, 0x00, 0xa9],
+  distance: 0x138,
+};
 
-function findPlausibleFairyTypeChartOffset(overlay: Uint8Array): number | undefined {
-  const length = TYPE_CHART_FAIRY_TYPE_COUNT * TYPE_CHART_FAIRY_TYPE_COUNT;
-  const expectedCounts = new Map<TypeEffectivenessValue, number>([
-    [0, 8],
-    [2, 61],
-    [4, 204],
-    [8, 51],
-  ]);
-  let best: { offset: number; penalty: number } | undefined;
+// movs r2, #18; muls r2, r0, r2; ldr r0, [pc, #0x38]; adds r0, r0, r2; ldrb r0, [r1, r0]
+const FAIRY_TYPE_CHART_INDEX = [0x12, 0x22, 0x42, 0x43, 0x0e, 0x48, 0x80, 0x18, 0x08, 0x5c];
 
-  for (let runStart = -1, offset = 0; offset <= overlay.length; offset += 1) {
-    const inRun = offset < overlay.length && isEffectivenessByte(overlay[offset] ?? -1);
-    if (inRun && runStart < 0) runStart = offset;
-    if (inRun) continue;
-    if (runStart >= 0 && offset - runStart >= length) {
-      for (let candidate = runStart; candidate + length <= offset; candidate += 1) {
-        const penalty = typeChartCountPenalty(overlay, candidate, expectedCounts);
-        if (penalty <= 64 && (!best || penalty < best.penalty)) best = { offset: candidate, penalty };
+function findRelocatedTypeChart(overlay: Uint8Array, reference: Uint8Array): number | undefined {
+  const first = reference.indexOf(0);
+  const last = reference.lastIndexOf(0);
+  const samples = [0, reference.length >> 2, reference.length >> 1, reference.length - 1]
+    .filter((index) => reference[index] === 4);
+  let bestOffset: number | undefined;
+  let bestDifferences = Math.floor(reference.length / 12);
+  for (const anchor of [first, last]) {
+    for (let at = overlay.indexOf(0, anchor); at >= 0; at = overlay.indexOf(0, at + 1)) {
+      const offset = at - anchor;
+      if (offset + reference.length > overlay.length) break;
+      if (anchor === last && overlay[offset + first] === 0) continue;
+      if (samples.every((index) => overlay[offset + index] !== reference[index])) continue;
+      let differences = 0;
+      const chart = overlay.subarray(offset, offset + reference.length);
+      if (!chart.every((byte, index) => isEffectivenessByte(byte) &&
+        (byte === reference[index] || ++differences <= bestDifferences))) continue;
+      if (bestOffset === undefined || differences < bestDifferences) {
+        bestOffset = offset;
+        bestDifferences = differences;
+      } else if (offset !== bestOffset) {
+        // An equally good candidate is too ambiguous even for a ROM-derived preview.
+        bestOffset = -1;
       }
     }
-    runStart = -1;
   }
-
-  return best?.offset;
-}
-
-function typeChartCountPenalty(overlay: Uint8Array, offset: number, expectedCounts: Map<TypeEffectivenessValue, number>): number {
-  const length = TYPE_CHART_FAIRY_TYPE_COUNT * TYPE_CHART_FAIRY_TYPE_COUNT;
-  const counts = new Map<TypeEffectivenessValue, number>([
-    [0, 0],
-    [2, 0],
-    [4, 0],
-    [8, 0],
-  ]);
-  for (let i = 0; i < length; i += 1) {
-    const value = overlay[offset + i] as TypeEffectivenessValue;
-    counts.set(value, (counts.get(value) ?? 0) + 1);
-  }
-  let penalty = 0;
-  for (const value of TYPE_EFFECTIVENESS_VALUES) {
-    penalty += Math.abs((counts.get(value) ?? 0) - (expectedCounts.get(value) ?? 0));
-  }
-  return penalty;
+  if (bestOffset === -1 || bestOffset === undefined) return undefined;
+  return isPlausibleTypeChartAt(overlay, bestOffset, Math.sqrt(reference.length)) ? bestOffset : undefined;
 }
 
 function isEffectivenessByte(value: number): value is TypeEffectivenessValue {

@@ -1,12 +1,16 @@
 import { typeNamesForProject } from "../pokeweb/constants";
 import { getMoveAutofills, titleize } from "../pokeweb/moveItemModel";
-import { getTmEntries, type TmEntry } from "../pokeweb/tmModel";
+import { getTmEntries, isTmTableEditable, type TmEntry } from "../pokeweb/tmModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
 import { attachTmInteractions } from "./tmInteractions";
 import { publicAsset } from "../assetUrl";
 
 export function renderTmEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void): void {
+  if (!isTmTableEditable(project)) {
+    root.innerHTML = '<div class="handler-empty">Pokeweb could not locate the ROM\'s TM/HM table.</div>';
+    return;
+  }
   root.innerHTML = `
     <div class="pokemon-filter move-filter tm-filter">
       <div class="filter-title">Search Text</div>

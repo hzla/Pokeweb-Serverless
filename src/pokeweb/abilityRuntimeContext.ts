@@ -9,7 +9,8 @@ import { equalBytes, readU32 } from "../nds/binary";
 import { NintendoDSRom } from "../nds/rom";
 import { expandedMoveDllDefaults, validateMoveClassOverrides } from "./abilityMoveClasses";
 import type { NativeAbilityProfile } from "./abilityNativeRuntime";
-import { battleBranchTarget, battleRuntimeResolver, BATTLE_RUNTIME_SIGNATURES, type BattleRuntimeSignature } from "./battleRuntimeBindings";
+import { battleRuntimeResolver, BATTLE_RUNTIME_SIGNATURES, optionalBattleBranchTarget, type BattleRuntimeSignature } from "./battleRuntimeBindings";
+import { abilityRegistryDispatcherSignature, readNativeAbilityRegistry } from "./nativeAbilityRegistry";
 import { emptyCustomMoveFlags, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
 import type { ProjectState } from "./projectStore";
 import { parseRpm } from "./rpm";
@@ -71,6 +72,7 @@ export function getAbilityRuntimeContext(project: ProjectState) {
     const profiles = catalog.profiles as NativeAbilityProfile[];
     const signatures: Record<string, BattleRuntimeSignature> = {...(isBw1 ? catalog.functions : BATTLE_RUNTIME_SIGNATURES), ...statusBindings.profiles[isBw1 ? project.session.baseVersion as "B"|"W" : "BW2"], ...environmentBindings.profiles[isBw1 ? project.session.baseVersion as "B"|"W" : "BW2"], ...strikeBindings.profiles[isBw1 ? project.session.baseVersion as "B"|"W" : "BW2"]};
     if (!isBw1) Object.assign(signatures, formConversionBindings);
+    signatures.AbilityEvent_AddItem = abilityRegistryDispatcherSignature(signatures.AbilityEvent_AddItem);
     if (!sources.has(project) && project.originalRomBytes)
         hydrateAbilityEffectsSource(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }));
     const original = sources.get(project);
@@ -88,20 +90,18 @@ export function getAbilityRuntimeContext(project: ProjectState) {
         throw new Error("Reload the ROM with Pokémon selected to load the battle overlay.");
     const resolver = battleRuntimeResolver(overlay, source.base, project.arm9, source.armBase, signatures);
     const dispatcher = resolver.resolve("AbilityEvent_AddItem");
-    const pointers = catalog.tableRefs.map(ref => readU32(dispatcher.code, ref.offset) - ref.column);
-    if (pointers[0] !== pointers[1])
-        throw new Error("Unrecognized native ability assignment table.");
-    const at = pointers[0] - source.base;
-    if (at < 0 || at + catalog.rows.length * 8 > overlay.length || !catalog.rows.every((id, i) => readU32(overlay, at + i * 8) === id))
-        throw new Error("Unrecognized native ability assignment table.");
+    const factories = readNativeAbilityRegistry(overlay, source.base, dispatcher.code, catalog.tableRefs);
     const availableNative = new Set<number>();
     const fromHex = (s: string) => Uint8Array.from(s.match(/../gu) ?? [], v => Number.parseInt(v, 16));
     for (const profile of profiles) {
-        const index = catalog.rows.indexOf(profile.id), factory = (readU32(overlay, at + index * 8 + 4) & ~1) - source.base;
+        const factory = ((factories.get(profile.id) ?? 0) & ~1) - source.base;
         const expected = fromHex(profile.factoryHex), mask = fromHex(profile.factoryMask);
         if (factory < 0 || factory + expected.length > overlay.length || !expected.every((v, i) => (overlay[factory + i] & mask[i]) === (v & mask[i])))
             continue;
-        if (!(profile.factoryCalls??[]).every(call => resolver.matches(call.target, battleBranchTarget(overlay, factory + call.offset, source.base)))) continue;
+        if (!(profile.factoryCalls ?? []).every(call => {
+            const target = optionalBattleBranchTarget(overlay, factory + call.offset, source.base);
+            return target !== undefined && resolver.matches(call.target, target);
+        })) continue;
         const table = readU32(overlay, factory + profile.tableRefOffset) - source.base;
         if (table < 0 || table + profile.events.length * 8 > overlay.length)
             continue;

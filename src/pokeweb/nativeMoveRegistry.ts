@@ -41,19 +41,32 @@ export function moveHandlerOverlay(project: ProjectState, overlay: Uint8Array, l
   return out;
 }
 
-/** Assignment edits are data; only callbacks explicitly reused by recipes need code contracts. */
+/** Per-move editors can collect unavailable IDs. Shared native edits require a fully verified table. */
 export function nativeMoveAssignments(overlay: Uint8Array, base: number, layout: NativeMoveRegistry, moveCount: number,
-  arm9Base: number, arm9Length: number): Map<number, number> {
-  const entries = new Map<number, number>();
+  arm9Base: number, arm9Length: number, unavailableMoves?: Map<number, string>): Map<number, number> {
+  const assignments = new Map<number, number>();
   for (let n = 0; n < layout.count; n++) {
     const at = layout.offset + n * 8, id = readU32(overlay, at), pointer = readU32(overlay, at + 4), address = pointer & ~1;
     if (!id && !pointer) continue;
-    if (!id || id >= moveCount || id > 65535) throw Error(`Invalid native move ID in handler row ${n}.`);
-    if (entries.has(id)) throw Error(`Duplicate native handler assignment for move ${id}.`);
-    if (!pointer) throw Error(`Handler row ${n} has no callback. Clear its move ID to disable it.`);
-    if (pointer && !(address >= base && address + 8 <= base + overlay.length)
-      && !(address >= arm9Base && address + 8 <= arm9Base + arm9Length)) throw Error(`Handler row ${n} points outside loaded battle code.`);
-    entries.set(id, pointer);
+    // These rows cannot describe any editable move. Leave them intact for the
+    // native dispatcher, including out-of-range IDs used by some custom tables.
+    if (!id || id >= moveCount || id > 65535) {
+      if (!unavailableMoves) throw Error(`Invalid native move ID in handler row ${n}.`);
+      continue;
+    }
+    if (unavailableMoves?.has(id)) continue;
+    let issue: string | undefined;
+    if (assignments.has(id)) issue = `Duplicate native handler assignment for move ${id}.`;
+    else if (!pointer) issue = `Handler row ${n} has no callback. Clear its move ID to disable it.`;
+    else if (!(address >= base && address + 8 <= base + overlay.length) &&
+      !(address >= arm9Base && address + 8 <= arm9Base + arm9Length)) issue = `Handler row ${n} points outside loaded battle code.`;
+    if (issue) {
+      if (!unavailableMoves) throw Error(issue);
+      assignments.delete(id);
+      unavailableMoves.set(id, issue);
+    } else {
+      assignments.set(id, pointer);
+    }
   }
-  return entries;
+  return assignments;
 }

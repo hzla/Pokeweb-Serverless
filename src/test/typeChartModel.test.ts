@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { writeU32 } from "../nds/binary";
+import { STANDARD_GEN6_TYPE_CHART_BYTES } from "../pokeweb/standardTypeCharts";
 import type { NarcName } from "../pokeweb/constants";
 import type { ProjectState } from "../pokeweb/projectStore";
 import type { NarcStore } from "../pokeweb/projectStore";
@@ -14,15 +16,79 @@ import {
   TYPE_CHART_ROMFS_PATH,
   TYPE_CHART_TYPES,
   createRomFsTypeChartStore,
+  createTypeChartStore,
   detectFairyTypeUsage,
   getTypeChartTypes,
   getTypeChartValue,
   typeChartOverlayId,
+  typeChartReadOnlyReason,
   typeChartTableOffset,
   updateTypeChartValue,
 } from "../pokeweb/typeChartModel";
 
 describe("typeChartModel", () => {
+  it("uses a read-only Fairy chart when personal typing is the only evidence", () => {
+    const project = makeProject({ fairyTypeSource: "personal" });
+    project.overlays = {};
+    expect(getTypeChartTypes(project)).toContain("Fairy");
+    expect(getTypeChartValue(project, 15, 17)).toBe(0);
+    expect(typeChartReadOnlyReason(project)).toMatch(/standard chart/u);
+    expect(() => updateTypeChartValue(project, 15, 17, 4)).toThrow(/read-only/iu);
+    expect(project.narcs.type_chart?.dirty.size).toBe(0);
+  });
+
+  it("ignores the regional Pokédex lookup when inferring Fairy support", () => {
+    const project = makeProject();
+    project.overlays = {};
+    project.formats.personal = [[4, "unused"], [4, "types"]];
+    const regionalDexTable = new Uint8Array(1370);
+    regionalDexTable[6] = 17;
+    project.narcs.personal = makeStore("personal", [new Uint8Array(8), regionalDexTable]);
+
+    expect(getTypeChartTypes(project)).toHaveLength(17);
+    expect(typeChartReadOnlyReason(project)).toMatch(/standard chart/u);
+  });
+
+  it("previews a relocated custom Fairy chart without assuming its address is writable", () => {
+    const project = makeProject({ fairyTypeSource: "personal" });
+    const offset = 0x800;
+    const overlay = new Uint8Array(0x1000).fill(0xff);
+    overlay.set(STANDARD_GEN6_TYPE_CHART_BYTES, offset);
+    overlay[offset] = 8;
+    project.overlays[167] = overlay;
+
+    expect(getTypeChartValue(project, 0, 0)).toBe(8);
+    expect(typeChartReadOnlyReason(project)).toMatch(/preview/u);
+    expect(() => updateTypeChartValue(project, 0, 0, 4)).toThrow(/read-only/iu);
+  });
+
+  it("follows the verified retail literals even when the old chart is still present", () => {
+    const project = makeProject();
+    const overlay = project.overlays[167]!;
+    const base = 0x02199900;
+    const literal = 0x900;
+    const target = 0x2000;
+    overlay.set(makeTypeChartBytes(TYPE_CHART_TYPES.length), target);
+    overlay[target] = 2;
+    overlay.set([0x03, 0x20, 0x70, 0x47, 0x04, 0x20, 0x70, 0x47, 0x00, 0x20, 0x70, 0x47], literal - 12);
+    writeU32(overlay, literal, base + target);
+    overlay.set([0x78, 0xb5, 0x81, 0xb0, 0x0c, 0x1c, 0x00, 0xa9], literal + 4);
+    overlay.set([0x1b, 0x06, 0x1b, 0x0e, 0x11, 0x2b, 0xf0, 0xd3, 0x10, 0x1c, 0x30, 0xbc, 0x70, 0x47, 0xc0, 0x46], literal + 0x138 - 16);
+    writeU32(overlay, literal + 0x138, base + target);
+
+    project.narcs.type_chart = createTypeChartStore(project, overlay, base);
+    expect(getTypeChartValue(project, 0, 0)).toBe(2);
+    expect(typeChartReadOnlyReason(project)).toBeUndefined();
+    updateTypeChartValue(project, 0, 0, 8);
+    expect(typeChartTableOffset(project, overlay, base)).toBe(target);
+    expect(overlay[TYPE_CHART_OFFSET]).toBe(4);
+
+    writeU32(overlay, literal + 0x138, base + TYPE_CHART_OFFSET);
+    project.narcs.type_chart = createTypeChartStore(project, overlay, base);
+    expect(typeChartReadOnlyReason(project)).toMatch(/read-only/iu);
+    expect(() => typeChartTableOffset(project, overlay, base)).toThrow(/unverified/u);
+  });
+
   it("reads and updates the overlay-backed vanilla BW1 type chart", () => {
     const project = makeProject({ baseRom: "BW" });
     const overlay = project.overlays[BW_TYPE_CHART_OVERLAY_ID]!;

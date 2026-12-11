@@ -101,6 +101,7 @@ export type TutorCompatibilitySlot = {
   moveName: string;
   moveType: string;
   enabled: boolean;
+  unverified?: true;
 };
 
 export type TutorCompatibilityGroup = {
@@ -421,6 +422,7 @@ export function getPokemonTutorCompatibility(project: ProjectState, speciesId: n
         moveName: move.moveName,
         moveType: getMovePreview(project, moveId).type,
         enabled: bitEnabled(record.raw as RawRecord, group.field, move.compatibilityIndex),
+        unverified: move.unverified,
       };
     }),
   }));
@@ -429,7 +431,9 @@ export function getPokemonTutorCompatibility(project: ProjectState, speciesId: n
 export function updatePokemonTutorCompatibility(project: ProjectState, speciesId: number, field: string, index: number, enabled: boolean): void {
   const group = getTutorMoveCompatibilityGroups(project).find((candidate) => candidate.field === field);
   if (!group) throw new Error(`Unsupported tutor group: ${field}`);
-  if (!Number.isInteger(index) || !group.moves.some((move) => move.compatibilityIndex === index)) throw new Error(`Tutor index out of range: ${index}`);
+  const move = group.moves.find((entry) => entry.compatibilityIndex === index);
+  if (!move) throw new Error(`Tutor index out of range: ${index}`);
+  if (move.unverified) throw new Error("The move assigned to this tutor slot is unverified.");
   const record = decodeRecord(project, "personal", speciesId);
   if (!record.raw || !record.readable) throw new Error(`Unable to update Pokemon ${speciesId}`);
   const mask = 2 ** index;

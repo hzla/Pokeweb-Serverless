@@ -66,7 +66,11 @@ export function installMoveRecipeButtons(root: HTMLElement, project: ProjectStat
 }
 export function installMoveRecipeEditor(project: ProjectState, root: HTMLElement, id: number, onDirty?: () => void): void {
   const state = inspectMoveEffects(project);
-  if (!state.editable) { root.innerHTML = `<p role="status">${escapeHtml(state.message)}</p>`; return; }
+  const issue = state.unavailableMoves?.get(id);
+  if (!state.editable || issue && !state.rules.has(id)) {
+    root.innerHTML = `<p role="status">${escapeHtml(issue ?? state.message)}</p>`;
+    return;
+  }
   let applied = state.rules.has(id), draft = structuredClone(state.rules.get(id) ?? EMPTY_MOVE_RULE), feedback = "";
   let draftDirty=!applied, referenceQuery="";
   const category=decodeRecord(project,"moves",id).raw!.category;

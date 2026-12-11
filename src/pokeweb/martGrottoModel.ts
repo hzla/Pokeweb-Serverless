@@ -2,11 +2,12 @@ import grottoLocationsText from "../assets/data/grotto_locations.txt?raw";
 import martLocationsText from "../assets/data/mart_locations.txt?raw";
 import { writeU8 } from "../nds/binary";
 import { recordFieldChange } from "./actionChangelog";
+import type { BaseVersion } from "./constants";
 import {
   bw1MartCapacity, bw1MartCount, bw1MartLabel, isBw1BpMart, readBw1Marts, setBw1BpItems, setBw1MartItems, type Bw1MartData,
 } from "./bw1MartModel";
 import { findPokemonSpeciesId, pokemonSpeciesLabel, pokemonSpeciesNameOptions } from "./pokemonLabels";
-import { decodeRecord, markDirty, type ProjectState, type RawRecord, type ReadableRecord } from "./projectStore";
+import { decodeRecord, markDirty, type NarcStore, type ProjectState, type RawRecord, type ReadableRecord } from "./projectStore";
 import { pokemonSpriteSlug } from "./spriteSlug";
 
 export type MartRecord = {
@@ -97,13 +98,32 @@ export function getGrottoRecord(project: ProjectState, grottoId: number): Grotto
 export function getGrottoOdds(project: ProjectState): GrottoOddsState {
   if (project.grottoOdds) return project.grottoOdds;
   const bytes = project.narcs.grotto_odds?.rawFiles[0];
-  if (!bytes) throw new Error("Grotto odds table is not loaded");
+  if (bytes?.length !== GROTTO_ODDS_FIELDS.length) throw new Error("Grotto odds table is not loaded");
   const raw: RawRecord = {};
   GROTTO_ODDS_FIELDS.forEach((field, index) => {
     raw[field] = bytes[index] ?? 0;
   });
   project.grottoOdds = { raw, readable: { ...raw }, dirty: false };
   return project.grottoOdds;
+}
+
+export function grottoOddsTableOffset(baseVersion: BaseVersion): number {
+  return baseVersion === "B2" ? 0x00055218 : 0x0005520c;
+}
+
+export function createGrottoOddsStore(overlay36: Uint8Array | undefined, baseVersion: BaseVersion): NarcStore | undefined {
+  const offset = grottoOddsTableOffset(baseVersion);
+  const bytes = overlay36?.slice(offset, offset + GROTTO_ODDS_FIELDS.length);
+  if (bytes?.length !== GROTTO_ODDS_FIELDS.length || bytes.some((rate) => rate > 100) || !bytes.some(Boolean)) return undefined;
+  return {
+    name: "grotto_odds",
+    fileId: -1,
+    sourcePath: "overlay36:grotto_odds",
+    fileCount: 1,
+    rawFiles: [bytes],
+    records: new Map(),
+    dirty: new Set(),
+  };
 }
 
 export function getMartAutofills(project: ProjectState): Record<string, string[]> {

@@ -8,7 +8,7 @@ import { moveEffectHandlerOverlayId } from "./moveEffectHandlerModel";
 import type { ProjectState } from "./projectStore";
 import { FIVE_BOX_PC_OVERLAY, fiveBoxPmcEnabled } from "./pmcFiveBoxRuntime";
 import { BW2_TUTOR_MOVE_OVERLAY_ID } from "./tutorMoveModel";
-import { isRomFsTypeChartStore, typeChartOverlayId } from "./typeChartModel";
+import { isReferenceTypeChartStore, isRomFsTypeChartStore, typeChartOverlayId } from "./typeChartModel";
 
 /**
  * Decompressed ARM9 overlay editing for the File System page.
@@ -99,7 +99,10 @@ export function overlayTableOwners(project: ProjectState, overlayId: number): st
     ["type_chart", typeChartOverlayId(project), "Type Chart"],
   ];
   return owners
-    .filter(([name, id]) => id === overlayId && project.narcs[name] && !(name === "type_chart" && isRomFsTypeChartStore(project.narcs[name])))
+    .filter(([name, id]) => {
+      const store = project.narcs[name];
+      return id === overlayId && store && !isRomFsTypeChartStore(store) && !isReferenceTypeChartStore(store);
+    })
     .map(([, , label]) => label);
 }
 

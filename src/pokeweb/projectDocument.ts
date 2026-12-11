@@ -10,6 +10,7 @@ import type {
 import type { TmState } from "./tmModel";
 import type { ActionChangelogState } from "./actionChangelog";
 import { materializeProjectEdits } from "./projectMaterialize";
+import { isReferenceTypeChartStore } from "./typeChartModel";
 import { W2ANIM_PATH } from "./w2animCodec";
 
 export const PROJECT_DOCUMENT_FORMAT = "pokeweb.project";
@@ -112,7 +113,7 @@ export function createProjectDocument(project: ProjectSession, hasMatchingSource
       name: store.name, fileId: store.fileId, sourcePath: store.sourcePath,
       container: store.container, fileCount: store.fileCount, filenames: store.filenames,
       dirty: store.dirty, structureDirty: store.structureDirty,
-      rawFiles: hasMatchingSource
+      rawFiles: hasMatchingSource && !isReferenceTypeChartStore(store)
         ? store.rawFiles.map((bytes, id) => store.dirty.has(id) ? bytes : MISSING_SOURCE_BYTES)
         : store.rawFiles,
     };

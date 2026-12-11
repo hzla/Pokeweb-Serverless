@@ -1,4 +1,5 @@
 import { readU16, writeU16 } from "../nds/binary";
+import { findPairedTablePointer } from "./nativeRomData";
 import { itemSpriteTableFromPointers } from "./itemSpriteTable";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { isGen4Project, type BaseVersion } from "./constants";
@@ -44,6 +45,12 @@ const DPPt_HM_ANCHOR_MOVE_IDS = [15, 19, 57, 70, 432, 249, 127, 431] as const;
 const HGSS_HM_ANCHOR_MOVE_IDS = [15, 19, 57, 70, 250, 249, 127, 431] as const;
 const GEN5_HM_ANCHOR_MOVE_IDS = [15, 19, 57, 70, 127, 291] as const;
 const TM_TABLE_NEARBY_SEARCH_RADIUS = 0x400;
+const GEN5_TM_TABLE_POINTERS = {
+  prefix: [0x02, 0x48, 0x61, 0x00, 0x40, 0x5a, 0x10, 0xbd, 0x6a, 0x02, 0x00, 0x00],
+  suffix: [0x08, 0x4a, 0x00, 0x23, 0x59, 0x00, 0x51, 0x18],
+  secondPrefix: [0x59, 0x1c, 0x09, 0x06, 0x0b, 0x0e, 0x06, 0x2b, 0xf2, 0xd3, 0x00, 0x20, 0x70, 0x47, 0xc0, 0x46],
+  distance: 0x28,
+};
 
 const ITEM_GRAPHICS_ENTRY_SIZE = 4;
 const ITEM_GRAPHICS_ANCHOR: Array<readonly [number, number]> = [
@@ -109,8 +116,9 @@ export function tmFieldsForProject(project: ProjectState): readonly string[] {
   return isGen4Project(project) ? GEN4_TM_FIELDS : TM_FIELDS;
 }
 
-export function parseTms(project: ProjectState): TmState {
-  const offset = locateTmTableOffset(project);
+export function parseTms(project: ProjectState, ramAddress = 0x02004000): TmState {
+  const offset = locateTmTableOffset(project, ramAddress);
+  if (offset === undefined) return { offset: -1, byteLength: 0, raw: {}, readable: {}, dirty: false };
   const raw: RawRecord = {};
   const readable: ReadableRecord = {};
   const fields = tmFieldsForProject(project);
@@ -127,17 +135,26 @@ export function parseTms(project: ProjectState): TmState {
   };
 }
 
-function locateTmTableOffset(project: ProjectState): number {
+function locateTmTableOffset(project: ProjectState, ramAddress: number): number | undefined {
   const fallbackOffset = TM_OFFSETS[project.session.baseVersion];
   const maxMoveId = Math.max(project.texts.banks.moves?.length ?? 0, project.narcs.moves?.fileCount ?? 0) - 1;
   const counts = machineCountsForProject(project);
   const anchors = hmAnchorMoveIds(project);
+  if (!isGen4Project(project)) {
+    const pointed = findPairedTablePointer(project.arm9, ramAddress, GEN5_TM_TABLE_POINTERS,
+      (offset) => offset >= 0 && offset % 2 === 0 && offset + counts.total * 2 <= project.arm9.length &&
+        tmTableValuesArePlausible(project.arm9, offset, counts.total, maxMoveId, anchors));
+    if (pointed) return pointed.offset;
+  }
+  if (fallbackOffset !== undefined) {
+    const hmOffset = fallbackOffset + counts.hmStart * 2;
+    if (fallbackOffset + counts.total * 2 <= project.arm9.length &&
+        countHmAnchorMatches(project.arm9, hmOffset, anchors) >= anchors.length - 2 &&
+        tmTableValuesArePlausible(project.arm9, fallbackOffset, counts.total, maxMoveId, anchors)) return fallbackOffset;
+  }
   const nearbyOffset = fallbackOffset === undefined ? undefined : locateTmTableOffsetFromHmAnchor(project.arm9, counts, anchors, fallbackOffset, TM_TABLE_NEARBY_SEARCH_RADIUS, maxMoveId);
   if (nearbyOffset !== undefined) return nearbyOffset;
-  const globalOffset = locateTmTableOffsetFromHmAnchor(project.arm9, counts, anchors, undefined, undefined, maxMoveId);
-  if (globalOffset !== undefined) return globalOffset;
-  if (fallbackOffset !== undefined) return fallbackOffset;
-  throw new Error(`Unable to locate TM table for ${project.session.baseVersion}.`);
+  return locateTmTableOffsetFromHmAnchor(project.arm9, counts, anchors, undefined, undefined, maxMoveId);
 }
 
 function locateTmTableOffsetFromHmAnchor(
@@ -155,9 +172,10 @@ function locateTmTableOffsetFromHmAnchor(
   const end = expectedHmOffset === undefined || radius === undefined
     ? arm9.length - hmAnchorLength
     : Math.min(arm9.length - hmAnchorLength, expectedHmOffset + radius);
-  const candidates: Array<{ offset: number; matches: number; distance: number }> = [];
+  let candidate: number | undefined;
 
   for (let hmOffset = start + (start % 2); hmOffset <= end; hmOffset += 2) {
+    if (readU16(arm9, hmOffset) !== hmAnchorMoveIds[0]) continue;
     const tableOffset = hmOffset - counts.hmStart * 2;
     if (tableOffset < 0 || tableOffset + tableLength > arm9.length) continue;
 
@@ -165,15 +183,11 @@ function locateTmTableOffsetFromHmAnchor(
     if (matches < hmAnchorMoveIds.length) continue;
     if (!tmTableValuesArePlausible(arm9, tableOffset, counts.total, maxMoveId, hmAnchorMoveIds)) continue;
 
-    candidates.push({
-      offset: tableOffset,
-      matches,
-      distance: expectedOffset === undefined ? tableOffset : Math.abs(tableOffset - expectedOffset),
-    });
+    if (candidate !== undefined) return undefined;
+    candidate = tableOffset;
   }
 
-  candidates.sort((a, b) => b.matches - a.matches || a.distance - b.distance || a.offset - b.offset);
-  return candidates[0]?.offset;
+  return candidate;
 }
 
 function countHmAnchorMatches(arm9: Uint8Array, hmOffset: number, hmAnchorMoveIds: readonly number[]): number {
@@ -205,6 +219,11 @@ export function ensureTms(project: ProjectState): TmState {
   return project.tms;
 }
 
+export function isTmTableEditable(project: ProjectState): boolean {
+  const { offset, byteLength } = ensureTms(project);
+  return offset >= 0 && byteLength > 0 && offset + byteLength <= project.arm9.length;
+}
+
 export function getTmEntries(project: ProjectState): TmEntry[] {
   const state = ensureTms(project);
   const counts = machineCountsForProject(project);
@@ -226,6 +245,7 @@ export function getTmNames(project: ProjectState): { tmNames: string[]; hmNames:
 export function updateTmMove(project: ProjectState, field: string, inputValue: string): FieldUpdateResult {
   const fields = tmFieldsForProject(project);
   if (!fields.includes(field)) throw new Error(`Unsupported TM field: ${field}`);
+  if (!isTmTableEditable(project)) throw new Error("The ROM's TM/HM table location is unverified.");
   const state = ensureTms(project);
   const before = state.readable[field];
   const rawValue = findMoveId(project, inputValue.trim());
@@ -244,20 +264,20 @@ export function updateTmMove(project: ProjectState, field: string, inputValue: s
 }
 
 export function syncAllTmIcons(project: ProjectState): number {
-  ensureTms(project);
+  if (!isTmTableEditable(project)) throw new Error("The ROM's TM/HM table location is unverified.");
   return tmFieldsForProject(project).reduce((count, field) => count + (syncTmIcon(project, field) ? 1 : 0), 0);
 }
 
-export function syncTmIcon(project: ProjectState, field: string): boolean {
+function syncTmIcon(project: ProjectState, field: string): boolean {
   if (isGen4Project(project)) return false;
   if (!tmFieldsForProject(project).includes(field)) throw new Error(`Unsupported TM field: ${field}`);
   const state = ensureTms(project);
   const itemId = tmFieldItemId(field);
-  if (itemId === undefined) return false;
+  const moveId = state.raw[field];
+  if (itemId === undefined || !project.narcs.moves?.rawFiles[moveId]?.length) return false;
   const tableOffset = itemSpriteTableFromPointers(project.arm9, project.session.baseVersion) ?? locateItemGraphicsTable(project.arm9);
   if (tableOffset === undefined) throw new Error("Unable to locate the item icon graphics table in ARM9");
 
-  const moveId = Number(state.raw[field] ?? 0);
   const move = getMoveRecord(project, moveId);
   const type = titleize(String(move.readable.type ?? ""));
   const paletteId = TM_TYPE_PALETTES[type];

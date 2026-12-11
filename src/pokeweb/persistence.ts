@@ -17,11 +17,14 @@ import { openProjectSession, refreshProjectSessionIndexes } from "./projectSessi
 import { cacheBw2ScriptRuntimeContext } from "./bw2ScriptOverlayContext";
 import { readAscii } from "../nds/binary";
 import { assertRomImportAllowed } from "./romImportGuard";
+import { hydrateReadableOverlays, overlayRamAddress, readOptionalNativeData } from "./nativeRomData";
+import { parseTms } from "./tmModel";
 import { decompressCode } from "../nds/codeCompression";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
-import { ensureMoveEffectHandlerStore, moveEffectHandlerOverlayId, moveEffectHandlerTableOffset, moveEffectHandlerTableLayout } from "./moveEffectHandlerModel";
-import { BW2_TUTOR_MOVE_OVERLAY_ID, BW2_TUTOR_MOVE_TABLE_LENGTH, tutorMoveTableOffset } from "./tutorMoveModel";
+import { ensureMoveEffectHandlerStore, moveEffectHandlerOverlayId } from "./moveEffectHandlerModel";
+import { BW2_TUTOR_MOVE_OVERLAY_ID, createTutorMoveStore } from "./tutorMoveModel";
+import { createGrottoOddsStore } from "./martGrottoModel";
 import { PLEDGE_TUTOR_PICKER_OVERLAY_ID } from "./pledgeTutorPatch";
 import { hydrateMastersheetFromRom } from "./mastersheetRomFile";
 import { hydratePwanAnimationsFromRom } from "./pwanAnimationModel";
@@ -31,7 +34,7 @@ import { hydrateKoMoveLearnsetFromRom } from "./koMoveLearnsetModel";
 import { hydrateTrainerLocationTables } from "./trainerLocationModel";
 import { hydrateCascadePersonalSources } from "./cascadeWhitePersonalModel";
 import { hydrateBattleLogInstallMetadata } from "./battleLogModel";
-import { isRomFsTypeChartStore, typeChartOverlayId, typeChartTableLength, typeChartTableOffset } from "./typeChartModel";
+import { createTypeChartStore, isRomFsTypeChartStore, typeChartOverlayId } from "./typeChartModel";
 
 import { ACTIVE_PROJECT_KEY, ACTIVE_ROM_KEY, ACTIVE_ROM_METADATA_KEY, openDb, PROJECT_STORE_NAME, requestToPromise, ROM_STORE_NAME, transactionToPromise } from "./romDatabase";
 import { deleteRomChunks, readStoredRom, writeStoredRom, type ActiveRomMetadata } from "./romStorage";
@@ -291,28 +294,26 @@ async function hydratePersistedProject(project: ProjectState, availableSource?: 
   // Recovery context belongs to an unavailable source. Rebuild it from the
   // verified source now, including for legacy saves that serialized caches.
   delete project.bw2ScriptRuntimeContext;
-  const w2anim = hydrateW2AnimFromRom(project, rom);
-  hydrateCascadePersonalSources(project, rom);
-  hydrateKoMoveLearnsetFromRom(project, rom);
-  hydrateTrainerLocationTables(project, rom);
-  hydrateTrainerFieldConditionsSources(project, rom);
-  hydrateTrainerCustomizationSources(project, rom);
-  hydrateTrainerRosters(project, rom);
-  hydrateTrainerLevelCapsSources(project, rom);
-  hydrateItemEffectsSource(project, rom);
-  hydrateItemExpansionFromRom(project, rom);
-  hydrateAbilityEffectsSource(project, rom);
-  if (hasInstalledAbilityRuntime(project)) await prepareAbilityRuntimeTemplates();
-  hydrateMoveEffectsSource(project, rom);
-  hydrateMastersheetFromRom(project, rom);
-  if (project.arm9.length === 0) project.arm9 = decompressCode(rom.arm9);
-  hydrateNaturePalettes(project, rom);
-  hydrateNaturePaletteRuntime(project, rom);
-  hydrateBattleLogInstallMetadata(project, rom);
+  if (project.arm9.length === 0) {
+    project.arm9 = readOptionalNativeData(() => decompressCode(rom.arm9)) ?? project.arm9;
+  }
+  const w2anim = readOptionalNativeData(() => hydrateW2AnimFromRom(project, rom));
+  for (const hydrate of [
+    hydrateCascadePersonalSources, hydrateKoMoveLearnsetFromRom, hydrateTrainerLocationTables,
+    hydrateTrainerFieldConditionsSources, hydrateTrainerCustomizationSources, hydrateTrainerRosters,
+    hydrateTrainerLevelCapsSources, hydrateItemEffectsSource, hydrateItemExpansionFromRom, hydrateAbilityEffectsSource,
+    hydrateMoveEffectsSource, hydrateMastersheetFromRom, hydrateNaturePalettes, hydrateNaturePaletteRuntime,
+    hydrateBattleLogInstallMetadata,
+  ]) {
+    readOptionalNativeData(() => hydrate(project, rom));
+  }
+  if (hasInstalledAbilityRuntime(project)) await prepareAbilityRuntimeTemplates().catch(() => undefined);
   if (!w2anim && !project.pwanAnimations?.dirty && !project.trainerPwanAnimations?.dirty &&
       (((project.pwanAnimations?.overrides.length ?? 0) === 0 || !project.pwanAnimations?.detectedArchive) ||
        ((project.trainerPwanAnimations?.overrides.length ?? 0) === 0 || !project.trainerPwanAnimations?.detectedArchive))) {
-    if (!hydrateAnimStreamsFromRom(project, rom)) hydratePwanAnimationsFromRom(project, rom);
+    if (!readOptionalNativeData(() => hydrateAnimStreamsFromRom(project, rom))) {
+      readOptionalNativeData(() => hydratePwanAnimationsFromRom(project, rom));
+    }
   }
 
   for (const store of Object.values(project.narcs)) {
@@ -336,37 +337,49 @@ async function hydratePersistedProject(project: ProjectState, availableSource?: 
   }
   hydrateAddedTrainerSource(project, rom);
 
+  if (!project.tms?.dirty) project.tms = parseTms(project, rom.arm9RamAddress);
+
   const overlayIds: number[] = [];
   if (project.session.baseRom === "BW2" && (project.narcs.items || project.narcs.personal)) overlayIds.push(167);
   const moveEffectOverlayId = moveEffectHandlerOverlayId(project);
   const chartOverlayId = typeChartOverlayId(project);
   if (project.narcs.grotto_odds || project.overlays[36]?.length === 0) overlayIds.push(36);
-  if (project.session.baseRom === "BW2" && (project.narcs.tutor_moves || project.narcs.grotto_odds || project.overlays[BW2_TUTOR_MOVE_OVERLAY_ID])) {
+  if (project.session.baseRom === "BW2" && (project.narcs.personal || project.narcs.tutor_moves || project.narcs.grotto_odds || project.overlays[BW2_TUTOR_MOVE_OVERLAY_ID])) {
     overlayIds.push(BW2_TUTOR_MOVE_OVERLAY_ID, PLEDGE_TUTOR_PICKER_OVERLAY_ID);
   }
   if (project.narcs.move_effects_table || project.overlays[moveEffectOverlayId]?.length === 0) overlayIds.push(moveEffectOverlayId);
-  if ((project.narcs.type_chart && !isRomFsTypeChartStore(project.narcs.type_chart)) || project.overlays[chartOverlayId]?.length === 0) overlayIds.push(chartOverlayId);
+  const chart = project.narcs.type_chart;
+  if ((chart && !isRomFsTypeChartStore(chart)) ||
+      project.overlays[chartOverlayId]?.length === 0) overlayIds.push(chartOverlayId);
   for (const overlayId of project.patches?.dirtyOverlayIds ?? []) {
     if (!project.overlays[overlayId] || project.overlays[overlayId]?.length === 0) overlayIds.push(overlayId);
   }
   hydrateMissingOverlays(project, rom, overlayIds);
 
-  hydrateOverlayBackedStore(project, "grotto_odds", 36);
-  hydrateOverlayBackedStore(project, "tutor_moves", BW2_TUTOR_MOVE_OVERLAY_ID);
-  hydrateOverlayBackedStore(project, "move_effects_table", moveEffectOverlayId);
+  if (project.narcs.grotto_odds && !project.narcs.grotto_odds.dirty.size) {
+    const store = createGrottoOddsStore(project.overlays[36], project.session.baseVersion);
+    if (store) project.narcs.grotto_odds = store;
+    else delete project.narcs.grotto_odds;
+  }
+  if (project.narcs.tutor_moves && !project.narcs.tutor_moves.dirty.size) {
+    const overlay = project.overlays[BW2_TUTOR_MOVE_OVERLAY_ID];
+    const store = overlay && readOptionalNativeData(() => createTutorMoveStore(overlay, project.session.baseVersion));
+    if (store) project.narcs.tutor_moves = store;
+    else delete project.narcs.tutor_moves;
+  }
   if (project.narcs.move_effects_table) {
     try { ensureMoveEffectHandlerStore(project); }
     catch { /* Preserve saved edits; the editors report incompatible legacy table locations. */ }
   }
-  hydrateOverlayBackedStore(project, "type_chart", chartOverlayId);
+  if (chart && !chart.dirty.size && !isRomFsTypeChartStore(chart)) {
+    const ramAddress = overlayRamAddress(project.patches?.arm9OverlayTable ?? rom.arm9OverlayTable, chartOverlayId);
+    project.narcs.type_chart = createTypeChartStore(project, project.overlays[chartOverlayId], ramAddress);
+  }
   if (project.narcs.scripts) cacheBw2ScriptRuntimeContext(project, rom);
 }
 
 export function hydrateMissingOverlays(project: ProjectState, rom: NintendoDSRom, overlayIds: number[]): void {
-  // Overlay-backed tables can request overlays that already contain saved patches.
-  const missingIds = [...new Set(overlayIds)].filter((id) => !project.overlays[id]?.length);
-  if (missingIds.length === 0) return;
-  for (const [id, overlay] of rom.loadArm9Overlays(missingIds)) project.overlays[id] = overlay.data;
+  hydrateReadableOverlays(project, rom, overlayIds);
 }
 
 export function hydrateNarcRawFiles(
@@ -396,21 +409,4 @@ function activeRomMetadataFromProject(project: ProjectState): ActiveRomMetadata 
     sourceSize: project.romInfo.size,
     sourceSha256: project.romInfo.sourceSha256,
   };
-}
-
-function hydrateOverlayBackedStore(project: ProjectState, name: "grotto_odds" | "tutor_moves" | "move_effects_table" | "type_chart", overlayId: number): void {
-  const store = project.narcs[name];
-  const overlay = project.overlays[overlayId];
-  if (isRomFsTypeChartStore(store)) return;
-  if (!store || !overlay || (store.rawFiles[0]?.length ?? 0) > 0) return;
-  const offset = overlayTableOffset(project, name, overlay);
-  const length = name === "grotto_odds" ? 200 : name === "tutor_moves" ? BW2_TUTOR_MOVE_TABLE_LENGTH : name === "type_chart" ? typeChartTableLength(project) : moveEffectHandlerTableLayout(project).byteLength;
-  store.rawFiles = [overlay.slice(offset, offset + length)];
-}
-
-function overlayTableOffset(project: ProjectState, name: "grotto_odds" | "tutor_moves" | "move_effects_table" | "type_chart", overlay: Uint8Array): number {
-  if (name === "grotto_odds") return project.session.baseVersion === "B2" ? 0x00055218 : 0x00055218 - 12;
-  if (name === "tutor_moves") return tutorMoveTableOffset(project.session.baseVersion);
-  if (name === "type_chart") return typeChartTableOffset(project, overlay);
-  return moveEffectHandlerTableOffset(project);
 }

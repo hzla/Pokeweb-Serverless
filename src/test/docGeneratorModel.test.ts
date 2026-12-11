@@ -1492,6 +1492,7 @@ function setProjectMoves(project: ProjectState, rows: Array<Record<string, numbe
 function makeTypeChartOverlay(typeCount: number): Uint8Array {
   const out = new Uint8Array(TYPE_CHART_OFFSET + typeCount * typeCount + 16);
   out.fill(4, TYPE_CHART_OFFSET, TYPE_CHART_OFFSET + typeCount * typeCount);
+  out.set([0, 2, 8], TYPE_CHART_OFFSET + typeCount);
   return out;
 }
 

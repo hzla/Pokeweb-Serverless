@@ -858,9 +858,10 @@ function renderTutorCompatibility(slot: TutorCompatibilitySlot): string {
       data-tutor-field="${slot.field}"
       data-index="${slot.index}"
       type="button"
+      ${slot.unverified ? "disabled" : ""}
       aria-pressed="${slot.enabled}"
       aria-label="${escapeHtml(`${slot.label} ${slot.moveName}, ${moveType} type. ${stateLabel}`)}"
-      title="${escapeHtml(`${moveType} type · ${stateLabel}`)}"
+      title="${escapeHtml(slot.unverified ? "Read-only. This tutor assignment is unverified." : `${moveType} type · ${stateLabel}`)}"
     >
       <span class="tm-compatibility-option__machine">${escapeHtml(slot.label)}</span>
       <span class="tm-compatibility-option__move">${escapeHtml(slot.moveName)}</span>

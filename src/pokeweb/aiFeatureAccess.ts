@@ -2,7 +2,7 @@
  * Experimental features (Map Studio, Mega Evolution, Regional Forms, Species Expansion, UI screens, BW2 scripts,
  * cutscenes, field tours and the Balance Report) are developed with AI assistance. They are available locally and on
  * the hosted site once a visitor opens it with `?okWithAI=true`: the unlock is kept in the browser's storage until its
- * site data is cleared (`?okWithAI=false` locks them again).
+ * site data is cleared (`?okWithAI=0` or `?okWithAI=false` locks them again).
  *
  * Features that need the local development server (opening a ROM by its file path, W2U sync) stay local-only: see
  * localRomBridge.ts.
@@ -37,6 +37,7 @@ export function isLocalPokewebHost(hostname = currentHostname()): boolean {
 
 function paramValue(search: string): "true" | "false" | undefined {
   const value = new URLSearchParams(search).get(AI_FEATURES_PARAM)?.toLowerCase();
+  if (value === "0") return "false";
   return value === "true" || value === "false" ? value : undefined;
 }
 
@@ -54,14 +55,14 @@ export function hasAiFeaturesUnlock(search = currentSearch(), storage = currentS
   return param ? param === "true" : storedUnlock(storage);
 }
 
-/** Whether the experimental features are available: locally, or unlocked on the hosted site. */
+/** Explicit opt-out wins over both a stored unlock and the local default. */
 export function canUseAiFeatures(hostname = currentHostname()): boolean {
-  return isLocalPokewebHost(hostname) || hasAiFeaturesUnlock();
+  const param = paramValue(currentSearch());
+  return param === undefined ? isLocalPokewebHost(hostname) || storedUnlock(currentStorage()) : param === "true";
 }
 
 /**
- * Applies `?okWithAI=true|false` at start-up: keeps the unlock in storage, and shows the notice when this load
- * unlocks the features (not on later loads, nor locally where they are always available).
+ * Applies `?okWithAI=true|false|0` at start-up. A new hosted unlock shows the notice and is kept in storage.
  * Returns what changed.
  */
 export function applyAiFeaturesParam(

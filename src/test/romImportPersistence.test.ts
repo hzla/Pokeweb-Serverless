@@ -8,7 +8,8 @@ import { exportModifiedRom } from "../pokeweb/exportRom";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
 import { getTrainerRecord } from "../pokeweb/trainerModel";
 import { activeRomMatchesProject, loadActiveProject, loadActiveRomBytes, loadActiveRomMetadata, reconnectActiveRom, saveActiveProject, saveActiveRomBytes } from "../pokeweb/persistence";
-import { BW2_TYPE_CHART_OVERLAY_ID, TYPE_CHART_OFFSET, TYPE_CHART_VANILLA_TYPE_COUNT, getTypeChartTypes, updateTypeChartValue } from "../pokeweb/typeChartModel";
+import { BW2_TYPE_CHART_OVERLAY_ID, TYPE_CHART_FAIRY_TYPE_COUNT, TYPE_CHART_OFFSET, TYPE_CHART_VANILLA_TYPE_COUNT, getTypeChartTypes, typeChartReadOnlyReason, updateTypeChartValue } from "../pokeweb/typeChartModel";
+import { isTmTableEditable } from "../pokeweb/tmModel";
 
 const selectedNarcs = ["personal"] as const;
 let stores: Record<string, Map<IDBValidKey, unknown>>;
@@ -76,16 +77,32 @@ describe("ROM import and persistence without rebuilding", () => {
     ]);
   });
 
-  it("round-trips a 17-type battle chart when legacy move data uses the Fairy type ID", async () => {
+  it.each([
+    ["retail", TYPE_CHART_OFFSET, TYPE_CHART_VANILLA_TYPE_COUNT],
+    ["relocated retail", TYPE_CHART_OFFSET + 0x240, TYPE_CHART_VANILLA_TYPE_COUNT],
+    ["relocated Fairy", 0x11740, TYPE_CHART_FAIRY_TYPE_COUNT],
+  ])("round-trips a %s battle chart when move data uses the Fairy type ID", async (_layout, chartOffset, typeCount) => {
     const rom = new NintendoDSRom(makePaddedRom("IREO"));
-    const chartLength = TYPE_CHART_VANILLA_TYPE_COUNT ** 2;
-    const overlay = new Uint8Array(TYPE_CHART_OFFSET + chartLength + 1).fill(0xff);
-    overlay.fill(4, TYPE_CHART_OFFSET, TYPE_CHART_OFFSET + chartLength);
-    overlay.set([0, 2, 8], TYPE_CHART_OFFSET + 1);
+    const chartLength = typeCount ** 2;
+    const fairy = typeCount === TYPE_CHART_FAIRY_TYPE_COUNT;
+    const overlay = new Uint8Array(chartOffset + chartLength + 1).fill(0xff);
+    overlay.fill(4, chartOffset, chartOffset + chartLength);
+    overlay.set([0, 2, 8], chartOffset + 1);
+    const overlayBase = 0x02199900;
+    if (chartOffset !== TYPE_CHART_OFFSET) {
+      const literal = 0x400;
+      if (fairy) overlay.set([0x12, 0x22, 0x42, 0x43, 0x0e, 0x48, 0x80, 0x18, 0x08, 0x5c], literal - 0x40);
+      overlay.set([0x03, 0x20, 0x70, 0x47, 0x04, 0x20, 0x70, 0x47, 0x00, 0x20, 0x70, 0x47], literal - 12);
+      overlay.set([0x78, 0xb5, 0x81, 0xb0, 0x0c, 0x1c, 0x00, 0xa9], literal + 4);
+      overlay.set([0x1b, 0x06, 0x1b, 0x0e, typeCount, 0x2b, 0xf0, 0xd3, 0x10, 0x1c, 0x30, 0xbc, 0x70, 0x47, 0xc0, 0x46], literal + 0x138 - 16);
+      writeU32(overlay, literal, overlayBase + chartOffset);
+      writeU32(overlay, literal + 0x138, overlayBase + chartOffset);
+    }
     const table = new Uint8Array(rom.arm9OverlayTable.length + 32);
     table.set(rom.arm9OverlayTable);
     const row = rom.arm9OverlayTable.length;
     writeU32(table, row, BW2_TYPE_CHART_OVERLAY_ID);
+    writeU32(table, row + 4, overlayBase);
     writeU32(table, row + 8, overlay.length);
     writeU32(table, row + 24, rom.files.length);
     const moves = new NARC();
@@ -101,17 +118,69 @@ describe("ROM import and persistence without rebuilding", () => {
     });
 
     const project = await loadProjectFromRomBytes(source, "legacy.nds");
-    expect(project.session.fairy).toBe(false);
-    expect(getTypeChartTypes(project)).toHaveLength(TYPE_CHART_VANILLA_TYPE_COUNT);
+    expect(project.session.fairy).toBe(fairy);
+    expect(getTypeChartTypes(project)).toHaveLength(typeCount);
+    expect(typeChartReadOnlyReason(project)).toBeUndefined();
     expect(project.narcs.moves?.rawFiles[0][0]).toBe(17);
 
-    updateTypeChartValue(project, 1, 0, 8);
-    const exported = await exportModifiedRom(project);
+    // A saved preview from an earlier build should be re-verified when the source is available.
+    if (fairy) project.narcs.type_chart!.sourcePath = `reference:type_chart@0x${chartOffset.toString(16)}`;
+    await saveActiveProject(project);
+    const restored = (await loadActiveProject())!;
+    updateTypeChartValue(restored, 1, 0, 8);
+    const exported = await exportModifiedRom(restored);
     const reloaded = await loadProjectFromRomBytes(exported, "legacy.nds", { fairy: true });
-    overlay[TYPE_CHART_OFFSET + TYPE_CHART_VANILLA_TYPE_COUNT] = 8;
+    overlay[chartOffset + typeCount] = 8;
     expect(reloaded.overlays[BW2_TYPE_CHART_OVERLAY_ID]).toEqual(overlay);
-    expect(reloaded.session.fairy).toBe(false);
+    expect(reloaded.session.fairy).toBe(fairy);
     expect(reloaded.narcs.moves?.rawFiles[0][0]).toBe(17);
+  });
+
+  it("imports and restores core data when ARM9 and one selected overlay cannot be decoded", async () => {
+    const rom = new NintendoDSRom(makePaddedRom("IREO"));
+    const brokenBlz = Uint8Array.of(8, 0, 0, 8, 2, 0, 0, 0);
+    const readableOverlay = new Uint8Array(64).fill(0x11);
+    const table = new Uint8Array(rom.arm9OverlayTable.length + 64);
+    table.set(rom.arm9OverlayTable);
+    const first = rom.arm9OverlayTable.length;
+    writeU32(table, first, BW2_TYPE_CHART_OVERLAY_ID);
+    writeU32(table, first + 8, 10);
+    writeU32(table, first + 24, rom.files.length);
+    writeU32(table, first + 28, 0x01000008);
+    writeU32(table, first + 32, 36);
+    writeU32(table, first + 40, readableOverlay.length);
+    writeU32(table, first + 56, rom.files.length + 1);
+    const moves = new NARC();
+    moves.files = [Uint8Array.of(17, ...new Uint8Array(33))];
+    const source = rom.save({
+      arm9: brokenBlz,
+      arm9OverlayTable: table,
+      addedFiles: [
+        { path: "overlay/overlay_0167.bin", bytes: brokenBlz },
+        { path: "overlay/overlay_0036.bin", bytes: readableOverlay },
+        { path: "a/0/2/1", bytes: moves.save() },
+      ],
+    });
+    const project = await loadProjectFromRomBytes(source, "modified.nds");
+    expect(project.session.baseVersion).toBe("B2");
+    expect(project.arm9).toHaveLength(0);
+    expect(project.arm9Dirty).toBeFalsy();
+    expect(project.overlays[167]).toBeUndefined();
+    expect(project.overlays[36]).toEqual(readableOverlay);
+    expect(project.narcs.moves?.rawFiles[0][0]).toBe(17);
+    expect(getTypeChartTypes(project)).toContain("Fairy");
+    expect(typeChartReadOnlyReason(project)).toMatch(/read-only/iu);
+    expect(isTmTableEditable(project)).toBe(false);
+
+    await saveActiveProject(project);
+    const restored = (await loadActiveProject())!;
+    expect(restored.narcs.moves?.rawFiles[0][0]).toBe(17);
+    expect(typeChartReadOnlyReason(restored)).toMatch(/read-only/iu);
+    expect(isTmTableEditable(restored)).toBe(false);
+
+    const exported = new NintendoDSRom(await exportModifiedRom(restored), { fileData: "view" });
+    expect(exported.arm9).toEqual(brokenBlz);
+    expect(exported.getFileByName("overlay/overlay_0167.bin")).toEqual(brokenBlz);
   });
 
   it("retains the exact padded US Black 2 input and hash without rebuilding or copying for hashing", async () => {

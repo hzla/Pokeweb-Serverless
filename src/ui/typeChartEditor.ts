@@ -2,6 +2,7 @@ import {
   TYPE_EFFECTIVENESS_VALUES,
   getTypeChartTypes,
   getTypeChartValue,
+  typeChartReadOnlyReason,
   updateTypeChartValue,
   type TypeEffectivenessValue,
 } from "../pokeweb/typeChartModel";
@@ -9,26 +10,27 @@ import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
 
 export function renderTypeChartEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void): void {
+  const readOnly = typeChartReadOnlyReason(project);
   const types = getTypeChartTypes(project);
   root.innerHTML = `
     <div class="type-chart-page">
       <div class="type-chart-toolbar">
         <div>
           <h2>Type Chart</h2>
-          <span>Attack type rows against defending type columns</span>
+          <span>${escapeHtml(readOnly ?? "Attack type rows against defending type columns")}</span>
         </div>
       </div>
       <div class="type-chart-wrap">
         <div class="type-chart-grid" style="--type-count: ${types.length};">
           <div class="type-chart-corner"></div>
           ${types.map((type) => renderTypeHeading(type)).join("")}
-          ${types.map((attackType, attackIndex) => renderTypeRow(project, types, attackType, attackIndex)).join("")}
+          ${types.map((attackType, attackIndex) => renderTypeRow(project, types, attackType, attackIndex, Boolean(readOnly))).join("")}
         </div>
       </div>
     </div>
   `;
 
-  root.querySelectorAll<HTMLSelectElement>("[data-type-chart-cell]").forEach((select) => {
+  root.querySelectorAll<HTMLSelectElement>("[data-type-chart-cell]:enabled").forEach((select) => {
     select.addEventListener("change", () => {
       const attackIndex = Number(select.dataset.attackIndex);
       const defendIndex = Number(select.dataset.defendIndex);
@@ -45,18 +47,18 @@ export function renderTypeChartEditor(project: ProjectState, root: HTMLElement, 
   });
 }
 
-function renderTypeRow(project: ProjectState, types: string[], attackType: string, attackIndex: number): string {
+function renderTypeRow(project: ProjectState, types: string[], attackType: string, attackIndex: number, readOnly: boolean): string {
   return `
     ${renderTypeHeading(attackType, true)}
-    ${types.map((defendType, defendIndex) => renderTypeCell(project, attackIndex, defendIndex, `${attackType} vs ${defendType}`)).join("")}
+    ${types.map((defendType, defendIndex) => renderTypeCell(project, attackIndex, defendIndex, `${attackType} vs ${defendType}`, readOnly)).join("")}
   `;
 }
 
-function renderTypeCell(project: ProjectState, attackIndex: number, defendIndex: number, title: string): string {
+function renderTypeCell(project: ProjectState, attackIndex: number, defendIndex: number, title: string, readOnly: boolean): string {
   const value = getTypeChartValue(project, attackIndex, defendIndex);
   return `
     <label class="type-chart-cell" title="${escapeHtml(title)}">
-      <select data-type-chart-cell data-attack-index="${attackIndex}" data-defend-index="${defendIndex}" data-value="${value}">
+      <select data-type-chart-cell data-attack-index="${attackIndex}" data-defend-index="${defendIndex}" data-value="${value}" ${readOnly ? "disabled" : ""}>
         ${TYPE_EFFECTIVENESS_VALUES.map((option) => `<option value="${option}" ${option === value ? "selected" : ""}>${shortEffectivenessLabel(option)}</option>`).join("")}
       </select>
     </label>

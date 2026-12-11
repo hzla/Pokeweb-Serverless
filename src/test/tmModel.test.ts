@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { readU16, writeU16 } from "../nds/binary";
+import { readU16, writeU16, writeU32 } from "../nds/binary";
 import type { BaseRom, BaseVersion, Generation, NarcName } from "../pokeweb/constants";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
-import { getTmEntries, getTmNames, parseTms, syncAllTmIcons, updateTmMove } from "../pokeweb/tmModel";
+import { getTmEntries, getTmNames, isTmTableEditable, parseTms, syncAllTmIcons, updateTmMove } from "../pokeweb/tmModel";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 
 describe("tmModel", () => {
@@ -38,6 +38,30 @@ describe("tmModel", () => {
     expect(project.tms.offset).toBe(B2_TM_TABLE_OFFSET);
     expect(project.tms.raw.tm_1).toBe(468);
     expect(project.tms.readable.tm_1).toBe("Hone Claws");
+  });
+
+  it("uses agreeing native pointers to find a relocated table with custom HMs", () => {
+    const project = makeProject({ tmOffset: 0x4000, tmValues: Array.from({ length: 101 }, () => 2) });
+    const literal = 0x1800;
+    const pointer = 0x02004000 + 0x4000;
+    project.arm9.set([0x02, 0x48, 0x61, 0x00, 0x40, 0x5a, 0x10, 0xbd, 0x6a, 0x02, 0x00, 0x00], literal - 12);
+    writeU32(project.arm9, literal, pointer);
+    project.arm9.set([0x08, 0x4a, 0x00, 0x23, 0x59, 0x00, 0x51, 0x18], literal + 4);
+    project.arm9.set([0x59, 0x1c, 0x09, 0x06, 0x0b, 0x0e, 0x06, 0x2b, 0xf2, 0xd3, 0x00, 0x20, 0x70, 0x47, 0xc0, 0x46], literal + 0x28 - 16);
+    writeU32(project.arm9, literal + 0x28, pointer);
+
+    updateTmMove(project, "tm_1", "Flamethrower");
+    expect(readU16(project.arm9, 0x4000)).toBe(3);
+    expect(readU16(project.arm9, W2_TM_TABLE_OFFSET)).toBe(0);
+  });
+
+  it("refuses to write at the retail offset when the TM table is unverified", () => {
+    const project = makeProject({ tmValues: Array.from({ length: 101 }, () => 1) });
+    const before = project.arm9.slice();
+    expect(isTmTableEditable(project)).toBe(false);
+    expect(() => updateTmMove(project, "tm_1", "Flamethrower")).toThrow(/unverified/u);
+    expect(() => syncAllTmIcons(project)).toThrow(/unverified/u);
+    expect(project.arm9.every((byte, index) => byte === before[index])).toBe(true);
   });
 
   it("parses Gen 4 ARM9 TM/HM tables with eight HMs", () => {
@@ -125,6 +149,7 @@ function makeProject(options: { generation?: Generation; baseVersion?: BaseVersi
   } else {
     writeU16(arm9, tmOffset, 1);
     writeU16(arm9, tmOffset + 92 * 2, 2);
+    [19, 57, 70, 127, 291].forEach((moveId, index) => writeU16(arm9, tmOffset + (93 + index) * 2, moveId));
     writeU16(arm9, tmOffset + 100 * 2, 3);
   }
 
