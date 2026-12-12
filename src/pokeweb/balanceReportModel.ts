@@ -243,7 +243,7 @@ function bossSlot(
   return {
     boss: {
       name: personal.name, species: personal.species, level: slot.level, iv: trainerIv(slot.ivs), nature: slot.nature,
-      ability: supportedAbility(project, personal.raw[`ability_${slot.resolvedAbilitySlot}`] || personal.raw.ability_1, customAbilities),
+      ability: supportedAbility(project, slot.resolvedAbilityId ?? (personal.raw[`ability_${slot.resolvedAbilitySlot}`] || personal.raw.ability_1), customAbilities),
       item: bossItem(project, itemId, checkCustomItems),
       moves: moves.flatMap(({ attack }) => attack ? [attack] : []),
     },

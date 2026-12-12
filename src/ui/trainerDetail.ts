@@ -34,7 +34,7 @@ import { renderTrainerFieldSettings } from "./trainerFieldConditions";
 import { renderTrainerLevelCapSetting } from "./trainerLevelCaps";
 import { renderGameTextEditor } from "./textHighlight";
 
-export const TRAINER_SPRITE_RENDER_VERSION = "gen5-mcss-ncec-v2";
+export const TRAINER_SPRITE_RENDER_VERSION = "gen5-mcss-ncec-v3";
 
 /** Flags that only matter for scripted or special encounters; folded away by default. */
 const SPECIAL_AI_FLAGS = new Set(["Roaming Pokemon", "Safari Zone", "Catching Demo"]);

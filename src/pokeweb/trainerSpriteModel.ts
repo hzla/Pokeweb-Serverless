@@ -2,6 +2,7 @@ import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { readAscii, readU16, readU32, writeU16 } from "../nds/binary";
 import { recordGenericChange } from "./actionChangelog";
+import { BW_TRAINER_CLASS_RESOURCE_COUNT, bwTrainerClassFrontSprite } from "./bwTrainerClassResources";
 import { isGen5Project, type NarcName } from "./constants";
 import { loadActiveRomBytes } from "./persistence";
 import { createNarcStore, type ProjectState } from "./projectStore";
@@ -884,6 +885,7 @@ function trainerClassSpriteFiles(project: ProjectState, trainerClassId: number):
 }
 
 function trainerClassGraphicIndex(project: ProjectState, trainerClassId: number): number {
+  if (project.session.baseRom === "BW") return bwTrainerClassFrontSprite(project.arm9, trainerClassId);
   if (project.session.baseRom !== "BW2") return trainerClassId;
   return bw2TrainerClassSprites(project)[trainerClassId] ?? trainerClassId;
 }
@@ -914,8 +916,10 @@ export function readTrainerClassSpriteTable(arm9: Uint8Array): number[] | null {
 }
 
 function trainerClassIdsForGraphic(project: ProjectState, graphicIndex: number): number[] {
-  if (project.session.baseRom !== "BW2") return [graphicIndex];
-  const classCount = Math.max(project.texts?.banks?.tr_classes?.length ?? 0, BW2_TRAINER_CLASS_RESOURCE_COUNT);
+  const baseRom = project.session.baseRom;
+  if (baseRom !== "BW" && baseRom !== "BW2") return [graphicIndex];
+  const nativeClassCount = baseRom === "BW" ? BW_TRAINER_CLASS_RESOURCE_COUNT : BW2_TRAINER_CLASS_RESOURCE_COUNT;
+  const classCount = Math.max(project.texts?.banks?.tr_classes?.length ?? 0, nativeClassCount);
   return Array.from({ length: classCount }, (_unused, trainerClassId) => trainerClassId).filter(
     (trainerClassId) => trainerClassGraphicIndex(project, trainerClassId) === graphicIndex,
   );

@@ -17,9 +17,41 @@ import {
 } from "../pokeweb/trainerSpriteModel";
 import { createNarcStore, type ProjectState } from "../pokeweb/projectStore";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
-import { getTrainerCount, getTrainerRecord } from "../pokeweb/trainerModel";
+import { getTrainerCount, getTrainerPokemonAbilityOptions, getTrainerRecord } from "../pokeweb/trainerModel";
+import { writeU32 } from "../nds/binary";
 
 describe("trainerSpriteModel", () => {
+  for (const romName of ["cleanblack.nds", "cleanwhite.nds"]) {
+    const romUrl = new URL(`../../../${romName}`, import.meta.url);
+    it.skipIf(!romFixtureExists(romUrl))(`resolves Ghetsis's party and front sprite in ${romName}`, async () => {
+      const project = await loadProjectFromRomBytes(new Uint8Array(readFileSync(romUrl)), romName, {
+        selectedNarcs: ["trdata", "trpok", "personal", "trainer_sprites"],
+      });
+      const trainer = getTrainerRecord(project, 232, { includeTexts: false });
+      expect(trainer.readable.name).toBe("Ghetsis");
+      expect(trainer.party.map((pokemon) => pokemon.abilitySlot)).toEqual([0, 0, 0, 0, 0, 0]);
+      expect(trainer.party.map((pokemon) => pokemon.resolvedAbilityId)).toEqual([152, 120, 143, 39, 26, 26]);
+      expect(getTrainerPokemonAbilityOptions(project, trainer.party[2])[0].label).toBe("Default (POISON TOUCH)");
+      expect(getTrainerPokemonAbilityOptions(project, trainer.party[3])[0].label).toBe("Default (INNER FOCUS)");
+      const animation = getTrainerClassSpriteAnimation(project, trainer.raw.class);
+      expect(animation.graphicIndex).toBe(81);
+      expect(animation.frames.some((frame) => frame.rgba.some((value, index) => index % 4 === 3 && value > 0))).toBe(true);
+    });
+  }
+
+  it("routes BW classes through the ROM table and reports shared front graphics", () => {
+    const project = { session: { baseRom: "BW" }, arm9: new Uint8Array(0x100) } as ProjectState;
+    expect(trainerGraphicIndexForClass(project, 82)).toBe(81);
+    expect(getTrainerClassIdsSharingGraphic(project, 47)).toEqual([40, 47, 101]);
+
+    // Native front-sprite lookup, with its table relocated and class 82 remapped.
+    const arm9 = new Uint8Array(0x200);
+    arm9.set([0x69, 0x28, 0x01, 0xd9, 0x00, 0x20, 0x01, 0xe0, 0x01, 0x49, 0x08, 0x5c, 0xc0, 0x00, 0x70, 0x47]);
+    writeU32(arm9, 16, 0x02004100);
+    arm9[0x100 + 82] = 17;
+    expect(trainerGraphicIndexForClass({ ...project, arm9 }, 82)).toBe(17);
+  });
+
   it.skipIf(!romFixtureExists(new URL("../../../cleanwhite2.nds", import.meta.url)))("maps BW2 PWT, Boss Trainer, and Pokéstar classes to their unique or shared graphics", async () => {
     const romUrl = new URL("../../../cleanwhite2.nds", import.meta.url);
     const project = await loadProjectFromRomBytes(new Uint8Array(readFileSync(romUrl)), "cleanwhite2.nds", {

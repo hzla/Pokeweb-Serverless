@@ -14,6 +14,7 @@ import { publicAsset } from "../assetUrl";
 import { learnsetEntries } from "./pokemonModel";
 import { pokemonFormSuffix } from "./pokemonFormLabels";
 import { detectSpecifyTrainerNaturesPatch } from "./romPatchModel";
+import { bwTrainerClassIsFemale } from "./bwTrainerClassResources";
 import { bw2TrainerClassIsFemale } from "./bw2TrainerClassResources";
 import { trainerFormPersonalId } from "./trainerSlotFacts";
 import { firstAddedTrainerId, stageAddedTrainerRange } from "./trainerAppendMetadata";
@@ -27,6 +28,7 @@ export type TrainerPokemonSlot = {
   ivs: number;
   abilitySlot: number;
   resolvedAbilitySlot: number;
+  resolvedAbilityId?: number;
   abilityName: string | number;
   gender: string;
   form: number;
@@ -83,14 +85,9 @@ export function getTrainerRecord(project: ProjectState, trainerId: number, optio
   syncTrainerPokemonReadable(project, trainerId, trpok.raw, trpok.readable);
 
   const party: TrainerPokemonSlot[] = [];
-  let carriedAbilitySlot = 1;
-  const gen4Project = isGen4Project(project);
   const count = Number(trdata.raw.num_pokemon ?? 0);
   for (let slot = 0; slot < count; slot += 1) {
-    const abilitySlot = Number(trpok.readable[`ability_${slot}`] ?? 0);
-    const displayedAbilitySlot = gen4Project ? gen4TrainerPokemonAbilitySlot(project, trainerId, slot) : abilitySlot === 0 ? carriedAbilitySlot : abilitySlot;
-    if (!gen4Project && abilitySlot !== 0) carriedAbilitySlot = abilitySlot;
-    party.push(getTrainerPokemonSlot(project, trainerId, slot, displayedAbilitySlot));
+    party.push(getTrainerPokemonSlot(project, trainerId, slot));
   }
 
   return {
@@ -808,59 +805,22 @@ export function resolveTrainerPokemonGender(project: ProjectState, trainerId: nu
   const trdata = decodeRecord(project, "trdata", trainerId);
   const trpok = decodeRecord(project, "trpok", trainerId);
   if (!trdata.raw || !trpok.raw) return "";
-  if (project.session.baseRom === "BW2") return resolveBw2TrainerPokemonGender(project, trdata.raw, trpok.raw, slot);
   const speciesId = Number(trpok.raw[`species_id_${slot}`] ?? 0);
   if (speciesId === 0 || !project.narcs.personal) return "";
+  if (isGen5Project(project)) {
+    const form = trpok.raw[`form_${slot}`] ?? 0;
+    const ratio = gen5TrainerPersonal(project, speciesId, form)?.raw?.gender ?? 255;
+    const pidBase = gen5TrainerPokemonPidBase(project, trdata.raw.class ?? 0, trpok.raw, slot);
+    return resolvedGenderFromPidByte(ratio, pidBase & 0xff);
+  }
   const personalId = storedSpeciesId(project, speciesId);
   if (personalId >= project.narcs.personal.fileCount) return "";
   const personal = decodeRecord(project, "personal", personalId);
   if (!personal.raw) return "";
   const personalGender = Number(personal.raw.gender ?? 255);
 
-  if (isGen4Project(project)) {
-    const pid = gen4TrainerPokemonPid(project, trainerId, slot);
-    return resolvedGenderFromPidByte(personalGender, pid === undefined ? undefined : pid & 0xff);
-  }
-
-  const rawAbilityGender = Number(trpok.raw[`ability_${slot}`] ?? 0);
-  const pid = getPid(
-    trainerId,
-    Number(trdata.raw.class ?? 0),
-    speciesId,
-    Number(trpok.raw[`ivs_${slot}`] ?? 0),
-    Number(trpok.raw[`level_${slot}`] ?? 0),
-    rawAbilityGender,
-    personalGender,
-    false,
-    Math.floor(rawAbilityGender / 16),
-  );
-  return resolvedGenderFromPidByte(personalGender, Number(pid & 0xffn));
-}
-
-function resolveBw2TrainerPokemonGender(project: ProjectState, trainer: RawRecord, party: RawRecord, slot: number): string {
-  const personalCount = project.narcs.personal?.fileCount ?? 0;
-  let pidBase = bw2TrainerClassIsFemale(project.arm9, trainer.class ?? 0) ? 120 : 136;
-  for (let index = 0; index <= slot; index += 1) {
-    const packed = party[`ability_${index}`] ?? 0;
-    const genderOverride = packed & 0x0f;
-    const abilityOverride = packed >>> 4;
-    let ratio = 255;
-    if (genderOverride !== 0 || index === slot) {
-      const species = party[`species_id_${index}`] ?? 0;
-      if (species === 0 || personalCount === 0) return "";
-      const personalId = trainerFormPersonalId(project, species, party[`form_${index}`] ?? 0);
-      if (personalId >= personalCount) return "";
-      ratio = decodeRecord(project, "personal", personalId).raw?.gender ?? 255;
-    }
-
-    // The game reuses the base across the party. A gender override sets it relative
-    // to this slot's species/form, while only normal ability overrides alter bit 0.
-    if (genderOverride !== 0) pidBase = ratio + (genderOverride === 1 ? 2 : -2);
-    if (abilityOverride === 1) pidBase &= ~1;
-    else if (abilityOverride === 2) pidBase |= 1;
-    if (index === slot) return resolvedGenderFromPidByte(ratio, pidBase & 0xff);
-  }
-  return "";
+  const pid = gen4TrainerPokemonPid(project, trainerId, slot);
+  return resolvedGenderFromPidByte(personalGender, pid === undefined ? undefined : pid & 0xff);
 }
 
 function resolvedGenderFromPidByte(personalGender: number, pidByte = 136): string {
@@ -962,15 +922,15 @@ function gen4UsesOutdatedAiBackport(project: ProjectState): boolean {
   return project.session.baseRom === "Pt" && project.arm9[0x0795a2] === 0x1d && project.arm9[0x0795a3] === 0x1c && project.arm9[0x0795a4] === 0x0f && project.arm9[0x0795a5] === 0x23;
 }
 
-function getTrainerPokemonSlot(project: ProjectState, trainerId: number, slot: number, displayedAbilitySlot?: number): TrainerPokemonSlot {
+function getTrainerPokemonSlot(project: ProjectState, trainerId: number, slot: number): TrainerPokemonSlot {
   const trpok = decodeRecord(project, "trpok", trainerId);
   if (!trpok.raw || !trpok.readable) throw new Error(`Unable to decode trainer Pokemon ${trainerId}:${slot}`);
   const speciesId = Number(trpok.raw[`species_id_${slot}`] ?? 0);
   const speciesName = String(trpok.readable[`species_id_${slot}`] ?? speciesId);
   const abilitySlot = Number(trpok.readable[`ability_${slot}`] ?? 0);
-  const resolvedAbilitySlot = displayedAbilitySlot ?? abilitySlot;
   const natureValue = trainerNatureRawValue(trpok.raw[`padding_${slot}`]);
   const form = Number(trpok.raw[`form_${slot}`] ?? 0);
+  const ability = resolveTrainerPokemonAbility(project, trainerId, trpok.raw, slot, speciesId, form, abilitySlot);
   return {
     slot,
     speciesId,
@@ -979,8 +939,7 @@ function getTrainerPokemonSlot(project: ProjectState, trainerId: number, slot: n
     level: Number(trpok.raw[`level_${slot}`] ?? 0),
     ivs: Number(trpok.raw[`ivs_${slot}`] ?? 0),
     abilitySlot,
-    resolvedAbilitySlot,
-    abilityName: abilityName(project, speciesId, resolvedAbilitySlot, form),
+    ...ability,
     gender: String(trpok.readable[`gender_${slot}`] ?? "Default"),
     form,
     itemName: trpok.readable[`item_id_${slot}`],
@@ -1127,9 +1086,79 @@ function getPid(
   trainerGender: boolean,
   abilitySlot: number,
 ): bigint {
-  let seed = BigInt(trainerId + pokId + pokIv + pokLevel);
-  for (let n = 0; n < trainerClass; n += 1) seed = seed * 0x5d588b656c078965n + 0x269ec3n;
-  return ((((seed >> 32n) & 0xffffffffn) >> 16n) << 8n) + BigInt(getGenderAbility(abilityGender, personalGender, trainerGender, abilitySlot));
+  const random = trainerPidRandom(trainerId + pokId + pokIv + pokLevel, trainerClass);
+  return (BigInt(random) << 8n) + BigInt(getGenderAbility(abilityGender, personalGender, trainerGender, abilitySlot));
+}
+
+function trainerPidRandom(initialSeed: number, steps: number): number {
+  let seed = BigInt(initialSeed);
+  for (let n = 0; n < steps; n += 1) seed = BigInt.asUintN(64, seed * 0x5d588b656c078965n + 0x269ec3n);
+  return Number(seed >> 48n);
+}
+
+function gen5TrainerPokemonPidBase(project: ProjectState, trainerClass: number, party: RawRecord, slot: number): number {
+  const female = project.session.baseRom === "BW"
+    ? bwTrainerClassIsFemale(project.arm9, trainerClass)
+    : bw2TrainerClassIsFemale(project.arm9, trainerClass);
+  let pidBase = female ? 120 : 136;
+  for (let index = 0; index <= slot; index += 1) {
+    const packed = party[`ability_${index}`] ?? 0;
+    if (packed === 255) continue;
+    const gender = packed & 0x0f;
+    const ability = packed >>> 4;
+    // The low PID component persists across party slots and controls gender.
+    if (gender !== 0) {
+      const personal = gen5TrainerPersonal(project, party[`species_id_${index}`] ?? 0, party[`form_${index}`] ?? 0);
+      pidBase = (personal?.raw?.gender ?? 255) + (gender === 1 ? 2 : -2);
+    }
+    if (ability === 1) pidBase &= ~1;
+    else if (ability === 2) pidBase |= 1;
+  }
+  return pidBase;
+}
+
+function gen5TrainerPokemonPid(project: ProjectState, trainerId: number, trainer: RawRecord, party: RawRecord, slot: number): number {
+  const trainerClass = trainer.class ?? 0;
+  let level = party[`level_${slot}`] ?? 0;
+  const padding = party[`padding_${slot}`] ?? 0;
+  // The PMC nature patch excludes the nature byte from the seed.
+  if (padding && detectSpecifyTrainerNaturesPatch(project) !== "patched") level += padding << 8;
+  const seed = trainerId + (party[`species_id_${slot}`] ?? 0) + (party[`ivs_${slot}`] ?? 0) + level;
+  const roll = trainerClass === 0 ? seed : trainerPidRandom(seed, trainerClass);
+  return (roll << 8) + gen5TrainerPokemonPidBase(project, trainerClass, party, slot);
+}
+
+function gen5TrainerPersonal(project: ProjectState, speciesId: number, form: number) {
+  const personalId = trainerFormPersonalId(project, speciesId, form);
+  if (personalId < (project.narcs.personal?.fileCount ?? 0)) return decodeRecord(project, "personal", personalId);
+  return undefined;
+}
+
+function resolveTrainerPokemonAbility(
+  project: ProjectState, trainerId: number, party: RawRecord, slot: number, speciesId: number, form: number, abilitySlot: number,
+): Pick<TrainerPokemonSlot, "resolvedAbilitySlot" | "resolvedAbilityId" | "abilityName"> {
+  if (isGen4Project(project)) {
+    const resolvedAbilitySlot = gen4TrainerPokemonAbilitySlot(project, trainerId, slot);
+    return { resolvedAbilitySlot, abilityName: abilityName(project, speciesId, resolvedAbilitySlot, form) };
+  }
+  const customAbility = cascadeWhiteTrainerAbilityName(project, speciesId, abilitySlot, form);
+  if (customAbility !== undefined) return { resolvedAbilitySlot: abilitySlot, abilityName: customAbility };
+
+  // Pokémon creation chooses an ordinary ability from the base species' data
+  // before the form is assigned. Explicit overrides then use the assigned form.
+  const personal = gen5TrainerPersonal(project, speciesId, abilitySlot === 0 ? 0 : form);
+  let resolvedAbilitySlot = 1;
+  if (abilitySlot === 3 && personal?.raw?.ability_3) resolvedAbilitySlot = 3;
+  else if (personal?.raw?.ability_2) {
+    if (abilitySlot === 2) resolvedAbilitySlot = 2;
+    else if (abilitySlot === 0 || abilitySlot === 3) {
+      const trainer = decodeRecord(project, "trdata", trainerId).raw;
+      // The game selects the second ordinary ability using PID bit 16.
+      if (trainer && (gen5TrainerPokemonPid(project, trainerId, trainer, party, slot) & 0x10000)) resolvedAbilitySlot = 2;
+    }
+  }
+  const field = `ability_${resolvedAbilitySlot}`;
+  return { resolvedAbilitySlot, resolvedAbilityId: personal?.raw?.[field], abilityName: personal?.readable?.[field] ?? "" };
 }
 
 function getGenderAbility(abilityGender: number, personalGender: number, trainerGender: boolean, abilitySlot: number): number {

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { strFromU8, unzipSync } from "fflate";
 import { addFilePath, Folder, saveFnt } from "../nds/fnt";
@@ -16,7 +17,7 @@ import {
   trainerPokemonExportName,
 } from "../pokeweb/docGeneratorModel";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
-import { readCalcReferenceBanks, refreshDecodedTextState } from "../pokeweb/loader";
+import { loadProjectFromRomBytes, readCalcReferenceBanks, refreshDecodedTextState } from "../pokeweb/loader";
 import { OVERWORLD_GROUP_FORMATS, OVERWORLD_HEADER_FORMAT } from "../pokeweb/overworldModel";
 import { updatePokemonField } from "../pokeweb/pokemonModel";
 import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
@@ -25,8 +26,34 @@ import { encodeGen4TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../p
 import { parseTms } from "../pokeweb/tmModel";
 import { TYPE_CHART_OFFSET, TYPE_CHART_TYPES, updateTypeChartValue } from "../pokeweb/typeChartModel";
 import { createTrainerFieldTable, writeTrainerFieldTable, TRAINER_FIELD_CONDITIONS_PATH } from "../pokeweb/trainerFieldConditionsModel";
+import { getTrainerPokemonAbilityOptions, getTrainerRecord } from "../pokeweb/trainerModel";
+import { romFixtureExists } from "./romFixtures";
 
 describe("docGeneratorModel", () => {
+  for (const romName of ["cleanblack2.nds", "cleanwhite2.nds"]) {
+    const romUrl = new URL(`../../../${romName}`, import.meta.url);
+    it.skipIf(!romFixtureExists(romUrl))(`shows and exports PID-selected trainer abilities in ${romName}`, async () => {
+      const project = await loadProjectFromRomBytes(new Uint8Array(readFileSync(romUrl)), romName, {
+        selectedNarcs: ["trdata", "trpok", "personal"],
+      });
+      const trainer = getTrainerRecord(project, 3, { includeTexts: false });
+      expect(trainer.readable.name).toBe("Aspen");
+      expect(trainer.party.map((pokemon) => pokemon.abilitySlot)).toEqual([0, 0]);
+      expect(getTrainerPokemonAbilityOptions(project, trainer.party[0])[0].label).toBe("Default (INFILTRATOR)");
+
+      const download = generateCalcDownload(project, "BW2");
+      const bridge = generateCalcBridgePayload(project, "BW2");
+      for (const payload of [JSON.parse(download.contents.slice(14, -2)), JSON.parse(bridge.scriptText.slice(18, -1))]) {
+        expect(Object.values(payload.formatted_sets.Whimsicott)).toContainEqual(expect.objectContaining({
+          tr_id: 3, sub_index: 0, ability: "Infiltrator", abilityId: 151,
+        }));
+        expect(Object.values(payload.formatted_sets.Whirlipede)).toContainEqual(expect.objectContaining({
+          tr_id: 8, sub_index: 0, ability: "Swarm", abilityId: 68,
+        }));
+      }
+    });
+  }
+
   it("wraps calc payloads in backup_data and injects the ROM title", () => {
     const project = makeProject();
     const file = generateCalcDownload(project, "Volt White Plus");
@@ -802,16 +829,16 @@ describe("docGeneratorModel", () => {
     expect(project.narcs.trpok!.rawFiles[7][9]).toBe(slot * 16);
   });
 
-  it.each([2, 3])("preserves populated trainer ability slot %i and defaults inherited empty slots", (slot) => {
+  it.each([2, 3])("exports an explicit trainer ability slot %i and resolves the next Default independently", (slot) => {
     const project = makeProject();
     project.texts.banks.abilities![0] = "EMPTY";
     updatePokemonField(project, 1, "personal", `ability_${slot}`, "2");
     project.narcs.trpok!.rawFiles[7][1] = slot * 16;
-    project.narcs.trpok!.rawFiles[7][9] = 0; // Inherit the previous Pokemon's ability slot.
+    project.narcs.trpok!.rawFiles[7][9] = 0;
 
     const payload = JSON.parse(generateCalcDownload(project, "Volt White Plus").contents.replace(/^backup_data = /u, "").replace(/;\n$/u, ""));
     expect(payload.formatted_sets.Bulbasaur["Lvl 42 Ace Trainer Dan - Black City"].ability).toBe("Pressure");
-    expect(payload.formatted_sets["Deoxys-Attack"]["Lvl 43 Ace Trainer Dan - Black City"].ability).toBe("Pressure");
+    expect(payload.formatted_sets["Deoxys-Attack"]["Lvl 43 Ace Trainer Dan - Black City"].ability).toBe("Overgrow");
   });
 
   it("invalidates cached form relationships after personal data changes", () => {

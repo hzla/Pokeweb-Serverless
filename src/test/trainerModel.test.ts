@@ -610,6 +610,47 @@ describe("trainerModel", () => {
     expect(calculateTrainerPokemonNature(project, 1, 0)).toBe("Impish");
   });
 
+  it.each(["BW", "BW2"] as const)("uses the %s PID for defaults and applies explicit overrides to the selected form", (baseRom) => {
+    const project = makeProject(0);
+    project.session.baseRom = baseRom;
+    project.session.baseVersion = baseRom === "BW" ? "B" : "W2";
+    const trdata = decodeRecord(project, "trdata", 1).raw!;
+    trdata.class = 0;
+    project.narcs.personal = makeStore("personal", packRows(project.formats.personal!, [
+      {},
+      { ability_1: 1, ability_2: 2, ability_3: 3, form_id: 3, num_forms: 2 },
+      { ability_1: 6 },
+      { ability_1: 4, ability_2: 5 },
+    ]), 4);
+    const party = [
+      { species_id: 1, form: 1, level: 5, ivs: 0, ability: 0x20 },
+      { species_id: 1, form: 1, level: 5, ivs: 0, ability: 0x00 },
+      { species_id: 1, form: 1, level: 5, ivs: 249, ability: 0x00 },
+      { species_id: 1, form: 1, level: 5, ivs: 249, ability: 0x30 },
+      { species_id: 2, form: 0, level: 5, ivs: 249, ability: 0x20 },
+      { species_id: 2, form: 0, level: 5, ivs: 249, ability: 0x00 },
+    ];
+    trdata.num_pokemon = party.length;
+    project.trpokInfo[1].numPokemon = party.length;
+    project.narcs.trpok!.rawFiles[1] = packTrpok(0, party);
+
+    expect(getTrainerRecord(project, 1).party.map((pokemon) => pokemon.resolvedAbilityId)).toEqual([5, 1, 2, 5, 6, 6]);
+    const updated = updateTrainerPokemonField(project, 1, 2, "ivs_2", "248");
+    expect(updated.slot).toMatchObject({ abilitySlot: 0, resolvedAbilitySlot: 1, resolvedAbilityId: 1 });
+  });
+
+  it("keeps a BW2 trainer's ability roll independent of nature with the PMC patch installed", () => {
+    const project = makeProject(0);
+    decodeRecord(project, "trdata", 1).raw!.class = 0;
+    project.narcs.trpok!.rawFiles[1] = packTrpok(0, [{ species_id: 1, level: 5, ivs: 248, padding: 1 }]);
+    expect(getTrainerRecord(project, 1).party[0].resolvedAbilityId).toBe(2);
+
+    project.codeInjection = {
+      modules: [{ path: "patches/trainernaturew2.dll", target: "patches", fileName: "trainernaturew2.dll" }],
+    };
+    expect(getTrainerRecord(project, 1).party[0].resolvedAbilityId).toBe(1);
+  });
+
   it("resolves BW2 genders from the class and carries the PID value across species and forms", () => {
     const project = makeProject(0);
     // TrainerClass_GetSex and the start of GetTrSpriteBaseDatID, with a relocated class table at 0x20.

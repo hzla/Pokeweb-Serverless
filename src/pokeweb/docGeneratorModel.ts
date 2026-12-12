@@ -901,6 +901,7 @@ function gen4TrainerPokemonFormExportName(project: ProjectState, pok: TrainerPok
 }
 
 function trainerPokemonCalcAbility(project: ProjectState, pok: TrainerPokemonSlot, resolvedBaseName?: string) {
+  if (pok.resolvedAbilityId !== undefined) return { name: titleizeAbility(pok.abilityName), id: pok.resolvedAbilityId || undefined };
   const resolvedSlot = Number(pok.resolvedAbilitySlot ?? pok.abilitySlot ?? 0);
   if (resolvedSlot > 3) return { name: titleizeAbility(cascadeWhiteTrainerAbilityName(project, pok.speciesId, resolvedSlot, pok.form) ?? pok.abilityName) };
   const baseName = resolvedBaseName ?? pokemonExportName(project, pok.speciesId);

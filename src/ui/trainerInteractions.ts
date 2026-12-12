@@ -261,6 +261,7 @@ export function attachTrainerDetail(
             link.dataset.trainerClassId = String(classId);
             link.innerHTML = renderTrainerSpriteImage(project, trainer);
           } else if (sprite) sprite.innerHTML = renderTrainerSpriteImage(project, trainer);
+          refreshSlotDerived();
         }
       } else if (narc === "trtext") {
         const match = /^text_(\d+)_entry_\d+$/u.exec(fieldName);
