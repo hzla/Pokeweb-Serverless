@@ -58,6 +58,7 @@ export type NarcStore = {
 /** ROM identity and project choices; these are durable, despite the old name. */
 export type ProjectSettings = {
   romName: string;
+  launcherTitle?: string;
   generation?: "gen4" | "gen5";
   baseVersion: BaseVersion;
   baseRom: BaseRom;

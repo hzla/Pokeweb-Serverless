@@ -7,6 +7,7 @@ import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
 import { isGen4Project, type NarcName } from "./constants";
 import { detectWhite2ExpandedRigAtlasPatchState } from "./expandedRigAtlasPatch";
+import { findHiddenItemArenaBlock, readHiddenItemArenaBlock } from "./hiddenItemArena";
 import { markDirty, type NarcStore, type ProjectState } from "./projectStore";
 import { listOverlayInfos } from "./overlayEditModel";
 
@@ -98,6 +99,10 @@ export function importArm9Bytes(project: ProjectState, rom: NintendoDSRom, bytes
   const mainMemoryEnd = 0x02400000;
   if (rom.arm9RamAddress >= 0x02000000 && rom.arm9RamAddress + arm9.length > mainMemoryEnd) {
     throw new Error(`The decompressed ARM9 is too large to fit in Nintendo DS main memory (${arm9.length} bytes).`);
+  }
+  const hiddenItems = findHiddenItemArenaBlock(project.arm9);
+  if (hiddenItems !== undefined && !readHiddenItemArenaBlock(arm9, hiddenItems)) {
+    throw new Error("The imported ARM9 is missing the expanded hidden item table used by the field overlay.");
   }
 
   const repairedCompressionMetadata = !compressed && repairDecompressedArm9CompressionMetadata(arm9);

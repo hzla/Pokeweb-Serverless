@@ -26,6 +26,7 @@ import {
   type Map3dTile,
 } from "../pokeweb/map3dModel";
 import { isGen4Project } from "../pokeweb/constants";
+import { getHeaderNoEncounterId } from "../pokeweb/headerModel";
 import { buildGen4Map3dScene, ensureGen4Map3dResources, saveGen4Map3dPermissionEdits } from "../pokeweb/gen4Map3dModel";
 import { clampU16, formatHex16, GEN5_PERMISSION_FLAGS, gen5PermissionColorNumber } from "../pokeweb/gen5PermissionModel";
 import { GEN5_TILE_CLASS_GROUPS, gen5TileClassName } from "../pokeweb/gen5TileClasses";
@@ -415,7 +416,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
               ${linkedField("map3d-meta-script", "Scripts", 65535, "script")}
               ${linkedField("map3d-meta-level-script", "Level script", 65535, "level-script")}
               ${linkedField("map3d-meta-text", "Text bank", 65535, "text")}
-              ${linkedField("map3d-meta-encounter", "Encounters", 65535, "encounters")}
+              ${linkedField("map3d-meta-encounter", "Encounters", getHeaderNoEncounterId(project), "encounters")}
             </div>
             <details class="mx-block mx-advanced">
               <summary>Advanced</summary>
@@ -1878,6 +1879,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-map-open]")) {
       const kind = button.dataset.mapOpen;
       button.hidden = Boolean(data.matrixCell) || !(kind === "overworld" ? links?.openOverworld : kind === "text" ? links?.openText : kind === "encounters" ? links?.openEncounters : links?.openScript);
+      if (kind === "encounters") button.disabled = meta?.encounterId === getHeaderNoEncounterId(project);
     }
     if (weatherEffect && meta) {
       try {

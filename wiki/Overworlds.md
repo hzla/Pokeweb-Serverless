@@ -49,6 +49,8 @@ The Overworld editor edits the entity file referenced by a header. This includes
 
 Furniture records are interactable or placed objects. Some are grid-positioned, and some are rail-positioned.
 
+In Black, White, Black 2, and White 2, turn on the **Hidden items** map layer to see purple **H** markers. Click a marker or use **Furniture → Pickup → Edit** to change the item and quantity. **+ Hidden Item** places a pickup and registers it with the Dowsing MCHN. When existing slots are full, Pokeweb expands the table automatically on supported US ROMs, up to 255 pickups. A reused slot keeps its original found flag in existing saves.
+
 | Field | Meaning | Example |
 | --- | --- | --- |
 | script | Script run by the object. | `7001` |

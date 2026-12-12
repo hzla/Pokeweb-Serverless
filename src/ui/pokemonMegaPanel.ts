@@ -1,6 +1,6 @@
 import { installCodeInjectionPatch } from "../pokeweb/codeInjectionInstall";
 import {
-  addMegaRoute, FIRST_MEGA_STONE_ID, getMegaEditorState, megaFormOwner, megaTriggerNames, nameMegaForm, nextMegaSuffix, removeMegaRoute, resolveMegaTrigger, updateMegaRoute,
+  addMegaRoute, getMegaEditorState, megaFormOwner, megaTriggerNames, nameMegaForm, nextMegaSuffix, removeMegaRoute, resolveMegaTrigger, updateMegaRoute,
   type MegaEditorRoute, type MegaEditorState,
 } from "../pokeweb/megaEditorModel";
 import { getMegaContentStatus, installMegaContent, stageCustomMegaStone } from "../pokeweb/megaContentModel";
@@ -70,7 +70,6 @@ function renderMegaSectionBody(project: ProjectState, personalId: number, state:
   const draftTarget = targets.find((form) => !state.routes.some((entry) => entry.route.targetForm === form.form) && !state.reachedBy.length)?.form;
   return `${head}
     ${reached}
-    <p class="pd-note">A Pokémon in this form holding the item (or knowing the move) can Mega Evolve into the Mega form once per battle. Add the Mega form with New form, then set its stats, types, ability and sprites in the other tabs.</p>
     <div class="pd-mega-table" role="table" aria-label="Mega Evolutions">
       <div class="pd-mega-headrow" role="row" aria-hidden="true"><span>Trigger</span><span>Item or move</span><span class="r">ID</span><span>Mega form</span><span></span></div>
       ${rows}
@@ -102,14 +101,7 @@ function targetSelect(targets: MegaEditorState["forms"], selected: number | unde
   return `<select class="pd-mega-input" data-mega-target aria-label="Mega form">${options.join("")}<option value="${NEW_FORM}">New form…</option></select>`;
 }
 
-function triggerWarning(route: Pick<MegaRoute, "trigger" | "moveTrigger">): string {
-  return !route.moveTrigger && route.trigger > 0 && route.trigger < FIRST_MEGA_STONE_ID
-    ? "This is a regular item: it keeps its own effect in battle (use New Mega Stone for an item with no effect)."
-    : "";
-}
-
 function renderRoute(entry: MegaEditorRoute, targets: MegaEditorState["forms"], items: readonly string[], moves: readonly string[]): string {
-  const note = entry.problem ?? triggerWarning(entry.route);
   const target = targets.find((form) => form.form === entry.route.targetForm && form.personalId !== undefined && form.form > 0);
   return `
     <div class="pd-mega-row${entry.problem ? " -problem" : ""}" role="row" data-mega-route="${entry.index}">
@@ -121,7 +113,6 @@ function renderRoute(entry: MegaEditorRoute, targets: MegaEditorState["forms"], 
         ${target ? `<button class="btn sm" type="button" data-mega-goto="${target.personalId}" title="Open ${escapeHtml(target.label)} to edit its stats, types, ability and sprites">Open</button>` : ""}
       </div>
       <button class="btn sm -danger" type="button" data-mega-remove aria-label="Remove this Mega Evolution">Remove</button>
-      ${note ? `<p class="pd-mega-row-note">${escapeHtml(note)}</p>` : ""}
     </div>`;
 }
 
@@ -293,8 +284,7 @@ export function attachPokemonMegaSection(container: HTMLElement, project: Projec
       try {
         addMegaRoute(project, { species, sourceForm: form, trigger: read.trigger, targetForm: Number(read.target), moveTrigger: read.moveTrigger });
         options.onDirty?.();
-        const warning = triggerWarning(read);
-        refresh(section, `Mega Evolution added.${warning ? ` ${warning}` : ""}`);
+        refresh(section, "Mega Evolution added.");
       } catch (error) { fail(section, error); }
       return;
     }

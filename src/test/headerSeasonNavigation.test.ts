@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { updateHeaderField } from "../pokeweb/headerModel";
 import { renderHeaderLinks } from "../ui/headerEditor";
 import { makeMatrixProject } from "./fixtures/matrixProject";
 vi.mock("../ui/legacyInteractions", () => ({ attachHeaderInteractions: vi.fn() }));
@@ -21,8 +22,15 @@ describe("header reference links", () => {
 
   it("marks unused encounter tables as none", () => {
     const project = makeMatrixProject();
-    const row = { ...project.headers!.rows[1], enc_data_id: 0xffff, encounter_id: 255 };
+    const row = { ...project.headers!.rows[1], enc_data_id: 0xdfff, encounter_id: 255, unknown_4: 0xdf };
     const html = renderHeaderLinks(project, row, { onOpenEncounters: vi.fn() }, false);
     expect(html).toMatch(/data-open-ref="encounters" data-ref-id="65535" aria-disabled="true"[^>]*><span>Encounters<\/span><strong>None<\/strong>/u);
+  });
+
+  it("links the full BW2 encounter table ID even when its low byte is 255", () => {
+    const project = makeMatrixProject();
+    const { row } = updateHeaderField(project, 1, "encounter_id", "511");
+    const html = renderHeaderLinks(project, row, { onOpenEncounters: vi.fn() }, false);
+    expect(html).toMatch(/data-open-ref="encounters" data-ref-id="511"(?! aria-disabled)[^>]*><span>Encounters<\/span><strong>511<\/strong>/u);
   });
 });

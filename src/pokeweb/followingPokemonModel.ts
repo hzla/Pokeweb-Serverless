@@ -345,7 +345,10 @@ export function encodeFollowerLandAnchors(registry: FollowerRegistry, resources:
       view.setInt8(at + i, anchors[i]);
     }
   }
-  if (rows.size !== count) throw new Error("Missing land mount descriptor.");
+  // Standalone NPC slots occupy the suffix and have no land mount. Follower rows must still cover the prefix.
+  for (let i = 0; i < registry.entries.length; i++) {
+    if (!rows.has(FOLLOWING_STOCK_ROWS + i)) throw new Error("Missing land mount descriptor.");
+  }
   writeU32(bytes, 12, followerCrc32(bytes.subarray(16)));
   return bytes;
 }

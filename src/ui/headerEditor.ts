@@ -3,6 +3,7 @@ import {
   HEADER_FIELD_LABELS,
   HEADER_MAIN_FIELDS,
   HEADER_PACKED_FIELDS,
+  getHeaderEncounterId,
   getHeaderPackedValue,
   headerFieldMax,
 } from "../pokeweb/headerModel";
@@ -35,7 +36,7 @@ const GEN5_HEADER_DETAIL_SECTIONS: HeaderDetailSection[] = [
       { kind: "field", field: "texture_id", max: 65535 },
       { kind: "field", field: "parent_map_id", max: 65535 },
       { kind: "field", field: "overworlds_id", max: 65535, openOverworld: true },
-      { kind: "field", field: "enc_data_id", max: 65535 },
+      { kind: "field", field: "encounter_id", text: true },
     ],
   },
   {
@@ -351,7 +352,7 @@ function renderHeaderDetail(project: ProjectState, rowId: number, row: HeaderRow
               </div>
             </div>
           </section>
-          ${headerDetailSectionsFor(project).map((section) => renderHeaderDetailSection(rowId, row, section.title, section.items)).join("")}
+          ${headerDetailSectionsFor(project).map((section) => renderHeaderDetailSection(project, rowId, row, section.title, section.items)).join("")}
         </div>
       </div>
     </article>
@@ -372,9 +373,7 @@ export function renderHeaderLinks(project: ProjectState, row: HeaderRow, options
     // Without the encounter archive the id is shown as stored.
   }
   const overworld = gen4 ? value("event_id") : value("overworlds_id");
-  // Gen 5 packs the table id into the low byte of enc_data_id (exposed as encounter_id); 255 means none.
-  const packed = Number(row.encounter_id ?? value("enc_data_id") & 0xff);
-  const encounters = gen4 ? value("wild_id") : packed === 0xff ? 0xffff : packed;
+  const encounters = getHeaderEncounterId(project, row) ?? 0xffff;
   return [
     link("text", "Text bank", value("text_bank_id"), Boolean(options.onOpenText), "Open this text bank"),
     link("script", "Script", value("script_id"), Boolean(options.onOpenScript), "Open this script file"),
@@ -390,23 +389,23 @@ function headerSectionKey(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/gu, "-").replace(/^-|-$/gu, "");
 }
 
-function renderHeaderDetailSection(rowId: number, row: HeaderRow, title: string, items: readonly HeaderDetailItem[]): string {
+function renderHeaderDetailSection(project: ProjectState, rowId: number, row: HeaderRow, title: string, items: readonly HeaderDetailItem[]): string {
   return `
     <section class="header-detail-section" data-section="${headerSectionKey(title)}">
       <div class="header-detail-section-title">${escapeHtml(title)}</div>
       <div class="header-detail-section-fields">
-        ${items.map((item) => renderHeaderDetailItem(rowId, row, item)).join("")}
+        ${items.map((item) => renderHeaderDetailItem(project, rowId, row, item)).join("")}
       </div>
     </section>
   `;
 }
 
-function renderHeaderDetailItem(rowId: number, row: HeaderRow, item: HeaderDetailItem): string {
+function renderHeaderDetailItem(project: ProjectState, rowId: number, row: HeaderRow, item: HeaderDetailItem): string {
   if (item.kind === "battleEnvironment") return renderHeaderBattleEnvironmentCard(rowId, row);
   if (item.kind === "packed") return renderHeaderPackedField(row, item.field);
 
   const max = item.max ?? headerFieldMax(item.field) ?? 65535;
-  const value = row[item.field] ?? "";
+  const value = item.field === "encounter_id" ? getHeaderEncounterId(project, row) ?? "None" : row[item.field] ?? "";
   const label = HEADER_FIELD_LABELS[item.field] ?? titleize(item.field);
   return `
     <div class="header-detail-field">

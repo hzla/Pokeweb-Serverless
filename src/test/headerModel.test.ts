@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NarcName } from "../pokeweb/constants";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
-import { gen4HeaderTableOffset, getHeaderPackedValue, headerMatchesSearch, parseHeaders, updateHeaderField, updateHeaderPackedField } from "../pokeweb/headerModel";
+import { gen4HeaderTableOffset, getHeaderEncounterId, getHeaderPackedValue, headerMatchesSearch, parseHeaders, updateHeaderField, updateHeaderPackedField } from "../pokeweb/headerModel";
 import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 
@@ -63,7 +63,7 @@ describe("headerModel", () => {
     expect(project.headers.rows[1].name_style_id).toBe(2);
   });
 
-  it("updates BW2 encounter data through its combined editor field", () => {
+  it("preserves access to the raw BW2 encounter field", () => {
     const project = makeProject("BW2", [{ encounter_id: 136, unknown_4: 192, location_name_id: 1 }]);
     project.headers = parseHeaders(project);
 
@@ -73,6 +73,51 @@ describe("headerModel", () => {
     expect(project.headers.rows[1].enc_data_id).toBe(1035);
     expect(project.headers.rows[1].encounter_id).toBe(11);
     expect(project.headers.rows[1].unknown_4).toBe(4);
+  });
+
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])("preserves Funfest pattern %i when assigning and clearing BW2 encounters", (pattern) => {
+    const project = makeProject("BW2", [{ encounter_id: 0xff, unknown_4: (pattern << 5) | 0x1f }]);
+    const store = project.narcs.headers!;
+    const original = store.rawFiles[0].slice();
+    project.headers = parseHeaders(project);
+    expect(getHeaderEncounterId(project, project.headers.rows[1])).toBeUndefined();
+
+    const assigned = updateHeaderField(project, 1, "encounter_id", "42");
+    expect(assigned.value).toBe(42);
+    materializeProjectEdits(project);
+    const expected = original.slice();
+    expected.set([42, pattern << 5], 0x14);
+    expect(store.rawFiles[0]).toEqual(expected);
+    project.headers = parseHeaders(project);
+    expect(getHeaderEncounterId(project, project.headers.rows[1])).toBe(42);
+
+    updateHeaderField(project, 1, "encounter_id", "511");
+    materializeProjectEdits(project);
+    expected.set([0xff, (pattern << 5) | 1], 0x14);
+    expect(store.rawFiles[0]).toEqual(expected);
+    project.headers = parseHeaders(project);
+    expect(getHeaderEncounterId(project, project.headers.rows[1])).toBe(511);
+
+    expect(updateHeaderField(project, 1, "encounter_id", "None").value).toBe("None");
+    materializeProjectEdits(project);
+    expect(store.rawFiles[0]).toEqual(original);
+  });
+
+  it("uses the full 16-bit encounter ID in BW1 and rejects missing tables when the archive is loaded", () => {
+    const project = makeProject("BW", [{ encounter_id: 0xffff }]);
+    const store = project.narcs.headers!;
+
+    updateHeaderField(project, 1, "encounter_id", "8448");
+    materializeProjectEdits(project);
+    expect(store.rawFiles[0].slice(0x14, 0x16)).toEqual(Uint8Array.of(0, 0x21));
+    expect(getHeaderEncounterId(project, parseHeaders(project).rows[1])).toBe(8448);
+
+    project.narcs.encounters = { ...store, name: "encounters", fileCount: 1 };
+    expect(() => updateHeaderField(project, 1, "encounter_id", "1")).toThrow(/table 1 does not exist/u);
+    expect(getHeaderEncounterId(project, project.headers!.rows[1])).toBe(8448);
+    updateHeaderField(project, 1, "encounter_id", "None");
+    materializeProjectEdits(project);
+    expect(getHeaderEncounterId(project, parseHeaders(project).rows[1])).toBeUndefined();
   });
 
   it("updates the packed name icon and difficulty level fields without losing the other part", () => {

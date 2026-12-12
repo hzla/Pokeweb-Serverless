@@ -1,4 +1,5 @@
 import { materializeTrainerRosters } from "./trainerRosterModel";
+import { validateHiddenItemExport } from "./hiddenItemDowsing";
 import { loadTrainerClassBattleMusic } from "./trainerClassBattleMusic";
 import { materializeCGearButtonSource } from "./cgearButtonsModel";
 import { materializeSystemShopSource } from "./systemShopsModel";
@@ -170,12 +171,18 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   const arm9OverlayTable =
     buildCodeInjectionOverlayTable(project, rom, shiftedOverlayTable, (path) => resolvePlannedRomPathFileId(rom, plannedAdditions, insertedFiles, path)) ??
     (patchedOverlayTable || insertedFiles.length > 0 || project.patches?.arm9OverlayTable ? shiftedOverlayTable : undefined);
+  validateHiddenItemExport(project, rom, {
+    nativeOverlayTable: patchedOverlayTable ?? baseOverlayTable,
+    finalOverlayTable: arm9OverlayTable ?? baseOverlayTable,
+    fileBytes: (id) => fileReplacements.get(id) ?? rom.files[id],
+  });
   const arm9 = project.tms?.dirty || project.arm9Dirty ? prepareArm9ForExport(project, rom) : undefined;
   const priorityFileIds = codeInjectionPriorityPaths(project)
     .map((path) => resolvePlannedRomPathFileId(rom, plannedAdditions, insertedFiles, path))
     .filter((fileId): fileId is number => fileId !== undefined);
   const out = rom.save({
     forDsi,
+    launcherTitle: project.session.launcherTitle,
     stripDsi: fiveBox,
     preserveDataLayout: true,
     preserveBw2PmcLayout: true,

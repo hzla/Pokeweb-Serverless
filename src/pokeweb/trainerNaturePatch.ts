@@ -1,5 +1,6 @@
 import { readU16, readU32, writeU16 } from "../nds/binary";
 import type { BaseVersion } from "./constants";
+import { reserveArm9HelperAfterHiddenItems } from "./nativeArm9HelperArena";
 
 export type TrainerNaturePatchState = "patched" | "unpatched" | "unsupported" | "unknown";
 
@@ -146,10 +147,12 @@ export function applyTrainerNaturePatchToArm9(
   if (!siteStatuses.every((status) => status.state === "original")) return undefined;
 
   const existingHookOffset = findExistingTrainerNatureHelper(arm9, arm9RamAddress, config);
-  const helperOffset = existingHookOffset ?? findStaticBssEndOffset(arm9, arm9RamAddress) ?? align(arm9.length, 4);
+  const reserved = existingHookOffset === undefined && (baseVersion === "B2" || baseVersion === "W2")
+    ? reserveArm9HelperAfterHiddenItems(arm9, arm9RamAddress, baseVersion, trainerNatureHelperLength()) : undefined;
+  const helperOffset = existingHookOffset ?? reserved?.helperOffset ?? findStaticBssEndOffset(arm9, arm9RamAddress) ?? align(arm9.length, 4);
   const hookAddress = arm9RamAddress + helperOffset;
-  const out = new Uint8Array(Math.max(arm9.length, helperOffset) + (existingHookOffset === undefined ? trainerNatureHelperLength() : 0));
-  out.set(arm9);
+  const out = reserved?.arm9 ?? new Uint8Array(Math.max(arm9.length, helperOffset + trainerNatureHelperLength()));
+  if (!reserved) out.set(arm9);
   if (existingHookOffset === undefined) out.set(buildTrainerNatureHelper(hookAddress, config), helperOffset);
 
   for (const site of config.sites) patchSite(out, site, arm9RamAddress, hookAddress);

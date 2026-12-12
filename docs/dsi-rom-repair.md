@@ -2,6 +2,8 @@
 
 The homepage repair tool supports English **Black, White, Black 2, and White 2**, including compatible hacks. Upload the edited ROM and an intact clean ROM of the same game, language, and revision, then select **Download DSi-Repaired ROM**.
 
+Use **English launcher title** to change the text shown under the game's icon while repairing. For a loaded project, use **Project → Launcher title**, then export the ROM or use **Export for Frost**. The title can span up to three lines.
+
 ## What the old exporter damaged
 
 The old serializer retained the extended header, moved the ARM9i and ARM7i programs, and omitted the digest tables and the complete TWL region. It updated the program offsets but left the digest-region, table, and Modcrypt encryption offsets pointing to their former locations. A readable extended header therefore does not establish that its DSi data is intact.

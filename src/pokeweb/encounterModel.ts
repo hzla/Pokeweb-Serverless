@@ -10,7 +10,7 @@ import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { isGen4Project } from "./constants";
-import { parseHeaders } from "./headerModel";
+import { getHeaderEncounterId, parseHeaders } from "./headerModel";
 import { loadActiveRomBytes } from "./persistence";
 import {
   findPokemonBaseSpeciesId,
@@ -451,7 +451,7 @@ function deriveLocations(project: ProjectState, encounterId: number): string[] {
   const locations: string[] = [];
   for (let rowId = 1; rowId <= project.headers.count; rowId += 1) {
     const row = project.headers.rows[rowId];
-    if (Number(row?.encounter_id) === encounterId) locations.push(`${row.location_name} (${rowId})`);
+    if (row && getHeaderEncounterId(project, row) === encounterId) locations.push(`${row.location_name} (${rowId})`);
   }
   return locations;
 }

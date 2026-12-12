@@ -29,7 +29,7 @@ Headers are the central map-zone records. A header tells the game which matrix, 
 | Texture / Area ID | Area resource ID. For 3D maps, this points toward the area row used by texture/building data. | `23` |
 | Town Map Zone Group | Parent map/zone grouping used by map systems. | `0`, `14` |
 | Event / Overworld Data ID | Overworld/entity file ID. Use the `Open` link to edit NPCs, warps, triggers, and furniture. | `158` |
-| Encounter Data ID | Wild encounter table ID. Match this with the [Encounters](Encounters) page. | `56` |
+| Encounter Data ID | Enter the table number from [Encounters](Encounters), or `None` to clear the assignment in BW1 or BW2. BW2 preserves the zone's Funfest Mission settings automatically. | `56`, `None` |
 
 ## Scripts And Text
 

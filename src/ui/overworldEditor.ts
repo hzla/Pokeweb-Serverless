@@ -30,6 +30,7 @@ import { changedKeys } from "./detailFields";
 import { installPicker } from "./trainerInteractions";
 import { installTrainerReferencePicker, openItemShortcut, openSpritePicker, openTrainerShortcut, spriteClassLabels } from "./overworldShortcuts";
 import { buildTrainerOverworldIndex, checkTrainerScript, groundItemEntryForScript, replaceTrainerNpc, supportsOverworldShortcuts, trainerIdForScript } from "../pokeweb/overworldShortcutModel";
+import { HIDDEN_ITEM_EVENT_TYPE, hiddenItemReward, loadHiddenItemTable, moveHiddenItem, removeHiddenItem, type HiddenItemTable } from "../pokeweb/hiddenItemModel";
 import { overworldZoneScriptFile, resolveScriptId, type ScriptTarget } from "../pokeweb/scriptIdModel";
 import { publicAsset } from "../assetUrl";
 import { gen4PermissionTileFill } from "./gen4MapPreviewRenderer";
@@ -69,7 +70,7 @@ type SidebarField = {
 type ActiveCellViewport = { key: string; x: number; y: number; width: number; height: number; map?: OverworldMapScene };
 type PermissionTileSelection = { mapId: number; index: number; x: number; y: number; layer2: number; layer3: number };
 type PermissionGridLayout = { x: number; y: number; cellSize: number; bounds: { x: number; y: number; width: number; height: number } };
-type OverworldLayer = OverworldEntityKind | "permissions";
+type OverworldLayer = OverworldEntityKind | "hidden-items" | "permissions";
 
 const mapRenderCache = new Map<string, Promise<OverworldMapRender> | OverworldMapRender>();
 const MAP_RENDER_CACHE_LIMIT = 6;
@@ -78,6 +79,7 @@ const MAP_RENDER_CACHE_LIMIT = 6;
 const layerPrefs: Record<OverworldLayer, boolean> & { opacity: number; matrix: boolean } = {
   npc: true,
   furniture: true,
+  "hidden-items": true,
   warp: true,
   trigger: true,
   permissions: false,
@@ -140,7 +142,7 @@ const BG_FACING_OPTIONS: readonly SidebarFieldOption[] = [
 /* BgEventData.type: 2 is a hidden item (its flag is checked instead of the facing). */
 const BG_TYPE_OPTIONS: readonly SidebarFieldOption[] = [
   { value: 0, label: "Talk" },
-  { value: 2, label: "Hidden item" },
+  { value: HIDDEN_ITEM_EVENT_TYPE, label: "Hidden item" },
 ];
 
 /* ConnectData.exitDir (EVENTDATA_SYSTEM_ConnectExitDirToDir); 0 never matches a walking direction. */
@@ -212,6 +214,7 @@ const NPC_FIELD_ORDER = [
 const LAYER_LABELS: Record<OverworldLayer, string> = {
   npc: "NPCs",
   furniture: "Furniture",
+  "hidden-items": "Hidden items",
   warp: "Warps",
   trigger: "Triggers",
   permissions: "Permissions",
@@ -243,6 +246,9 @@ export function renderOverworldEditor(
   let scene = getOverworldScene(project, overworldId, headerRowId);
   const isGen4 = isGen4Project(project);
   const shortcuts = supportsOverworldShortcuts(project);
+  let hiddenTable: HiddenItemTable | undefined;
+  let pendingHiddenTable: Promise<HiddenItemTable> | undefined;
+  let hiddenItemError = "";
   const tileLayerLabels = isGen4 ? { flag: "Type", movement: "Collision" } : { flag: "Flag", movement: "Movement" };
   const memories = viewMemory.get(project) ?? new Map<number, OverworldViewMemory>();
   viewMemory.set(project, memories);
@@ -296,7 +302,8 @@ export function renderOverworldEditor(
               <button class="btn sm -default" id="add-entity" type="button">Add NPC</button>
               <button class="btn sm -default" id="del-entity" type="button" title="Delete (Del)">Delete</button>
               ${shortcuts ? `<button class="btn sm -default" id="add-trainer" type="button" title="Place a trainer that battles on sight">+ Trainer</button>
-              <button class="btn sm -default" id="add-item" type="button" title="Place an item ball">+ Item</button>` : ""}
+              <button class="btn sm -default" id="add-item" type="button" title="Place an item ball">+ Item</button>
+              <button class="btn sm -default" id="add-hidden-item" type="button" hidden>+ Hidden Item</button>` : ""}
             </div>
           </div>
           <div class="ow-fields" id="entity-fields"></div>
@@ -333,7 +340,7 @@ export function renderOverworldEditor(
             ${
               isGen4
                 ? ""
-                : `${layerChip("permissions")}<input class="ow-opacity" id="ow-permission-opacity" type="range" min="10" max="90" step="5" value="${Math.round(layerPrefs.opacity * 100)}" aria-label="Permission overlay opacity" title="Overlay opacity" ${layerPrefs.permissions ? "" : "hidden"}>`
+                : `${layerChip("hidden-items")}${layerChip("permissions")}<input class="ow-opacity" id="ow-permission-opacity" type="range" min="10" max="90" step="5" value="${Math.round(layerPrefs.opacity * 100)}" aria-label="Permission overlay opacity" title="Overlay opacity" ${layerPrefs.permissions ? "" : "hidden"}>`
             }
           </div>
           <span class="ow-cursor" id="ow-cursor" aria-live="off"></span>
@@ -998,14 +1005,47 @@ export function renderOverworldEditor(
 
   const updateMapStatus = () => {
     if (!mapStatus) return;
-    const message = state.mapRenderLoading
+    const message = hiddenItemError || (state.mapRenderLoading
       ? "Loading map view..."
       : state.viewMode === "map" && state.mapRenderError
         ? state.mapRenderError
-        : "";
+        : "");
     mapStatus.hidden = message.length === 0;
     mapStatus.textContent = message;
   };
+
+  function ensureHiddenTable(): Promise<HiddenItemTable> {
+    return pendingHiddenTable ??= loadHiddenItemTable(project).then((table) => {
+      hiddenTable = table;
+      hiddenItemError = "";
+      updateMapStatus();
+      return table;
+    }).catch((error: unknown) => {
+      pendingHiddenTable = undefined;
+      throw error;
+    });
+  }
+
+  function showHiddenItemError(error: unknown): void {
+    hiddenItemError = error instanceof Error ? error.message : String(error);
+    updateMapStatus();
+  }
+
+  function editHiddenItem(entity: OverworldEntity | undefined): void {
+    if (!isHiddenItemEntity(entity, isGen4)) return;
+    const entry = hiddenItemReward(project, entity.script);
+    if (!entry) return;
+    openItemShortcut(root, project, {
+      hidden: true,
+      overworldId,
+      furnitureIndex: entity.index,
+      entry,
+      onEdited: () => {
+        reloadScene();
+        onDirty?.();
+      },
+    });
+  }
 
   const ensureMapRender = async () => {
     if (state.mapRender || state.mapRenderLoading) return;
@@ -1059,12 +1099,13 @@ export function renderOverworldEditor(
   function renderEntityOverlay(): void {
     const selected = selectedEntity;
     // Hidden layers still draw the selected entity so the selection never disappears.
-    const shown = (kind: OverworldEntityKind, index: number) => layerPrefs[kind] || isSelected(selected, kind, index);
+    const shown = (kind: OverworldEntityKind, index: number, layer: OverworldLayer = kind) => layerPrefs[layer] || isSelected(selected, kind, index);
     const overlays = [
       ...(["warp", "trigger", "furniture"] as const).flatMap((kind) =>
         visibleEntitiesByKind(kind)
-          .filter((entry): entry is OverworldFurniture | OverworldWarp | OverworldTrigger => entry.kind !== "npc" && !entry.isRail && shown(kind, entry.index))
-          .map((entry) => renderGridEntity(entry, worldToScreen, isSelected(selected, entry.kind, entry.index))),
+          .filter((entry): entry is OverworldFurniture | OverworldWarp | OverworldTrigger => entry.kind !== "npc" && !entry.isRail && shown(kind, entry.index, isHiddenItemEntity(entry, isGen4) ? "hidden-items" : kind))
+          .map((entry) => renderGridEntity(entry, worldToScreen, isSelected(selected, entry.kind, entry.index),
+            isHiddenItemEntity(entry, isGen4) ? hiddenItemLabel(project, entry) : undefined)),
       ),
       ...visibleEntitiesByKind("npc")
         .filter((entity): entity is OverworldNpc => entity.kind === "npc" && shown("npc", entity.index))
@@ -1082,6 +1123,15 @@ export function renderOverworldEditor(
         renderEntityOverlay();
         fillSidebar();
       });
+      if (item.classList.contains("overworld-hidden-item")) {
+        const edit = () => editHiddenItem(entityBySelection(scene, { kind: "furniture", index: Number(item.dataset.index) }));
+        item.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          event.stopPropagation();
+          edit();
+        });
+      }
       item.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) return;
         event.preventDefault();
@@ -1091,9 +1141,10 @@ export function renderOverworldEditor(
         if (!kind || !Number.isFinite(index)) return;
         selectEntity(kind, index);
         fillSidebar();
-        if (item.isConnected) item.setPointerCapture(event.pointerId);
         const entity = entityBySelection(scene, selectedEntity);
         if (!entity || (entity.kind !== "npc" && entity.isRail)) return;
+        const nativeHidden = isHiddenItemEntity(entity, isGen4) && hiddenItemReward(project, entity.script);
+        if (item.isConnected) item.setPointerCapture(event.pointerId);
         const start = screenToWorld(event.clientX, event.clientY);
         const startClientX = event.clientX;
         const startClientY = event.clientY;
@@ -1102,8 +1153,12 @@ export function renderOverworldEditor(
         let lastX = startX;
         let lastY = startY;
         let moved = false;
+        let triedDrag = false;
         const move = (moveEvent: PointerEvent) => {
           if (!moved && Math.hypot(moveEvent.clientX - startClientX, moveEvent.clientY - startClientY) < ENTITY_DRAG_START_PX) return;
+          if (!triedDrag && nativeHidden && !hiddenTable) void ensureHiddenTable().catch(showHiddenItemError);
+          triedDrag = true;
+          if (nativeHidden && !hiddenTable) return;
           const next = screenToWorld(moveEvent.clientX, moveEvent.clientY);
           const dx = Math.round(next.x - start.x);
           const dy = Math.round(next.y - start.y);
@@ -1111,10 +1166,17 @@ export function renderOverworldEditor(
           const x = clamped.x;
           const y = clamped.y;
           if (x === lastX && y === lastY) return;
+          const current = entityBySelection(scene, { kind, index });
+          try {
+            if (nativeHidden && hiddenTable && current?.kind === "furniture") moveHiddenItem(project, hiddenTable, scene, current, x, y);
+            else moveOverworldEntity(project, overworldId, kind, index, x, y);
+          } catch (error) {
+            showHiddenItemError(error);
+            return;
+          }
           moved = true;
           lastX = x;
           lastY = y;
-          moveOverworldEntity(project, overworldId, kind, index, x, y);
           scene = getOverworldScene(project, overworldId, headerRowId);
           renderEntityOverlay();
           fillSidebar();
@@ -1131,6 +1193,7 @@ export function renderOverworldEditor(
           else {
             renderEntityOverlay();
             fillSidebar();
+            if (nativeHidden && !triedDrag) editHiddenItem(entity);
           }
         };
         window.addEventListener("pointermove", move);
@@ -1160,6 +1223,7 @@ export function renderOverworldEditor(
       if (target) onOpenScript?.(target);
     });
     const npc = selectedEntity?.kind === "npc" ? selectedEntity : undefined;
+    host.querySelector<HTMLButtonElement>("[data-edit-hidden-item]")?.addEventListener("click", () => editHiddenItem(entityBySelection(scene, selectedEntity)));
     if (npc) {
       const scriptId = Number(scene.raw[`npc_${npc.index}_script_id`]);
       const trainer = host.querySelector<HTMLElement>("[data-trainer-reference]");
@@ -1240,14 +1304,22 @@ export function renderOverworldEditor(
           field.blur();
         }
       });
-      field.addEventListener("change", () => {
+      field.addEventListener("change", async () => {
         const key = field.dataset.fieldKey;
         const selection = selectedEntity;
         if (!key || !selection) return;
         const next = field.value.trim();
         if (next === initial) return;
         try {
-          const value = updateOverworldEntityField(project, overworldId, selection, key, next);
+          const entity = entityBySelection(scene, selection);
+          let value: number;
+          if ((key === "gridX" || key === "gridZ") && isHiddenItemEntity(entity, isGen4) && hiddenItemReward(project, entity.script)) {
+            if (!/^\d+$/u.test(next)) throw new Error("Enter a whole tile coordinate.");
+            const table = await ensureHiddenTable();
+            if (!field.isConnected) return;
+            value = Number(next);
+            moveHiddenItem(project, table, scene, entity, key === "gridX" ? value : entity.x, key === "gridZ" ? value : entity.y);
+          } else value = updateOverworldEntityField(project, overworldId, selection, key, next);
           field.value = String(value);
           initial = field.value;
           reloadScene();
@@ -1369,6 +1441,8 @@ export function renderOverworldEditor(
     if (trainerButton) trainerButton.hidden = activeKind !== "npc";
     const itemButton = root.querySelector<HTMLButtonElement>("#add-item");
     if (itemButton) itemButton.hidden = activeKind !== "npc";
+    const hiddenItemButton = root.querySelector<HTMLButtonElement>("#add-hidden-item");
+    if (hiddenItemButton) hiddenItemButton.hidden = activeKind !== "furniture";
     if (deleteButton) deleteButton.disabled = !entity || entity.kind !== activeKind;
     updatePermissionPanel();
   };
@@ -1383,14 +1457,25 @@ export function renderOverworldEditor(
     onDirty?.();
   }
 
-  function deleteSelectedEntity(): void {
+  async function deleteSelectedEntity(): Promise<void> {
     if (activeSidebarTab === "permissions" || !selectedEntity) return;
-    const entities = visibleEntitiesByKind(selectedEntity.kind);
-    const position = entities.findIndex((entity) => entity.index === selectedEntity?.index);
-    deleteOverworldEntity(project, overworldId, selectedEntity.kind, selectedEntity.index);
+    const selection = selectedEntity;
+    const entities = visibleEntitiesByKind(selection.kind);
+    const position = entities.findIndex((entity) => entity.index === selection.index);
+    const entity = entities[position];
+    try {
+      if (isHiddenItemEntity(entity, isGen4) && hiddenItemReward(project, entity.script)) {
+        const table = await ensureHiddenTable();
+        if (!canvas?.isConnected || selection !== selectedEntity) return;
+        removeHiddenItem(project, table, scene, entity);
+      } else deleteOverworldEntity(project, overworldId, selection.kind, selection.index);
+    } catch (error) {
+      showHiddenItemError(error);
+      return;
+    }
     const neighbour = entities[position + 1] ?? entities[position - 1];
     // Gen 5 keeps the other indexes; Gen 4 renumbers, so fall back to the first entry there.
-    selectedEntity = neighbour && !isGen4 ? { kind: selectedEntity.kind, index: neighbour.index } : undefined;
+    selectedEntity = neighbour && !isGen4 ? { kind: selection.kind, index: neighbour.index } : undefined;
     reloadScene();
     onDirty?.();
   }
@@ -1402,12 +1487,21 @@ export function renderOverworldEditor(
     if (target) chooseEntity({ kind: activeKind, index: target.index }, true);
   }
 
-  function nudgeSelectedEntity(dx: number, dy: number): void {
+  async function nudgeSelectedEntity(dx: number, dy: number): Promise<void> {
     const entity = visibleEntityBySelection(selectedEntity);
     if (!entity || (entity.kind !== "npc" && entity.isRail)) return;
     const next = clampToActiveCell(entity.x + dx, entity.y + dy);
     if (next.x === entity.x && next.y === entity.y) return;
-    moveOverworldEntity(project, overworldId, entity.kind, entity.index, next.x, next.y);
+    try {
+      if (isHiddenItemEntity(entity, isGen4) && hiddenItemReward(project, entity.script)) {
+        const table = await ensureHiddenTable();
+        if (!canvas?.isConnected || visibleEntityBySelection(selectedEntity) !== entity) return;
+        moveHiddenItem(project, table, scene, entity, next.x, next.y);
+      } else moveOverworldEntity(project, overworldId, entity.kind, entity.index, next.x, next.y);
+    } catch (error) {
+      showHiddenItemError(error);
+      return;
+    }
     reloadScene();
     onDirty?.();
   }
@@ -1444,6 +1538,27 @@ export function renderOverworldEditor(
         onDirty?.();
       },
     });
+  });
+  root.querySelector<HTMLButtonElement>("#add-hidden-item")?.addEventListener("click", async () => {
+    try {
+      const table = await ensureHiddenTable();
+      if (!canvas.isConnected || activeSidebarTab !== "furniture") return;
+      openItemShortcut(root, project, {
+        hidden: true,
+        table,
+        scene,
+        overworldId,
+        position: defaultNewEntityPosition(),
+        onPlaced: (index) => {
+          selectedEntity = { kind: "furniture", index };
+          reloadScene();
+          revealEntity(selectedEntity);
+          onDirty?.();
+        },
+      });
+    } catch (error) {
+      showHiddenItemError(error);
+    }
   });
   root.querySelector<HTMLButtonElement>("#del-entity")?.addEventListener("click", deleteSelectedEntity);
   root.querySelector<HTMLButtonElement>("#entity-prev")?.addEventListener("click", () => stepEntity(-1));
@@ -1815,6 +1930,9 @@ function renderEntityFields(
             if (entity.kind === "npc" && supportsOverworldShortcuts(project)) {
               return scriptControl + renderNpcScriptShortcut(project, value);
             }
+            if (isHiddenItemEntity(entity, isGen4) && hiddenItemReward(project, value)) {
+              return scriptControl + renderPickupShortcut(hiddenItemLabel(project, entity), true);
+            }
             return scriptControl;
           }
           return control;
@@ -1833,11 +1951,7 @@ function renderNpcScriptShortcut(project: ProjectState, scriptId: number): strin
   if (item) {
     const name = project.texts.banks.items?.[item.itemId] || `Item ${item.itemId}`;
     const label = item.quantity === 1 ? name : `${name} ×${item.quantity}`;
-    return `<div class="ow-row -script">
-      <span class="ow-label">Pickup</span>
-      <span class="ow-pickup-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
-      <button class="btn sm -ghost" type="button" data-edit-pickup aria-label="Edit pickup item">Edit</button>
-    </div>`;
+    return renderPickupShortcut(label);
   }
   const trainerId = trainerIdForScript(scriptId);
   if (trainerId === undefined) return "";
@@ -1848,6 +1962,14 @@ function renderNpcScriptShortcut(project: ProjectState, scriptId: number): strin
     <div class="ow-file-picker"><div contenteditable="true" spellcheck="false" data-trainer-reference aria-label="Trainer"></div></div>
   </div>
   <p class="ow-reference-error" data-trainer-reference-error role="status" hidden></p>`;
+}
+
+function renderPickupShortcut(label: string, hidden = false): string {
+  return `<div class="ow-row -script">
+    <span class="ow-label">Pickup</span>
+    <span class="ow-pickup-name" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
+    <button class="btn sm -ghost" type="button" ${hidden ? "data-edit-hidden-item" : "data-edit-pickup"} aria-label="${hidden ? "Edit hidden item" : "Edit pickup item"}">Edit</button>
+  </div>`;
 }
 
 function renderSpritePreview(project: ProjectState, npc: OverworldNpc): string {
@@ -2002,6 +2124,17 @@ function isSelected(selection: OverworldEntitySelection | undefined, kind: Overw
   return selection?.kind === kind && selection.index === index;
 }
 
+function isHiddenItemEntity(entity: OverworldEntity | undefined, isGen4: boolean): entity is OverworldFurniture & { condition: typeof HIDDEN_ITEM_EVENT_TYPE } {
+  return !isGen4 && entity?.kind === "furniture" && entity.condition === HIDDEN_ITEM_EVENT_TYPE;
+}
+
+function hiddenItemLabel(project: ProjectState, entity: OverworldFurniture): string {
+  const reward = hiddenItemReward(project, entity.script);
+  if (!reward) return `Script ${entity.script}`;
+  const name = project.texts.banks.items?.[reward.itemId] || `Item ${reward.itemId}`;
+  return reward.quantity === 1 ? name : `${name} ×${reward.quantity}`;
+}
+
 function entityOptionLabel(project: ProjectState, entity: OverworldEntity, raw: Record<string, unknown>): string {
   if (entity.kind === "npc") {
     const script = Number(raw[`npc_${entity.index}_script_id`] ?? 0);
@@ -2018,7 +2151,8 @@ function entityOptionLabel(project: ProjectState, entity: OverworldEntity, raw: 
     const check = entity.variable ? ` · var ${entity.variable} = ${entity.value}` : "";
     return `${entity.index}: Script ${entity.script}${check}${rail}`;
   }
-  return `${entity.index}: Script ${entity.script}${entity.condition === 2 ? " · hidden item" : ""}${rail}`;
+  if (isHiddenItemEntity(entity, isGen4Project(project))) return `${entity.index}: ${hiddenItemLabel(project, entity)}${rail}`;
+  return `${entity.index}: Script ${entity.script}${rail}`;
 }
 
 function entityKindLabel(kind: OverworldEntityKind): string {
@@ -2051,7 +2185,7 @@ function sidebarFields(entity: OverworldEntity, isGen4: boolean): SidebarField[]
       { key: "altitude", label: "Z", group: "position" },
       ...railFields(true),
       isRail,
-    ] satisfies SidebarField[]).filter((field) => fieldVisible(field, entity));
+    ] satisfies SidebarField[]).filter((field) => fieldVisible(field, entity) && (field.key !== "interactibility" || !isHiddenItemEntity(entity, isGen4)));
   }
   if (entity.kind === "warp") {
     return ([
@@ -2316,6 +2450,7 @@ export function renderGridEntity(
   entity: OverworldFurniture | OverworldWarp | OverworldTrigger,
   worldToScreen: (x: number, y: number) => { x: number; y: number; tileSize: number },
   selected: boolean,
+  hiddenLabel?: string,
 ): string {
   const position = worldToScreen(entity.x, entity.y);
   const widthTiles = entity.kind === "furniture" ? 0.7 : Math.max(1, entity.width);
@@ -2325,12 +2460,13 @@ export function renderGridEntity(
   const offsetX = entity.kind === "furniture" ? (width - position.tileSize) / 2 : 0;
   const offsetY = entity.kind === "furniture" ? (height - position.tileSize) / 2 : 0;
   const tiny = Math.min(width, height) < 20 ? "-tiny" : "";
-  const label = `${entity.kind === "furniture" ? "Furniture" : entity.kind === "warp" ? "Warp" : "Trigger"} ${entity.index}`;
+  const label = hiddenLabel ? `Hidden item · ${hiddenLabel}` : `${entity.kind === "furniture" ? "Furniture" : entity.kind === "warp" ? "Warp" : "Trigger"} ${entity.index}`;
   return `
-    <div class="overworld-item overworld-grid-entity overworld-${entity.kind} ${tiny} ${selected ? "selected" : ""}"
+    <div class="overworld-item overworld-grid-entity overworld-${entity.kind} ${hiddenLabel ? "overworld-hidden-item" : ""} ${tiny} ${selected ? "selected" : ""}"
       data-kind="${entity.kind}" data-index="${entity.index}" title="${escapeHtml(label)}"
+      ${hiddenLabel ? `role="button" tabindex="0" aria-label="${escapeHtml(label)}"` : ""}
       style="left:${position.x - offsetX}px;top:${position.y - offsetY}px;width:${width}px;height:${height}px">
-      <span>${escapeHtml(entity.kind[0]!.toUpperCase())}${entity.index}</span>
+      <span>${hiddenLabel ? "H" : `${escapeHtml(entity.kind[0]!.toUpperCase())}${entity.index}`}</span>
     </div>
   `;
 }

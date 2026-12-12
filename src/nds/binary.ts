@@ -54,6 +54,17 @@ export function writeU32(out: Uint8Array, offset: number, value: number): void {
   out[offset + 3] = (value >>> 24) & 0xff;
 }
 
+export function crc16(data: Uint8Array, initial = 0xffff): number {
+  let crc = initial;
+  for (const byte of data) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 1) !== 0 ? (crc >>> 1) ^ 0xa001 : crc >>> 1;
+    }
+  }
+  return crc & 0xffff;
+}
+
 export function readAscii(data: Uint8Array, offset: number, length: number): string {
   return String.fromCharCode(...data.subarray(offset, offset + length));
 }

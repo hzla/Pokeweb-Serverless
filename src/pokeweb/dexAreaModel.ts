@@ -2,7 +2,7 @@ import contract from "../assets/data/bw2TownMapNativeContract.json";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
 import { loadCodeInjectionNarcs } from "./codeInjectionInstall";
-import { parseHeaders } from "./headerModel";
+import { getHeaderEncounterId, parseHeaders } from "./headerModel";
 import { loadActiveRomBytes } from "./persistence";
 import { decodeRecord, markDirty, type ProjectState } from "./projectStore";
 import { parseTownMapAreas, TOWN_MAP_STOCK_COUNT } from "./townMapModel";
@@ -89,7 +89,7 @@ export function dexAreaPools(project: ProjectState, zone: number): number[] {
   for (let rowId = 1; rowId <= headers.count; rowId += 1) {
     const row = headers.rows[rowId];
     if (row?.place_name_id !== place) continue;
-    const pool = encounterPool(row as unknown as Record<string, unknown>);
+    const pool = getHeaderEncounterId(project, row);
     if (pool !== undefined && pool < (project.narcs.encounters?.fileCount ?? 0)) pools.add(pool);
   }
   return [...pools].sort((a, b) => a - b);
@@ -196,11 +196,6 @@ function slotCountFor(bytes: Uint8Array): number {
   const count = FILE_SIZES[bytes.length];
   if (count === undefined) throw new Error(`Unsupported Pokédex area file size ${bytes.length}.`);
   return count;
-}
-
-function encounterPool(row: Record<string, unknown>): number | undefined {
-  const pool = Number(row.encounter_id ?? (Number(row.enc_data_id) & 255));
-  return Number.isInteger(pool) && pool >= 0 && pool !== 255 && pool !== 0xffff ? pool : undefined;
 }
 
 function zoneName(project: ProjectState, zone: number): string {

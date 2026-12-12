@@ -25,7 +25,7 @@ import {
   type EncounterSeason,
 } from "../pokeweb/encounterModel";
 import type { ProjectState } from "../pokeweb/projectStore";
-import { getHeaderPackedValue, parseHeaders, type HeaderCollection } from "../pokeweb/headerModel";
+import { getHeaderEncounterId, getHeaderPackedValue, parseHeaders, type HeaderCollection } from "../pokeweb/headerModel";
 import { trainerPokemonSpriteSlug } from "../pokeweb/trainerModel";
 import { pokemonFormSuffix } from "../pokeweb/pokemonFormLabels";
 import { installZoneThumbnails, renderZoneThumbnails, zoneThumbnailsFor } from "./zoneThumbnails";
@@ -366,7 +366,8 @@ function areaBattleBackgrounds(project: ProjectState, encounterId: number): Set<
     for (let rowId = 1; rowId <= headers.count; rowId += 1) {
       const row = headers.rows[rowId];
       if (!row) continue;
-      const area = Number(row.encounter_id);
+      const area = getHeaderEncounterId(project, row);
+      if (area === undefined) continue;
       let background: number;
       try {
         background = (getHeaderPackedValue(row, "map_behavior") >> 5) & 31;
@@ -443,7 +444,7 @@ function kindLabel(project: ProjectState, kind: EncounterKind, encounter?: Encou
 }
 
 function encounterHeaders(project: ProjectState, id: number): HeaderRow[] {
-  return Object.values(project.headers?.rows ?? {}).filter((row) => Number(row?.encounter_id ?? row?.enc_data_id) === id);
+  return Object.values(project.headers?.rows ?? {}).filter((row) => getHeaderEncounterId(project, row) === id);
 }
 
 function renderAreaDetail(project: ProjectState, id: number, season: EncounterSeason, group: EncounterGroup, linked: boolean): string {

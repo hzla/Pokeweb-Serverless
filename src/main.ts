@@ -73,6 +73,8 @@ import { ensureActionChangelog, renderActionChangelogText, resetActionChangelog 
 import { exportModifiedRom } from "./pokeweb/exportRom";
 import { createExportDebugReport } from "./pokeweb/exportDebugReport";
 import { showExportFailureDialog } from "./ui/exportFailureDialog";
+import { showLauncherTitleDialog } from "./ui/launcherTitleDialog";
+import { readEnglishLauncherTitle } from "./nds/bannerTitle";
 import { projectEditSession } from "./pokeweb/editSession";
 import { parseHeaders } from "./pokeweb/headerModel";
 import { readOptionalNativeData } from "./pokeweb/nativeRomData";
@@ -1560,6 +1562,7 @@ function renderProjectMenu(): string {
         ${navItem("mastersheet", "Mastersheet")}
         <hr>
         ${renderRefreshRomButton()}
+        <button class="header-item ${hasExportBase ? "" : "disabled"}" type="button" data-launcher-title ${hasExportBase ? "" : "disabled"}>Launcher title</button>
         <a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-rom="true"
           title="Export the edited ROM, automatically preserving DS and DSi mode support when the source includes DSi data.">Export ROM</a>
         <a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-frost-rom="true"
@@ -1810,6 +1813,31 @@ function attachNav(): void {
     event.preventDefault();
     if (!project || !hasExportBase) return;
     await downloadRom(true);
+  });
+
+  appRoot.querySelector<HTMLButtonElement>("[data-launcher-title]")?.addEventListener("click", async (event) => {
+    const current = project;
+    if (!current || !hasExportBase || romExportInProgress) return;
+    const button = event.currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    try {
+      const source = current.originalRomBytes ?? await loadActiveRomBytes();
+      if (project !== current || !button.isConnected) return;
+      const title = source && readEnglishLauncherTitle(source);
+      if (title === undefined) throw new Error("This ROM has no supported launcher banner to rename.");
+      showLauncherTitleDialog(title, current.session.launcherTitle, (override) => {
+        if (project !== current || current.session.launcherTitle === override) return;
+        if (override === undefined) delete current.session.launcherTitle;
+        else current.session.launcherTitle = override;
+        dirty = true;
+        scheduleSave(current);
+        renderDirtyIndicator();
+      });
+    } catch (error) {
+      window.alert(errorMessage(error));
+    } finally {
+      button.disabled = !hasExportBase;
+    }
   });
 
   appRoot.querySelector<HTMLButtonElement>("[data-refresh-rom]")?.addEventListener("click", async (event) => {

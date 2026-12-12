@@ -1,6 +1,7 @@
 import { deepStrictEqual } from "node:assert";
 import { describe, expect, it } from "vitest";
 import { readU16, readU32, writeU16, writeU32 } from "../nds/binary";
+import { readEnglishLauncherTitle } from "../nds/bannerTitle";
 import { planDsiDigest, readDsiDigestSource, writeDsiDigest } from "../nds/dsiDigest";
 import { Folder, saveFnt } from "../nds/fnt";
 import { NintendoDSRom, crc16 } from "../nds/rom";
@@ -9,9 +10,59 @@ import { repairDsiRom, dsiRepairedRomFilename } from "../pokeweb/dsiRomRepairMod
 import { exportModifiedRom } from "../pokeweb/exportRom";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { renderDsiRomRepairCard } from "../ui/dsiRomRepair";
-import { bytes, makeTwlRom, verifyAllDigests } from "./fixtures/dsiRom";
+import { bytes, fixtureDigest, makeTwlRom, verifyAllDigests } from "./fixtures/dsiRom";
 
 const games = [["IRBO", "Black"], ["IRAO", "White"], ["IREO", "Black 2"], ["IRDO", "White 2"]] as const;
+
+describe("launcher title exports", () => {
+  const title = "Pokémon\nBlack 2 Silly Edition\nTest";
+
+  function bannerRom(): Uint8Array {
+    const source = makeRetailLayoutFixture();
+    const bannerAt = 0x11400, banner = bytes(0x23c0);
+    writeU16(banner, 0, 0x103);
+    writeU16(banner, 8, crc16(banner.subarray(0x1240)));
+    source.set(banner, bannerAt);
+    writeU32(source, 0x68, bannerAt);
+    writeU32(source, 0x208, banner.length);
+    return source;
+  }
+
+  it.each([false, true])("writes the banner in the retail slot and rebuilds its integrity data (Frost: %s)", async (frostCompatibility) => {
+    const source = bannerRom(), project = makeProject(source);
+    const baseline = await exportModifiedRom(project, { frostCompatibility });
+    project.session.launcherTitle = title;
+    const output = await exportModifiedRom(project, { frostCompatibility });
+    const at = readU32(output, 0x68), banner = new NintendoDSRom(output).banner;
+    expect(at).toBe(readU32(source, 0x68));
+    expect(readEnglishLauncherTitle(output)).toBe(title);
+    for (const [crcOffset, end] of [[2, 0x840], [4, 0x940], [6, 0xa40], [8, 0x23c0]]) {
+      expect(readU16(banner, crcOffset)).toBe(crc16(banner.subarray(crcOffset === 8 ? 0x1240 : 0x20, end)));
+    }
+    deepStrictEqual(banner.subarray(0x20, 0x340), source.subarray(at + 0x20, at + 0x340));
+    deepStrictEqual(banner.subarray(0x440), source.subarray(at + 0x440, at + banner.length));
+    deepStrictEqual(output.subarray(0, 0x160), baseline.subarray(0, 0x160));
+    deepStrictEqual(output.subarray(0x33c, 0x350), fixtureDigest(banner));
+    deepStrictEqual(output.subarray(0x80000), baseline.subarray(0x80000));
+    verifyAllDigests(output);
+  });
+
+  it("renames while restoring DSi data to a stripped ROM", async () => {
+    const donor = bannerRom(), stripped = new NintendoDSRom(donor).save({ stripDsi: true });
+    const { bytes: output } = await repairDsiRom(stripped, donor, undefined, { launcherTitle: title });
+    expect(readEnglishLauncherTitle(output)).toBe(title);
+    deepStrictEqual(output.subarray(0x33c, 0x350), fixtureDigest(new NintendoDSRom(output).banner));
+    verifyAllDigests(output);
+  });
+
+  it("writes a DS title and rejects inputs that would overrun the title field", () => {
+    const source = new NintendoDSRom(bannerRom());
+    const plain = new NintendoDSRom(source.save({ stripDsi: true }));
+    expect(readEnglishLauncherTitle(plain.save({ launcherTitle: title }))).toBe(title);
+    expect(() => plain.save({ launcherTitle: "😺".repeat(64) })).toThrow(/127/);
+    expect(() => plain.save({ launcherTitle: "1\n2\n3\n4" })).toThrow(/three lines/);
+  });
+});
 
 describe("retail-layout data exports", () => {
   it.each([false, true])("preserves early overlays and ARM7 (Frost export: %s)", async (frostCompatibility) => {
@@ -356,6 +407,7 @@ describe("donor DSi repair", () => {
     expect(card).toContain("DSi ROM Repair");
     expect(card).toContain("Edited or damaged ROM to repair");
     expect(card).toContain("Matching clean donor ROM");
+    expect(card).toContain('id="dsi-repair-launcher-title"');
     expect(card).toContain('id="dsi-repair-ap-fix" type="checkbox"');
     expect(card.match(/type="file"/gu)).toHaveLength(2);
     expect(card).toContain('id="dsi-repair-download" type="button" disabled');

@@ -65,7 +65,7 @@ export const HEADER_EXPANDED_FIELDS: Array<Array<[number, keyof HeaderRow | stri
   ],
 ];
 
-export const HEADER_MAIN_FIELDS = ["location_name", "matrix_id", "script_id", "text_bank_id", "enc_data_id"] as const;
+export const HEADER_MAIN_FIELDS = ["location_name", "matrix_id", "script_id", "text_bank_id", "encounter_id"] as const;
 
 export const HEADER_FIELD_LABELS: Record<string, string> = {
   map_type: "Map Resource ID",
@@ -209,6 +209,7 @@ const GEN4_HEADER_FIELD_MAX: Record<string, number> = {
 
 const GEN4_HEADER_LENGTH = 24;
 const GEN4_INTERNAL_NAME_LENGTH = 16;
+const BW2_ENCOUNTER_ID_MASK = 0x1fff;
 
 for (const column of HEADER_EXPANDED_FIELDS) {
   for (const [max, field] of column) HEADER_FIELD_MAX[field] = max;
@@ -279,7 +280,8 @@ export function updateHeaderField(project: ProjectState, rowId: number, field: s
   if (!project.headers) project.headers = parseHeaders(project);
   const row = project.headers.rows[rowId];
   if (!row) throw new Error(`Header row ${rowId} does not exist`);
-  const before = row[field];
+  const editingEncounter = field === "encounter_id" && !isGen4Project(project);
+  const before = editingEncounter ? getHeaderEncounterId(project, row) ?? "None" : row[field];
 
   let nextValue: number | string = value.trim();
   if (isGen4Project(project) && field === "internal_name") {
@@ -294,6 +296,18 @@ export function updateHeaderField(project: ProjectState, rowId: number, field: s
     if (isGen4Project(project)) setGen4LocationId(row, locationId);
     else setPlaceNameId(row, locationId);
     commitHeaderRow(project, rowId, row);
+  } else if (editingEncounter) {
+    const none = getHeaderNoEncounterId(project);
+    const id = /^none$/iu.test(nextValue) ? none : parseInteger(nextValue, field, none);
+    const encounters = project.narcs.encounters;
+    if (id !== none && encounters && id >= encounters.fileCount) {
+      throw new Error(`Encounter table ${id} does not exist`);
+    }
+    // In BW2 the top three bits select a Funfest Mission spawn pattern.
+    const packed = project.session.baseRom === "BW2" ? (encounterDataId(row) & ~BW2_ENCOUNTER_ID_MASK) | id : id;
+    setEncounterDataId(project, row, packed);
+    commitHeaderRow(project, rowId, row);
+    nextValue = id === none ? "None" : id;
   } else {
     const numericValue = parseInteger(nextValue, field, headerFieldMaxForProject(project, field));
     nextValue = numericValue;
@@ -301,7 +315,7 @@ export function updateHeaderField(project: ProjectState, rowId: number, field: s
       setGen4HeaderField(row, field, numericValue);
       commitHeaderRow(project, rowId, row);
     } else if (field === "enc_data_id") {
-      setEncounterDataId(row, numericValue);
+      setEncounterDataId(project, row, numericValue);
     } else if (field === "place_name_id") {
       setPlaceNameId(row, numericValue);
     } else if (field === "name_icon_id") {
@@ -312,7 +326,7 @@ export function updateHeaderField(project: ProjectState, rowId: number, field: s
       row[field] = numericValue;
       if (field === "overworlds_id") row.map_id = numericValue;
       if (field === "map_id") row.overworlds_id = numericValue;
-      if (field === "encounter_id" || field === "unknown_4") row.enc_data_id = encounterDataId(row);
+      if (field === "unknown_4") row.enc_data_id = encounterDataId(row);
       if (field === "location_name_id" || field === "name_style_id") row.place_name_id = placeNameId(row);
       if (field === "name_icon") syncNameIconParts(row);
     }
@@ -399,15 +413,27 @@ function parseInteger(value: string, field: string, overrideMax?: number): numbe
   return numericValue;
 }
 
-function encounterDataId(row: HeaderRawRecord | HeaderRow): number {
-  const low = Number(row.encounter_id ?? 0);
-  const high = row.unknown_4 === undefined ? 0 : Number(row.unknown_4 ?? 0);
-  return row.unknown_4 === undefined ? low : low | (high << 8);
+export function getHeaderNoEncounterId(project: ProjectState): number {
+  if (project.session.baseRom === "BW2") return BW2_ENCOUNTER_ID_MASK;
+  return project.session.baseRom === "HGSS" ? 0xff : 0xffff;
 }
 
-function setEncounterDataId(row: HeaderRow, value: number): void {
+export function getHeaderEncounterId(project: ProjectState, row: HeaderRow | undefined): number | undefined {
+  if (!row) return undefined;
+  const packed = encounterDataId(row);
+  if (!Number.isInteger(packed)) return undefined;
+  const id = project.session.baseRom === "BW2" ? packed & BW2_ENCOUNTER_ID_MASK : packed;
+  return id === getHeaderNoEncounterId(project) ? undefined : id;
+}
+
+function encounterDataId(row: HeaderRawRecord | HeaderRow): number {
+  if (row.unknown_4 === undefined) return Number(row.encounter_id ?? row.enc_data_id ?? row.wild_id);
+  return Number(row.encounter_id) | (Number(row.unknown_4) << 8);
+}
+
+function setEncounterDataId(project: ProjectState, row: HeaderRow, value: number): void {
   row.enc_data_id = value;
-  if (row.unknown_4 === undefined) {
+  if (project.session.baseRom !== "BW2") {
     row.encounter_id = value;
     return;
   }

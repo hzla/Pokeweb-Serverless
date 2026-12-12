@@ -640,17 +640,6 @@
   font-size: 13px;
 }
 
-#pokemon-data .pd-mega-row-note {
-  grid-column: 2 / -1;
-  margin: 0 0 4px;
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-#pokemon-data .pd-mega-row.-problem .pd-mega-row-note {
-  color: var(--danger);
-}
-
 #pokemon-data .pd-mega-reached {
   margin: 0;
   font-size: 14px;
@@ -689,10 +678,6 @@
 
   #pokemon-data .pd-mega-row .pd-mega-id {
     display: none;
-  }
-
-  #pokemon-data .pd-mega-row-note {
-    grid-column: 1 / -1;
   }
 }
 

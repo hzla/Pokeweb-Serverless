@@ -41,7 +41,7 @@ export function attachHeaderInteractions(root: HTMLElement, project: ProjectStat
     let initialValue = field.textContent?.trim() ?? "";
     installAutocomplete(field, project);
 
-    field.addEventListener("mousedown", () => {
+    field.addEventListener("focus", () => {
       initialValue = field.textContent?.trim() ?? "";
     });
     field.addEventListener("click", () => selectText(field));
@@ -147,8 +147,6 @@ function syncHeaderLinkedFields(card: HTMLElement, project: ProjectState, rowId:
     "location_name",
     "location_name_id",
     "place_name_id",
-    "enc_data_id",
-    "encounter_id",
     "wild_id",
     "event_id",
     "map_id",

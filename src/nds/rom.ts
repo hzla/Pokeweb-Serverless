@@ -1,9 +1,12 @@
-import { ByteLike, align, asUint8Array, readAscii, readU16, readU32, writeU16, writeU32 } from "./binary";
+import { ByteLike, align, asUint8Array, crc16, readAscii, readU16, readU32, writeU16, writeU32 } from "./binary";
+import { renameEnglishLauncherTitle } from "./bannerTitle";
 import { Folder, addFilePath, cloneFolder, loadFnt, saveFnt, shiftFileIdsAtOrAfter } from "./fnt";
 import { Overlay, loadOverlayTable } from "./code";
 import { planDsiDigest, readDsiDigestSource, writeDsiDigest, type DsiDigestSource } from "./dsiDigest";
 import { damagedDsiExportWarning, type DsiExportWarning } from "./dsiWarning";
 import { validateDsRomSections } from "./romValidation";
+
+export { crc16 } from "./binary";
 
 const NTR_TWL_ALIGNMENT = 0x80000;
 const STANDARD_DS_ROM_LIMIT = 0x20000000;
@@ -31,6 +34,8 @@ export type RomSaveOptions = {
   arm9OverlayTable?: Uint8Array;
   arm7OverlayTable?: Uint8Array;
   filenames?: Folder;
+  /** English title shown by the DS/DSi launcher. */
+  launcherTitle?: string;
   files?: Map<number, Uint8Array>;
   insertedFiles?: Array<{ fileId: number; path?: string; bytes: Uint8Array }>;
   addedFiles?: Array<{ path: string; bytes: Uint8Array }>;
@@ -133,6 +138,8 @@ export class NintendoDSRom {
   }
 
   save(options: RomSaveOptions = {}): Uint8Array {
+    const bannerBytes = options.launcherTitle === undefined
+      ? this.banner : renameEnglishLauncherTitle(this.banner, options.launcherTitle);
     const files = this.files.map((file, id) => options.files?.get(id) ?? file);
     // A second rebuild (Test Warp/Battle, for example) must not undo a prior
     // export's early PMC placement by writing everything in logical ID order.
@@ -250,7 +257,7 @@ export class NintendoDSRom {
       planOptionalSection(arm7OverlayTableBytes.length);
       planSection(fntData.length);
       planSection(fatLength);
-      planOptionalSection(this.banner.length);
+      planOptionalSection(bannerBytes.length);
       for (const id of trailingFileOrder) planSection(files[id].length);
     }
     const plannedFileEnd = align(plannedCursor, 4);
@@ -294,7 +301,7 @@ export class NintendoDSRom {
     const fnt = writeProgramSection(fntData, 0x40);
     const fatOffset = dataLayout ? readU32(this.data, 0x48) : align(cursor, 0x200);
     if (!dataLayout) cursor = checkedAdd(fatOffset, fatLength);
-    const banner = writeProgramSection(this.banner, 0x68, true);
+    const banner = writeProgramSection(bannerBytes, 0x68, true);
 
     const writeFileAt = (id: number, start: number, file: Uint8Array) => {
       writer.writeAt(start, file);
@@ -303,6 +310,7 @@ export class NintendoDSRom {
     };
     if (dataLayout) {
       writer.writeAt(0, this.data.subarray(0, dataLayout.sourceEnd));
+      if (bannerBytes !== this.banner) writer.writeAt(banner.offset, bannerBytes);
       for (const { id, start, bytes } of dataLayout.replacements) writeFileAt(id, start, bytes);
       cursor = dataLayout.end;
     } else {
@@ -393,7 +401,14 @@ export class NintendoDSRom {
       }
       writeU32(out, 0x210, romLength);
       relocateModcryptAreas(this.data, out);
-      if (digestSource && digestLayout) writeDsiDigest(out, digestSource, digestLayout, twlRegionStart);
+      if (digestSource && digestLayout) {
+        writeDsiDigest(out, digestSource, digestLayout, twlRegionStart);
+        if (bannerBytes !== this.banner) {
+          const size = readU32(out, 0x208) || banner.length;
+          if (size > banner.length) throw new Error("Cannot update launcher title integrity: the DSi banner size exceeds its data.");
+          digestSource.hmac.digest(bannerBytes.subarray(0, size), out, 0x33c);
+        }
+      }
     }
     out[0x14] = romDeviceCapacityByte(romLength, this.data[0x14] ?? 0);
 
@@ -666,15 +681,4 @@ function assertSupportedRomLength(length: number): void {
 function formatByteSize(bytes: number): string {
   if (!Number.isFinite(bytes)) return String(bytes);
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
-}
-
-export function crc16(data: Uint8Array, initial = 0xffff): number {
-  let crc = initial;
-  for (const byte of data) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit += 1) {
-      crc = (crc & 1) !== 0 ? (crc >>> 1) ^ 0xa001 : crc >>> 1;
-    }
-  }
-  return crc & 0xffff;
 }

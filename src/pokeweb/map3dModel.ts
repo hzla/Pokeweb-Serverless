@@ -7,7 +7,7 @@ import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { loadActiveRomBytes } from "./persistence";
 import type { BaseRom } from "./constants";
 import type { HeaderRow } from "./headerModel";
-import { parseHeaders, updateHeaderField } from "./headerModel";
+import { getHeaderEncounterId, getHeaderNoEncounterId, parseHeaders, updateHeaderField } from "./headerModel";
 import { createNarcStore, markDirty, type ProjectState } from "./projectStore";
 import { getRomFileBytes } from "./fileSystemModel";
 import { getMatrixBytes, loadMatrixEditorData, resolveMatrixCellGraphicsHeader as resolveMap3dMatrixCellHeader } from "./matrixModel";
@@ -782,7 +782,7 @@ export function getMap3dZoneMetadata(project: ProjectState, zoneId: number): Map
     overworldsId: Number(row.overworlds_id ?? row.map_id ?? 0),
     scriptId: Number(row.script_id ?? 0),
     textBankId: Number(row.text_bank_id ?? 0),
-    encounterId: Number(row.encounter_id ?? 0),
+    encounterId: getHeaderEncounterId(project, row) ?? getHeaderNoEncounterId(project),
     mapType: Number(row.map_type ?? 0),
     weatherId: Number(row.weather_id ?? 0),
     parentMapId: Number(row.parent_map_id ?? 0),

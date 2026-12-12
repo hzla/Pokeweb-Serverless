@@ -1,15 +1,17 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { equalBytes, readU16, writeU16 } from "../nds/binary";
+import { equalBytes, readU16, readU32, writeU16 } from "../nds/binary";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import gen5Manifest from "../assets/following/gen5-followers.json";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
 import { exportModifiedRom } from "../pokeweb/exportRom";
 import { buildGen5FollowerArchives, readFollowerSpriteBank, FOLLOWER_INSTALL_PATH } from "../pokeweb/followingPokemonProject";
+import { updatePokemonField } from "../pokeweb/pokemonModel";
+import { parseRpm } from "../pokeweb/rpm";
 import { romFixtureExists } from "./romFixtures";
 import { FOLLOWING_ABI, FOLLOWING_CODE_BASE, FOLLOWING_STOCK_ROWS, encodeFollowerFrames, readFollowerStockAppearances, type FollowerAssetEntry } from "../pokeweb/followingPokemonModel";
-import { expandPokemonFieldAppearances, importPokemonOverworldSprite, installPokemonOverworldSprites } from "../pokeweb/pokemonOverworldSprites";
+import { addOverworldSpriteSlot, preparePokemonOverworldSprites, pokemonOverworldSpriteLabels, expandPokemonFieldAppearances, importPokemonOverworldSprite, installPokemonOverworldSprites } from "../pokeweb/pokemonOverworldSprites";
 
 describe("Pokémon overworld sprite mappings", () => {
   const black2 = new URL("../../../cleanblack2.nds", import.meta.url);
@@ -76,6 +78,60 @@ describe("Pokémon overworld sprite mappings", () => {
         if (row.species === species && row.form === form) expect(codes.has(code)).toBe(true);
         else expect(code).toBe(row.code);
       });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  const white2 = new URL("../../../cleanwhite2.nds", import.meta.url);
+  it.runIf(romFixtureExists(white2))("appends independent NPC and grotto slots to staged and reopened banks", async () => {
+    vi.stubGlobal("fetch", async (url: URL) => new Response(new Uint8Array(readFileSync(url))));
+    try {
+      const load = (bytes: Uint8Array) => loadProjectFromRomBytes(bytes, "white2.nds", { selectedNarcs: ["personal"] });
+      const project = await load(new Uint8Array(readFileSync(white2)));
+      await installPokemonOverworldSprites(project);
+      const base = new NintendoDSRom(project.originalRomBytes!, { fileData: "view" });
+      const before = readFollowerSpriteBank(project, base);
+      const beforeRows = new NARC(before.descriptors).files[0];
+      const art = new Uint8Array(readFileSync(new URL("../assets/following/template-32-8.btx", import.meta.url)));
+      const expected = FOLLOWING_CODE_BASE + before.registry.descriptorCount - FOLLOWING_STOCK_ROWS;
+      const state = project.fileSystem;
+      await expect(addOverworldSpriteSlot(project, art, "invalid", { species: 429, form: 99 })).rejects.toThrow(/species and form/);
+      expect(project.fileSystem).toBe(state);
+
+      const npc = await addOverworldSpriteSlot(project, art, "Map NPC");
+      expect(npc).toBe(expected);
+      const reopened = await load(await exportModifiedRom(project));
+      // The new form has no row in the original sprite catalog.
+      updatePokemonField(reopened, 429, "personal", "num_forms", "2");
+      const custom = await addOverworldSpriteSlot(reopened, art, "Custom form", { species: 429, form: 1 });
+      const retail = await addOverworldSpriteSlot(reopened, art, "Existing form", { species: 521, form: 0 });
+      expect([custom, retail]).toEqual([npc + 1, npc + 2]);
+
+      const final = await load(await exportModifiedRom(reopened));
+      const rom = new NintendoDSRom(final.originalRomBytes!, { fileData: "view" });
+      expect(rom.filenames.idOf(FOLLOWER_INSTALL_PATH)).toBeUndefined();
+      const saved = readFollowerSpriteBank(final, rom);
+      expect(saved.registry.entries).toEqual(before.registry.entries);
+      const rows = new NARC(saved.descriptors).files[0];
+      expect(readU32(rows, 0)).toBe(before.registry.descriptorCount + 3);
+      expect(equalBytes(rows.subarray(4, beforeRows.length), beforeRows.subarray(4))).toBe(true);
+      const dll = parseRpm(rom.getFileByName("patches/PokewebPokemonOverworldSpritesW2.dll"), { allowedMagics: ["DLXF"] });
+      expect(readU32(dll.code, 0x30)).toBe(retail - FOLLOWING_CODE_BASE + 1);
+      for (const id of [npc, custom, retail]) {
+        const at = 4 + 28 * (FOLLOWING_STOCK_ROWS + id - FOLLOWING_CODE_BASE);
+        expect(readU16(rows, at)).toBe(id);
+        expect(saved.resourceFiles[readU16(rows, at + 16)]).toEqual(art);
+      }
+      const appearances = new NARC(rom.getFileByName("a/2/0/8")).files[0];
+      const mappings = Array.from({ length: appearances.length / 8 }, (_, i) =>
+        [0, 2, 4, 6].map(field => readU16(appearances, i * 8 + field)));
+      expect(mappings.some(row => row[3] === npc)).toBe(false);
+      expect(mappings.filter(row => row[0] === 429 && row[2] === 1)).toEqual([[429, 2, 1, custom]]);
+      const byGender = mappings.filter(row => row[0] === 521 && row[2] === 0);
+      expect(byGender.some(row => row[1] === 2)).toBe(true);
+      expect(byGender.every(row => row[3] === retail)).toBe(true);
+      await preparePokemonOverworldSprites(final);
+      expect(pokemonOverworldSpriteLabels(final).get(npc)).toBe(`Map NPC (#${npc})`);
+      expect(pokemonOverworldSpriteLabels(final).get(custom)).toBe(`Custom form (#${custom})`);
     } finally { vi.unstubAllGlobals(); }
   });
 

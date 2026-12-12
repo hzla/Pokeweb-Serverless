@@ -11,6 +11,7 @@ export const FIVE_BOX_PMC_VERSION = "13.2.4-heap320-five-box";
 export const FIVE_BOX_PMC_CAP_KIB = 320;
 export const FIVE_BOX_PMC_ESTIMATE_KIB = 276;
 export const FIVE_BOX_PMC_OVERLAY_SIZE = 0x4000;
+export const FIVE_BOX_PMC_LOAD_ADDRESS = runtime.base;
 export const FIVE_BOX_PC_OVERLAY = runtime.pc.id;
 
 const PAYLOAD_OFFSET = 0x3000;

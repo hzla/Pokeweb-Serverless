@@ -1,5 +1,5 @@
 import { enrichTrainerLocations } from "./docGeneratorModel";
-import { parseHeaders } from "./headerModel";
+import { getHeaderEncounterId, parseHeaders } from "./headerModel";
 import { getGroundItemsByOverworld } from "./mastersheetDetails";
 import { normalizeName, type MastersheetCatalog, type MastersheetDocument, type MsPage, type MsTrainer } from "./mastersheetDocument";
 import type { ProjectState } from "./projectStore";
@@ -43,12 +43,11 @@ export class MastersheetAuthoringIndex {
     try {
       this.project.headers ??= parseHeaders(this.project);
       for (const row of Object.values(this.project.headers.rows)) {
-        const encounter = Number(row.encounter_id);
         zones.push({
           zoneId: Number(row.index),
           name: cleanDisplayText(String(row.location_name ?? "")) || `Zone ${String(row.index)}`,
           overworldId: Number(row.overworlds_id ?? row.map_id),
-          encounterId: Number.isInteger(encounter) && encounter !== 0xffff ? encounter : undefined,
+          encounterId: getHeaderEncounterId(this.project, row),
         });
       }
     } catch {

@@ -12,7 +12,7 @@ import {
   type MastersheetSourceRange,
   type MastersheetWarning,
 } from "./mastersheetModel";
-import { parseHeaders } from "./headerModel";
+import { getHeaderEncounterId, parseHeaders } from "./headerModel";
 import { getTrainerCount, getTrainerRecord, getAutofilledTrainerPokemonMoveIds, type TrainerPokemonSlot } from "./trainerModel";
 import { getPokemonSummaryRecord } from "./pokemonModel";
 import { cleanDisplayText } from "./text";
@@ -717,8 +717,8 @@ class Resolver {
     if (this.zonesByEncounter) return this.zonesByEncounter;
     const map = new Map<number, Array<{ zoneId: number; name: string }>>();
     for (const row of Object.values(this.headers()?.rows ?? {})) {
-      const table = Number(row.encounter_id);
-      if (!Number.isInteger(table) || table === 0xffff) continue;
+      const table = getHeaderEncounterId(this.project, row);
+      if (table === undefined) continue;
       const list = map.get(table) ?? [];
       list.push({ zoneId: Number(row.index), name: cleanDisplayText(String(row.location_name ?? "")) });
       map.set(table, list);

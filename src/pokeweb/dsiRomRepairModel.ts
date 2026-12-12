@@ -8,7 +8,7 @@ import { FIVE_BOX_PMC_VERSION } from "./pmcFiveBoxRuntime";
 
 const REPAIR_GAMES = { IRBO: "Black", IRAO: "White", IREO: "Black 2", IRDO: "White 2" } as const;
 export type DsiRomRepairResult = { bytes: Uint8Array; game: typeof REPAIR_GAMES[keyof typeof REPAIR_GAMES] };
-export type DsiRomRepairOptions = { applyApFix?: boolean };
+export type DsiRomRepairOptions = { applyApFix?: boolean; launcherTitle?: string };
 const align = (value: number, alignment: number) => Math.ceil(value / alignment) * alignment;
 
 /** Recover from a user-supplied donor; no retail ROM or firmware data is bundled. */
@@ -113,6 +113,7 @@ export async function repairDsiRom(
   await onProgress?.("Rebuilding integrity tables for the edited game content…");
   const bytes = new NintendoDSRom(restored, { fileData: "view" }).save({
     forDsi: true, preserveDataLayout: true, preserveBw2PmcLayout: true,
+    launcherTitle: options.launcherTitle,
     ...(apFix ? { arm9OverlayTable: apFix.table, files: apFix.files } : {}),
   });
   await onProgress?.("Verifying the repaired layout…");

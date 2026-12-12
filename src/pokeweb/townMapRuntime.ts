@@ -3,6 +3,7 @@ import { loadOverlayTable } from "../nds/code";
 import { sha256Hex } from "../nds/sha256";
 import { configureFlyDestinationRuntime, getFlyDestinations, readFlyDestinationRuntime, validateFlyDestinationEdit, type FlyDestinationState } from "./flyDestinationModel";
 import { getRomFileBytes, ensureFileSystemState } from "./fileSystemModel";
+import { getHeaderEncounterId } from "./headerModel";
 import { installCodeInjectionPatch, loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { listCodeInjectionDlls, stageCodeInjectionDll, loadBundledPmcBytes, readBgmRuntimeConfig, configureBundledBgmRuntime } from "./pmcModel";
 import { decodeRecord, markDirty, type ProjectState } from "./projectStore";
@@ -120,9 +121,9 @@ export function buildTownMapSpeciesHabitats(project: ProjectState, draft: TownMa
   const nativeOrder = contract[version].habitatZones;
   const changed = draft.areas.map((a, i) => ({ a, i })).filter(({ a, i }) => i >= 85 || a.zone !== originalRecords[i]);
   const species = changed.map(({ a, i }) => {
-    const header = project.headers!.rows[a.zone + 1], pool = Number(header.encounter_id ?? (Number(header.enc_data_id) & 255));
+    const pool = getHeaderEncounterId(project, project.headers!.rows[a.zone + 1]);
     const result = new Map<number, number[]>();
-    if (!Number.isInteger(pool) || pool < 0 || pool >= (project.narcs.encounters?.fileCount ?? 0)) return { i, result };
+    if (pool === undefined || pool >= (project.narcs.encounters?.fileCount ?? 0)) return { i, result };
     const raw = decodeRecord(project, "encounters", pool).raw;
     if (!raw) throw new Error(`Could not decode encounters for map ${a.zone}.`);
     const seasonal = project.narcs.encounters!.rawFiles[pool].length > 232 || project.narcs.encounters!.dirty.has(pool);

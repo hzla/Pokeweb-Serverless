@@ -53,6 +53,7 @@ type DesmondWindow = Window &
       _loadState?: (pointer: number) => number;
       locateFile?: (path: string) => string;
       onAbort?: (reason: unknown) => void;
+      print?: (message: string) => void;
     };
     HEAPU8?: Uint8Array;
     _prepareRomBuffer?: (size: number) => number;
@@ -477,11 +478,22 @@ async function bootTestBattle(message: TestBattleLoadMessage): Promise<void> {
 async function loadDesmondRuntime(): Promise<void> {
   if (runtimeLoaded) return;
   const baseUrl = new URL("./desmond/", window.location.href);
+  let reportedInfraredProbe = false;
   desmondWindow.Module = {
     ...(desmondWindow.Module ?? {}),
     INITIAL_MEMORY: DESMOND_INITIAL_MEMORY,
     locateFile: (path) => cacheBust(new URL(path, baseUrl)),
     onAbort: (reason) => setError(`Emulator failed to initialize: ${String(reason)}`),
+    print: (message) => {
+      // DeSmuME's command 08 is the cartridge infrared probe. A single probe emits many lines.
+      if (/^MC[79]: Unverified Backup Memory command: 08 FROM [0-9a-f]{8}$/iu.test(message)) {
+        if (reportedInfraredProbe) return;
+        reportedInfraredProbe = true;
+        console.log("Cartridge infrared probe (repeated messages hidden).");
+        return;
+      }
+      console.log(message);
+    },
   };
 
   setStatus("Loading emulator runtime...");

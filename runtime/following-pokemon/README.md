@@ -24,6 +24,11 @@ overworld art for all genders of that form, including existing grotto mappings.
 Select the same species and form in the Hidden Grotto encounter slot and export
 the ROM. Banks managed by Following Pokémon use its graphics editor.
 
+To create an independent sprite, choose **Add sprite slot from PNG** in the standalone patch panel.
+Leave **Hidden Grotto mapping** at **NPC only**, or select a species and form before choosing the PNG.
+The Overworld editor’s Sprite picker lists the new slot by filename and numeric ID. Mapping another
+slot to the same form updates its grotto appearance for all genders. Existing map NPCs keep their assigned IDs.
+
 New installs use the base package: grounded following, L/R party selection,
 dialogue, gifts, ball effects and scene guards. The optional full package adds
 A+B land riding and custom Surf. This choice is locked until removal/reinstall.

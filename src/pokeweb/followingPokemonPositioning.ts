@@ -60,7 +60,10 @@ export function encodeFollowerPositioningNarc(registry: FollowerRegistry, regist
       member[at + 4 + i] = value & 255;
     }
   }
-  if (usedRows.size !== landCount) throw new Error("Land positioning rows are incomplete.");
+  // Trailing map-only sprites never receive a follower position.
+  for (let i = 0; i < registry.entries.length; i++) {
+    if (!usedRows.has(i)) throw new Error("Land positioning rows are incomplete.");
+  }
   for (let i = 0; i < surfCount; ++i) {
     const row = 16 + i * 8;
     const key = followerSurfKey(readU16(surfRegistryBytes!, row), surfRegistryBytes![row + 2], surfRegistryBytes![row + 3], surfRegistryBytes![row + 4]);

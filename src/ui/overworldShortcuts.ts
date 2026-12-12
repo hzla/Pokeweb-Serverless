@@ -1,6 +1,7 @@
 import { publicAsset } from "../assetUrl";
 import { BATTLE_TYPES } from "../pokeweb/constants";
-import { overworldSpriteIds, spriteDirectionOffset, spriteSlugForOverworldSprite } from "../pokeweb/overworldModel";
+import { overworldSpriteIds, spriteDirectionOffset, spriteSlugForOverworldSprite, type OverworldScene } from "../pokeweb/overworldModel";
+import { availableHiddenItemSlot, canExpandHiddenItemTable, placeHiddenItem, replaceHiddenItemReward, type HiddenItemReward, type HiddenItemTable } from "../pokeweb/hiddenItemModel";
 import { pokemonOverworldSpriteLabels, pokemonOverworldSpritePreview } from "../pokeweb/pokemonOverworldSprites";
 import {
   addItemBallNpc,
@@ -454,13 +455,20 @@ type EditItemShortcut = {
   onEdited: () => void;
 };
 
+type PlaceHiddenItemShortcut = PlaceItemShortcut & { hidden: true; scene: OverworldScene; table: HiddenItemTable };
+type EditHiddenItemShortcut = Omit<EditItemShortcut, "npcIndex" | "entry"> & { hidden: true; furnitureIndex: number; entry: HiddenItemReward };
+
 function itemIconSrc(itemName: string): string {
   return publicAsset(`images/item_sprites/${itemName.normalize("NFKD").replace(/[^a-zA-Z0-9]/gu, "").toLowerCase()}.png`);
 }
 
-/** Places a new ball or changes an existing ball's reward. */
-export function openItemShortcut(host: HTMLElement, project: ProjectState, options: PlaceItemShortcut | EditItemShortcut): void {
+/** Places or edits an item ball or native hidden pickup. */
+export function openItemShortcut(host: HTMLElement, project: ProjectState, options: PlaceItemShortcut | EditItemShortcut | PlaceHiddenItemShortcut | EditHiddenItemShortcut): void {
   const edit = "entry" in options ? options : undefined;
+  const hidden = "hidden" in options;
+  const hiddenPlacement = "table" in options ? options : undefined;
+  const hiddenSlot = hiddenPlacement && availableHiddenItemSlot(project);
+  const expandHidden = hiddenPlacement && canExpandHiddenItemTable(project, hiddenPlacement.table);
   const itemNames = project.texts.banks.items ?? [];
   const itemCount = Math.max(itemNames.length, edit ? project.narcs.items?.fileCount ?? 0 : 0);
   const items: ShortcutChoice[] = [];
@@ -470,27 +478,27 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
     else if (edit && id < (project.narcs.items?.fileCount ?? 0)) items.push({ id, label: `Item ${id}` });
   }
   const current = edit && (items.find((item) => item.id === edit.entry.itemId) ?? { id: edit.entry.itemId, label: `Item ${edit.entry.itemId}` });
-  const scriptFile = readGroundItemScripts(project);
-  const used = edit ? new Map<number, string>() : usedEventFlags(project);
+  const scriptFile = hidden ? undefined : readGroundItemScripts(project);
+  const used = edit || hidden ? new Map<number, string>() : usedEventFlags(project);
   const maxQuantity = Math.max(999, edit?.entry.quantity ?? 0);
   const state = {
     item: current,
     quantity: edit?.entry.quantity ?? 1,
-    flag: edit ? 0 : suggestItemFlag(project, used) ?? 0,
+    flag: edit || hidden ? 0 : suggestItemFlag(project, used) ?? 0,
     sprite: ITEM_BALL_SPRITE,
   };
 
   const dialog = openDialog(
     host,
     "-item",
-    edit ? "Edit item ball" : "Place an item ball",
+    hidden ? (edit ? "Edit hidden item" : "Place a hidden item") : (edit ? "Edit item ball" : "Place an item ball"),
     `<form class="ow-dialog-body" method="dialog">
       <div class="ow-row">
         <span class="ow-label">Item</span>
         <div class="ow-file-picker"><div contenteditable="true" spellcheck="false" data-item-picker aria-label="Item"></div></div>
       </div>
       <div class="ow-item-card">
-        ${edit ? "" : '<button class="ow-sprite-button -large" type="button" data-pick-sprite title="Choose the ball\'s sprite" aria-label="Choose the ball\'s sprite"></button>'}
+        ${edit || hidden ? "" : '<button class="ow-sprite-button -large" type="button" data-pick-sprite title="Choose the ball\'s sprite" aria-label="Choose the ball\'s sprite"></button>'}
         <img class="ow-item-icon" data-item-icon alt="" hidden>
         <div class="ow-trainer-main">
           <div class="ow-trainer-name" data-item-name>No item chosen</div>
@@ -502,12 +510,20 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
           <span class="ow-label">Quantity</span>
           <input class="ow-input" data-item-quantity type="number" min="1" max="${maxQuantity}" step="1" value="${state.quantity}" required>
         </label>
-        ${edit ? "" : `<label class="ow-row">
+        ${edit || hidden ? "" : `<label class="ow-row">
           <span class="ow-label">Event flag</span>
           <input class="ow-input" data-item-flag type="number" min="1" max="16383" step="1" value="${state.flag || ""}">
         </label>`}
+        ${hiddenPlacement ? (["x", "y"] as const).map((axis) => `<label class="ow-row">
+          <span class="ow-label">${axis.toUpperCase()}</span>
+          <input class="ow-input" data-hidden-item-${axis} type="number" min="0" max="${(axis === "x" ? hiddenPlacement.scene.width : hiddenPlacement.scene.height) - 1}" step="1" value="${hiddenPlacement.position[axis]}" required>
+        </label>`).join("") : ""}
+        ${hiddenPlacement ? `<label class="ow-row">
+          <span class="ow-label">Height</span>
+          <input class="ow-input" data-hidden-item-height type="number" min="-2147483648" max="2147483647" step="1" value="0" required>
+        </label>` : ""}
       </div>
-      <p class="ow-dialog-note" data-item-flag-note role="status" ${edit ? "hidden" : ""}></p>
+      <p class="ow-dialog-note" data-item-flag-note role="status" ${edit || hidden ? "hidden" : ""}></p>
       <footer class="ow-dialog-actions">
         <button class="btn sm -ghost" type="button" data-dialog-close>Cancel</button>
         <button class="btn sm -default" type="submit" data-item-place disabled>${edit ? "Save item" : "Place item"}</button>
@@ -524,6 +540,9 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
   const flagNote = dialog.querySelector<HTMLElement>("[data-item-flag-note]")!;
   const place = dialog.querySelector<HTMLButtonElement>("[data-item-place]")!;
   const spriteButton = dialog.querySelector<HTMLButtonElement>("[data-pick-sprite]");
+  const x = dialog.querySelector<HTMLInputElement>("[data-hidden-item-x]");
+  const y = dialog.querySelector<HTMLInputElement>("[data-hidden-item-y]");
+  const height = dialog.querySelector<HTMLInputElement>("[data-hidden-item-height]");
   icon.addEventListener("error", () => {
     icon.hidden = true;
   });
@@ -542,6 +561,13 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
       icon.hidden = true;
     }
     const unchanged = edit && item?.id === edit.entry.itemId && state.quantity === edit.entry.quantity;
+    if (hidden) {
+      const slot = edit?.entry ?? hiddenSlot;
+      scriptLine.textContent = slot ? `Hidden pickup · script ${slot.scriptId}` : expandHidden ? "New hidden pickup" : "All 255 hidden item slots are in use.";
+      const validPosition = [x, y, height].every((input) => !input || input.validity.valid);
+      place.disabled = !item || (!slot && !expandHidden) || !quantity.validity.valid || Boolean(unchanged) || !validPosition;
+      return;
+    }
     let scriptOk = Boolean(scriptFile);
     if (!scriptFile) {
       scriptLine.textContent = "The item ball script file isn't in the usual format.";
@@ -590,6 +616,9 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
     state.flag = Math.trunc(Number(flag.value) || 0);
     render();
   });
+  x?.addEventListener("input", render);
+  y?.addEventListener("input", render);
+  height?.addEventListener("input", render);
   spriteButton?.addEventListener("click", () =>
     openSpritePicker(host, project, {
       current: state.sprite,
@@ -604,9 +633,19 @@ export function openItemShortcut(host: HTMLElement, project: ProjectState, optio
     if (!state.item || place.disabled) return;
     try {
       if ("entry" in options) {
-        const changed = replaceItemBallReward(project, options.overworldId, options.npcIndex, state.item.id, state.quantity);
+        const changed = "hidden" in options
+          ? replaceHiddenItemReward(project, options.overworldId, options.furnitureIndex, state.item.id, state.quantity)
+          : replaceItemBallReward(project, options.overworldId, options.npcIndex, state.item.id, state.quantity);
         dialog.close();
         if (changed) options.onEdited();
+        return;
+      }
+      if ("table" in options) {
+        const index = placeHiddenItem(project, options.table, options.scene, {
+          x: Number(x!.value), y: Number(y!.value), height: Number(height!.value), itemId: state.item.id, quantity: state.quantity,
+        });
+        dialog.close();
+        options.onPlaced(index);
         return;
       }
       const result = addItemBallNpc(project, options.overworldId, {

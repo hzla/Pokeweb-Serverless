@@ -3,6 +3,7 @@ import { recordGenericChange } from "./actionChangelog";
 import { isGen4Project } from "./constants";
 import { GROUND_ITEM_SCRIPT_FIRST, GROUND_ITEM_SCRIPT_LAST, groundItemScriptFileId } from "./docGeneratorModel";
 import { projectFlagReference } from "./flagReferenceModel";
+import { hiddenItemRewardFlags } from "./hiddenItemScript";
 import { addOverworldEntity, moveOverworldEntity, updateOverworldEntityField } from "./overworldModel";
 import { decodeRecord, markDirty, type ProjectState, type RawRecord } from "./projectStore";
 import { objCodeForBattleClass } from "./pwtModel";
@@ -410,6 +411,7 @@ export function inItemFlagBlock(project: ProjectState, flag: number): boolean {
 /** Every flag something in the project already uses, with what uses it. */
 export function usedEventFlags(project: ProjectState): Map<number, string> {
   const used = new Map<number, string>();
+  for (const flag of hiddenItemRewardFlags(project)) used.set(flag, "Hidden item pickup");
   try {
     for (const entry of projectFlagReference(project)) used.set(entry.id, entry.uses?.[0] ?? entry.label);
   } catch {

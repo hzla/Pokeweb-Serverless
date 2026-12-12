@@ -448,6 +448,7 @@
 
 #overworld-editor .ow-chip-dot.-npc { background: var(--amber); }
 #overworld-editor .ow-chip-dot.-furniture { background: #f0d264; }
+#overworld-editor .ow-chip-dot.-hidden-items { background: #df9dff; }
 #overworld-editor .ow-chip-dot.-warp { background: #2ecc71; }
 #overworld-editor .ow-chip-dot.-trigger { background: #59c2ff; }
 #overworld-editor .ow-chip-dot.-permissions { background: conic-gradient(#ff4d4f, #3da5ff, #42d66b, #ffc857, #ff4d4f); }
@@ -604,6 +605,22 @@
 
 #overworld-editor .overworld-furniture span {
   display: none;
+}
+
+#overworld-editor .overworld-hidden-item {
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-color: #df9dff;
+  background: #48285f;
+  color: #fff;
+  cursor: pointer;
+  z-index: 1;
+}
+
+#overworld-editor .overworld-grid-entity.overworld-hidden-item span {
+  display: block;
+  pointer-events: none;
 }
 
 #overworld-editor .overworld-item.selected.overworld-grid-entity {

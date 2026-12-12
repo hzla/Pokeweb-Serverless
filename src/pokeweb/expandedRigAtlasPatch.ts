@@ -1,6 +1,7 @@
 import { readAscii } from "../nds/binary";
 import { decompressCode } from "../nds/codeCompression";
 import { NintendoDSRom } from "../nds/rom";
+import { reserveArm9HelperAfterHiddenItems } from "./nativeArm9HelperArena";
 
 export type ExpandedRigAtlasPatchResult = {
   arm9: Uint8Array;
@@ -229,11 +230,12 @@ function installMixedSlotHook(
   arm9: Uint8Array,
   arm9RamAddress: number,
 ): { arm9: Uint8Array; hookAddress: number } {
-  const hookOffset = findStaticBssEndOffset(arm9, arm9RamAddress) ?? align(arm9.length, 4);
+  const reserved = reserveArm9HelperAfterHiddenItems(arm9, arm9RamAddress, "W2", MIXED_SLOT_HOOK.length);
+  const hookOffset = reserved?.helperOffset ?? findStaticBssEndOffset(arm9, arm9RamAddress) ?? align(arm9.length, 4);
   const hookAddress = arm9RamAddress + hookOffset;
   const hook = relocatedMixedSlotHook(hookAddress);
-  const out = new Uint8Array(hookOffset + hook.length);
-  out.set(arm9);
+  const out = reserved?.arm9 ?? new Uint8Array(hookOffset + hook.length);
+  if (!reserved) out.set(arm9);
   out.set(hook, hookOffset);
   writeThumbBl(out, TEXTURE_UPLOAD_HOOK_SITE - arm9RamAddress, TEXTURE_UPLOAD_HOOK_SITE, hookAddress);
   return { arm9: out, hookAddress };
