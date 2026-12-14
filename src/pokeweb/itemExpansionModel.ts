@@ -58,15 +58,13 @@ type ItemFamily = {
   iconNone: [number, number];
   /** The retail pockets table ("PWIP") the Black / White DLLs carry. */
   pocketTable: boolean;
-  /** The parts that carry the item tables Pokeweb rewrites. */
-  tableParts: Part[];
   games: string;
 };
 const FAMILIES: Record<"BW2" | "BW1", ItemFamily> = {
   BW2: { save: "BW2", nativeCount: NATIVE_ITEM_COUNT, textBanks: ITEM_TEXT_BANKS, battlePocketArchive: "a/2/2/8",
-    iconNone: [1021, 1022], pocketTable: false, tableParts: ["core", "bag", "battleBag", "field"], games: "Black 2 / White 2" },
+    iconNone: [1021, 1022], pocketTable: false, games: "Black 2 / White 2" },
   BW1: { save: "BW1", nativeCount: 627, textBanks: { descriptions: 53, names: 54, articles: 279, plurals: 280 },
-    battlePocketArchive: "a/2/3/2", iconNone: [1001, 1002], pocketTable: true, tableParts: ["core"], games: "Black / White" },
+    battlePocketArchive: "a/2/3/2", iconNone: [1001, 1002], pocketTable: true, games: "Black / White" },
 };
 const familyOf = (version: ItemExpansionVersion): ItemFamily => FAMILIES[version === "B" || version === "W" ? "BW1" : "BW2"];
 
@@ -106,8 +104,15 @@ const DLL_URLS: Record<ItemExpansionVersion, Partial<Record<Part, URL>>> = {
   },
 };
 
-type GameManifest = { dlls: Partial<Record<Part, { fileName: string; sha256: string; size: number }>> };
+type ModuleFingerprint = { sha256: string; size: number };
+type GameManifest = {
+  version?: number;
+  legacyCatalogModules?: Record<"core" | "field", ModuleFingerprint>;
+  dlls: Partial<Record<Part, ModuleFingerprint & { fileName: string }>>;
+};
 const games = manifest.games as Partial<Record<ItemExpansionVersion, GameManifest>>;
+const sharedCatalogVersion = 2;
+const runtimeVersion = (version: ItemExpansionVersion): number => games[version]?.version ?? manifest.version;
 /** The game's DLL parts, in order: the ones its manifest and bundled URLs both have. */
 const partsOf = (version: ItemExpansionVersion): Part[] => PART_ORDER.filter((part) => games[version]?.dlls[part] && DLL_URLS[version][part]);
 
@@ -150,7 +155,7 @@ export function getItemExpansionStatus(project: ProjectState): ItemExpansionStat
   status.installed = parts.length > 0 && Boolean(project.codeInjection?.itemExpansion);
   status.complete = parts.length === partsOf(version).length;
   const guardPath = battleLogSaveGuard(version).path.toLowerCase();
-  status.updateAvailable = status.installed && (!status.complete || project.codeInjection?.itemExpansion?.version !== manifest.version
+  status.updateAvailable = status.installed && (!status.complete || project.codeInjection?.itemExpansion?.version !== runtimeVersion(version)
     || !(project.originalRomBytes ? isCurrentSaveGuard(project) : listCodeInjectionDlls(project)
       .some(module => module.path.toLowerCase() === guardPath)));
   status.canUninstall = status.installed && parts.every((part) => canRemoveStagedCodeInjectionDll(project, dllPath(version, part)))
@@ -265,24 +270,36 @@ function findTag(bytes: Uint8Array, tag: string, version: number): number {
 
 /** Verify code and relocations while allowing the item tables rewritten by the editor. */
 export function isVerifiedItemExpansionModule(path: string, bytes: Uint8Array | undefined, version: ItemExpansionVersion): boolean {
-  if (!bytes) return false;
-  const dll = [games[version]?.dlls.core, games[version]?.dlls.field]
-    .find(part => part && path === `patches/${part.fileName}`);
-  if (!dll || bytes.length !== dll.size) return false;
+  return catalogModuleVersion(path, bytes, version) !== undefined;
+}
+
+function catalogModuleVersion(path: string, bytes: Uint8Array | undefined, version: ItemExpansionVersion): number | undefined {
+  const game = games[version];
+  if (!bytes || !game) return;
+  const part = (["core", "field"] as const).find(key => path === `patches/${game.dlls[key]?.fileName}`);
+  if (!part) return;
+  const current = game.dlls[part]!;
+  const legacy = game.legacyCatalogModules?.[part];
+  if (part === "field" && game.legacyCatalogModules && bytes.length === current.size && sha256Hex(bytes) === current.sha256) {
+    return runtimeVersion(version);
+  }
+  if (bytes.length !== current.size && bytes.length !== legacy?.size) return;
   const normalized = bytes.slice();
   const family = familyOf(version);
   const catalog = findTag(bytes, "PWIC", 1);
   const extra = ITEM_CAPACITY - family.nativeCount;
   if (catalog < 0 || readU16(bytes, catalog + 6) !== family.nativeCount || readU16(bytes, catalog + 8) !== extra
-    || catalog + 12 + extra * 8 > bytes.length) return false;
+    || catalog + 12 + extra * 8 > bytes.length) return;
   // Bundled tables start zeroed. Keep their headers and every other byte in the hash.
   normalized.fill(0, catalog + 12, catalog + 12 + extra * 8);
   if (family.pocketTable) {
     const pockets = findTag(bytes, "PWIP", 1);
-    if (pockets < 0 || readU16(bytes, pockets + 6) !== family.nativeCount || pockets + 8 + family.nativeCount > bytes.length) return false;
+    if (pockets < 0 || readU16(bytes, pockets + 6) !== family.nativeCount || pockets + 8 + family.nativeCount > bytes.length) return;
     normalized.fill(0, pockets + 8, pockets + 8 + family.nativeCount);
   }
-  return sha256Hex(normalized) === dll.sha256;
+  const hash = sha256Hex(normalized);
+  if (hash === current.sha256) return runtimeVersion(version);
+  if (hash === legacy?.sha256) return 1;
 }
 
 /** Recover the installed catalog and icon assignments when a ROM is opened as a new project. */
@@ -293,7 +310,8 @@ export function hydrateItemExpansionFromRom(project: ProjectState, rom: Nintendo
   if (files.some(id => id === undefined || !getRomFileBytes(project, rom, id).length)) return;
   const path = dllPath(version, "core");
   const bytes = getRomFileBytes(project, rom, files[0]!);
-  if (!isVerifiedItemExpansionModule(path, bytes, version)) return;
+  const installedVersion = catalogModuleVersion(path, bytes, version);
+  if (installedVersion === undefined) return;
   const family = familyOf(version);
   const catalog = findTag(bytes, "PWIC", 1);
   const icons: Record<number, [number, number]> = {};
@@ -303,25 +321,27 @@ export function hydrateItemExpansionFromRom(project: ProjectState, rom: Nintendo
     if ((graphic || palette) && (graphic !== family.iconNone[0] || palette !== family.iconNone[1])) icons[id] = [graphic, palette];
   }
   project.codeInjection ??= {};
-  project.codeInjection.itemExpansion = { version: manifest.version, icons };
+  project.codeInjection.itemExpansion = { version: installedVersion, icons };
 }
 
-function writeTables(bytes: Uint8Array, catalog: ItemCatalogEntry[], nativeCount: number, ranks?: number[], pockets?: number[]): Uint8Array {
+function writeTables(bytes: Uint8Array, catalog: ItemCatalogEntry[] | undefined, nativeCount: number, ranks?: number[], pockets?: number[]): Uint8Array {
   const out = bytes.slice();
-  const at = findTag(out, "PWIC", 1);
-  if (at < 0) throw new Error("An item expansion DLL has no catalog table.");
-  if ((out[at + 6] | (out[at + 7] << 8)) !== nativeCount || (out[at + 8] | (out[at + 9] << 8)) !== ITEM_CAPACITY - nativeCount) {
-    throw new Error("An item expansion DLL has an unexpected catalog table.");
+  if (catalog) {
+    const at = findTag(out, "PWIC", 1);
+    if (at < 0 || readU16(out, at + 6) !== nativeCount || readU16(out, at + 8) !== catalog.length
+        || at + 12 + catalog.length * 8 > out.length) {
+      throw new Error("An item expansion DLL has an unexpected catalog table.");
+    }
+    catalog.forEach((entry, index) => {
+      const o = at + 12 + index * 8;
+      out[o] = entry.icon[0] & 0xff; out[o + 1] = entry.icon[0] >> 8;
+      out[o + 2] = entry.icon[1] & 0xff; out[o + 3] = entry.icon[1] >> 8;
+      out[o + 4] = entry.pocket;
+      out[o + 5] = (entry.authored ? 1 : 0) | (entry.holdable ? 2 : 0);
+      out[o + 6] = entry.battlePockets;
+      out[o + 7] = 0;
+    });
   }
-  catalog.forEach((entry, index) => {
-    const o = at + 12 + index * 8;
-    out[o] = entry.icon[0] & 0xff; out[o + 1] = entry.icon[0] >> 8;
-    out[o + 2] = entry.icon[1] & 0xff; out[o + 3] = entry.icon[1] >> 8;
-    out[o + 4] = entry.pocket;
-    out[o + 5] = (entry.authored ? 1 : 0) | (entry.holdable ? 2 : 0);
-    out[o + 6] = entry.battlePockets;
-    out[o + 7] = 0;
-  });
   if (ranks) {
     const r = findTag(out, "PWIR", 1);
     if (r < 0) throw new Error("The bag DLL has no rank table.");
@@ -358,16 +378,19 @@ export function materializeItemExpansionTables(project: ProjectState, rom: Ninte
   padItemData(project);
   const family = familyOf(version);
   const catalog = catalogFor(project);
-  const ranks = sortRanksFor(project);
+  const ranks = family.save === "BW2" ? sortRanksFor(project) : undefined;
   const pockets = family.pocketTable ? retailPocketsFor(project) : undefined;
+  const duplicatedCatalog = family.save === "BW2" && project.codeInjection!.itemExpansion!.version < sharedCatalogVersion;
   const additions = project.fileSystem?.additions ?? {};
   for (const part of stagedPaths(project, version)) {
+    const carriesCatalog = part === "core" || (duplicatedCatalog && part !== "battle");
+    const sortRanks = part === "bag" ? ranks : undefined;
+    if (!carriesCatalog && !sortRanks) continue;
     const path = Object.keys(additions).find((candidate) => candidate.toLowerCase() === dllPath(version, part).toLowerCase());
-    if (!family.tableParts.includes(part)) continue;
     const fileId = rom.filenames.idOf(dllPath(version, part));
     const current = path ? additions[path] : fileId === undefined ? undefined : getRomFileBytes(project, rom, fileId);
     if (!current) continue;
-    const next = writeTables(current, catalog, family.nativeCount, part === "bag" && !family.pocketTable ? ranks : undefined, pockets);
+    const next = writeTables(current, carriesCatalog ? catalog : undefined, family.nativeCount, sortRanks, pockets);
     if (path) additions[path] = next;
     else if (fileId !== undefined && current.some((byte, index) => byte !== next[index])) setRomFileReplacement(project, fileId, next);
   }
@@ -392,6 +415,7 @@ export async function stageItemExpansion(project: ProjectState): Promise<ItemExp
   const status = getItemExpansionStatus(project);
   if (!status.compatible) throw new Error(status.message);
   const rom = openRom(project);
+  hydrateItemExpansionFromRom(project, rom);
   const game = games[version]!;
   const parts = await Promise.all(partsOf(version).map(async (part) => [part, await fetchBytes(DLL_URLS[version][part]!)] as const));
   for (const [part, bytes] of parts) {
@@ -404,10 +428,10 @@ export async function stageItemExpansion(project: ProjectState): Promise<ItemExp
   for (const [part, bytes] of parts) stageCodeInjectionDll(project, game.dlls[part]!.fileName, bytes, "patches", project.originalRomBytes);
   stageBattleLogSaveGuard(project, rom, guardBytes);
   project.codeInjection ??= {};
-  project.codeInjection.itemExpansion = { version: manifest.version, icons: project.codeInjection.itemExpansion?.icons ?? {} };
+  project.codeInjection.itemExpansion = { version: runtimeVersion(version), icons: project.codeInjection.itemExpansion?.icons ?? {} };
   materializeItemExpansionTables(project, rom);
   recordGenericChange(project, "code_injection",
-    `Item expansion v${manifest.version}: item IDs up to 1023 (${addedItemSlots} new placeholder slots), the shared 1,023-slot bag and its save format, Pal Pad / Wi-Fi save blocks repurposed.`,
+    `Item expansion v${runtimeVersion(version)}: item IDs up to 1023 (${addedItemSlots} new placeholder slots), the shared 1,023-slot bag and its save format, Pal Pad / Wi-Fi save blocks repurposed.`,
     "Item Expansion", { key: "code-injection:item-expansion" });
   return { addedItemSlots, dlls: parts.map(([part]) => game.dlls[part]!.fileName) };
 }

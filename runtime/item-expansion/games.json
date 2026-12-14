@@ -1,7 +1,37 @@
 {
   "version": 1,
   "games": {
-    "W2": {"idCode": "IRDO", "pokebw2": "w2_us", "binaries": "${POKEBW2_EXTRACT}/w2_us"},
-    "B2": {"idCode": "IREO", "pokebw2": "b2_us", "binaries": "${POKEBW2_EXTRACT}/b2_us"}
+    "W2": {
+      "idCode": "IRDO",
+      "pokebw2": "w2_us",
+      "binaries": "${POKEBW2_EXTRACT}/w2_us",
+      "version": 2,
+      "legacyCatalogModules": {
+        "core": {
+          "size": 8832,
+          "sha256": "916074ba011dcef95f26738219d68646bcc572c3e8094215ce01ebf486cd665d"
+        },
+        "field": {
+          "size": 4368,
+          "sha256": "031c416d2a2899dc3d2cb5fd4b9ae5850e54687d0877aee3b7db1e03c4f9c5cc"
+        }
+      }
+    },
+    "B2": {
+      "idCode": "IREO",
+      "pokebw2": "b2_us",
+      "binaries": "${POKEBW2_EXTRACT}/b2_us",
+      "version": 2,
+      "legacyCatalogModules": {
+        "core": {
+          "size": 8832,
+          "sha256": "2386c3e443858646a0c7c4643a7a756de06f3212c92382d5709254394fd4e63f"
+        },
+        "field": {
+          "size": 4368,
+          "sha256": "ececfa12752fe54c77c82feccb7430dca839db06d83cab9690a88f903893f333"
+        }
+      }
+    }
   }
 }

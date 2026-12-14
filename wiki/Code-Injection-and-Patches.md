@@ -40,6 +40,8 @@ Fairy Type Support and Obedience Caps can be applied in either order. The editor
 
 ## Code Injection Controls
 
+Open **Updates Available** to see installed patches with recognized bundled updates. The tab shows compatibility blockers. Choose **Update** beside a patch to preview it and any required companion updates. **Update All** previews the patches that can be staged in dependency order. Pokeweb stages the confirmed batch together and leaves your project unchanged if an installer fails. Export the ROM to apply a successful batch.
+
 | Control or Field | What it does | Example value |
 |---|---|---|
 | PMC status | Shows whether the PMC runtime is installed, ready to install, unsupported, or incompatible. | `Ready to install` |

@@ -715,3 +715,50 @@
 }
 
 .code-injection-mega-gmax { display: inline-flex; align-items: center; gap: 6px; color: #d6d7e2; font-size: 13px; margin-right: 8px; }
+
+.code-injection-update-list {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding-inline-start: 22px;
+}
+
+.code-injection-update-list--actions {
+  list-style: none;
+  padding-inline-start: 0;
+}
+
+.code-injection-update-list--actions li {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.code-injection-update-list--actions button {
+  flex-shrink: 0;
+}
+
+.code-injection-update-list small {
+  color: #b9bad0;
+  display: block;
+  margin-top: 3px;
+}
+
+.code-injection-update-list .code-injection-update-blocker {
+  color: var(--amber);
+}
+
+.code-injection-update-dialog {
+  max-height: calc(100dvh - 48px);
+  max-width: min(460px, calc(100vw - 48px));
+  overflow: auto;
+}
+
+.code-injection-update-dialog:not([open]) {
+  display: none;
+}
+
+.code-injection-update-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}

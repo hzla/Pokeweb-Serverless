@@ -5,6 +5,10 @@ On **Code Injection**, install or update the normal PMC runtime, then press
 save. Dependency installers retain the normal bundles; expansion requires this
 separate action. Later PMC updates preserve an installed expansion.
 
+Install PMC and Update PMC reserve 6 KiB from the main PMC heap for the loader's
+module records and overlay-link lists. That reservation counts against the
+selected main heap cap.
+
 On US revision-0 Black, White, Black 2 and White 2, **Expand PMC Heap Allocation** installs the 12 KiB
 loader reservation and raises the cap to 220 KiB. It also upgrades the previous
 200 KiB installation in place. Normal export, Frost export, and repair

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { clearActiveProject, loadActiveProject, loadActiveRomBytes, releaseActiveRomBytes, saveActiveProject, saveActiveRomBytes } from "../pokeweb/persistence";
+import { clearActiveProject, loadActiveProject, loadActiveRomBytes, releaseActiveRomBytes, replaceActiveProject, saveActiveProject, saveActiveRomBytes } from "../pokeweb/persistence";
 import { hasStoredEditorSession } from "../pokeweb/romDatabase";
 import { createProjectDocument, type ProjectDocument } from "../pokeweb/projectDocument";
 import { updateMoveField, getMoveRecord } from "../pokeweb/moveItemModel";
@@ -95,6 +95,28 @@ describe("durable project persistence", () => {
     await vi.waitFor(() => expect(db.writes).toHaveLength(1));
     db.writes[0].abort(); await rejected;
     expect(db.data.roms.has("active")).toBe(false);
+  });
+
+  it("replaces the project and source together only after a successful restore", async () => {
+    const db = storage(), project = makeEditProject();
+    const source = Uint8Array.of(2, 3, 4);
+    project.originalRomBytes = source;
+    project.romHistory = { enabled: true, budget: 128, revisions: [] };
+    db.data.roms.set("active", Uint8Array.of(1));
+    db.data.projects.set("active", { previous: true });
+    const rejected = expect(replaceActiveProject(project)).rejects.toThrow(/aborted/);
+    await vi.waitFor(() => expect(db.writes).toHaveLength(1));
+    db.writes[0].abort();
+    await rejected;
+    expect(db.data.projects.get("active")).toEqual({ previous: true });
+    expect(db.data.roms.get("active")).toEqual(Uint8Array.of(1));
+    expect(project.originalRomBytes).toBe(source);
+    db.automatic();
+    await replaceActiveProject(project);
+    releaseActiveRomBytes();
+    expect(await loadActiveRomBytes()).toEqual(source);
+    expect((db.data.projects.get("active") as ProjectDocument).romHistory).toEqual(project.romHistory);
+    expect(project.originalRomBytes).toBeUndefined();
   });
 
   it("round-trips oversized ROMs in parts and removes those parts on replacement", async () => {

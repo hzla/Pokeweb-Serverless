@@ -38,10 +38,15 @@ export function uninstallCodeInjectionPatch<T>(project: ProjectState, uninstall:
   return stageCodeInjectionChange(project, uninstall, false);
 }
 
+/** Publish a group of installed patch updates together. Each updater stages its own required dependencies. */
+export function stageCodeInjectionBatch<T>(project: ProjectState, change: (staged: ProjectState) => T | Promise<T>): Promise<T> {
+  return stageCodeInjectionChange(project, change, false);
+}
+
 function stageCodeInjectionChange<T>(project: ProjectState, change: (staged: ProjectState) => T | Promise<T>, ensurePmc: boolean, romBytes?: Uint8Array): Promise<T> {
   return withProjectMutationLock(project, async () => {
     const keys = ["arm9", "overlays", "narcs", "texts", "fileSystem", "codeInjection", "patches", "actionChangelog",
-      "koMoveLearnsetSource", "pwanAnimations", "trainerPwanAnimations", "overworldWeather", "cgearButtons", "customUi", "flyDestinations"] as const;
+      "koMoveLearnsetSource", "pwanAnimations", "trainerPwanAnimations", "overworldWeather", "cgearButtons", "systemShops", "customUi", "flyDestinations"] as const;
     // Keep the immutable source ROM shared: cloning it would copy hundreds of MiB.
     const staged: ProjectState = { ...project };
     for (const key of keys) Object.assign(staged, { [key]: structuredClone(project[key]) });

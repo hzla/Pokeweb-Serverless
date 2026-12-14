@@ -79,6 +79,7 @@ export type ProjectDocument = {
   patches?: PatchState;
   flyDestinations?: import("./flyDestinationModel").FlyDestinationState;
   actionChangelog?: ActionChangelogState;
+  romHistory?: import("./romHistory").RomHistory;
   recovery?: ProjectSourceRecovery;
 };
 
@@ -150,7 +151,7 @@ export function createProjectDocument(project: ProjectSession, hasMatchingSource
       editorTargets: project.w2animAnimations.editorTargets,
     } : undefined,
     trainerPwanAnimations: project.trainerPwanAnimations, starters: project.starters,
-    patches: project.patches, flyDestinations: project.flyDestinations, actionChangelog: project.actionChangelog,
+    patches: project.patches, flyDestinations: project.flyDestinations, actionChangelog: project.actionChangelog, romHistory: project.romHistory,
     recovery: hasMatchingSource ? undefined : {
       bw2ScriptRuntimeContext: project.bw2ScriptRuntimeContext,
       koMoveLearnsetSource: project.koMoveLearnsetSource,

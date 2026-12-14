@@ -402,7 +402,7 @@ export function detectBattleLogCompatibility(
 
   let rom: NintendoDSRom;
   try {
-    rom = new NintendoDSRom(romBytes);
+    rom = new NintendoDSRom(romBytes, { fileData: "view" });
   } catch {
     return {
       supported: true,

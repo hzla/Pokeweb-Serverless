@@ -565,7 +565,7 @@ export class NintendoDSRom {
   }
 }
 
-function relocateModcryptAreas(source: Uint8Array, out: Uint8Array): void {
+export function relocateModcryptAreas(source: Uint8Array, out: Uint8Array): void {
   if (!(source[0x1c] & 2)) return;
 
   // Modcrypt ranges are ROM offsets, independently of the ARM9i/ARM7i

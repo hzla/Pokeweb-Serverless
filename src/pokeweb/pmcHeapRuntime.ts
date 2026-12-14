@@ -1,5 +1,5 @@
 import { readU16, writeU16, writeU32 } from "../nds/binary";
-import { cloneRpm, type RpmModule } from "./rpm";
+import { cloneRpm, parseRpm, writeRpm, type RpmModule } from "./rpm";
 import budgetRuntime from "../assets/data/pmcHeapBudgetRuntime.json";
 
 export const EXPANDED_PMC_HEAP_KIB = 200;
@@ -7,6 +7,26 @@ export const COMPACT_PMC_HEAP_KIB = 220;
 export const COMPACT_PMC_VERSION = "13.2.4-heap220";
 export const COMPACT_BW1_PMC_VERSION = `${COMPACT_PMC_VERSION}-bw1`;
 export const PMC_HEAP_REVISION = 1;
+export const PMC_WORK_HEAP_KIB = 6;
+
+export function readPmcWorkHeapKiB(rpm: RpmModule): 5 | 6 | undefined {
+  const size = rpm.metadata.PokewebPmcWorkHeapKiB;
+  return size === 5 || size === PMC_WORK_HEAP_KIB ? size : undefined;
+}
+
+export function expandBundledPmcWorkHeap(bytes: Uint8Array, workHeapKiB: 5 | 6 = PMC_WORK_HEAP_KIB): Uint8Array {
+  const rpm = parseRpm(bytes);
+  const init = rpm.symbols.find(s => s.name === "_ZN3pmc3fwk10InitializeEPN3exl4heap9AllocatorE");
+  // The initializer loads 128 into r2 and shifts it by five to reserve 4 KiB.
+  const expected = [0x2280, 0xb570, 0x4c15, 0x0152];
+  if (!init || init.size !== 108 || init.address + init.size > rpm.code.length ||
+      !expected.every((word, index) => readU16(rpm.code, init.address + index * 2) === word)) {
+    throw Error("Unrecognized PMC bookkeeping heap instructions.");
+  }
+  writeU16(rpm.code, init.address, 0x2200 | (workHeapKiB * 32));
+  rpm.metadata.PokewebPmcWorkHeapKiB = workHeapKiB;
+  return writeRpm(rpm);
+}
 
 /** Derive an opt-in package without changing the retained loader bundles. */
 export function buildExpandedPmcTemplate(input: RpmModule, cap: 200 | 220 = EXPANDED_PMC_HEAP_KIB): RpmModule {

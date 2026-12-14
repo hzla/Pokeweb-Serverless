@@ -37,7 +37,8 @@ import { hydrateBattleLogInstallMetadata } from "./battleLogModel";
 import { createTypeChartStore, isRomFsTypeChartStore, typeChartOverlayId } from "./typeChartModel";
 
 import { ACTIVE_PROJECT_KEY, ACTIVE_ROM_KEY, ACTIVE_ROM_METADATA_KEY, openDb, PROJECT_STORE_NAME, requestToPromise, ROM_STORE_NAME, transactionToPromise } from "./romDatabase";
-import { deleteRomChunks, readStoredRom, writeStoredRom, type ActiveRomMetadata } from "./romStorage";
+import { importHistory } from "./romHistory";
+import { writeRomTransaction, deleteRomChunks, readStoredRom, writeStoredRom, type ActiveRomMetadata } from "./romStorage";
 
 export type { ActiveRomMetadata } from "./romStorage";
 
@@ -65,6 +66,20 @@ async function persistActiveProject(project: ProjectState): Promise<void> {
     await Promise.all([
       requestToPromise(transaction.objectStore(PROJECT_STORE_NAME).put(snapshot, ACTIVE_PROJECT_KEY)), complete,
     ]);
+  } finally { db.close(); }
+}
+
+/** Commit a verified restore and its new export base in one transaction. */
+export async function replaceActiveProject(project: ProjectState): Promise<void> {
+  const source = project.originalRomBytes;
+  if (!source) throw new Error("Missing ROM for project restore.");
+  const metadata = activeRomMetadataFromProject(project);
+  const db = await openDb();
+  try {
+    await writeRomTransaction(db, source, metadata, true, persistableProject(project, true));
+    releaseActiveRomBytes();
+    keepRomBytes(source, JSON.stringify(metadata));
+    delete project.originalRomBytes;
   } finally { db.close(); }
 }
 
@@ -134,6 +149,7 @@ export async function saveActiveRomBytes(bytes: Uint8Array, metadata?: ActiveRom
 export async function reconnectActiveRom(project: ProjectState, bytes: Uint8Array, fileName: string): Promise<void> {
   assertRomImportAllowed(readAscii(bytes, 12, 4));
   const rom = new NintendoDSRom(bytes, { fileData: "view" });
+  bytes = (await importHistory(rom))?.bytes ?? bytes;
   if (rom.idCode !== project.romInfo.idCode || rom.name !== project.romInfo.title ||
       bytes.length !== project.romInfo.size || fileName !== project.romInfo.fileName)
     throw new Error(`Choose the same source ROM, ${project.romInfo.fileName}, to keep this project's edits.`);

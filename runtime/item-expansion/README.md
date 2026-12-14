@@ -39,8 +39,10 @@ uses table-computed offsets. Game Sync uploads the raw save but writes nothing b
 
 Installing pads item data (`a/0/2/4`), the name / description / article / plural banks (64 / 63 / 481 / 482) and the
 battle-pocket archive 228 to 1,024 entries. An ID above 638 exists when it has a name other than `???`; its bag
-pocket and battle pockets come from its item data, its icon from the item sprite editor. Pokeweb rewrites the
-`PWIC` catalog in each DLL and archive 228 before every export.
+pocket and battle pockets come from its item data, and its icon comes from the item sprite editor. Pokeweb updates
+the shared `PWIC` catalog in the resident Core DLL and writes the battle-pocket flags to archive 228 on export.
+Use **Update Item Expansion** on an older Black 2 or White 2 installation to replace its overlay DLLs with the
+shared-catalog versions and keep existing item IDs, icons, and saves.
 
 ## Optional Training Items
 

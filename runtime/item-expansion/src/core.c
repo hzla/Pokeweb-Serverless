@@ -15,6 +15,13 @@
 #include "core_addr.h"
 #include "nitro/mi.h"
 
+__attribute__((used, section(".data.pwic"))) PwItemCatalog gPwItemCatalog = {
+    .magic = PW_ITEM_CATALOG_MAGIC,
+    .version = 1,
+    .first = PW_NATIVE_LAST + 1,
+    .count = PW_EXTRA_COUNT,
+};
+
 #define PW_SAVE_MAGIC 0x32495750u // "PWI2"
 #define RETAIL_SAVE_MAGIC 0x31053527u
 #define SAVE_REGION_SIZE 0x26000u

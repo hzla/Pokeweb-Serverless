@@ -273,6 +273,7 @@ def build_game(game, cfg, version, out_root):
     includes = [p if p is not None else out for p in INCLUDES]
     gdef = cfg.get("defines", [])
     manifest = {"dlls": {}}
+    catalog_import = ("gPwItemCatalog",)
 
     def addr(segment, name):
         return symbols.get(segment, name)[0]
@@ -330,7 +331,7 @@ def build_game(game, cfg, version, out_root):
     objs = own("core", ["src/core.c", "src/catalog.c"]) + [pool, asm("core_literals", literal_asm(edits))]
     roots = list(core_hooks.values()) + list(pool_renames.values()) + [
         f"FULL_COPY_{s}_0x{a:08x}" for s, a, _ in edits] + ["gPwItemCatalog"]
-    dll, dump = link_dll(out, f"PokewebItemsCore{game}", objs, roots, symbols, ["ARM9"], game, version, ["ARM9"])
+    dll, dump = link_dll(out, f"PokewebItemsCore{game}", objs, roots, symbols, ["ARM9"], game, version, ["ARM9"], priority=3)
     manifest["dlls"]["core"] = describe(dll, dump, edits, original=lambda s, a: binaries.read(s, a, 4))
 
     # ---- Field bag (overlay 142) ----
@@ -342,8 +343,8 @@ def build_game(game, cfg, version, out_root):
                              if n != "BagItemList_Exit"}, keep=["BagItemList_Exit"])
     menu, menu_renames = unit("itemmenu", "src/ov142/itemmenu.c", "142", {n: "THUMB_BRANCH" for n in ITEM_MENU_HOOKS})
     objs = own("bag", ["src/catalog.c", "src/sortrank.c", "src/heap_shim.c"]) + [bag, menu]
-    roots = list(bag_renames.values()) + list(menu_renames.values()) + ["gPwItemCatalog", "gPwItemRanks"]
-    dll, dump = link_dll(out, f"PokewebItemsBag{game}", objs, roots, symbols, ["142", "ARM9"], game, version, ["142"])
+    roots = list(bag_renames.values()) + list(menu_renames.values()) + ["gPwItemRanks"]
+    dll, dump = link_dll(out, f"PokewebItemsBag{game}", objs, roots, symbols, ["142", "ARM9"], game, version, ["142"], imports=catalog_import)
     manifest["dlls"]["bag"] = describe(dll, dump, [], None)
 
     # ---- Battle bag (overlay 286) ----
@@ -357,8 +358,8 @@ def build_game(game, cfg, version, out_root):
     bmain, bmain_r = unit("b_bag_main", "src/ov286/b_bag_main.c", "286", {
         "BBagMain_Start": "THUMB_BRANCH", "BBagMain_StateStepPage": "THUMB_BRANCH", "BBagMain_Exit": "THUMB_BRANCH"})
     objs = own("bbag", ["src/catalog.c", "src/heap_shim.c"]) + [bbag, bmp, bmain]
-    roots = list(bbag_r.values()) + list(bmp_r.values()) + list(bmain_r.values()) + ["gPwItemCatalog"]
-    dll, dump = link_dll(out, f"PokewebItemsBattleBag{game}", objs, roots, symbols, ["286", "285", "168", "167", "ARM9"], game, version, ["286"])
+    roots = list(bbag_r.values()) + list(bmp_r.values()) + list(bmain_r.values())
+    dll, dump = link_dll(out, f"PokewebItemsBattleBag{game}", objs, roots, symbols, ["286", "285", "168", "167", "ARM9"], game, version, ["286"], imports=catalog_import)
     manifest["dlls"]["battleBag"] = describe(dll, dump, [], None)
 
     # ---- Field (overlay 36): shop icon/description, wild held items ----
@@ -366,8 +367,8 @@ def build_game(game, cfg, version, out_root):
         "ShopUI_LoadItemSprite": "THUMB_BRANCH", "ShopUI_PrintDescription": "THUMB_BRANCH"})
     field_edits = [("36", find_literal(symbols, binaries, "36", "FieldEncount_CreateWildPkm", 0x27E), 0x3FF)]
     objs = own("field", ["src/catalog.c"]) + [shop, asm("field_literals", literal_asm(field_edits))]
-    roots = list(shop_r.values()) + [f"FULL_COPY_{s}_0x{a:08x}" for s, a, _ in field_edits] + ["gPwItemCatalog"]
-    dll, dump = link_dll(out, f"PokewebItemsField{game}", objs, roots, symbols, ["36", "ARM9"], game, version, ["36"])
+    roots = list(shop_r.values()) + [f"FULL_COPY_{s}_0x{a:08x}" for s, a, _ in field_edits]
+    dll, dump = link_dll(out, f"PokewebItemsField{game}", objs, roots, symbols, ["36", "ARM9"], game, version, ["36"], imports=catalog_import)
     manifest["dlls"]["field"] = describe(dll, dump, field_edits, original=lambda s, a: binaries.read(s, a, 4))
 
     # ---- Battle (overlay 167): held items above 638 survive BattleMon_Create ----
@@ -435,7 +436,9 @@ def main():
             import build_bw1
             manifest = build_bw1.build_bw1_game(sys.modules[__name__], game, cfg["version"], out_root)
         else:
-            manifest = build_game(game, cfg["games"][game], cfg["version"], out_root)
+            profile = cfg["games"][game]
+            manifest = build_game(game, profile, profile["version"], out_root)
+            manifest.update(version=profile["version"], legacyCatalogModules=profile["legacyCatalogModules"])
         shipped["games"][game] = manifest
         for part in manifest["dlls"].values():
             print(f"{game} {part['fileName']}: {part['size']} bytes, {len(part['targets'])} targets")

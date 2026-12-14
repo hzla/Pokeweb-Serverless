@@ -24,6 +24,7 @@ import { repairDecompressedArm9CompressionMetadata } from "../nds/arm9ModulePara
 import { decompressCode, isCodeCompressed } from "../nds/codeCompression";
 import { hydrateReadableOverlays, overlayRamAddress, readOptionalNativeData } from "./nativeRomData";
 import { NARC } from "../nds/narc";
+import { importHistory, type ExternalEditResolver } from "./romHistory";
 import { NintendoDSRom } from "../nds/rom";
 import { openNitroFsRom } from "../nds/romFileReader";
 import {
@@ -84,6 +85,7 @@ export type LoadOptions = {
   fairy?: boolean;
   expandSprites?: boolean;
   selectedNarcs?: NarcName[];
+  resolveExternal?: ExternalEditResolver;
 };
 
 export type LoadProgress = (message: string) => void;
@@ -98,52 +100,22 @@ export async function loadProjectFromRomFile(file: File, options: LoadOptions = 
 
 export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cached-rom.nds", options: LoadOptions = {}, onProgress?: LoadProgress): Promise<ProjectState> {
   assertRomImportAllowed(readAscii(bytes, 12, 4));
-  const rom = new NintendoDSRom(bytes, { fileData: "view" });
+  let rom = new NintendoDSRom(bytes, { fileData: "view" });
+  const development = await importHistory(rom, options.resolveExternal ?? (async (_head, recovered) => {
+    if (recovered) return recovered;
+    throw new Error("This ROM changed outside Pokeweb. Import it with a matching copy of the previous export.");
+  }));
+  if (development) {
+    bytes = development.bytes;
+    rom = new NintendoDSRom(bytes, { fileData: "view" });
+  }
   // Only the Black 2 Upgrade installer needs an exact clean US base-ROM hash.
-  const sourceSha256 = rom.idCode === "IREO" ? await sha256Hex(bytes) : undefined;
+  const sourceSha256 = development?.history.revisions.at(-1)?.hash ?? (rom.idCode === "IREO" ? await sha256Hex(bytes) : undefined);
 
   await reportLoadProgress(onProgress, "Decompressing ARM9");
-  const arm9Compressed = isCodeCompressed(rom.arm9);
-  const arm9 = readOptionalNativeData(() => decompressCode(rom.arm9)) ?? new Uint8Array();
-  const idCode = rom.idCode.toUpperCase();
-  const version = VERSION_BY_ID_CODE_EXACT[idCode] ?? VERSION_BY_ID_CODE_PREFIX[idCode.slice(0, 3)]
-    ?? detectVersionInfo(readU16(arm9, 14), idCode);
-  const formats = getNarcFormats(version.baseRom);
-  const project: ProjectState = {
-    // Keep the input as the export base; rebuilding here duplicates the entire ROM.
-    originalRomBytes: bytes,
-    session: {
-      romName: fileName.replace(/\.nds$/iu, ""),
-      generation: version.generation,
-      baseVersion: version.baseVersion,
-      baseRom: version.baseRom,
-      fairy: options.fairy ?? false,
-      fileIds: {},
-      blacklist: [],
-    },
-    romInfo: {
-      title: rom.name,
-      idCode: rom.idCode,
-      fileName,
-      size: bytes.length,
-      sourceSha256,
-    },
-    arm9,
-    arm9Compressed,
-    rigAtlas: detectRigAtlasSettings(rom, arm9),
-    overlays: {},
-    narcs: {},
-    texts: { banks: {} },
-    formats,
-    trpokInfo: [],
-    docs: {
-      romTitle: fileName.replace(/\.nds$/iu, ""),
-      trainerLocations: {},
-      trainerDiffs: {},
-      itemLocations: {},
-      groundItemScriptMap: {},
-    },
-  };
+  const { project, version, arm9 } = createRomProject(rom, fileName, options.fairy, sourceSha256);
+  project.romHistory = development?.history;
+  project.rigAtlas = detectRigAtlasSettings(rom, arm9);
   if (isGen5BaseRom(version.baseRom)) {
     project.codeInjection = readOptionalNativeData(() => detectPmcInstallFromRom(rom));
     for (const hydrate of [hydrateMegaEvolutionFromRom, hydrateItemExpansionFromRom, hydrateSpeciesExpansion]) {
@@ -228,6 +200,90 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
 
   if (project.narcs.scripts) cacheBw2ScriptRuntimeContext(project, rom);
   return project;
+}
+
+function createRomProject(rom: NintendoDSRom, fileName: string, fairy = false, sourceSha256?: string) {
+  const bytes = rom.data;
+  const arm9Compressed = isCodeCompressed(rom.arm9);
+  const arm9 = readOptionalNativeData(() => decompressCode(rom.arm9)) ?? new Uint8Array();
+  const idCode = rom.idCode.toUpperCase();
+  const version = VERSION_BY_ID_CODE_EXACT[idCode] ?? VERSION_BY_ID_CODE_PREFIX[idCode.slice(0, 3)]
+    ?? detectVersionInfo(readU16(arm9, 14), idCode);
+  const formats = getNarcFormats(version.baseRom);
+  const project: ProjectState = {
+    // Keep the input as the export base; rebuilding here duplicates the entire ROM.
+    originalRomBytes: bytes,
+    session: {
+      romName: fileName.replace(/\.nds$/iu, ""),
+      generation: version.generation,
+      baseVersion: version.baseVersion,
+      baseRom: version.baseRom,
+      fairy,
+      fileIds: {},
+      blacklist: [],
+    },
+    romInfo: {
+      title: rom.name,
+      idCode: rom.idCode,
+      fileName,
+      size: bytes.length,
+      sourceSha256,
+    },
+    arm9,
+    arm9Compressed,
+    overlays: {},
+    narcs: {},
+    texts: { banks: {} },
+    formats,
+    trpokInfo: [],
+    docs: {
+      romTitle: fileName.replace(/\.nds$/iu, ""),
+      trainerLocations: {},
+      trainerDiffs: {},
+      itemLocations: {},
+      groundItemScriptMap: {},
+    },
+  };
+  return { project, version, arm9 };
+}
+
+// Two transient, read-only comparison inputs. Avoid opening the full editor,
+// rehashing ROMs, loading runtime templates or hydrating sprite archives.
+export function readComparisonProject(rom: NintendoDSRom, selected: Set<NarcName>) {
+  const { project, version } = createRomProject(rom, "comparison.nds");
+  const definitions = isGen4BaseRom(version.baseRom) ? gen4NarcDefinitions(version)
+    : [...headerDefinitionsFor(version.baseRom), ...(version.baseRom === "BW" ? BW_NARCS : BW2_NARCS)];
+  for (const definition of definitions) {
+    if (selected.has(definition.name) || definition.name === "message_texts") {
+      readOptionalNativeData(() => extractNarcSet(rom, project, [definition]));
+    }
+  }
+  const messages = project.narcs.message_texts?.rawFiles;
+  if (messages) {
+    const decode = isGen4Project(project) ? decodeGen4TextBank : decodeGen5TextBank;
+    const banks: TextEntry[][] = [];
+    for (const [source, name] of messageBankMappings(version.baseRom, version.baseVersion)) {
+      for (const id of typeof source === "number" ? [source] : source) {
+        if (messages[id] && !banks[id]) banks[id] = readOptionalNativeData(() => decode(messages[id])) ?? [];
+      }
+      const labels = messageBankLabels(banks, source, name);
+      if (labels.length && !project.texts.banks[name]?.length) project.texts.banks[name] = labels;
+    }
+    project.texts.messageTexts = banks;
+  }
+  if (isGen5BaseRom(version.baseRom)) {
+    project.codeInjection = readOptionalNativeData(() => detectPmcInstallFromRom(rom));
+    hydrateReadableOverlays(project, rom, [version.baseRom === "BW2" ? 36 : 21]);
+    readOptionalNativeData(() => extractOverlays(rom, project, selected));
+    readOptionalNativeData(() => hydrateCascadePersonalSources(project, rom));
+    readOptionalNativeData(() => hydrateTrainerCustomizationSources(project, rom));
+    readOptionalNativeData(() => hydrateBattleLogInstallMetadata(project, rom));
+    readOptionalNativeData(() => hydrateCustomUi(project, rom));
+  }
+  indexTrpokInfo(project);
+  project.headers = readOptionalNativeData(() => parseHeaders(project));
+  readOptionalNativeData(() => loadArm9Tables(project, rom.arm9RamAddress));
+  return { project, definitions };
 }
 
 async function sha256Hex(bytes: Uint8Array): Promise<string> {

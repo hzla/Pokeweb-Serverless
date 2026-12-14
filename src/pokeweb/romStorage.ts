@@ -1,4 +1,4 @@
-import { ACTIVE_ROM_KEY, ACTIVE_ROM_METADATA_KEY, openDb, ROM_STORE_NAME, transactionToPromise } from "./romDatabase";
+import { PROJECT_STORE_NAME, ACTIVE_PROJECT_KEY, ACTIVE_ROM_KEY, ACTIVE_ROM_METADATA_KEY, openDb, ROM_STORE_NAME, transactionToPromise } from "./romDatabase";
 
 export type ActiveRomMetadata = {
   fileName: string;
@@ -31,13 +31,14 @@ export async function writeStoredRom(bytes: Uint8Array, metadata?: ActiveRomMeta
   } finally { db.close(); }
 }
 
-async function writeRomTransaction(
-  db: IDBDatabase, bytes: Uint8Array, metadata: ActiveRomMetadata | undefined, chunked: boolean,
+export async function writeRomTransaction(
+  db: IDBDatabase, bytes: Uint8Array, metadata: ActiveRomMetadata | undefined, chunked: boolean, project?: import("./projectDocument").ProjectDocument,
 ): Promise<void> {
-  const transaction = db.transaction(ROM_STORE_NAME, "readwrite");
+  const transaction = db.transaction(project ? [ROM_STORE_NAME, PROJECT_STORE_NAME] : ROM_STORE_NAME, "readwrite");
   const complete = transactionToPromise(transaction);
   const store = transaction.objectStore(ROM_STORE_NAME);
   try {
+    if (project) transaction.objectStore(PROJECT_STORE_NAME).put(project, ACTIVE_PROJECT_KEY);
     deleteRomChunks(store);
     if (metadata) store.put(metadata, ACTIVE_ROM_METADATA_KEY);
     if (chunked) {

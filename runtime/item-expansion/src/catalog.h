@@ -1,4 +1,4 @@
-// Pokeweb item expansion: the bounded item catalog every item-expansion DLL carries its own copy of.
+// Pokeweb item expansion: the resident Core DLL owns the catalog shared by the overlay DLLs.
 //
 // Retail items (1..PW_NATIVE_LAST) keep their retail classification (pocket table, holdable and dummy bitsets,
 // icon table). Items PW_NATIVE_LAST+1..1023 are described by the "PWIC" table, which Pokeweb fills in when it

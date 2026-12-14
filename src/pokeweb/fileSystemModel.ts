@@ -343,7 +343,7 @@ function narcStoreForFile(project: ProjectState, fileId: number): NarcStore | un
   return Object.values(project.narcs).find((store) => store?.fileId === fileId);
 }
 
-function listNamedFiles(root: Folder, parent = ""): NamedFile[] {
+export function listNamedFiles(root: Folder, parent = ""): NamedFile[] {
   const files = root.files.map((name, index) => {
     const path = parent ? `${parent}/${name}` : name;
     return { id: root.firstId + index, name, path };

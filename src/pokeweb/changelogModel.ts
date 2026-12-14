@@ -233,12 +233,8 @@ export async function generateChangelogFromRomFiles(
 }
 
 export function generateChangelogFromProjects(beforeProject: ProjectState, afterProject: ProjectState, options: ChangelogOptions = {}): ChangelogResult {
-  validateSameBaseVersion(beforeProject, afterProject);
-  const entries: ChangelogEntry[] = [];
   const selected = new Set(selectedChangelogNarcs(options));
-  if (selected.has("headers")) addHeaderChanges(beforeProject, afterProject, entries);
-  addSemanticNarcChanges(beforeProject, afterProject, entries, selected);
-  addGenericNarcChanges(beforeProject, afterProject, entries, selected);
+  const entries = compareChangelogEntries(beforeProject, afterProject, selected);
   const summary = summarizeEntries(beforeProject.session.baseVersion, afterProject.session.baseVersion, entries);
   const documents = buildChangelogDocuments(beforeProject, afterProject, entries, summary, [...selected], CHANGELOG_DOMAIN_TITLES);
   return {
@@ -249,6 +245,16 @@ export function generateChangelogFromProjects(beforeProject: ProjectState, after
     beforeVersion: beforeProject.session.baseVersion,
     afterVersion: afterProject.session.baseVersion,
   };
+}
+
+// Version history only needs the entries, without document and icon generation.
+export function compareChangelogEntries(beforeProject: ProjectState, afterProject: ProjectState, selected: Set<NarcName>): ChangelogEntry[] {
+  validateSameBaseVersion(beforeProject, afterProject);
+  const entries: ChangelogEntry[] = [];
+  if (selected.has("headers")) addHeaderChanges(beforeProject, afterProject, entries);
+  addSemanticNarcChanges(beforeProject, afterProject, entries, selected);
+  addGenericNarcChanges(beforeProject, afterProject, entries, selected);
+  return entries;
 }
 
 export function validateSameBaseVersion(beforeProject: ProjectState, afterProject: ProjectState): void {

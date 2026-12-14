@@ -7,13 +7,6 @@ extern const u8 sItemPockets[PW_NATIVE_LAST + 1];
 extern const u32 DUMMY_ITEMS[];
 extern const u32 UNHOLDABLE_ITEMS[];
 
-__attribute__((used, section(".data.pwic"))) PwItemCatalog gPwItemCatalog = {
-    .magic = PW_ITEM_CATALOG_MAGIC,
-    .version = 1,
-    .first = PW_NATIVE_LAST + 1,
-    .count = PW_EXTRA_COUNT,
-};
-
 static const PwItemEntry *PwItem_Entry(u32 item) {
     if (item <= PW_NATIVE_LAST || item >= PW_ITEM_CAPACITY) {
         return NULL;

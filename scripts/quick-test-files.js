@@ -11,6 +11,8 @@ export const QUICK_TEST_FILES = [
   "src/test/narc.test.ts",
   "src/test/romDetection.test.ts",
   "src/test/romExport.test.ts",
+  "src/test/romHistory.test.ts",
+  "src/test/revisionChanges.test.ts",
   "src/test/romImportPersistence.test.ts",
   "src/test/romViews.test.ts",
 

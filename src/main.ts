@@ -73,7 +73,7 @@ import { ensureActionChangelog, renderActionChangelogText, resetActionChangelog 
 import { exportModifiedRom } from "./pokeweb/exportRom";
 import { createExportDebugReport } from "./pokeweb/exportDebugReport";
 import { showExportFailureDialog } from "./ui/exportFailureDialog";
-import { showLauncherTitleDialog } from "./ui/launcherTitleDialog";
+import { renderLauncherTitleEditor } from "./ui/launcherTitleEditor";
 import { readEnglishLauncherTitle } from "./nds/bannerTitle";
 import { projectEditSession } from "./pokeweb/editSession";
 import { parseHeaders } from "./pokeweb/headerModel";
@@ -84,7 +84,8 @@ import { prepareBw2ScriptOverlayContext } from "./pokeweb/bw2ScriptOverlayContex
 import { loadProjectFromRomBytes, loadProjectFromRomFile } from "./pokeweb/loader";
 import { moveEffectHandlerOverlayId } from "./pokeweb/moveEffectHandlerModel";
 import { prepareBw2FormEvolutionCodeInjection } from "./pokeweb/pmcModel";
-import { activeRomMatchesProject, clearActiveProject, debounceProjectSave, hasActiveRomBytes, loadActiveProject, loadActiveRomBytes, loadActiveRomMetadata, reconnectActiveRom, saveActiveProject } from "./pokeweb/persistence";
+import { animationLoss, appendExternalRevision, exportWithHistory, finishRevision, importHistory, newRomHistory, prepareRevision, readRevision, stageRevision, type Revision } from "./pokeweb/romHistory";
+import { replaceActiveProject, activeRomMatchesProject, clearActiveProject, debounceProjectSave, hasActiveRomBytes, loadActiveProject, loadActiveRomBytes, loadActiveRomMetadata, reconnectActiveRom, saveActiveProject } from "./pokeweb/persistence";
 import { createNarcStore, getCachedRecordCount, type ProjectState } from "./pokeweb/projectStore";
 import { typeChartOverlayId } from "./pokeweb/typeChartModel";
 import { openTestBattleEmulator, openTitleScreenEmulator } from "./pokeweb/testBattleEmulatorLauncher";
@@ -137,6 +138,7 @@ import {
   downloadTextFile as downloadSharedTextFile,
   renderActionChangelogPage,
 } from "./ui/changelogView";
+import { commitButtonAttributes, downloadRevisionText, isCommitShortcut, promptVersionNotes, requestOriginalExport } from "./ui/romHistoryView";
 import { bytesBlob, downloadBlob, escapeHtml } from "./ui/dom";
 import { DISCORD_INVITE_URL, NARC_LABELS, renderHome, type UploadSource } from "./ui/homeEditor";
 import { showRomLoadProgressOverlay, waitForNextPaint } from "./ui/romLoadProgress";
@@ -191,6 +193,7 @@ type AppRoute =
   | "types"
   | "moveEffectHandlers"
   | "moveBackgrounds"
+  | "launcherTitle"
   | "titleScreen"
   | "cgearButtons"
   | "systemShops"
@@ -300,6 +303,7 @@ const APP_ROUTES: AppRoute[] = [
   "types",
   "moveEffectHandlers",
   "moveBackgrounds",
+  "launcherTitle",
   "titleScreen",
   "uiScreens",
   "customUi",
@@ -367,6 +371,7 @@ const EDITOR_REQUIREMENTS: Record<
   moveEffectHandlers: ["moves"],
   moveBackgrounds: ["move_animations", "battle_animations"],
   battleBackgrounds: [],
+  launcherTitle: [],
   titleScreen: [],
   uiScreens: [],
   customUi: [],
@@ -476,7 +481,7 @@ function activateEditor(): void {
     },
   );
 
-  installQuickLaunchHotkey();
+  installEditorHotkeys();
   // The Mastersheet Viewer saves sheets edited there; keep this tab's copy current so its next save keeps them.
   listenForMastersheet((markdown) => {
     if (!project) return;
@@ -502,11 +507,20 @@ function activateEditor(): void {
   });
 }
 
-function installQuickLaunchHotkey(): void {
+function installEditorHotkeys(): void {
   document.addEventListener("keydown", (event) => {
+    if (isCommitShortcut(event)) {
+      if (!project || !hasExportBase || route === "upload" || document.querySelector('dialog[open], [aria-modal="true"]:not([hidden])')) return;
+      event.preventDefault();
+      if (quickLaunchInFlight || romExportInProgress || appRoot.inert) return;
+      // Apply pending change-on-blur fields just like clicking the button.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      void saveRom("commit");
+      return;
+    }
     if (event.repeat || !event.metaKey || !event.altKey || event.ctrlKey || event.shiftKey || event.code !== "KeyP") return;
     event.preventDefault();
-    if (quickLaunchInFlight) return;
+    if (quickLaunchInFlight || romExportInProgress) return;
 
     quickLaunchInFlight = true;
     void launchQuickLaunch().catch((error) => {
@@ -1336,6 +1350,25 @@ function renderApp(): void {
     return;
   }
 
+  if (route === "launcherTitle") {
+    const current = project;
+    void (async () => {
+      const source = current.originalRomBytes ?? await loadActiveRomBytes();
+      if (project !== current || !content.isConnected) return;
+      const title = source && readEnglishLauncherTitle(source);
+      if (title === undefined) throw new Error("This ROM has no supported launcher banner to rename.");
+      renderLauncherTitleEditor(content, title, current.session.launcherTitle, (override) => {
+        if (project !== current || current.session.launcherTitle === override) return;
+        if (override === undefined) delete current.session.launcherTitle;
+        else current.session.launcherTitle = override;
+        dirty = true;
+        scheduleSave(current);
+        renderDirtyIndicator();
+      });
+    })().catch(error => { content.textContent = errorMessage(error); });
+    return;
+  }
+
   if (route === "titleScreen") {
     renderTitleScreenEditor(project, content, {
       onDirty: () => { dirty = true; scheduleSave(project!); renderDirtyIndicator(); },
@@ -1481,6 +1514,11 @@ function renderApp(): void {
       dirty = true;
       scheduleSave(project!);
       renderDirtyIndicator();
+    }, {
+      busy: () => romExportInProgress,
+      saveRom,
+      openRevision: openRomRevision,
+      importExternal: importExternalEdits,
     });
     return;
   }
@@ -1562,9 +1600,11 @@ function renderProjectMenu(): string {
         ${navItem("mastersheet", "Mastersheet")}
         <hr>
         ${renderRefreshRomButton()}
-        <button class="header-item ${hasExportBase ? "" : "disabled"}" type="button" data-launcher-title ${hasExportBase ? "" : "disabled"}>Launcher title</button>
+        <button class="header-item ${hasExportBase ? "" : "disabled"}" type="button" data-project-commit ${commitButtonAttributes()} ${hasExportBase ? "" : "disabled"}>Commit</button>
         <a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-rom="true"
-          title="Export the edited ROM, automatically preserving DS and DSi mode support when the source includes DSi data.">Export ROM</a>
+          title="Manage version history on the Changelog page.">${romExportLabel()}</a>
+        <a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-release-rom="true"
+          title="Export the current ROM without version history.">Export for Release</a>
         <a class="header-item ${hasExportBase ? "" : "disabled"}" href="#" data-export-frost-rom="true"
           title="Export Pokeweb's Gen V PMC layout for Frost. Third-party code using hard-coded file IDs is not supported.">Export for Frost</a>
         <hr>
@@ -1625,9 +1665,8 @@ function renderMapsMenu(): string {
 }
 
 function renderRefreshRomButton(): string {
-  if (!canUseLocalRomBridge()) return "";
-  const hasPath = Boolean(readStoredLocalRomPath());
-  return `<button class="header-item ${hasPath ? "" : "disabled"}" type="button" data-refresh-rom="true" title="${hasPath ? "Reload this ROM from its local file path" : "Open a ROM with Open Local ROM first"}">Refresh ROM</button>`;
+  if (!canUseLocalRomBridge() || !readStoredLocalRomPath()) return "";
+  return `<button class="header-item" type="button" data-refresh-rom="true" title="Reload this ROM from its local file path">Refresh ROM</button>`;
 }
 
 function renderMoreMenu(): string {
@@ -1636,6 +1675,7 @@ function renderMoreMenu(): string {
     ["starters", "Scripted Pokémon"],
     ["followingPokemon", "Following Pokémon"],
     ["types", "Type chart"],
+    ["launcherTitle", "Launcher Title"],
     ["music", "Music"],
     ["fileSystem", "File system"],
     ["cgearButtons", "C-Gear buttons"],
@@ -1807,37 +1847,18 @@ function attachNav(): void {
       window.alert("This saved project does not include the original ROM bytes. Please load the ROM again before exporting.");
       return;
     }
-    await downloadRom();
+    await saveRom();
   });
-  appRoot.querySelector<HTMLAnchorElement>("[data-export-frost-rom]")?.addEventListener("click", async (event) => {
-    event.preventDefault();
-    if (!project || !hasExportBase) return;
-    await downloadRom(true);
-  });
+  for (const mode of ["release", "frost"] as const) {
+    appRoot.querySelector<HTMLAnchorElement>(`[data-export-${mode}-rom]`)?.addEventListener("click", async (event) => {
+      event.preventDefault();
+      if (!project || !hasExportBase) return;
+      await saveRom(mode);
+    });
+  }
 
-  appRoot.querySelector<HTMLButtonElement>("[data-launcher-title]")?.addEventListener("click", async (event) => {
-    const current = project;
-    if (!current || !hasExportBase || romExportInProgress) return;
-    const button = event.currentTarget as HTMLButtonElement;
-    button.disabled = true;
-    try {
-      const source = current.originalRomBytes ?? await loadActiveRomBytes();
-      if (project !== current || !button.isConnected) return;
-      const title = source && readEnglishLauncherTitle(source);
-      if (title === undefined) throw new Error("This ROM has no supported launcher banner to rename.");
-      showLauncherTitleDialog(title, current.session.launcherTitle, (override) => {
-        if (project !== current || current.session.launcherTitle === override) return;
-        if (override === undefined) delete current.session.launcherTitle;
-        else current.session.launcherTitle = override;
-        dirty = true;
-        scheduleSave(current);
-        renderDirtyIndicator();
-      });
-    } catch (error) {
-      window.alert(errorMessage(error));
-    } finally {
-      button.disabled = !hasExportBase;
-    }
+  appRoot.querySelector<HTMLButtonElement>("[data-project-commit]")?.addEventListener("click", () => {
+    if (project && hasExportBase) void saveRom("commit");
   });
 
   appRoot.querySelector<HTMLButtonElement>("[data-refresh-rom]")?.addEventListener("click", async (event) => {
@@ -1930,15 +1951,17 @@ async function refreshRomFromLocalPath(button: HTMLButtonElement): Promise<void>
     updateProgress("Reading ROM file");
     const localRom = await source.read();
     await waitForNextPaint();
-    project = await loadProjectFromRomBytes(localRom.bytes, localRom.fileName, { fairy, selectedNarcs }, updateProgress);
-    rememberLocalRomPath(localRom.path);
-    hydrateProject(project);
-    resetActionChangelog(project);
-    dirty = false;
-    hasExportBase = true;
+    const next = await loadProjectFromRomBytes(localRom.bytes, localRom.fileName, { fairy, selectedNarcs, resolveExternal }, updateProgress);
+    resetActionChangelog(next);
     updateProgress("Saving project in browser storage");
     await waitForNextPaint();
-    await saveActiveProject(project);
+    if (next.romHistory) await replaceActiveProject(next);
+    else await saveActiveProject(next);
+    project = next;
+    rememberLocalRomPath(localRom.path);
+    hydrateProject(project);
+    dirty = false;
+    hasExportBase = true;
     progressOverlay.finish("ROM refreshed");
     const nextRoute = previousState.route === "upload" ? defaultLoadedRoute() : safeRoute(previousState.route);
     applyRouteState({ ...previousState, route: nextRoute }, { replace: true });
@@ -1952,13 +1975,139 @@ async function refreshRomFromLocalPath(button: HTMLButtonElement): Promise<void>
   }
 }
 
-async function downloadRom(frostCompatibility = false): Promise<void> {
+function romExportLabel(): string {
+  return project?.romHistory?.enabled === false ? "Export ROM" : "Export ROM + history";
+}
+
+function showRomStatus(message: string): HTMLElement {
+  const status = document.createElement("div");
+  status.className = "rom-history-status";
+  status.setAttribute("role", "status");
+  status.textContent = message;
+  document.body.append(status);
+  return status;
+}
+
+async function resolveExternal(head: Revision, recovered?: Uint8Array): Promise<Uint8Array | "fresh"> {
+  const history = project?.romHistory;
+  const local = history?.revisions.find(r => r.hash === head.hash);
+  if (!recovered && history && local) {
+    const source = project?.originalRomBytes ?? await loadActiveRomBytes();
+    if (source) recovered = await readRevision(source, history, local.id).catch(() => undefined);
+  }
+  if (recovered) {
+    if (!window.confirm(`This ROM differs from version #${head.id}. Import the differences as a new version named “External edits”?`))
+      throw new Error("Import cancelled.");
+    return recovered;
+  }
+  const original = await requestOriginalExport(head.id);
+  if (original === "fresh") return original;
+  const bytes = new Uint8Array(await original.arrayBuffer());
+  return (await importHistory(new NintendoDSRom(bytes, { fileData: "view" })))?.bytes ?? bytes;
+}
+
+// Explicitly join a history-free external edit to the open project. Never
+// infer this relationship just from a matching game code or filename.
+async function importExternalEdits(file: File): Promise<void> {
+  const current = project;
+  if (!current || romExportInProgress) return;
+  romExportInProgress = true;
+  appRoot.inert = true;
+  const status = showRomStatus("Comparing external edits…");
+  try {
+    await finishActiveProjectSaves();
+    const source = current.originalRomBytes ?? await loadActiveRomBytes();
+    if (!source) throw new Error("Reconnect the source ROM first.");
+    const history = current.romHistory ?? newRomHistory();
+    const head = history.revisions.at(-1);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (readAscii(bytes, 12, 4) !== current.romInfo.idCode) throw new Error("Choose a ROM from the same game.");
+    const incoming = await importHistory(new NintendoDSRom(bytes, { fileData: "view" }), async (expected, recovered) => {
+      if (!head || head.hash !== expected.hash) throw new Error("This file is based on a different version. Open it as its own project.");
+      return recovered ?? readRevision(source, history, head.id);
+    }, history);
+    if (incoming && !incoming.external) throw new Error("This file already has its own intact history. Open it as a project.");
+    if (incoming && head && incoming.history.revisions.at(-1)?.hash === head.hash) throw new Error("No external edits found.");
+    const clean = incoming?.bytes ?? bytes;
+    const next = await loadProjectFromRomBytes(clean, file.name, {
+      fairy: current.session.fairy, selectedNarcs: loadedNarcNames(current),
+    });
+    const result = incoming ?? await appendExternalRevision(source, history, clean);
+    const latest = result.history.revisions.at(-1);
+    if (!result.external || !latest) throw new Error("No external edits found.");
+    next.romHistory = { ...result.history, enabled: history.enabled };
+    next.romInfo.sourceSha256 = latest.hash;
+    resetActionChangelog(next);
+    if (project !== current) throw new Error("The active project changed. Import cancelled.");
+    await replaceActiveProject(next);
+    project = next;
+    hydrateProject(next);
+    rememberLocalRomPath("");
+    dirty = false;
+    hasExportBase = true;
+    renderApp();
+  } finally {
+    status.remove();
+    appRoot.inert = false;
+    romExportInProgress = false;
+  }
+}
+
+async function openRomRevision(id: number, restore: boolean): Promise<void> {
+  const current = project, history = current?.romHistory;
+  if (!current || !history || romExportInProgress) return;
+  romExportInProgress = true;
+  appRoot.inert = true;
+  const status = showRomStatus(`Verifying version #${id}…`);
+  try {
+    await finishActiveProjectSaves();
+    const source = current.originalRomBytes ?? await loadActiveRomBytes();
+    if (!source) throw new Error("Reconnect the source ROM to open this version.");
+    const bytes = await readRevision(source, history, id);
+    if (!restore) {
+      downloadBlob(bytesBlob(bytes, "application/octet-stream"), `${current.session.romName}-v${id}.nds`);
+      return;
+    }
+    status.textContent = `Restoring version #${id}…`;
+    const next = await loadProjectFromRomBytes(bytes, current.romInfo.fileName, {
+      fairy: current.session.fairy, selectedNarcs: loadedNarcNames(current),
+    });
+    const staged = await stageRevision(source, history, bytes, `Restored #${id}`, true);
+    next.romHistory = staged.history;
+    next.romInfo.sourceSha256 = staged.history.revisions.at(-1)!.hash;
+    resetActionChangelog(next);
+    if (project !== current) throw new Error("The active project changed. Restore cancelled.");
+    await replaceActiveProject(next);
+    project = next;
+    hydrateProject(next);
+    rememberLocalRomPath("");
+    dirty = false;
+    hasExportBase = true;
+    renderApp();
+  } finally {
+    status.remove();
+    appRoot.inert = false;
+    romExportInProgress = false;
+  }
+}
+
+async function saveRom(mode: "default" | "frost" | "history" | "release" | "commit" = "default"): Promise<void> {
   if (!project || romExportInProgress) return;
   romExportInProgress = true;
-  const link = appRoot.querySelector<HTMLAnchorElement>(frostCompatibility ? "[data-export-frost-rom]" : "[data-export-rom]");
-  const exportLinks = appRoot.querySelectorAll<HTMLAnchorElement>("[data-export-rom], [data-export-frost-rom]");
+  const frostCompatibility = mode === "frost";
+  const commit = mode === "commit";
+  const selector = mode === "release" || mode === "frost" ? `[data-export-${mode}-rom]` : "[data-export-rom]";
+  const link = commit ? null : appRoot.querySelector<HTMLAnchorElement>(selector);
+  const exportLinks = appRoot.querySelectorAll<HTMLAnchorElement>("[data-export-rom], [data-export-release-rom], [data-export-frost-rom]");
   const previousText = link?.textContent ?? "Export";
-  const filename = `${project.session.romName || "pokeweb"}-${frostCompatibility ? "frost-compatible" : "modified"}.nds`;
+  const current = project;
+  const history = current.romHistory ?? newRomHistory();
+  const includeHistory = commit || mode === "history" || (mode === "default" && history.enabled);
+  const suffix = frostCompatibility ? "frost-compatible" : includeHistory ? "development" : mode === "release" ? "release" : "modified";
+  const baseName = current.session.romName?.replace(/-development$/iu, "") || "pokeweb";
+  const filename = `${baseName}-${suffix}.nds`;
+  const status = showRomStatus("Building ROM…");
+  appRoot.inert = true;
   let saveStarted = false;
   let stage = "save-project";
   try {
@@ -1971,10 +2120,54 @@ async function downloadRom(frostCompatibility = false): Promise<void> {
     const warnings: string[] = [];
     const bytes = await exportModifiedRom(project, { frostCompatibility, onWarning: (warning) => warnings.push(warning.message), onFrostWarning: (warning) => warnings.push(warning.message) });
     if (bytes.length === 0) throw new Error("Export produced an empty ROM. No file was written.");
-    const blob = bytesBlob(bytes, "application/octet-stream");
+    const source = current.originalRomBytes ?? await loadActiveRomBytes();
+    if (!source || project !== current) throw new Error("The export source changed. Please retry.");
+    stage = "version-history";
+    let staged: Awaited<ReturnType<typeof finishRevision>> | undefined;
+    let downloadReport: (() => void) | undefined;
+    if (includeHistory) {
+      status.textContent = "Comparing versions…";
+      const draft = await prepareRevision(source, history, bytes);
+      if (draft.warning && !window.confirm(draft.warning)) return;
+      status.hidden = true;
+      const notes = await promptVersionNotes(draft.next.id, draft.entries, commit);
+      if (!notes) return;
+      if (project !== current || (current.romHistory && history !== current.romHistory))
+        throw new Error("The project changed while preparing this version. Please retry.");
+      status.hidden = false;
+      status.textContent = "Saving version history…";
+      staged = await finishRevision(source, history, bytes, draft, notes.name, notes.description);
+      if (notes.download) {
+        const version = staged.history.revisions.at(-1)!, entries = draft.entries;
+        downloadReport = () => downloadRevisionText(baseName, version, entries);
+      }
+      if (commit) {
+        if (warnings.length && !window.confirm(`${[...new Set(warnings)].join("\n\n")}\n\nCommit this version?`)) return;
+        const previous = current.romHistory;
+        current.romHistory = staged.history;
+        try {
+          await scheduleSave.flush(current);
+        } catch (error) {
+          current.romHistory = previous;
+          throw error;
+        }
+        // Leave the editor, session undo and unexported-changes indicator intact.
+        const notice = showRomStatus(`Committed version #${draft.next.id} in this browser.`);
+        window.setTimeout(() => notice.remove(), 2800);
+        try { downloadReport?.(); }
+        catch (error) { window.alert(`Version saved. TXT download failed.\n\n${errorMessage(error)}`); }
+        return;
+      }
+    } else {
+      const loss = animationLoss(source, bytes);
+      if (loss && !window.confirm(loss)) return;
+    }
+    const output = staged ? await exportWithHistory(bytes, staged.history) : bytes;
+    const blob = new Blob([output as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" });
     stage = "save-project-after-build";
     await saveActiveProject(project);
     if (warnings.length) window.alert(`Export warning\n\n${[...new Set(warnings)].join("\n\n")}`);
+    status.remove();
     stage = "choose-save-target";
     const saveHandle = await chooseRomSaveTargetForPreparedDownload(filename);
     if (saveHandle === null) return;
@@ -1985,11 +2178,24 @@ async function downloadRom(frostCompatibility = false): Promise<void> {
     } else {
       downloadBlob(blob, filename);
     }
+    if (staged) {
+      current.romHistory = staged.history;
+      try { await scheduleSave.flush(current); }
+      catch (error) {
+        window.alert(`The development ROM contains the new version, but browser storage failed. Keep the download.\n\n${errorMessage(error)}`);
+      }
+    }
     stage = "changelog";
-    await maybeOfferChangelogExport(filename);
+    if (staged) downloadReport?.();
+    else await maybeOfferChangelogExport(filename);
     dirty = false;
     renderDirtyIndicator();
   } catch (error) {
+    appRoot.inert = false;
+    if (commit) {
+      window.alert(`Commit failed.\n\n${errorMessage(error)}`);
+      return;
+    }
     const message = saveStarted ? "Saving the exported ROM failed." : "Export failed. No ROM file was saved.";
     const failedProject = project;
     const failure = { message: errorMessage(error), stage, frostCompatibility };
@@ -1999,7 +2205,10 @@ async function downloadRom(frostCompatibility = false): Promise<void> {
       downloadSharedTextFile("pokeweb-export-report.json", JSON.stringify(report, null, 2));
     });
   } finally {
+    status.remove();
+    appRoot.inert = false;
     romExportInProgress = false;
+    if (current.romHistory !== history && current.romHistory && project === current && route === "changelog") renderApp();
     exportLinks.forEach((item) => item.classList.toggle("disabled", !hasExportBase));
     if (link) {
       link.textContent = previousText;
@@ -2385,17 +2594,18 @@ function renderUpload(root: HTMLElement): void {
 
 export async function openRomInEditor(source: UploadSource, selectedNarcs: NarcName[], progress: (message: string) => void): Promise<void> {
   await finishActiveProjectSaves();
-  if (source instanceof File) {
-    project = await loadProjectFromRomFile(source, { selectedNarcs }, progress);
-  } else {
-    project = await loadProjectFromRomBytes(source.bytes, source.fileName, { selectedNarcs }, progress);
-    hydrateProject(project);
-  }
-  resetActionChangelog(project);
-  dirty = false;
+  const options = { selectedNarcs, resolveExternal };
+  const next = source instanceof File
+    ? await loadProjectFromRomFile(source, options, progress)
+    : await loadProjectFromRomBytes(source.bytes, source.fileName, options, progress);
+  resetActionChangelog(next);
   progress("Saving project in browser storage");
   await waitForNextPaint();
-  await saveActiveProject(project);
+  if (next.romHistory) await replaceActiveProject(next);
+  else await saveActiveProject(next);
+  project = next;
+  hydrateProject(next);
+  dirty = false;
   rememberLocalRomPath(source instanceof File ? "" : source.path);
   hasExportBase = true;
   progress("Opening editor");
@@ -2521,7 +2731,7 @@ function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grotto
   if (nextRoute === "mastersheet") {
     return (project.session.baseRom === "BW" || project.session.baseRom === "BW2") && mastersheetRequirements().every((name) => project?.narcs[name]);
   }
-  if (nextRoute === "fileSystem") return hasExportBase;
+  if (nextRoute === "fileSystem" || nextRoute === "launcherTitle") return hasExportBase;
   if (nextRoute === "codeInjection") return hasExportBase && (project.session.baseRom === "BW" || project.session.baseRom === "BW2");
   if (nextRoute === "followingPokemon") return hasExportBase && project.session.baseRom === "BW2" && (project.session.baseVersion === "B2" || project.session.baseVersion === "W2");
   if (nextRoute === "music") return hasExportBase && (
@@ -2607,6 +2817,8 @@ function navItem(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grottoO
       : EDITOR_REQUIREMENTS[nextRoute as Exclude<AppRoute, "upload" | "fileSystem" | "codeInjection" | "followingPokemon" | "patches" | "debugNarcs" | "grottoOdds" | "docGenerators" | "mastersheet" | "maps3d" | "changelog" | "tutorMoves">];
   const missing = enabled
     ? ""
+    : nextRoute === "launcherTitle"
+      ? ` title="Reload the ROM before opening Launcher Title"`
     : nextRoute === "fileSystem"
       ? ` title="Reload the ROM before opening File System"`
     : nextRoute === "codeInjection"
@@ -2886,6 +3098,8 @@ function renderDirtyIndicator(): void {
   }
 
   appRoot.querySelector(".project-menu")?.classList.toggle("-dirty", dirty);
+  const exportLink = appRoot.querySelector<HTMLElement>("[data-export-rom]");
+  if (exportLink && !romExportInProgress) exportLink.textContent = romExportLabel();
 
   const debugLink = appRoot.querySelector<HTMLAnchorElement>("[data-route='debugNarcs']");
   if (debugLink && project) debugLink.textContent = `Debug (${getCachedRecordCount(project)})`;

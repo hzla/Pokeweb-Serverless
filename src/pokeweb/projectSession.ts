@@ -80,6 +80,7 @@ export type ProjectSession = {
   patches?: PatchState;
   flyDestinations?: import("./flyDestinationModel").FlyDestinationState;
   actionChangelog?: ActionChangelogState;
+  romHistory?: import("./romHistory").RomHistory;
 };
 
 // Older saves only recorded additions in the changelog. Recover an uninterrupted
@@ -128,7 +129,7 @@ export function openProjectSession(document: ProjectDocument): ProjectSession {
     codeInjection: document.codeInjection, overworldWeather: document.overworldWeather,
     pwanAnimations: document.pwanAnimations, w2animAnimations,
     trainerPwanAnimations: document.trainerPwanAnimations, starters: document.starters,
-    patches: document.patches, flyDestinations: document.flyDestinations, actionChangelog: document.actionChangelog,
+    patches: document.patches, flyDestinations: document.flyDestinations, actionChangelog: document.actionChangelog, romHistory: document.romHistory,
     // Recovery sources are the only runtime data allowed at the storage boundary.
     bw2ScriptRuntimeContext: document.recovery?.bw2ScriptRuntimeContext,
     koMoveLearnsetSource: document.recovery?.koMoveLearnsetSource,

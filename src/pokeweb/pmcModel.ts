@@ -30,7 +30,7 @@ import {
 } from "./rpm";
 import bgmBw1Manifest from "../assets/codeinjection/bgmBw1Manifest.json";
 import italianPmcContract from "../../runtime/following-pokemon/italy-pmc-contract.json";
-import { adaptExpandedBw1PmcBoot, COMPACT_BW1_PMC_VERSION, COMPACT_PMC_HEAP_KIB, COMPACT_PMC_VERSION, EXPANDED_PMC_HEAP_KIB } from "./pmcHeapRuntime";
+import { adaptExpandedBw1PmcBoot, COMPACT_BW1_PMC_VERSION, COMPACT_PMC_HEAP_KIB, COMPACT_PMC_VERSION, EXPANDED_PMC_HEAP_KIB, expandBundledPmcWorkHeap, readPmcWorkHeapKiB } from "./pmcHeapRuntime";
 import {
   addFiveBoxPayload, assertFiveBoxDllCompatible, assertFiveBoxTarget, fiveBoxPmcEnabled,
   FIVE_BOX_PC_OVERLAY, FIVE_BOX_PMC_CAP_KIB, FIVE_BOX_PMC_LOAD_ADDRESS, FIVE_BOX_PMC_OVERLAY_SIZE, FIVE_BOX_PMC_VERSION,
@@ -306,6 +306,10 @@ function bundledHeapChoice(version: string | undefined): boolean | 220 {
 }
 
 export async function loadBundledPmcBytes(version: ProjectState["session"]["baseVersion"], idCode?: string, expanded: boolean | 220 = false): Promise<Uint8Array> {
+  return expandBundledPmcWorkHeap(await readBundledPmcBytes(version, idCode, expanded));
+}
+
+async function readBundledPmcBytes(version: ProjectState["session"]["baseVersion"], idCode?: string, expanded: boolean | 220 = false): Promise<Uint8Array> {
   let url: URL;
   if (expanded === COMPACT_PMC_HEAP_KIB) {
     const target = COMPACT_PMC_TARGETS.get(idCode ?? "");
@@ -397,8 +401,10 @@ async function verifyBundledPmc(staged: ProjectState, rom: NintendoDSRom, instal
   const checked: ProjectState = { ...staged, arm9: staged.arm9.slice(), overlays: structuredClone(staged.overlays),
     fileSystem: structuredClone(staged.fileSystem), patches: structuredClone(staged.patches),
     codeInjection: structuredClone(staged.codeInjection), actionChangelog: structuredClone(staged.actionChangelog) };
-  const bundle = await loadBundledPmcBytes(staged.session.baseVersion, rom.idCode, bundledHeapChoice(installed.version));
-  installPmcBytes(checked, bundle, rom.data);
+  const bundle = await readBundledPmcBytes(staged.session.baseVersion, rom.idCode, bundledHeapChoice(installed.version));
+  // Verify the bookkeeping heap profile that was exported with the existing ROM.
+  const workHeapKiB = readPmcWorkHeapKiB(parseRpm(oldSymbols));
+  installPmcBytes(checked, workHeapKiB === undefined ? bundle : expandBundledPmcWorkHeap(bundle, workHeapKiB), rom.data);
   const expectedImage = stagedRomPath(checked, rom, overlayPath), expectedSymbols = stagedRomPath(checked, rom, PMC_SYMBOL_PATH);
   const base = checked.codeInjection!.pmc!.overlayBaseAddress!;
   const legacy = installed.version === FIVE_BOX_PMC_VERSION
@@ -630,6 +636,7 @@ export function installPmcBytes(project: ProjectState, rpmBytes: Uint8Array, rom
     overlayPath,
     version,
     gameId,
+    workHeapKiB: readPmcWorkHeapKiB(rpm),
     symbolPath: PMC_SYMBOL_PATH,
   };
 
@@ -740,8 +747,20 @@ export async function installBundledOverworldWeatherRuntime(project: ProjectStat
  * because it lacks Pokeweb's marker or overlay filename.
  */
 export function adoptExistingPmcInstall(project: ProjectState, romBytes: Uint8Array): boolean {
-  const detected = detectPmcInstallFromRom(new NintendoDSRom(romBytes));
+  const rom = new NintendoDSRom(romBytes, { fileData: "view" });
+  const detected = detectPmcInstallFromRom(rom);
   if (!detected?.pmc) return false;
+
+  // Adoption restores state from the input ROM. A loader already staged in
+  // this project has newer metadata than the input and must keep it.
+  const current = project.codeInjection?.pmc;
+  const isStaged = (path: string): boolean => {
+    const id = rom.filenames.idOf(path);
+    return Boolean(project.fileSystem?.additions?.[path]?.length
+      || (id !== undefined && project.fileSystem?.replacements?.[id]?.length));
+  };
+  const pmc = current && isStaged(current.overlayPath) && isStaged(current.symbolPath ?? PMC_SYMBOL_PATH)
+    ? current : detected.pmc;
 
   const existingModules = project.codeInjection?.modules ?? [];
   const modules = [...(detected.modules ?? [])];
@@ -753,7 +772,7 @@ export function adoptExistingPmcInstall(project: ProjectState, romBytes: Uint8Ar
 
   project.codeInjection = {
     ...project.codeInjection,
-    pmc: detected.pmc,
+    pmc,
     modules: modules.length > 0 ? modules : undefined,
   };
   return true;
@@ -1059,6 +1078,30 @@ export function detectBundledBgmToggleDll(project: ProjectState): "patched" | "u
   return listCodeInjectionDlls(project).some((module) => module.path.toLowerCase() === path.toLowerCase()) ? "patched" : "unpatched";
 }
 
+/** Known bundled music runtimes can be rebuilt with their existing shortcut and stream mappings. */
+export function getBundledBgmUpdateStatus(project: ProjectState): { version: string; targetVersion: string; blocker?: string } | undefined {
+  const game = project.session.baseVersion;
+  if (game !== "B" && game !== "W" && game !== "B2" && game !== "W2") return;
+  const path = `patches/${BGM_TOGGLE_FILENAMES[game]}`;
+  const bytes = stagedOrRomDll(project, path);
+  if (!bytes || !readBgmRuntimeConfig(bytes)) return;
+  const runtime = parseRpm(bytes, { allowedMagics: ["DLXF"] });
+  if (runtime.metadata.PMCGameID !== game) return;
+  const version = runtime.metadata.PMCVersion;
+  if (typeof version !== "string" || !/^\d+\.\d+\.\d+$/u.test(version)) return;
+  const targetVersion = game === "B" || game === "W" ? bgmBw1Manifest.version : "3.0.1";
+  const installed = version.split(".").map(Number);
+  const target = targetVersion.split(".").map(Number);
+  const firstDifference = installed.findIndex((part, index) => part !== target[index]);
+  if (firstDifference < 0 || installed[firstDifference] > target[firstDifference]) return;
+  try {
+    assertBundledBgmRuntimeCompatibility(project, project.originalRomBytes!);
+    return { version, targetVersion };
+  } catch (error) {
+    return { version, targetVersion, blocker: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 export function detectBundledOverworldWeatherRuntime(project: ProjectState): "patched" | "unpatched" | "unsupported" {
   if (project.session.baseRom !== "BW2" || project.session.baseVersion !== "W2") return "unsupported";
   const path = `patches/${OVERWORLD_WEATHER_RUNTIME_W2_FILENAME}`;
@@ -1110,7 +1153,7 @@ export function getPmcInstallStatus(project: ProjectState): PmcInstallStatus {
  * includes the anonymous overlay FAT slot used by CTRMap/Cascade projects.
  */
 export function getPmcUpdateConfirmationMessage(project: ProjectState, romBytes: Uint8Array): string | undefined {
-  const rom = new NintendoDSRom(romBytes);
+  const rom = new NintendoDSRom(romBytes, { fileData: "view" });
   const overlayId = readPmcOverlayId(project, rom);
   if (overlayId === undefined) return undefined;
 
@@ -1436,11 +1479,13 @@ export function detectPmcInstallFromRom(rom: NintendoDSRom): NonNullable<Project
   const symbolBytes = getRomPathBytes(rom, PMC_SYMBOL_PATH);
   let version: string | undefined = external?.version;
   let gameId: string | undefined = external?.gameId;
+  let workHeapKiB: number | undefined;
   if (symbolBytes) {
     try {
       const rpm = parseRpm(symbolBytes);
       version = stringMeta(rpm, "PMCVersion");
       gameId = stringMeta(rpm, "PMCGameID");
+      workHeapKiB = readPmcWorkHeapKiB(rpm);
     } catch {
       // A hand-edited ROM may have a missing or older symbol RPM; the overlay marker is still useful status.
     }
@@ -1453,6 +1498,7 @@ export function detectPmcInstallFromRom(rom: NintendoDSRom): NonNullable<Project
       symbolPath: PMC_SYMBOL_PATH,
       version,
       gameId,
+      workHeapKiB,
     },
     modules: modules.length > 0 ? modules : undefined,
   };

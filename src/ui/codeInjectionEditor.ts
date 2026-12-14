@@ -115,6 +115,7 @@ import {
 } from "../pokeweb/pwanCompatibilityModel";
 import { loadActiveRomBytes } from "../pokeweb/persistence";
 import type { ProjectState } from "../pokeweb/projectStore";
+import { renderCodeInjectionUpdates } from "./codeInjectionUpdates";
 import { escapeHtml } from "./dom";
 import { creditHtml } from "./creditLinks";
 
@@ -232,6 +233,7 @@ const codeInjectionTabs = [
   { id: "major-features", label: "Major Features/Expansions" },
   { id: "add-ons", label: "Minor Features/Add-ons" },
   { id: "debug-helpers", label: "Debug Helpers" },
+  { id: "updates", label: "Updates Available" },
 ] as const;
 type CodeInjectionTab = (typeof codeInjectionTabs)[number]["id"];
 const activeCodeInjectionTabs = new WeakMap<HTMLElement, CodeInjectionTab>();
@@ -1529,12 +1531,18 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           ${testingPatchCard("walk-through-walls")}
           ${testingPatchCard("instant-victory")}
         </section>
+        <section class="code-injection-tab-panel" id="code-injection-panel-updates" role="tabpanel" aria-labelledby="code-injection-tab-updates" tabindex="0" ${activeTab === "updates" ? "" : "hidden"}>
+          <div class="code-injection-panel">
+            <div class="code-injection-note" role="status" data-patch-update-status></div>
+            <div data-patch-update-content></div>
+          </div>
+        </section>
       </main>
     </section>
   `;
 
   root.querySelectorAll<HTMLElement>(".code-injection-tab-panel").forEach(panel => {
-    panel.insertAdjacentHTML("beforeend", emptyCategoryMessage);
+    if (panel.id !== "code-injection-panel-updates") panel.insertAdjacentHTML("beforeend", emptyCategoryMessage);
   });
   const applyPatchVisibility = (show: boolean): void => {
     root.querySelectorAll<HTMLElement>("[data-code-injection-supported]").forEach(card => {
@@ -1592,6 +1600,19 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   });
 
   const tabButtons = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-code-injection-tab]"));
+  const showUpdates = (): void => {
+    const panel = root.querySelector<HTMLElement>("#code-injection-panel-updates")!;
+    renderCodeInjectionUpdates(project, panel, count => {
+      onDirty();
+      if (!panel.isConnected) return;
+      renderCodeInjectionEditor(project, root, onDirty);
+      const refreshed = root.querySelector<HTMLElement>("#code-injection-panel-updates")!;
+      refreshed.querySelector<HTMLElement>("[data-patch-update-status]")!.textContent =
+        `Updated ${count} ${count === 1 ? "patch" : "patches"}. Export the ROM to apply the changes.`;
+      refreshed.focus();
+    });
+  };
+  if (activeTab === "updates") showUpdates();
   const selectTab = (tab: CodeInjectionTab, focus = false): void => {
     activeCodeInjectionTabs.set(root, tab);
     for (const button of tabButtons) {
@@ -1604,6 +1625,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     root.querySelectorAll<HTMLElement>(".code-injection-tab-panel").forEach((panel) => {
       panel.hidden = panel.id !== `code-injection-panel-${tab}`;
     });
+    if (tab === "updates") showUpdates();
   };
   tabButtons.forEach((button, index) => {
     button.addEventListener("click", () => selectTab(codeInjectionTabs[index].id));

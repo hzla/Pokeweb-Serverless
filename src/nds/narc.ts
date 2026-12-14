@@ -6,11 +6,11 @@ export class NARC {
   filenames = new Folder();
   endiannessOfBeginning: "<" | ">" = "<";
 
-  constructor(data?: ByteLike) {
-    if (data) this.initFromData(asUint8Array(data));
+  constructor(data?: ByteLike, options: { fileData?: "view" } = {}) {
+    if (data) this.initFromData(asUint8Array(data), options.fileData === "view");
   }
 
-  private initFromData(data: Uint8Array): void {
+  private initFromData(data: Uint8Array, borrow: boolean): void {
     const magic = readAscii(data, 0, 4);
     if (magic !== "NARC") throw new Error(`Wrong NARC magic: ${magic}`);
 
@@ -27,6 +27,7 @@ export class NARC {
     const fatbSize = readU32(data, 0x14);
     const fileCount = readU32(data, 0x18);
 
+    if (fileCount > (fatbSize - 12) / 8 || 0x10 + fatbSize > data.length) throw new Error("Invalid NARC file count");
     const fntbOffset = 0x10 + fatbSize;
     const fntbMagic = readAscii(data, fntbOffset, 4);
     if (fntbMagic !== "BTNF") throw new Error(`Incorrect NARC FNTB magic: ${fntbMagic}`);
@@ -40,7 +41,8 @@ export class NARC {
     for (let i = 0; i < fileCount; i += 1) {
       const start = readU32(data, 0x1c + i * 8);
       const end = readU32(data, 0x20 + i * 8);
-      this.files.push(data.slice(fimgBlock.rawOffset + start, fimgBlock.rawOffset + end));
+      this.files.push(borrow ? data.subarray(fimgBlock.rawOffset + start, fimgBlock.rawOffset + end)
+        : data.slice(fimgBlock.rawOffset + start, fimgBlock.rawOffset + end));
     }
 
     this.filenames = loadFnt(data.subarray(fntbOffset + 8, fimgBlock.magicOffset));

@@ -11,7 +11,7 @@ import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
 import { AUTORUN_REPEL_CONFLICT, hasLegacyAutorunConfig } from "./autorunModel";
-import { addRomFile, getRomFileBytes, replaceRomFile } from "./fileSystemModel";
+import { addRomFile, getRomFileBytes, replaceNarcFile, replaceRomFile } from "./fileSystemModel";
 import { materializeProjectEdits } from "./projectMaterialize";
 import { loadActiveRomBytes } from "./persistence";
 import { adoptExistingPmcInstall, codeInjectionRemovalBlocker, getPmcInstallStatus, installPmcBytes,
@@ -296,35 +296,60 @@ function nativeMartStock(project: ProjectState, rom: NintendoDSRom): Uint8Array 
   }
   return getRomFileBytes(source, rom, rom.fileId(manifest.shopInventory.archive));
 }
-function prepareMartCounts(project: ProjectState, rom: NintendoDSRom) {
-  const stockBytes = nativeMartStock(project, rom);
-  const fileId = rom.fileId(manifest.shopInventory.countsArchive);
-  const countsBytes = getRomFileBytes(project, rom, fileId);
+function prepareMartInventory(project: ProjectState, rom: NintendoDSRom) {
+  const stockId = rom.fileId(manifest.shopInventory.archive);
+  const countsId = rom.fileId(manifest.shopInventory.countsArchive);
+  const stockBytes = nativeMartStock(project, rom).slice();
+  const countsBytes = getRomFileBytes(project, rom, countsId).slice();
   const stock = new NARC(stockBytes), counts = new NARC(countsBytes);
   const items = new NARC(getRomFileBytes(project, rom, rom.fileId("a/0/2/4")));
   const previous = counts.files[0] ?? new Uint8Array();
   const next = new Uint8Array(Math.max(previous.length, stock.files.length));
   next.set(previous);
+  const compactedRows: number[] = [];
   for (const [row, data] of stock.files.entries()) {
     if (data.length % 2) throw new Error(`Mart stock ${row} has an odd inventory size of ${data.length} bytes.`);
-    let count = 0, padding = false;
+    let count = 0;
+    let packed: Uint8Array | undefined;
     for (let offset = 0; offset < data.length; offset += 2) {
       const item = readU16(data, offset);
-      if (!item) { padding = true; continue; }
-      if (padding) throw new Error(`Mart stock ${row} has an empty slot before item ${item}. Move stocked items before empty slots.`);
+      if (item === 0) continue;
       if (!items.files[item]?.length) throw new Error(`Mart stock ${row} contains an invalid item (${item}).`);
+      const destination = count * 2;
+      if (destination !== offset) {
+        packed ??= data.slice();
+        writeU16(packed, destination, item);
+      }
       count++;
     }
     if (count > 255) throw new Error(`Mart stock ${row} has ${count} items; its count must fit in one byte.`);
+    if (packed) {
+      packed.fill(0, count * 2);
+      stock.files[row] = packed;
+      compactedRows.push(row);
+    }
     next[row] = count;
   }
   const changed = previous.length !== next.length || next.some((value, index) => value !== previous[index]);
   counts.files[0] = next;
-  return { fileId, stockBytes, countsBytes, replacement: changed ? counts.save() : undefined };
+  return { stockId, countsId, stockBytes, countsBytes, stock, compactedRows,
+    countsReplacement: changed ? counts.save() : undefined };
 }
-function assertMartSourcesUnchanged(project: ProjectState, rom: NintendoDSRom, before: ReturnType<typeof prepareMartCounts>): void {
+
+/** Preview the same inventory checks and compaction used by the BW2 installer. */
+export function inspectCGearMartUpdate(project: ProjectState): { compactedMarts?: number; blocker?: string } {
+  if (project.session.baseRom !== "BW2" || !project.originalRomBytes) return {};
+  try {
+    const rom = new NintendoDSRom(project.originalRomBytes, { fileData: "view" });
+    return { compactedMarts: prepareMartInventory(project, rom).compactedRows.length };
+  } catch (error) {
+    return { blocker: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+function assertMartSourcesUnchanged(project: ProjectState, rom: NintendoDSRom, before: ReturnType<typeof prepareMartInventory>): void {
   const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((value, index) => value === b[index]);
-  if (!same(nativeMartStock(project, rom), before.stockBytes) || !same(getRomFileBytes(project, rom, before.fileId), before.countsBytes))
+  if (!same(nativeMartStock(project, rom), before.stockBytes) || !same(getRomFileBytes(project, rom, before.countsId), before.countsBytes))
     throw new Error("The mart inventories changed while staging. Apply again.");
 }
 function validateSystemShopResources(project: ProjectState, rom: NintendoDSRom, includePokemart = true): void {
@@ -389,11 +414,19 @@ export async function installCGearQuickActions(project: ProjectState, options:CG
     if(!script || script.length!==p.length || fingerprint(script)!==p.fingerprint || (redux && await hash(script) !== reduxManifest.pcScript.sha256))
       throw new Error("The PC storage script has unrecognized changes. Restore a compatible native PC script, or remove PC from the button design before applying.");
   }
-  const martCounts = prepareMartCounts(project, rom);
+  const mart = prepareMartInventory(project, rom);
   const staged = cloneInstallState(input);
-  if (martCounts.replacement) {
+  if (mart.compactedRows.length) {
+    if (staged.narcs.marts) {
+      staged.narcs.marts = structuredClone(staged.narcs.marts);
+      for (const row of mart.compactedRows) replaceNarcFile(staged, rom, mart.stockId, row, mart.stock.files[row]);
+    } else {
+      replaceRomFile(staged, rom, mart.stockId, mart.stock.save());
+    }
+  }
+  if (mart.countsReplacement) {
     if (staged.narcs.mart_counts) staged.narcs.mart_counts = structuredClone(staged.narcs.mart_counts);
-    replaceRomFile(staged, rom, martCounts.fileId, martCounts.replacement);
+    replaceRomFile(staged, rom, mart.countsId, mart.countsReplacement);
   }
   if (state.document.buttons.some(b => b.action === "systemShop")) {
     const shopDocument = options.applySystemShops ? project.systemShops?.document : project.systemShops?.applied;
@@ -422,7 +455,6 @@ export async function installCGearQuickActions(project: ProjectState, options:CG
   adoptExistingPmcInstall(staged, romBytes);
   if (!getPmcInstallStatus(staged).installed) installPmcBytes(staged, await loadBundledPmcBytes(v), romBytes);
   await installBundledBgmToggleDll(staged,{preserveShortcut:true});
-  assertMartSourcesUnchanged(project, rom, martCounts);
   if (!redux) {
     const field = uiFieldCompanion(profile)!;
     const bytes = await loadUiFieldCompanion(profile, fieldUrls[v]);
@@ -435,6 +467,11 @@ export async function installCGearQuickActions(project: ProjectState, options:CG
   stageNativeButtonGraphics(staged,rom,backup,compiled.nativeGraphics!,true,priorArc?.files[14]?installedNativeButtonGraphics(prior!):undefined);
   stageArchive(staged, rom, compiled.archive);
   recordGenericChange(staged, "code_injection", `C-Gear Buttons applied: ${state.document.buttons.map(b=>b.label).join(", ") || "no buttons"}.`, "C-Gear Buttons", { key: "code-injection:cgear-quick-actions" });
+  if (mart.compactedRows.length) {
+    const rows = mart.compactedRows.join(", ");
+    recordGenericChange(staged, "code_injection", `Compacted Pokémart inventories ${rows} and synchronized item counts.`, "Pokémart inventories", { key: "code-injection:cgear-mart-compaction" });
+  }
+  assertMartSourcesUnchanged(project, rom, mart);
   if(JSON.stringify(project.cgearButtons?.document)!==before)throw new Error("The button design changed while staging. Apply again.");
   if(JSON.stringify(project.systemShops)!==shopsBefore)throw new Error("The shop design changed while staging. Apply again.");
   project.cgearButtons=state;

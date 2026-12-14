@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import itemExpansion from "../assets/codeinjection/itemExpansionManifest.json";
 import { installCodeInjectionPatch } from "../pokeweb/codeInjectionInstall";
+import { applyCodeInjectionUpdates, getCodeInjectionUpdates, selectCodeInjectionUpdates } from "../pokeweb/codeInjectionUpdates";
+import { expandBundledPmcWorkHeap } from "../pokeweb/pmcHeapRuntime";
 import { getItemExpansionStatus, stageItemExpansion, uninstallItemExpansion } from "../pokeweb/itemExpansionModel";
 import { battleLogSaveGuard } from "../pokeweb/battleLogSaveGuard";
 import manifest from "../assets/codeinjection/cgearQuickActionsManifest.json";
@@ -13,7 +15,7 @@ import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { exportModifiedRom } from "../pokeweb/exportRom";
 import { getCGearQuickActionsStatus, installCGearQuickActions, disableCGearQuickActions, removeCGearQuickActions } from "../pokeweb/cgearQuickActionsModel";
-import { detectPmcInstallFromRom, listCodeInjectionDlls, stageCodeInjectionDll, configureBundledBgmRuntime, readBgmRuntimeConfig, removeStagedCodeInjectionDll, canRemoveStagedCodeInjectionDll } from "../pokeweb/pmcModel";
+import { detectPmcInstallFromRom, installPmcBytes, listCodeInjectionDlls, stageCodeInjectionDll, configureBundledBgmRuntime, readBgmRuntimeConfig, removeStagedCodeInjectionDll, canRemoveStagedCodeInjectionDll } from "../pokeweb/pmcModel";
 import { createNarcStore, type ProjectState } from "../pokeweb/projectStore";
 import { getNarcFormats } from "../pokeweb/formats";
 import { updateMartField } from "../pokeweb/martGrottoModel";
@@ -274,6 +276,20 @@ describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
     expect(getCGearQuickActionsStatus(project)).toMatchObject({ compatible: false, message: expect.stringContaining(path) });
     project.fileSystem!.additions![path] = bytes;
     const reopened = makeProject(v, await exportModifiedRom(project));
+    const exported = new NintendoDSRom(reopened.originalRomBytes!, { fileData: "view" });
+    const core = parseRpm(exported.getFileByName(path), { allowedMagics: ["DLXF"] });
+    const catalog = Buffer.from(core.code).indexOf("PWIC");
+    expect(catalog).toBeGreaterThanOrEqual(0);
+    const catalogHash = core.symbols.find(symbol => symbol.address === catalog && (symbol.attributes & 1))?.nameHash;
+    expect(catalogHash).toBeDefined();
+    for (const part of ["bag", "battleBag", "field"] as const) {
+      const overlay = parseRpm(exported.getFileByName(`patches/${itemExpansion.games[v].dlls[part].fileName}`), { allowedMagics: ["DLXF"] });
+      expect(Buffer.from(overlay.code).includes("PWIC")).toBe(false);
+      expect(overlay.relocations.some(({ sourceSymbolIndex }) => {
+        const symbol = overlay.symbols[sourceSymbolIndex];
+        return (symbol.attributes & 2) && symbol.address === catalogHash;
+      })).toBe(true);
+    }
     expect(getCGearQuickActionsStatus(reopened)).toMatchObject({ compatible: true, installed: true, enabled: true });
     await installCGearQuickActions(reopened);
   });
@@ -445,7 +461,6 @@ describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
     ['empty-inventory',/Pokémart stock 4: item count is 0; supported range is 1–45/],
     ['oversized-count',/Pokémart stock 4: item count is 46; supported range is 1–45/],
     ['missing-inventory',/Pokémart stock 4: inventory file is missing \(item count 2\)/],
-    ['gap',/Mart stock 4 has an empty slot before item 17/],
   ] as const)('reports %s stock with its actual count or size without staging changes',async(kind,message)=>{
     const p=makeProject(v);assets();const rom=new NintendoDSRom(p.originalRomBytes!);
     const stockId=rom.fileId('a/2/8/2'),countsId=rom.fileId('a/2/8/3');
@@ -456,7 +471,6 @@ describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
       for(let i=0;i<46;i++)writeU16(stock.files[4],i*2,4);
     }
     else if(kind==='missing-inventory')stock.files=stock.files.slice(0,4);
-    else if(kind==='gap')stock.files[4]=new Uint8Array([4,0,0,0,17,0]);
     else {const data=new Uint8Array(5);data.set(stock.files[4]);stock.files[4]=data;}
     p.fileSystem={replacements:{[stockId]:stock.save(),[countsId]:counts.save()},additions:{}};
     const doc=ensureCGearButtons(p).document;doc.buttons.push(newButton(doc,'systemShop'));
@@ -464,7 +478,7 @@ describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
     await expect(installCGearQuickActions(p)).rejects.toThrow(message);
     deepStrictEqual({fs:p.fileSystem,arm:p.arm9,modules:p.codeInjection},before);
   });
-  it.each(['stale-19','too-small','zero','too-large','missing','shorter-inventory','padding','appended-shop'] as const)('automatically syncs %s counts from inventory and persists them',async(kind)=>{
+  it.each(['stale-19','too-small','zero','too-large','missing','shorter-inventory','padding','gaps','appended-shop'] as const)('automatically syncs %s counts from inventory and persists them',async(kind)=>{
     const p=makeProject(v);assets();const rom=new NintendoDSRom(p.originalRomBytes!);
     const stockId=rom.fileId('a/2/8/2'),countsId=rom.fileId('a/2/8/3');
     const stock=new NARC(rom.files[stockId]),counts=new NARC(rom.files[countsId]);
@@ -479,6 +493,11 @@ describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
     else if(kind==='missing')counts.files[0]=counts.files[0].slice(0,4);
     else if(kind==='shorter-inventory'){stock.files[4]=stock.files[4].slice(0,2);expected=1;}
     else if(kind==='padding'){const data=new Uint8Array(40);data.set(stock.files[4]);stock.files[4]=data;counts.files[0][4]=19;}
+    else if(kind==='gaps'){
+      stock.files[4]=new Uint8Array([0,0,17,0,0,0,4,0,17,0,0,0]);
+      counts.files[0][4]=1;
+      expected=3;
+    }
     else stock.files.push(new Uint8Array([4,0,0,0]));
     p.fileSystem={replacements:{[stockId]:stock.save(),[countsId]:counts.save()},additions:{}};
     const stockBefore=p.fileSystem.replacements[stockId].slice();
@@ -488,26 +507,35 @@ describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
     const synced=new NARC(getRomFileBytes(p,rom,countsId)).files[0];
     expect(synced[4]).toBe(expected);
     if(kind==='appended-shop'){expect(synced.length).toBe(7);expect(synced[6]).toBe(1);}
-    deepStrictEqual(getRomFileBytes(p,rom,stockId),stockBefore);
+    if(kind!=='gaps')deepStrictEqual(getRomFileBytes(p,rom,stockId),stockBefore);
     const output=await exportModifiedRom(p),reopened=makeProject(v,output),saved=new NintendoDSRom(output);
     expect(new NARC(saved.getFileByName('a/2/8/3')).files[0][4]).toBe(expected);
+    if(kind==='gaps'){
+      const packed=new Uint8Array([17,0,4,0,17,0,0,0,0,0,0,0]);
+      expect(new NARC(saved.getFileByName('a/2/8/2')).files[4]).toEqual(packed);
+      expect(new NARC(getRomFileBytes(p,rom,stockId)).files[4]).toEqual(packed);
+    }
     await installCGearQuickActions(reopened);
+    expect(reopened.fileSystem?.replacements[stockId]).toBeUndefined();
     expect(getCGearQuickActionsStatus(reopened).enabled).toBe(true);
   });
-  it('commits loaded count repairs only after successful staging',async()=>{
+  it('commits loaded stock and count repairs only after successful staging',async()=>{
     const p=makeProject(v);assets();await installCGearQuickActions(p);loadMartEditor(p);
-    p.narcs.marts!.rawFiles[4]=new Uint8Array(36);
-    for(let i=0;i<18;i++)writeU16(p.narcs.marts!.rawFiles[4],i*2,4);
+    p.narcs.marts!.rawFiles[4]=new Uint8Array([4,0,0,0,17,0,0,0,4,0]);
     p.narcs.mart_counts!.rawFiles[0][4]=19;
+    updateMartField(p,2,'item_2','Item 18');
     const doc=ensureCGearButtons(p).document;doc.buttons.push(newButton(doc,'systemShop'));
     const before=structuredClone({narcs:p.narcs,fs:p.fileSystem,arm:p.arm9,modules:p.codeInjection,applied:p.cgearButtons!.applied});
     vi.stubGlobal('fetch',vi.fn(async()=>new Response(new Uint8Array([1,2]))));
     await expect(installCGearQuickActions(p)).rejects.toThrow(/integrity check/);
     deepStrictEqual(structuredClone({narcs:p.narcs,fs:p.fileSystem,arm:p.arm9,modules:p.codeInjection,applied:p.cgearButtons!.applied}),before);
     assets();await installCGearQuickActions(p);
-    expect(p.narcs.mart_counts!.rawFiles[0][4]).toBe(18);
+    expect(p.narcs.mart_counts!.rawFiles[0][4]).toBe(3);
     expect(p.narcs.mart_counts!.dirty.has(0)).toBe(true);
-    deepStrictEqual(structuredClone(p.narcs.marts),before.narcs.marts);
+    expect(p.narcs.marts!.rawFiles[4]).toEqual(new Uint8Array([4,0,17,0,4,0,0,0,0,0]));
+    expect(p.narcs.marts!.dirty.has(4)).toBe(true);
+    deepStrictEqual(p.narcs.marts!.rawFiles[2],before.narcs.marts!.rawFiles[2]);
+    deepStrictEqual(p.narcs.marts!.records.get(2),before.narcs.marts!.records.get(2));
   });
   it('preserves a mart edit made while the C-Gear bundle is loading',async()=>{
     const p=makeProject(v);assets();await installCGearQuickActions(p);loadMartEditor(p);
@@ -747,5 +775,101 @@ describe.each(["W2","B2"] as const)("C-Gear Quick Actions %s", v => {
     p.fileSystem!.replacements[id]=native.save();const before=structuredClone(p.fileSystem);
     await expect(installCGearQuickActions(p)).rejects.toThrow(/graphics changed after installation/u);
     deepStrictEqual(p.fileSystem, before);
+  });
+});
+
+async function outdatedPatchProject() {
+  const project = makeProject("B2");
+  assets();
+  await installCGearQuickActions(project);
+  disableCGearQuickActions(project);
+  const bundle = new Uint8Array(readFileSync(new URL("../assets/codeinjection/PMC_B2.rpm", import.meta.url)));
+  installPmcBytes(project, expandBundledPmcWorkHeap(bundle, 5), project.originalRomBytes!);
+  const legacy = new Uint8Array(readFileSync(new URL("./fixtures/cgear-quick-actions-v0.5.7/CGearQuickActionsB2.dll", import.meta.url)));
+  stageCodeInjectionDll(project, "CGearQuickActionsB2.dll", legacy);
+  return project;
+}
+
+describe("Code Injection updates", () => {
+  it("updates installed patches in order and preserves disabled C-Gear and its unsaved designs", async () => {
+    const project = await outdatedPatchProject();
+    const document = project.cgearButtons!.document;
+    document.buttons.push(newButton(document, "systemShop"));
+    const draft = structuredClone(document);
+    const plan = getCodeInjectionUpdates(project);
+    expect(plan.map(({ id, blocker }) => [id, blocker])).toEqual([["pmc", undefined], ["cgear", undefined]]);
+    const progress = vi.fn();
+    await expect(applyCodeInjectionUpdates(project, ["pmc", "cgear"], progress)).resolves.toBe(2);
+    expect(progress.mock.calls).toEqual([[0, 2, "PMC"], [1, 2, "C-Gear Quick Actions"]]);
+    expect(project.codeInjection?.pmc?.workHeapKiB).toBe(6);
+    expect(getCGearQuickActionsStatus(project)).toMatchObject({ enabled: false, updateAvailable: false });
+    expect(project.cgearButtons!.document).toEqual(draft);
+    expect(project.cgearButtons!.applied?.buttons).not.toContainEqual(draft.buttons.at(-1));
+    expect(getCodeInjectionUpdates(project)).toEqual([]);
+  });
+
+  it("updates just the selected C-Gear patch while PMC also has an update", async () => {
+    const project = await outdatedPatchProject();
+    const plan = selectCodeInjectionUpdates(getCodeInjectionUpdates(project), "cgear");
+    expect(plan.map(row => row.id)).toEqual(["cgear"]);
+    await expect(applyCodeInjectionUpdates(project, ["cgear"], vi.fn(), "cgear")).resolves.toBe(1);
+    expect(getCGearQuickActionsStatus(project)).toMatchObject({ updateAvailable: false, enabled: false });
+    expect(project.codeInjection?.pmc?.workHeapKiB).toBe(5);
+    expect(getCodeInjectionUpdates(project).map(row => row.id)).toEqual(["pmc"]);
+  });
+
+  it("includes C-Gear and Item Expansion when the PMC update requires the smaller Battle Bag", async () => {
+    assets();
+    const base = makeProject("B2");
+    const rom = new NintendoDSRom(base.originalRomBytes!);
+    const pockets = new NARC();
+    pockets.files = [new Uint8Array(639)];
+    const project = makeProject("B2", rom.save({ addedFiles: [{ path: "a/2/2/8", bytes: pockets.save() }] }));
+    await installCGearQuickActions(project);
+    await installCodeInjectionPatch(project, stageItemExpansion);
+    project.codeInjection!.itemExpansion!.version = 1;
+    const legacy = new Uint8Array(readFileSync(new URL("./fixtures/cgear-quick-actions-v0.5.7/CGearQuickActionsB2.dll", import.meta.url)));
+    stageCodeInjectionDll(project, "CGearQuickActionsB2.dll", legacy);
+    expect(getItemExpansionStatus(project)).toMatchObject({ compatible: false, updateAvailable: true });
+    const stockId = rom.fileId(manifest.shopInventory.archive);
+    const stock = new NARC(rom.files[stockId]);
+    stock.files[0] = new Uint8Array([0, 0, 255, 255]);
+    project.fileSystem!.replacements[stockId] = stock.save();
+    project.codeInjection!.pmc!.workHeapKiB = 5;
+    expect(getCodeInjectionUpdates(project).map(({ id, blocker }) => [id, blocker])).toEqual([
+      ["pmc", expect.stringContaining("Requires the Item Expansion update")],
+      ["cgear", expect.stringContaining("Mart stock 0 contains an invalid item")],
+      ["item-expansion", expect.stringContaining("Update C-Gear Quick Actions")],
+    ]);
+    stock.files[0] = new Uint8Array([0, 0, 17, 0]);
+    project.fileSystem!.replacements[stockId] = stock.save();
+    const plan = getCodeInjectionUpdates(project);
+    expect(plan.map(({ id, blocker }) => [id, blocker]))
+      .toEqual([["pmc", undefined], ["cgear", undefined], ["item-expansion", undefined]]);
+    expect(plan[1].detail).toContain("Packs stocked items in 1 Pokémart inventory");
+    expect(selectCodeInjectionUpdates(plan, "item-expansion").map(row => row.id)).toEqual(["cgear", "item-expansion"]);
+    expect(selectCodeInjectionUpdates(plan, "pmc").map(row => row.id)).toEqual(["pmc", "cgear", "item-expansion"]);
+    const before = structuredClone(project);
+    await expect(applyCodeInjectionUpdates(project, ["pmc"], vi.fn(), "pmc")).rejects.toThrow("available updates changed");
+    deepStrictEqual(structuredClone(project), before);
+    const progress = vi.fn();
+    await expect(applyCodeInjectionUpdates(project, ["pmc", "cgear", "item-expansion"], progress, "pmc")).resolves.toBe(3);
+    expect(progress.mock.calls).toEqual([[0, 3, "PMC"], [1, 3, "C-Gear Quick Actions"], [2, 3, "Item Expansion"]]);
+    expect(new NARC(getRomFileBytes(project, rom, stockId)).files[0]).toEqual(new Uint8Array([17, 0, 0, 0]));
+    expect(getCodeInjectionUpdates(project)).toEqual([]);
+  });
+
+  it("keeps the project intact when the confirmation is stale or a later update fails", async () => {
+    const project = await outdatedPatchProject();
+    const before = structuredClone(project);
+    await expect(applyCodeInjectionUpdates(project, ["cgear", "pmc"], vi.fn())).rejects.toThrow("available updates changed");
+    deepStrictEqual(project, before);
+    const fetchAsset = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (input: URL) => input.pathname.endsWith("CGearQuickActionsB2.dll")
+      ? new Response(null, { status: 404 }) : fetchAsset(input)));
+    const progress = vi.fn();
+    await expect(applyCodeInjectionUpdates(project, ["pmc", "cgear"], progress)).rejects.toThrow(/C-Gear Quick Actions.*Could not load/u);
+    expect(progress).toHaveBeenCalledTimes(2);
+    deepStrictEqual(project, before);
   });
 });

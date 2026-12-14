@@ -40,10 +40,11 @@ Quick Actions before adding Item Expansion to an existing installation. Shop
 purchases use the active Bag layout for rollback.
 
 The Pokémart option reads the ROM's ordinary shop inventories. Applying BW2
-C-Gear changes automatically synchronizes every vanilla mart's item count from
-its inventory, including pending edits and newly added shop records. Empty
-slots must follow stocked items; invalid item IDs and malformed records are
-rejected. Count repairs commit only when the complete installation succeeds.
+C-Gear changes packs stocked items to the front of each ordinary mart inventory,
+preserves their order, and synchronizes item counts. This includes pending edits
+and newly added shop records. Items after gaps become available for sale. Invalid
+item IDs and malformed records are rejected. Inventory changes commit only when
+the complete installation succeeds.
 
 Build/check with `npm run cgear:build`, `npm run cgear:verify` and
 `npm run cgear:verify-rom -- /path/input.nds`; use `cgear:build-bw1` and

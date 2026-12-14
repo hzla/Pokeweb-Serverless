@@ -197,6 +197,7 @@ export type CodeInjectionState = {
     overlayPath: string;
     version?: string;
     gameId?: string;
+    workHeapKiB?: number;
     symbolPath?: string;
   };
   modules?: Array<{

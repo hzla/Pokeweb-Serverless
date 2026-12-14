@@ -832,19 +832,23 @@ img[src*="pokesprite/"] {
   justify-content: flex-end;
 }
 
-.export-error-dialog,
-.launcher-title-dialog {
+.export-error-dialog {
   max-height: calc(100vh - 48px);
   overflow: auto;
 }
 
-.export-error-dialog:not([open]),
-.launcher-title-dialog:not([open]) { display: none; }
-.export-error-dialog::backdrop,
-.launcher-title-dialog::backdrop { background: rgba(17, 20, 30, 0.72); }
+.export-error-dialog:not([open]) { display: none; }
+.export-error-dialog::backdrop { background: rgba(17, 20, 30, 0.72); }
 .export-error-dialog [data-export-error] { white-space: pre-wrap; overflow-wrap: anywhere; }
-.launcher-title-dialog form { display: grid; gap: 14px; }
-.launcher-title-dialog textarea { width: 100%; }
+.launcher-title-page {
+  display: grid;
+  gap: 18px;
+  padding: 64px 24px 24px;
+  width: min(620px, 100%);
+}
+.launcher-title-page h1 { margin: 0; font-size: 36px; }
+.launcher-title-page textarea { width: 100%; resize: vertical; font: inherit; line-height: 1.5; }
+.launcher-title-page [role="status"] { margin-right: auto; align-self: center; color: #bbb; }
 
 .changelog-empty {
   background: var(--ink-0);

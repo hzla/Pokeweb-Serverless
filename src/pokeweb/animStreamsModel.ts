@@ -349,7 +349,7 @@ export function buildAnimStreamsIndex(overrides: PwanAnimationOverride[]): Uint8
   return out;
 }
 
-function parseAnimStreamsIndex(bytes: Uint8Array): Array<{ speciesId: number; formIndex: number; assetIndex: number }> {
+export function parseAnimStreamsIndex(bytes: Uint8Array): Array<{ speciesId: number; formIndex: number; assetIndex: number }> {
   if (bytes.length < INDEX_HEADER_BYTES || readAscii(bytes, 0, 4) !== INDEX_MAGIC || readU16(bytes, 4) !== INDEX_VERSION)
     throw new Error("Unsupported animated sprite index");
   const count = readU16(bytes, 6), at = readU32(bytes, 12) || INDEX_HEADER_BYTES;

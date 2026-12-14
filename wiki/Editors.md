@@ -24,6 +24,7 @@ Pokeweb unlocks editors based on the ROM data groups loaded at project creation.
 | Marts | BW2 `marts`, `mart_counts` |
 | Grottos | BW2 `grottos`, `grotto_odds` |
 | Texts | `story_texts` or `message_texts` |
+| More → Launcher Title | original ROM with a supported launcher banner |
 | Code Injection, File System | original ROM bytes must be available |
 
 ## Common Controls
@@ -37,7 +38,25 @@ Pokeweb unlocks editors based on the ROM data groups loaded at project creation.
 | Expand icons | Open detailed fields for that row. |
 | Add/Insert/Delete | Adds rows or subrecords where the data format supports resizing. |
 | Export | Builds a modified ROM from the current project state. |
-| Changelog | Shows tracked edits made through editor models. |
+| Changelog | Shows tracked edits and manages ROM version history. |
+
+## Version history
+
+**Project → Commit** or **Changelog → Commit** saves a snapshot in the current browser and keeps the editor open. The shortcut is **⌘⌥C** on macOS or **Ctrl+Alt+C** on Windows. If the browser intercepts the shortcut, use the button. The first commit or development export saves both the original ROM and the edited version.
+
+**Export with history** saves a development ROM with the current edits and retained versions. Export before switching projects, clearing browser storage or moving to another computer. Anyone with that file can recover its earlier versions.
+
+Each commit or development export offers an optional name, description, change preview and TXT download. **Changelog → Version history → View changes** shows the differences from the preceding version. Supported data edits include before and after values. Recognized patches show installation, update, removal or status changes. Other resources can appear as file changes. Clearing the session changelog leaves saved reports intact.
+
+**Restore** replaces the current project and adds a new version. Commit first to keep current ROM changes. Only data written to the ROM is recoverable. Browser-only drafts are excluded.
+
+When editing in another tool such as CTRMap, keep an untouched development export and edit a copy. Use **Import external edits** in the original project's history to bring the copy back, even if the tool removed its history. Choose only a copy of the same project. Pokeweb records one binary change named **External edits**. Later exports compare against that imported version. Export with history again before moving to another browser.
+
+Opening an externally edited development ROM can recover the preceding version from embedded recovery data or a matching browser copy. If recovery fails, supply the untouched export to keep history, or start a new history. A ROM with no history opens as a new project when loaded through the ordinary upload screen.
+
+The default 64 MiB limit can be changed to 128 or 256 MiB. It covers rollbacks, compressed reports, notes and recovery data. ROM tables and alignment can add extra space. The oldest unpinned versions expire first. Each retained version keeps its original report. **Pin** protects a version from pruning when saving new versions. The latest version and its immediate predecessor are always protected. If the protected versions cannot fit, increase the budget or unpin a version.
+
+**Project → Export for Release** and **Changelog → Export release ROM** build the current edits without history and leave your saved versions intact. **Download** on an individual version gives its exact ROM without history. Frost exports and test builds also omit history.
 
 ## Main Editors
 

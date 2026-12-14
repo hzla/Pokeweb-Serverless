@@ -7,6 +7,7 @@ import { compressCode, decompressCode } from "../nds/codeCompression";
 import { Folder, saveFnt } from "../nds/fnt";
 import { NintendoDSRom } from "../nds/rom";
 import { exportModifiedRom } from "../pokeweb/exportRom";
+import { expandBundledPmcWorkHeap } from "../pokeweb/pmcHeapRuntime";
 import { exportFrostCompatibleRom } from "../pokeweb/frostCompatibility";
 import { ICON_PALETTE_RELOCATION_HEADER_SIZE, ICON_PALETTE_RELOCATION_MAGIC,
   BLACK_2_ICON_PALETTE_POINTER_OFFSET, WHITE_2_ICON_PALETTE_POINTER_OFFSET } from "../pokeweb/pokemonIconPaletteRuntime";
@@ -259,6 +260,37 @@ describe("PMC installer", () => {
     expect(parseRpm(pmcW2).metadata).toMatchObject({ PMCGameID: "W2", PMCVersion: "13.2.4" });
   });
 
+  it("updates the bookkeeping heap of an exported Black 2 install within its existing 200 KiB profile", async () => {
+    await withBundledCodeInjectionFetch(async () => {
+      const clean = makeBw2LikeRom();
+      clean[14] = 69;
+      const project = makeProject(clean, "B2");
+      installPmcBytes(project, pmcB2LegacyExpansion, clean);
+      stageCodeInjectionDll(project, "BgmToggleB2.dll", bgmToggleB2);
+      const oldBytes = await exportModifiedRom(project);
+      const old = new NintendoDSRom(oldBytes);
+      const reopened = makeProject(oldBytes, "B2");
+      reopened.arm9 = decompressCode(old.arm9);
+      reopened.codeInjection = detectPmcInstallFromRom(old);
+      expect(reopened.codeInjection?.pmc?.workHeapKiB).toBeUndefined();
+
+      await installBundledPmc(reopened);
+      expect(adoptExistingPmcInstall(reopened, oldBytes)).toBe(true);
+      expect(reopened.codeInjection?.pmc?.workHeapKiB).toBe(6);
+      const updated = new NintendoDSRom(await exportModifiedRom(reopened));
+      expect(detectPmcInstallFromRom(updated)?.pmc).toMatchObject({ version: "13.2.4-heap200", workHeapKiB: 6 });
+      expect(updated.arm9OverlayTable).toEqual(old.arm9OverlayTable);
+      expect(updated.getFileByName("patches/BgmToggleB2.dll")).toEqual(bgmToggleB2);
+
+      const oldCode = parseRpm(old.getFileByName("overlay/overlay_0344.bin")).code;
+      const newCode = parseRpm(updated.getFileByName("overlay/overlay_0344.bin")).code;
+      const initializer = parseRpm(pmcB2).symbols.find(s => s.name?.includes("fwk10Initialize"))!;
+      expect(readU16(newCode, initializer.address)).toBe(0x22c0);
+      newCode[initializer.address] = 0x80;
+      expect(newCode).toEqual(oldCode);
+    });
+  });
+
   it.each(["B2", "W2"] as const)("expands %s only on request and preserves installed patch bytes and update preference", async version => {
     await withBundledCodeInjectionFetch(async () => {
       const bytes = makeBw2LikeRom(); if (version === "B2") bytes[14] = 69;
@@ -289,7 +321,8 @@ describe("PMC installer", () => {
       const clean = makeBw2LikeRom();
       if (version === "B2") clean[14] = 69;
       const project = makeProject(clean, version);
-      installPmcBytes(project, version === "B2" ? pmcB2LegacyExpansion : pmcW2LegacyExpansion, clean);
+      const legacy = version === "B2" ? expandBundledPmcWorkHeap(pmcB2LegacyExpansion, 5) : pmcW2LegacyExpansion;
+      installPmcBytes(project, legacy, clean);
       const dllName = `BgmToggle${version}.dll`;
       const dll = version === "B2" ? bgmToggleB2 : bgmToggleW2;
       stageCodeInjectionDll(project, dllName, dll);

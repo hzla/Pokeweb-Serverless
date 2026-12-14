@@ -5,7 +5,7 @@
         "core": {
           "fileName": "PokewebItemsCoreW2.dll",
           "size": 8832,
-          "sha256": "916074ba011dcef95f26738219d68646bcc572c3e8094215ce01ebf486cd665d",
+          "sha256": "6137b087323dc02ab6a7aa472684d77a13463caa5030bd26da63b960d3695d72",
           "targets": [
             {
               "kind": "FULL_COPY",
@@ -267,8 +267,8 @@
         },
         "bag": {
           "fileName": "PokewebItemsBagW2.dll",
-          "size": 16336,
-          "sha256": "3d5bbfb546426727fc345d634e0a7ade1d1bb35a6376b646a0ef27a4f23b2aaa",
+          "size": 13200,
+          "sha256": "1267cb7a862ae9bb08a34e28663366fb32daf95f1ec720dfafdcaa0983459200",
           "targets": [
             {
               "kind": "THUMB_BRANCH",
@@ -395,8 +395,8 @@
         },
         "battleBag": {
           "fileName": "PokewebItemsBattleBagW2.dll",
-          "size": 8304,
-          "sha256": "de10d9ab16fdc37ef78c433849cc8aad3de56e0e20bae27d3a87619b2f799610",
+          "size": 5168,
+          "sha256": "87d6e03ad1126d5f826fdc5fd33d3be11e72d8799170a5f2d3399c2f94a5b0cd",
           "targets": [
             {
               "kind": "THUMB_BRANCH",
@@ -478,8 +478,8 @@
         },
         "field": {
           "fileName": "PokewebItemsFieldW2.dll",
-          "size": 4368,
-          "sha256": "031c416d2a2899dc3d2cb5fd4b9ae5850e54687d0877aee3b7db1e03c4f9c5cc",
+          "size": 1264,
+          "sha256": "c416c0c0126ef4dee11575929c0e506ab66b82b62f9dae00d8fa41fc78835e23",
           "targets": [
             {
               "kind": "FULL_COPY",
@@ -509,7 +509,7 @@
         "battle": {
           "fileName": "PokewebItemsBattleW2.dll",
           "size": 304,
-          "sha256": "16a634b5bdb80060f6ce07ba4fadc2a76997b5f80c79fd1fc42f577d963b9f10",
+          "sha256": "01386762db7865ef736605600734225a58e4c2b480c4121617d8b501dcef4a52",
           "targets": [
             {
               "kind": "FULL_COPY",
@@ -526,6 +526,17 @@
             }
           ]
         }
+      },
+      "version": 2,
+      "legacyCatalogModules": {
+        "core": {
+          "size": 8832,
+          "sha256": "916074ba011dcef95f26738219d68646bcc572c3e8094215ce01ebf486cd665d"
+        },
+        "field": {
+          "size": 4368,
+          "sha256": "031c416d2a2899dc3d2cb5fd4b9ae5850e54687d0877aee3b7db1e03c4f9c5cc"
+        }
       }
     },
     "B2": {
@@ -533,7 +544,7 @@
         "core": {
           "fileName": "PokewebItemsCoreB2.dll",
           "size": 8832,
-          "sha256": "2386c3e443858646a0c7c4643a7a756de06f3212c92382d5709254394fd4e63f",
+          "sha256": "56ba21f3ff59ed66dbd7189a816399f936e4a5b0e2f21fa35e0db145d38da029",
           "targets": [
             {
               "kind": "FULL_COPY",
@@ -795,8 +806,8 @@
         },
         "bag": {
           "fileName": "PokewebItemsBagB2.dll",
-          "size": 16336,
-          "sha256": "4b41af4591d386df421d7ec189ce366770518d25a1c8fcb0d2f4f721d9777eb5",
+          "size": 13200,
+          "sha256": "da49b37258137f0f0f987f6c2948014624ae997cec38e3468c8037312b2d259c",
           "targets": [
             {
               "kind": "THUMB_BRANCH",
@@ -923,8 +934,8 @@
         },
         "battleBag": {
           "fileName": "PokewebItemsBattleBagB2.dll",
-          "size": 8304,
-          "sha256": "b7fe78289146a0047ea7575e3923e65dbb471e03d2ca2c972cdc8b36b4e3e185",
+          "size": 5168,
+          "sha256": "11db3d98cbcd063ae668838f7d3e89b62916a3813fe889cf09d3ecf19a788c6c",
           "targets": [
             {
               "kind": "THUMB_BRANCH",
@@ -1006,8 +1017,8 @@
         },
         "field": {
           "fileName": "PokewebItemsFieldB2.dll",
-          "size": 4368,
-          "sha256": "ececfa12752fe54c77c82feccb7430dca839db06d83cab9690a88f903893f333",
+          "size": 1264,
+          "sha256": "1609a031ba1efcba73911b3963a902132e5135b9517d4751ccce263fe9d28672",
           "targets": [
             {
               "kind": "FULL_COPY",
@@ -1037,7 +1048,7 @@
         "battle": {
           "fileName": "PokewebItemsBattleB2.dll",
           "size": 304,
-          "sha256": "546d610ab1f2ea6085a32879c4a65c0fa5d9d67282c536c4a08e01824828d53e",
+          "sha256": "8ae3658c668b9027be6b766c22a0f074241f5b8c15b7cec39adefee328707799",
           "targets": [
             {
               "kind": "FULL_COPY",
@@ -1053,6 +1064,17 @@
               "value": "0x000003ff"
             }
           ]
+        }
+      },
+      "version": 2,
+      "legacyCatalogModules": {
+        "core": {
+          "size": 8832,
+          "sha256": "2386c3e443858646a0c7c4643a7a756de06f3212c92382d5709254394fd4e63f"
+        },
+        "field": {
+          "size": 4368,
+          "sha256": "ececfa12752fe54c77c82feccb7430dca839db06d83cab9690a88f903893f333"
         }
       }
     },

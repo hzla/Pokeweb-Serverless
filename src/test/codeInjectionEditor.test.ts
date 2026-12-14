@@ -642,7 +642,7 @@ describe("code-injection patch categories", () => {
     });
     const html = renderFixture("W2");
     const headings = (section: string) => [...section.matchAll(/<h2>([^<]+)<\/h2>/g)].map(match => match[1]);
-    const panelIds = ["infrastructure", "graphics", "quality-of-life", "major-features", "add-ons", "debug-helpers"];
+    const panelIds = ["infrastructure", "graphics", "quality-of-life", "major-features", "add-ons", "debug-helpers", "updates"];
     const panels = panelIds.map((id, index) => {
       const start = html.indexOf(`id="code-injection-panel-${id}"`);
       const end = index + 1 < panelIds.length
@@ -680,6 +680,9 @@ describe("code-injection patch categories", () => {
     expect(panels[3]).toContain("Move animation credits");
     expect(panels[3].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain("Blaze Black/Volt White 2 Redux (11) Cascade White (17) Log(n) (157) Hzla (100)");
     expect(html).toContain(">Debug Helpers</button>");
+    expect(html).toContain(">Updates Available</button>");
+    expect(panels[6]).toContain('aria-labelledby="code-injection-tab-updates" tabindex="0" hidden');
+    expect(panels[6]).toContain("data-patch-update-content");
     expect(html.slice(html.indexOf("<aside"), html.indexOf("</aside>"))).toContain("<h2>PMC Runtime</h2>");
     expect(html.slice(html.indexOf("<main"), html.indexOf("</main>"))).not.toContain("<h2>PMC Runtime</h2>");
     expect(html).toContain("<div><span>Version</span>");

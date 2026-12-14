@@ -4,7 +4,7 @@ import {FIVE_BOX_PMC_ESTIMATE_KIB,fiveBoxPmcEnabled} from "./pmcFiveBoxRuntime";
 import type {ProjectState} from "./projectStore";
 import {estimateRpmMemory,type RpmMemoryEstimate} from "./rpmMemory";
 
-// Initial allocator block, HeapArea object and the 4 KiB PMC work arena.
+// Initial allocator block and HeapArea object, including the legacy 4 KiB work heap.
 export const PMC_BASE_ALLOCATION_BYTES=4176;
 export type PmcPhaseMemory={residentBytes:number;loadingPeakBytes:number;modules:string[]};
 export type PmcMemoryEstimate={capBytes:number;battle:PmcPhaseMemory;overworld:PmcPhaseMemory;modules:Array<RpmMemoryEstimate&{path:string;scope:"resident"|"battle"|"overworld"|"menu"|"uncertain";order:number}>;unknown:string[];issues:Record<string,string>;conservative:string[]};
@@ -16,6 +16,7 @@ function sourceRom(project:ProjectState):NintendoDSRom|undefined {
 }
 export function getPmcMemoryEstimate(project:ProjectState):PmcMemoryEstimate {
   const rom=sourceRom(project),modules:PmcMemoryEstimate["modules"]=[],unknown:string[]=[],conservative:string[]=[],issues:Record<string,string>={};
+  const baseAllocation = PMC_BASE_ALLOCATION_BYTES + ((project.codeInjection?.pmc?.workHeapKiB ?? 4) - 4) * 1024;
   const battle=new Set(project.session.baseRom==="BW"?[93,95]:[167,168,169]);
   const field=new Set(project.session.baseRom==="BW"?[21]:[36,79,265,284,298,307]);
   const menus=new Set(project.session.baseRom==="BW"?[]:[165,166,207,258]);
@@ -39,11 +40,11 @@ export function getPmcMemoryEstimate(project:ProjectState):PmcMemoryEstimate {
   modules.sort((a,b)=>a.priority-b.priority||a.order-b.order);
   const phase=(name:"battle"|"overworld"):PmcPhaseMemory=>{
     const selected=modules.filter(m=>m.scope==="resident"||m.scope==="uncertain"||m.scope===name);
-    const residentBytes=PMC_BASE_ALLOCATION_BYTES+selected.reduce((n,m)=>n+m.residentAllocationBytes,0);
+    const residentBytes=baseAllocation+selected.reduce((n,m)=>n+m.residentAllocationBytes,0);
     // Common modules are already resident before either phase starts. Unknown
     // lifetimes are conservatively treated as common rather than omitted.
     const common=selected.filter(m=>m.scope==="resident"||m.scope==="uncertain");
-    let loaded=PMC_BASE_ALLOCATION_BYTES+common.reduce((n,m)=>n+m.residentAllocationBytes,0);
+    let loaded=baseAllocation+common.reduce((n,m)=>n+m.residentAllocationBytes,0);
     let loadingPeakBytes=loaded+Math.max(0,...common.map(m=>m.loadAllocationBytes-m.residentAllocationBytes));
     for(const module of selected.filter(m=>m.scope===name)){loadingPeakBytes=Math.max(loadingPeakBytes,loaded+module.loadAllocationBytes);loaded+=module.residentAllocationBytes;}
     // Party, Bag, Summary and the viewer load on demand. Keep their possible
@@ -58,7 +59,7 @@ export function getPmcMemoryEstimate(project:ProjectState):PmcMemoryEstimate {
     // Startup scans every patch DLL, including patches inactive in this phase.
     // Resident modules can remain expanded until the scan has finished.
     const residentLoads=modules.filter(m=>m.scope==="resident").reduce((n,m)=>n+m.loadAllocationBytes,0);
-    const startupPeak=PMC_BASE_ALLOCATION_BYTES+residentLoads+Math.max(0,...modules.filter(m=>m.scope!=="resident").map(m=>m.loadAllocationBytes));
+    const startupPeak=baseAllocation+residentLoads+Math.max(0,...modules.filter(m=>m.scope!=="resident").map(m=>m.loadAllocationBytes));
     return {residentBytes,loadingPeakBytes:Math.max(loadingPeakBytes,startupPeak),modules:selected.map(m=>m.path)};
   };
   const capKiB=fiveBoxPmcEnabled(project)?FIVE_BOX_PMC_ESTIMATE_KIB:getPmcHeapExpansionStatus(project).capKiB;

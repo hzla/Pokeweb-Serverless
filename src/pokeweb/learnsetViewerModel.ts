@@ -210,7 +210,7 @@ export function getLearnsetViewerStatus(project: ProjectState, bytes = project.o
   if (!isVersion(version) || project.session.baseRom !== (isBw1(version) ? "BW" : "BW2")) return status;
   const layout = manifest.games[version];
   let rom: NintendoDSRom | undefined;
-  try { if (bytes) rom = new NintendoDSRom(bytes); } catch { return { ...status, message: "Reload the ROM to verify Learnset Viewer compatibility." }; }
+  try { if (bytes) rom = new NintendoDSRom(bytes, { fileData: "view" }); } catch { return { ...status, message: "Reload the ROM to verify Learnset Viewer compatibility." }; }
   if ((rom?.idCode ?? project.romInfo.idCode) !== layout.idCode) return status;
   if (rom && rom.data[0x1e] !== (layout.revision ?? 0)) return { ...status, message: "Learnset Viewer requires English US revision 0." };
   if (isBw1(version) && (!manifest.games.B.dsAccepted || !manifest.games.W.dsAccepted)) return { ...status,
