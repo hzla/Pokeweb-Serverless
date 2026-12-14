@@ -7,6 +7,8 @@ import {
   addEncounter,
   copyEncounterData,
   copyEncounterSeason,
+  deleteEncounter,
+  encounterDeletionBlocker,
   encounterKindHasLevels,
   encounterKindHasPercent,
   encounterKindHasRate,
@@ -165,6 +167,7 @@ export function renderEncounterEditor(project: ProjectState, root: HTMLElement, 
     marks();
   };
   const refresh = () => {
+    if (!getEncounterCount(project)) return;
     patchDetail(detail, html(), install);
     marks();
   };
@@ -194,7 +197,16 @@ export function renderEncounterEditor(project: ProjectState, root: HTMLElement, 
 
   const select = (id: number, scroll = false) => {
     state.encounterId = id;
+    if (deleteButton) {
+      const blocker = encounterDeletionBlocker(project, id);
+      deleteButton.disabled = Boolean(blocker);
+      deleteButton.title = blocker ?? `Delete encounter table #${id}`;
+    }
     markSelectedRow(list, `[data-area="${id}"]`, scroll);
+    if (!getEncounterCount(project)) {
+      detail.replaceChildren();
+      return;
+    }
     const hadDetail = Boolean(detail.firstElementChild);
     render();
     if (hadDetail) detail.scrollTop = 0;
@@ -252,15 +264,19 @@ export function renderEncounterEditor(project: ProjectState, root: HTMLElement, 
   });
   attachListArrows(list, "[data-area]", (row) => select(Number(row.dataset.area), true));
 
-  renderPageActions(project, count, () => state.encounterId, (id) => {
+  const deleteButton = renderPageActions(project, count, () => state.encounterId, (id, action) => {
     window.clearTimeout(Number(searchInput.dataset.timer));
     state.search = "";
     searchInput.value = state.search;
     state.filter = "all";
     filterSelect.value = state.filter;
-    list.insertAdjacentHTML("beforeend", renderAreaRow(project, id));
+    if (action === "add") list.insertAdjacentHTML("beforeend", renderAreaRow(project, id));
+    else {
+      state.linked.delete(id);
+      list.querySelector(`[data-area="${id}"]`)?.remove();
+    }
     filter();
-    select(id, true);
+    select(Math.max(0, getEncounterCount(project) - 1), true);
   }, (sourceId) => {
     copyEncounterData(project, state.encounterId, sourceId);
     state.linked.delete(state.encounterId);
@@ -270,23 +286,24 @@ export function renderEncounterEditor(project: ProjectState, root: HTMLElement, 
   }, onDirty);
 
   if (state.filter !== "all" || state.search.trim()) filter();
-  if (count) select(state.encounterId, state.encounterId !== 0);
+  select(state.encounterId, state.encounterId !== 0);
 }
 
 function renderPageActions(
   project: ProjectState,
   count: number,
   currentId: () => number,
-  onAdded: (id: number) => void,
+  onResize: (id: number, action: "add" | "delete") => void,
   copyFrom: (sourceId: number) => void,
   onDirty?: () => void,
-): void {
+): HTMLButtonElement | undefined {
   const pageActions = document.getElementById("page-actions");
   if (!pageActions) return;
   const option = (id: number) => `<option value="${id}">${id} · ${escapeHtml(areaName(getEncounterRecord(project, id)))}</option>`;
   const options = Array.from({ length: count }, (_unused, id) => option(id)).join("");
   pageActions.innerHTML = `
     <button class="btn" type="button" data-encounter-add>+ Encounter</button>
+    <button class="btn -remove" type="button" data-encounter-delete disabled>− Encounter</button>
     <details class="en-copy" ${count < 2 ? "hidden" : ""}>
       <summary class="btn">Copy from area</summary>
       <div class="en-copy-pop">
@@ -308,7 +325,22 @@ function renderPageActions(
       copy.open = false;
       source.insertAdjacentHTML("beforeend", option(id));
       copy.hidden = id === 0;
-      onAdded(id);
+      onResize(id, "add");
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : String(error));
+    }
+  });
+  const deleteButton = pageActions.querySelector<HTMLButtonElement>("[data-encounter-delete]")!;
+  deleteButton.addEventListener("click", () => {
+    const id = currentId();
+    if (!window.confirm(`Delete encounter table #${id} and all its slots?`)) return;
+    try {
+      deleteEncounter(project, id);
+      onDirty?.();
+      copy.open = false;
+      source.remove(id);
+      copy.hidden = source.options.length < 2;
+      onResize(id, "delete");
     } catch (error) {
       window.alert(error instanceof Error ? error.message : String(error));
     }
@@ -344,6 +376,7 @@ function renderPageActions(
       }, 2500);
     }
   });
+  return deleteButton;
 }
 
 // ---------- List ----------

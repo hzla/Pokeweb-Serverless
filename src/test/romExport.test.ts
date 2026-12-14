@@ -10,7 +10,7 @@ import { exportModifiedRom, materializeProjectEdits, prepareArm9Download } from 
 import { createExportDebugReport } from "../pokeweb/exportDebugReport";
 import { addRomFile, importArm9Bytes } from "../pokeweb/fileSystemModel";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
-import { addEncounter, copyEncounterData, updateEncounterField } from "../pokeweb/encounterModel";
+import { addEncounter, copyEncounterData, deleteEncounter, updateEncounterField } from "../pokeweb/encounterModel";
 import { getHeaderEncounterId, parseHeaders, updateHeaderField } from "../pokeweb/headerModel";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
 import { compactRomBytes } from "../pokeweb/persistence";
@@ -611,6 +611,15 @@ describe("ROM export", () => {
     const row = parseHeaders(project).rows[1];
     expect(getHeaderEncounterId(project, row)).toBe(256);
     if (baseRom === "BW2") expect(row.unknown_4).toBe(0xc1);
+
+    expect(() => deleteEncounter(project, id)).toThrow(/header #0/u);
+    updateHeaderField(project, 1, "encounter_id", "0");
+    deleteEncounter(project, id);
+    const restored = new NintendoDSRom(await exportModifiedRom(project));
+    const originalFiles = new NARC(restored.files[1]).files;
+    expect(originalFiles).toHaveLength(256);
+    expect(originalFiles[0][0]).toBe(15);
+    deepStrictEqual(new NARC(restored.files[0]).files, headers.files);
   });
 
   it("materializes aggregate header edits before NARC rebuild", async () => {

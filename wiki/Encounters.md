@@ -17,6 +17,7 @@ The Encounter editor edits wild Pokemon tables. Gen 5 stores separate seasonal t
 | Control | Meaning |
 | --- | --- |
 | + Encounter | Appends a blank table and selects its new ID. All encounter rates start at zero. |
+| − Encounter | Deletes the selected table after confirmation. Only the last table added in this project can be removed, and no map header may use it. Remove multiple additions in reverse order. |
 | Copy from area | Replaces the selected table with another area's encounters for all seasons. |
 | Search | Filters encounter rows by ID, location name, or Pokemon. |
 | Grass icon | Opens grass encounter groups. |

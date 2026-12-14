@@ -212,6 +212,7 @@ export function replaceRomFile(project: ProjectState, rom: Pick<NintendoDSRom, "
     }
     store.rawFiles = narc.files;
     store.fileCount = narc.files.length;
+    if (store.name === "encounters") project.firstAddedEncounterId = store.fileCount;
     store.filenames = narc.filenames;
     store.dirty = new Set(narc.files.map((_file, index) => index));
     store.records.clear();
@@ -266,6 +267,7 @@ export function insertNarcFiles(
   if (store) {
     store.rawFiles = source.files;
     store.fileCount = source.files.length;
+    if (store.name === "encounters") project.firstAddedEncounterId = store.fileCount;
     store.filenames = source.filenames;
     store.records.clear();
     store.dirty = new Set(source.files.map((_file, index) => index));

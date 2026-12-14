@@ -48,6 +48,7 @@ export type ProjectDocument = {
   rigAtlas?: ProjectSession["rigAtlas"];
   overlays: Partial<Record<number, Uint8Array>>;
   narcs: Partial<Record<NarcName, NarcDocument>>;
+  firstAddedEncounterId?: number;
   /** Small name lists used by unloaded editors; decoded text banks stay in the session. */
   texts: Pick<TextState, "banks">;
   tms?: Pick<TmState, "offset" | "byteLength" | "raw" | "dirty">;
@@ -126,7 +127,7 @@ export function createProjectDocument(project: ProjectSession, hasMatchingSource
     overlays: hasMatchingSource
       ? Object.fromEntries(Object.entries(project.overlays).filter(([id]) => dirtyOverlayIds.has(Number(id))))
       : project.overlays,
-    narcs, texts: { banks: project.texts.banks },
+    narcs, firstAddedEncounterId: project.firstAddedEncounterId, texts: { banks: project.texts.banks },
     tms: project.tms ? { offset: project.tms.offset, byteLength: project.tms.byteLength,
       raw: project.tms.raw, dirty: project.tms.dirty } : undefined,
     docs: project.docs ? { romTitle: project.docs.romTitle, mastersheetMarkdown: project.docs.mastersheetMarkdown,

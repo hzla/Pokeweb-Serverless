@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { readU16 } from "../nds/binary";
+import { Folder } from "../nds/fnt";
+import { NARC } from "../nds/narc";
+import { clearActionChangelog } from "../pokeweb/actionChangelog";
 import type { NarcName } from "../pokeweb/constants";
+import { replaceRomFile } from "../pokeweb/fileSystemModel";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
 import {
   addEncounter,
   copyEncounterData,
   copyEncounterSeason,
+  deleteEncounter,
+  encounterDeletionBlocker,
   encounterKindLabel,
   getEncounterAutofills,
   getEncounterRecord,
@@ -20,6 +26,76 @@ import { openProjectSession } from "../pokeweb/projectSession";
 import { decodeRecord, type NarcStore, type ProjectState } from "../pokeweb/projectStore";
 
 describe("encounterModel", () => {
+  it("removes only appended tables in reverse order and reuses the ID without stale edits", () => {
+    const project = makeProject();
+    const store = project.narcs.encounters!;
+    store.filenames = new Folder({ files: ["a.bin", "b.bin"] });
+    const originalNames = store.filenames;
+    const originals = store.rawFiles.slice();
+    const first = addEncounter(project);
+    const last = addEncounter(project);
+    copyEncounterData(project, last, 1);
+    updateEncounterField(project, last, "spring_grass_rate", "42");
+    expect(() => deleteEncounter(project, first)).toThrow(/most recently added/u);
+    expect(store.fileCount).toBe(4);
+    expect(encounterDeletionBlocker(project, last)).toBeUndefined();
+    deleteEncounter(project, last);
+    expect(store.fileCount).toBe(3);
+    expect(store.records.has(last)).toBe(false);
+    expect(store.dirty).toEqual(new Set([first]));
+    expect(addEncounter(project)).toBe(last);
+    expect(getEncounterRecord(project, last).raw.spring_grass_rate).toBe(0);
+    expect(project.actionChangelog!.entries.some(({ key }) => key === `encounter:${last}:spring_grass_rate`)).toBe(false);
+    deleteEncounter(project, last);
+    deleteEncounter(project, first);
+    expect(store.filenames).toEqual(originalNames);
+    expect(store.rawFiles).toEqual(originals);
+    updateEncounterField(project, 1, "spring_grass_rate", "42");
+    expect(() => deleteEncounter(project, 1)).toThrow(/most recently added/u);
+  });
+
+  it("keeps the deletion boundary across project saves, including earlier additions with changelog evidence", () => {
+    const project = makeProject();
+    project.narcs.headers = makeStore("headers", packRows(project.formats.headers!, [{ encounter_id: 1 }]), 1);
+    const first = addEncounter(project);
+    const last = addEncounter(project);
+    const legacy = structuredClone(createProjectDocument(project, false));
+    delete legacy.firstAddedEncounterId;
+    const migrated = openProjectSession(legacy);
+    clearActionChangelog(migrated);
+    const reopened = openProjectSession(structuredClone(createProjectDocument(migrated, false)));
+    deleteEncounter(reopened, last);
+    deleteEncounter(reopened, first);
+    expect(reopened.narcs.encounters!.fileCount).toBe(2);
+    expect(() => deleteEncounter(reopened, 1)).toThrow(/most recently added/u);
+  });
+
+  it("blocks deletion if headers cannot be checked or a packed header still references the table", () => {
+    const project = makeProject();
+    const id = addEncounter(project);
+    project.headers = undefined;
+    expect(() => deleteEncounter(project, id)).toThrow(/Load map headers/u);
+    project.narcs.headers = makeStore("headers", packRows(project.formats.headers!, [
+      { encounter_id: 1 }, { encounter_id: id, unknown_4: 0xc0 },
+    ]), 1);
+    expect(() => deleteEncounter(project, id)).toThrow(/header #1/u);
+    expect(project.narcs.encounters!.fileCount).toBe(3);
+    updateHeaderField(project, 2, "encounter_id", "None");
+    deleteEncounter(project, id);
+    expect(project.narcs.encounters!.fileCount).toBe(2);
+  });
+
+  it("protects a replacement archive even when its last ID matches a previous addition", () => {
+    const project = makeProject();
+    const id = addEncounter(project);
+    const replacement = new NARC();
+    replacement.files = Array.from({ length: id + 1 }, () => new Uint8Array(232));
+    replaceRomFile(project, { idCode: "TEST" }, project.narcs.encounters!.fileId, replacement.save());
+    expect(() => deleteEncounter(project, id)).toThrow(/most recently added/u);
+    deleteEncounter(project, addEncounter(project));
+    expect(project.narcs.encounters!.fileCount).toBe(id + 1);
+  });
+
   it("appends an independent blank table and saves its seasonal edits and header assignment", () => {
     const project = makeProject();
     const store = project.narcs.encounters!;
