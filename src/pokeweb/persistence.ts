@@ -308,13 +308,6 @@ async function hydratePersistedProject(project: ProjectState, availableSource?: 
     readOptionalNativeData(() => hydrate(project, rom));
   }
   if (hasInstalledAbilityRuntime(project)) await prepareAbilityRuntimeTemplates().catch(() => undefined);
-  if (!w2anim && !project.pwanAnimations?.dirty && !project.trainerPwanAnimations?.dirty &&
-      (((project.pwanAnimations?.overrides.length ?? 0) === 0 || !project.pwanAnimations?.detectedArchive) ||
-       ((project.trainerPwanAnimations?.overrides.length ?? 0) === 0 || !project.trainerPwanAnimations?.detectedArchive))) {
-    if (!readOptionalNativeData(() => hydrateAnimStreamsFromRom(project, rom))) {
-      readOptionalNativeData(() => hydratePwanAnimationsFromRom(project, rom));
-    }
-  }
 
   for (const store of Object.values(project.narcs)) {
     if (!store || store.fileId < 0) continue;
@@ -334,6 +327,16 @@ async function hydratePersistedProject(project: ProjectState, availableSource?: 
     if (hasMissingFiles) store.rawFiles = hydrateNarcRawFiles(store.rawFiles, store.dirty, store.fileCount, narc.files, store.structureDirty);
     store.filenames ??= narc.filenames;
     store.fileCount = store.rawFiles.length;
+  }
+
+  // Streams without embedded palettes need the native sprite files restored
+  // above. Reading compact save placeholders would silently drop those sides.
+  if (!w2anim && !project.pwanAnimations?.dirty && !project.trainerPwanAnimations?.dirty &&
+      (((project.pwanAnimations?.overrides.length ?? 0) === 0 || !project.pwanAnimations?.detectedArchive) ||
+       ((project.trainerPwanAnimations?.overrides.length ?? 0) === 0 || !project.trainerPwanAnimations?.detectedArchive))) {
+    if (!readOptionalNativeData(() => hydrateAnimStreamsFromRom(project, rom))) {
+      readOptionalNativeData(() => hydratePwanAnimationsFromRom(project, rom));
+    }
   }
   hydrateAddedTrainerSource(project, rom);
 
