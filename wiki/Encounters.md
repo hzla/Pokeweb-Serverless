@@ -16,6 +16,8 @@ The Encounter editor edits wild Pokemon tables. Gen 5 stores separate seasonal t
 
 | Control | Meaning |
 | --- | --- |
+| + Encounter | Appends a blank table and selects its new ID. All encounter rates start at zero. |
+| Copy from area | Replaces the selected table with another area's encounters for all seasons. |
 | Search | Filters encounter rows by ID, location name, or Pokemon. |
 | Grass icon | Opens grass encounter groups. |
 | Water icon | Opens surf/fishing encounter groups. |
@@ -59,6 +61,7 @@ The Encounter editor edits wild Pokemon tables. Gen 5 stores separate seasonal t
 
 | Goal | Steps |
 | --- | --- |
+| Give a map its own encounters | Click **+ Encounter**, then use **Copy from area** or set rates and fill the slots. Enter the new ID in **Encounter Data ID** on the map's [header](Headers). |
 | Change route Pokemon | Search the location, open Grass or Water, select the season, and edit species/levels. |
 | Make all seasons match | Edit one season, then right click that season icon to copy to the others. |
 | Add rare encounters | Use low-percentage slots such as grass slots 10-11 or water slot 4. |

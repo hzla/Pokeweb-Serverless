@@ -10,7 +10,8 @@ import { exportModifiedRom, materializeProjectEdits, prepareArm9Download } from 
 import { createExportDebugReport } from "../pokeweb/exportDebugReport";
 import { addRomFile, importArm9Bytes } from "../pokeweb/fileSystemModel";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
-import { parseHeaders, updateHeaderField } from "../pokeweb/headerModel";
+import { addEncounter, copyEncounterData, updateEncounterField } from "../pokeweb/encounterModel";
+import { getHeaderEncounterId, parseHeaders, updateHeaderField } from "../pokeweb/headerModel";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
 import { compactRomBytes } from "../pokeweb/persistence";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
@@ -581,6 +582,35 @@ describe("ROM export", () => {
   it("rejects exports at the signed 2 GiB layout limit before allocation", () => {
     const rom = new NintendoDSRom(makeRom([Uint8Array.of(1)]));
     expect(() => rom.save({ minimumLength: 0x80000000 })).toThrow(/signed 2 GiB limit/u);
+  });
+
+  it.each(["BW", "BW2"] as const)("exports an appended %s encounter table and its map header link", async (baseRom) => {
+    const formats = getNarcFormats(baseRom);
+    const headers = new NARC();
+    headers.files = [packRows(formats.headers!, [{ encounter_id: 0, unknown_4: 0xc0 }])];
+    const encounters = new NARC();
+    encounters.files = Array.from({ length: 256 }, () => new Uint8Array(232));
+    encounters.files[0][0] = 15;
+    const project = makeHeaderProject(makeRom([headers.save(), encounters.save()]), headers.files[0], formats, formats.headers!);
+    project.session.baseRom = baseRom;
+    project.session.baseVersion = baseRom === "BW" ? "W" : "W2";
+    project.narcs.encounters = createNarcStore("encounters", "encounters", 1, encounters);
+    const id = addEncounter(project);
+    copyEncounterData(project, id, 0);
+    updateEncounterField(project, id, "winter_grass_rate", "30");
+    updateHeaderField(project, 1, "encounter_id", String(id));
+
+    const exported = new NintendoDSRom(await exportModifiedRom(project));
+    const files = new NARC(exported.files[1]).files;
+    expect(files).toHaveLength(257);
+    expect(files[0]).toHaveLength(232);
+    expect(files[id]).toHaveLength(928);
+    expect(files[id][0]).toBe(15);
+    expect(files[id][3 * 232]).toBe(30);
+    project.narcs.headers = createNarcStore("headers", "headers", 0, new NARC(exported.files[0]));
+    const row = parseHeaders(project).rows[1];
+    expect(getHeaderEncounterId(project, row)).toBe(256);
+    if (baseRom === "BW2") expect(row.unknown_4).toBe(0xc1);
   });
 
   it("materializes aggregate header edits before NARC rebuild", async () => {

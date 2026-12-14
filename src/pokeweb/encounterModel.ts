@@ -6,11 +6,12 @@ import {
   ENCOUNTER_WATER_PERCENTAGES,
 } from "./constants";
 import { writeU16 } from "../nds/binary";
+import { addFilePath } from "../nds/fnt";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { isGen4Project } from "./constants";
-import { getHeaderEncounterId, parseHeaders } from "./headerModel";
+import { getHeaderEncounterId, getHeaderNoEncounterId, parseHeaders } from "./headerModel";
 import { loadActiveRomBytes } from "./persistence";
 import {
   findPokemonBaseSpeciesId,
@@ -153,6 +154,30 @@ const BW2_HABITAT_ENCOUNTER_POOLS: readonly number[][] = [
 
 export function getEncounterCount(project: ProjectState): number {
   return project.narcs.encounters?.fileCount ?? 0;
+}
+
+export function addEncounter(project: ProjectState): number {
+  const store = project.narcs.encounters;
+  if (!store || store.parseError || store.container === "file") throw new Error("The encounter archive is unavailable.");
+  const id = store.rawFiles.length;
+  if (id !== store.fileCount) throw new Error("The encounter archive is incomplete.");
+  if (id >= getHeaderNoEncounterId(project)) throw new Error("No more encounter IDs are available for map headers.");
+
+  // Start with every method off. Gen 5 can edit all four seasons independently.
+  const size = isGen4Project(project) ? (project.session.baseRom === "HGSS" ? 196 : 0x1a8) : 232 * ENCOUNTER_SEASONS.length;
+  const bytes = new Uint8Array(size);
+  const names = store.filenames;
+  if (names && (names.files.length || names.folders.length)) {
+    let directory = `encounter_${id}`;
+    while (names.folders.some(([name]) => name === directory)) directory += "_";
+    store.filenames = addFilePath(names, `${directory}/encounter_${id}.bin`, id);
+  }
+  store.rawFiles.push(bytes);
+  store.fileCount = store.rawFiles.length;
+  store.structureDirty = true;
+  markDirty(project, "encounters", id);
+  recordGenericChange(project, "encounters", `Added encounter table ${id}.`, `Encounter ${id}`, { key: `encounter:${id}:create` });
+  return id;
 }
 
 export function getEncounterRecord(project: ProjectState, encounterId: number): EncounterRecord {
