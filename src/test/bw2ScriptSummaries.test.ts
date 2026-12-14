@@ -168,7 +168,7 @@ describe("project summary context", () => {
     vi.spyOn(summaryModule, "matchBw2VanillaScriptSummary").mockImplementation((project, file, bytes) => match(project, file, bytes, catalog));
     const project = { ...identity, arm9: new Uint8Array(), overlays: {}, texts: { banks: {} }, formats: {}, trpokInfo: [], narcs: { scripts: { name: "scripts", fileId: 1, sourcePath: "test", fileCount: 13, rawFiles: Array.from({ length: 13 }, () => new Uint8Array()), records: new Map(), dirty: new Set() } } } as ProjectState;
     project.narcs.scripts!.rawFiles[12] = bytes;
-    return { project, bytes };
+    return { project, bytes, catalog };
   }
   it("uses the catalog overlay only after the dispatcher and headers confirm no map assignment", () => {
     const f = sharedFixture(), overlay = vi.spyOn(overlayModule, "resolveBw2ScriptOverlay");
@@ -179,6 +179,31 @@ describe("project summary context", () => {
     const known = decompileBw2ProjectScript(f.project, 12);
     expect(known.editable).toBe(true); expect(known.source).toContain("overlay 51"); expect(known.source).toContain("# Vanilla White 2 notes:");
     expect(compileBw2Script(known.source).bytes).toEqual(f.bytes);
+  });
+  it("uses only the overlay of a byte-identical US Black 2 shared file", () => {
+    const { project, bytes, catalog } = sharedFixture();
+    project.session = { ...project.session, baseVersion: "B2" };
+    project.romInfo = { ...project.romInfo, idCode: "IREO" };
+    const file = 1231;
+    project.narcs.scripts!.rawFiles[file] = bytes;
+    catalog.files[file] = catalog.files[12];
+    const match = summaryModule.matchBlack2SharedOverlay;
+    vi.spyOn(summaryModule, "matchBlack2SharedOverlay").mockImplementation((p, id, data) => match(p, id, data, catalog));
+    const overlay = vi.spyOn(overlayModule, "resolveBw2ScriptOverlay").mockReturnValue({ kind: "unavailable", zones: [], unassigned: true, description: "Verified unassigned" });
+    expect(match(project, 12, bytes, catalog)).toBeUndefined();
+    expect(match({ ...project, romInfo: { ...project.romInfo, idCode: "IREJ" } }, file, bytes, catalog)).toBeUndefined();
+    const changed = bytes.slice(); changed[8] ^= 1;
+    expect(match(project, file, changed, catalog)).toBeUndefined();
+    expect(decompileBw2ProjectScript(project, file, { overlayId: undefined }).editable).toBe(false);
+    const imported = decompileBw2ProjectScript(project, file);
+    expect(imported.editable).toBe(true);
+    expect(imported.source).toContain("overlay 51");
+    expect(imported.source).not.toContain("# Vanilla White 2 notes:");
+    const edited = imported.source.replace("entry: 1 do\n", "entry: 1 do\n  nop\n");
+    expect(replaceBw2ProjectScript(project, file, edited).bytes.length).toBe(bytes.length + 2);
+    expect(decompileBw2ProjectScript(project, file).editable).toBe(true);
+    overlay.mockReturnValue({ kind: "base", zones: [1], description: "Assigned" });
+    expect(decompileBw2ProjectScript(project, file).editable).toBe(false);
   });
   it("retains shared context through its own verified edits and suppresses new vanilla notes", () => {
     const f = sharedFixture(); vi.spyOn(overlayModule, "resolveBw2ScriptOverlay").mockReturnValue({ kind: "unavailable", zones: [], unassigned: true, description: "Verified unassigned" });

@@ -231,6 +231,23 @@ describe("BW2 script editor interactions", () => {
     expect(f.editors[0].getValue()).toContain("pl_boat_start 0x0001");
     expect(f.node("apply").disabled).toBe(false);
   });
+  it("keeps the detected shared overlay on Auto when reopening and reimporting", () => {
+    vi.mocked(resolveBw2ScriptOverlay).mockReturnValue({ kind: "unavailable", zones: [], unassigned: true, description: "No map assignment" });
+    const f = fixture(), auto = { textContent: "" };
+    const source = "preserve_layout\noverlay 51\nscript :main, entry: 1 do\ncmd_03e8 1\nhalt\nend";
+    const bytes = compileBw2Script(source).bytes;
+    f.project.narcs.scripts!.rawFiles[0] = bytes;
+    f.project.bw2ScriptEditor!.drafts[0] = { source, appliedSource: source, imported: {
+      baselineSource: source, baselineBytes: bytes, expectedCurrentBytes: bytes, overlayId: 51, overlayContext: "shared",
+    } };
+    Object.assign(f.node("command-overlay"), { querySelector: () => auto });
+    f.render();
+    expect(f.node("command-overlay").value).toBe("auto");
+    expect(auto.textContent).toBe("Auto — Overlay 51");
+    f.node("decompile").listeners.click();
+    expect(f.project.bw2ScriptEditor!.drafts[0].imported?.overlayContext).toBe("shared");
+    expect(f.node("apply").disabled).toBe(false);
+  });
   it("automatically imports the map's command overlay, shows semantic help and applies verified edits", () => {
     vi.mocked(resolveBw2ScriptOverlay).mockReturnValue({ kind: "detected", overlayId: 66, zones: [427], description: "Overlay 66 from dispatcher." });
     const f = fixture();

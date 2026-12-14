@@ -6,7 +6,7 @@ import { gen5ScriptEntries } from "./gen5ScriptCommands";
 import { markDirty, type ProjectState } from "./projectStore";
 import { resolveBw2ScriptOverlay } from "./bw2ScriptOverlayContext";
 import { readU16 } from "../nds/binary";
-import { annotateBw2VanillaScript, matchBw2VanillaScriptSummary, bw2VanillaScriptSummaryCandidate } from "./bw2ScriptSummaries";
+import { annotateBw2VanillaScript, matchBlack2SharedOverlay, matchBw2VanillaScriptSummary, bw2VanillaScriptSummaryCandidate } from "./bw2ScriptSummaries";
 import { planBw2ScriptEntryReferences, verifyBw2EmbeddedEntryReferences } from "./bw2ScriptEntryReferences";
 
 /** Source and its verification baseline are user work, including unapplied drafts. */
@@ -68,7 +68,8 @@ export function decompileBw2ProjectScript(project: ProjectState, fileId: number,
     // A verified original shared member can supply its native command context.
     // Keep the imported context through our own edits, while current bytes still match.
     if (context.unassigned) {
-      if (vanilla?.variants.length === 1) { overlayId = vanilla.variants[0].overlay ?? undefined; overlayContext = "shared"; }
+      const shared = vanilla?.variants.length === 1 ? vanilla.variants[0].overlay : matchBlack2SharedOverlay(project, fileId, original);
+      if (shared !== undefined) { overlayId = shared ?? undefined; overlayContext = "shared"; }
       else {
         const imported = project.bw2ScriptEditor?.drafts[fileId]?.imported;
         if (imported && imported.overlayContext === "shared" && bw2ScriptBytesEqual(original, imported.expectedCurrentBytes)) { overlayId = imported.overlayId; overlayContext = "shared"; }

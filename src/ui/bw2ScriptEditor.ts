@@ -284,6 +284,16 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     const line = Number(sectionSelect.value);
     if (line > 0 && sourceContext.definitions.some((definition) => definition.line === line)) editor?.focusError({ line, column: 1 });
   });
+  function updateOverlaySelector(): void {
+    if (!overlaySelector || !overlayContext) return;
+    const imported = state.drafts[fileId]?.imported;
+    const shared = overlayContext.unassigned && imported?.overlayContext === "shared";
+    const autoId = shared ? imported.overlayId : overlayContext.overlayId;
+    overlaySelector.value = imported?.overlayId !== undefined && imported.overlayId !== autoId ? String(imported.overlayId) : "auto";
+    overlaySelector.title = shared ? "Shared script command table" : overlayContext.description;
+    const auto = overlaySelector.querySelector<HTMLOptionElement>('option[value="auto"]');
+    if (auto) auto.textContent = autoId !== undefined ? `Auto — Overlay ${autoId}` : shared || overlayContext.kind === "base" ? "Auto — Base commands" : overlayContext.kind === "ambiguous" ? "Auto — Conflicting maps" : "Auto — Context unavailable";
+  }
   function openFile(): void {
     previewEntryMapping = undefined;
     clearTimer();
@@ -294,13 +304,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     mapPreview = mapHost ? installBw2ScriptMapPreview(project, mapHost, fileId) : undefined;
     if (help) help.textContent = "Click a command or work name in the source to see its meaning.";
     overlayContext = resolveBw2ScriptOverlay(project, fileId);
-    if (overlaySelector) {
-      const importedId = state.drafts[fileId]?.imported?.overlayId;
-      overlaySelector.value = importedId !== undefined && importedId !== overlayContext.overlayId ? String(importedId) : "auto";
-      overlaySelector.title = overlayContext.description;
-      const auto = overlaySelector.querySelector<HTMLOptionElement>('option[value="auto"]');
-      if (auto) auto.textContent = overlayContext.kind === "detected" ? `Auto — Overlay ${overlayContext.overlayId}` : overlayContext.kind === "base" ? "Auto — Base commands" : overlayContext.kind === "ambiguous" ? "Auto — Conflicting maps" : "Auto — Context unavailable";
-    }
+    updateOverlaySelector();
     const count = gen5ScriptEntries(scripts!.rawFiles[fileId]).length;
     title!.textContent = `Script file ${fileId}`;
     errorButton!.hidden = true;
@@ -386,6 +390,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     if (stopped || !editor) return;
     try {
       const result = decompileBw2ProjectScript(project, fileId, overlaySelector?.value === "auto" ? {} : { overlayId: overlaySelector?.value ? Number(overlaySelector.value) : undefined });
+      if (overlaySelector?.value === "auto") updateOverlaySelector();
       editor.setValue(result.source);
       options.onDraftChange();
       validate();

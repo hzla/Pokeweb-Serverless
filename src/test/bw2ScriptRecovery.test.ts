@@ -119,11 +119,31 @@ describe("detached code and movement recovery", () => {
       const unverified = decompileBw2Script(raw); expect(unverified.editable).toBe(false); expect(compileBw2Script(unverified.source).bytes).toEqual(raw);
     }
   });
-  it("keeps an unused movement pool whose parameters resemble a VM zero-store prefix", () => {
-    const bytes = member([2, 0, 0x28, 0, 0x20, 0x80, 0, 0, 0, 0, 0xfe, 0, 0, 0]);
+  it.each([0, 4])("keeps an unused movement pool resembling a VM zero-store with %i trailing zeros", (padding) => {
+    const bytes = member([2, 0, 0x28, 0, 0x20, 0x80, 0, 0, 0, 0, 0xfe, 0, 0, 0, ...Array(padding).fill(0)]);
     const imported = decompileBw2Script(bytes);
     expect(imported.editable).toBe(true); expect(imported.stats.instructions).toBe(1); expect(imported.stats.movements).toBe(1);
     expect(imported.source).toContain("32800"); expect(compileBw2Script(imported.source).bytes).toEqual(bytes);
+  });
+  it("keeps a full zero word after referenced and unused movements at EOF", () => {
+    const bytes = member([0x64, 0, 1, 0, 2, 0, 0, 0, 2, 0,
+      0x1e, 0, 1, 0, 0xfe, 0, 0, 0, 0x4b, 0, 1, 0, 0xfe, 0, 0, 0, 0, 0, 0, 0]);
+    const imported = decompileBw2Script(bytes);
+    expect(imported.editable).toBe(true);
+    expect(imported.stats).toMatchObject({ movements: 2, instructions: 2 });
+    expect(imported.source).toContain("exclamation 1");
+    expect(compileBw2Script(imported.source).bytes).toEqual(bytes);
+    const grown = compileBw2Script(imported.source.replace("entry: 1 do\n", "entry: 1 do\n  nop\n"));
+    expect(grown.bytes.slice(8)).toEqual(bytes.slice(6));
+    expect(decompileBw2Script(grown.bytes).editable).toBe(true);
+  });
+  it("does not accept an incomplete movement or a nonzero word as padding", () => {
+    for (const tail of [[0, 0, 1, 0], [0, 0, 0, 1], [0, 0, 0, 0, 0]]) {
+      const bytes = member([2, 0, 0x4b, 0, 1, 0, 0xfe, 0, 0, 0, ...tail]);
+      const imported = decompileBw2Script(bytes);
+      expect(imported.editable).toBe(false);
+      expect(compileBw2Script(imported.source).bytes).toEqual(bytes);
+    }
   });
 });
 

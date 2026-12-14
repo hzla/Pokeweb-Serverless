@@ -7,6 +7,21 @@ import type { Bw2ScriptSummaryCatalog, Bw2ScriptSummaryFile } from "./bw2ScriptS
 import { BW2_ROUTINE_FINGERPRINT_VERSION, bw2RoutineFingerprints } from "./bw2ScriptSummaryFingerprint";
 
 export const WHITE2_SCRIPT_SUMMARIES = vanillaCatalog as unknown as Bw2ScriptSummaryCatalog;
+function matchesMember(member: Bw2ScriptSummaryFile | undefined, bytes: Uint8Array): member is Bw2ScriptSummaryFile {
+  return !!member && member.byteLength === bytes.length && member.sha256 === sha256Hex(bytes);
+}
+
+/** US Black 2 and White 2 have identical overlay-dependent global scripts.
+ * Reuse only the command table for an exact match, never White 2 annotations. */
+export function matchBlack2SharedOverlay(project: Pick<ProjectState, "session" | "romInfo">, fileId: number, bytes: Uint8Array, catalog = WHITE2_SCRIPT_SUMMARIES): number | undefined {
+  if (project.session.baseRom !== "BW2" || project.session.baseVersion !== "B2" || project.romInfo?.idCode !== "IREO" ||
+      catalog.gameCode !== "IRDO" || catalog.archive !== "a/0/5/6" || fileId < 1230 || fileId > 1288) return;
+  const member = catalog.files[fileId];
+  if (member?.kind !== "field" || member.variants.length !== 1) return;
+  const variant = member.variants[0];
+  if (variant.editable && variant.overlay !== null && matchesMember(member, bytes)) return variant.overlay;
+}
+
 /** A candidate establishes only game/file identity, never original bytes or
  * native overlay context. Each annotation must separately prove its match. */
 export function bw2VanillaScriptSummaryCandidate(project: Pick<ProjectState, "session" | "romInfo">, fileId: number, catalog = WHITE2_SCRIPT_SUMMARIES): Bw2ScriptSummaryFile | undefined {
@@ -17,7 +32,7 @@ export function bw2VanillaScriptSummaryCandidate(project: Pick<ProjectState, "se
  * Other ROM edits do not disqualify an unchanged member. File ID remains part of the key. */
 export function matchBw2VanillaScriptSummary(project: Pick<ProjectState, "session" | "romInfo">, fileId: number, bytes: Uint8Array, catalog = WHITE2_SCRIPT_SUMMARIES): Bw2ScriptSummaryFile | undefined {
   const member = bw2VanillaScriptSummaryCandidate(project, fileId, catalog);
-  return member && member.byteLength === bytes.length && member.sha256 === sha256Hex(bytes) ? member : undefined;
+  return matchesMember(member, bytes) ? member : undefined;
 }
 const commentLines = (text: string, indent: string): string[] => {
   const lines: string[] = []; let line = "";
