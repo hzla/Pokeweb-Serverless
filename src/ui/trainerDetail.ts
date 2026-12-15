@@ -19,6 +19,7 @@ import {
 } from "../pokeweb/pokemonSpriteModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import {
+  canEditTrainerName,
   getAutofilledTrainerPokemonMoveIds,
   getTrainerPokemonAbilityOptions,
   getTrainerRecord,
@@ -189,12 +190,16 @@ export function renderTrainerDetail(project: ProjectState, trainerId: number, se
   const party = view.record;
   const slot = party.party.find((pok) => pok.slot === selectedSlot) ?? party.party[0];
   const fieldSettings = project.session.baseRom === "BW2" ? renderTrainerFieldSettings(project, trainer.id) : "";
+  const name = escapeHtml(trainerDisplayName(trainer));
+  const nameHeading = canEditTrainerName(project, trainer.id)
+    ? `<span class="td-name" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Trainer name" data-narc="trname" data-field-name="name">${name}</span>`
+    : name;
   return `
     <article class="trainer-card td-card" data-index="${trainer.id}">
       <header class="td-head">
         <div class="td-sprite">${renderTrainerSpriteButton(project, trainer)}</div>
         <div class="td-ident">
-          <div class="td-title"><h1>${escapeHtml(trainerDisplayName(trainer))}</h1><span class="td-num">#${trainer.id}</span></div>
+          <div class="td-title"><h1>${nameHeading}</h1><span class="td-num">#${trainer.id}</span></div>
           <div class="td-meta">
             <label class="td-meta-field" data-mark-fields="data:class">
               <span class="md-label">Class</span>

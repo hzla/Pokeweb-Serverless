@@ -296,6 +296,7 @@ export function renderTrainerEditor(
         onDirty?.();
         filter();
         select(trainer.id, true);
+        detail.querySelector<HTMLElement>(".td-name")?.focus();
       } catch (error) {
         window.alert(error instanceof Error ? error.message : String(error));
       }

@@ -315,7 +315,7 @@ function packGen4TrainerNameCodes(codes: number[]): number[] {
   return words;
 }
 
-function parseGen4TrainerName(text: string): string | undefined {
+export function parseGen4TrainerName(text: string): string | undefined {
   const match = /^\{TRAINER_NAME:(.*)\}$/u.exec(text);
   return match?.[1];
 }

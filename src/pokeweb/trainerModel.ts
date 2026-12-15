@@ -8,7 +8,8 @@ import { cascadeWhitePersonalName, cascadeWhiteTrainerAbilityName, trainerAbilit
 import { BATTLE_TYPES, BW2_MESSAGE_BANKS, BW_MESSAGE_BANKS, GEN4_MESSAGE_BANKS, NATURES, TRAINER_AIS, TRAINER_GENDERS, isGen4Project, isGen5Project, type Gen4BaseRom, type Gen4Version, type NarcName } from "./constants";
 import { decodeRecord, markDirty, type ProjectState, type RawRecord, type ReadableRecord } from "./projectStore";
 import { pokemonSpriteSlug } from "./spriteSlug";
-import { commitTextBank, getTextBank } from "./textModel";
+import { parseGen4TrainerName } from "./text";
+import { commitTextBank, getTextBank, parseTextEntryId, updateTextEntry } from "./textModel";
 import { addTrainerTextFromTemplate, getTrainerTextLines, prepareTrainerTextRemoval, type TrainerTextLine } from "./trainerTextModel";
 import { publicAsset } from "../assetUrl";
 import { learnsetEntries } from "./pokemonModel";
@@ -112,6 +113,21 @@ export function getTrainerAutofills(project: ProjectState): Record<string, strin
     natures: ["Auto", ...NATURES],
     move_names: project.texts.banks.moves ?? [],
   };
+}
+
+export function canEditTrainerName(project: ProjectState, trainerId: number): boolean {
+  return trainerNameEntry(project, trainerId) !== undefined;
+}
+
+export function updateTrainerName(project: ProjectState, trainerId: number, value: string): string {
+  const name = value.trim();
+  if (!name) throw new Error("Name can't be empty");
+  const current = trainerNameEntry(project, trainerId);
+  if (!current) throw new Error("Trainer name text is unavailable.");
+  const text = isGen4Project(project) && parseGen4TrainerName(current.entry[1]) !== undefined
+    ? `{TRAINER_NAME:${name}}` : name;
+  if (current.entry[1] !== text) updateTextEntry(project, "message_texts", current.bankId, current.index, text);
+  return project.texts.banks.tr_names?.[trainerId] ?? name;
 }
 
 export function addTrainer(project: ProjectState, templateTrainerId?: number): TrainerRecord {
@@ -985,7 +1001,8 @@ function trainerFieldLabel(field: string): string {
   return field.replace(/_/gu, " ");
 }
 
-function syncTrainerReadable(project: ProjectState, _trainerId: number, raw: RawRecord, readable: ReadableRecord): void {
+function syncTrainerReadable(project: ProjectState, trainerId: number, raw: RawRecord, readable: ReadableRecord): void {
+  readable.name = project.texts.banks.tr_names?.[trainerId] ?? `Trainer ${trainerId}`;
   readable.class = project.texts.banks.tr_classes?.[raw.class] ?? raw.class;
   readable.class_id = raw.class;
   readable.battle_type_1 = BATTLE_TYPES[raw.battle_type_1] ?? raw.battle_type_1;
@@ -1057,6 +1074,17 @@ function trainerNameBankId(project: ProjectState): number | undefined {
     : project.session.baseRom === "BW" ? BW_MESSAGE_BANKS : BW2_MESSAGE_BANKS;
   const source = mappings.find(([, name]) => name === "tr_names")?.[0];
   return typeof source === "number" ? source : source?.[0];
+}
+
+function trainerNameEntry(project: ProjectState, trainerId: number) {
+  const bankId = trainerNameBankId(project);
+  if (bankId === undefined || !project.narcs.message_texts) return undefined;
+  const bank = getTextBank(project, "message_texts", bankId);
+  const index = bank.findIndex(([id]) => {
+    const { block, entry } = parseTextEntryId(id);
+    return block === 0 && entry === trainerId;
+  });
+  return index < 0 ? undefined : { bankId, index, entry: bank[index] };
 }
 
 function prepareTrainerNameRemoval(project: ProjectState, trainerId: number): () => void {

@@ -24,6 +24,8 @@ function fixture(initialTab?: HomeTab) {
   return { tabs, panels, onSelect, controller, active, visible };
 }
 
+const disclaimer = HOME_TABS.indexOf("ai-use-disclaimer");
+
 describe("homepage tab URLs", () => {
   it.each(HOME_TABS)("restores %s from its shareable link", tab => {
     const hash = homeTabUrl(tab);
@@ -53,20 +55,20 @@ describe("homepage tab navigation", () => {
     const f = fixture();
     expect(f.tabs.map(tab => tab.href)).toEqual(HOME_TABS.map(homeTabUrl));
     const click = event();
-    f.tabs[5].events.click(click);
+    f.tabs[disclaimer].events.click(click);
     expect(click.preventDefault).toHaveBeenCalledOnce();
     expect(f.active()).toEqual(["ai-use-disclaimer"]);
     expect(f.visible()).toEqual(["ai-use-disclaimer"]);
     expect(f.onSelect).toHaveBeenCalledOnce();
     expect(f.onSelect).toHaveBeenCalledWith("ai-use-disclaimer");
-    f.tabs[5].events.click(event());
+    f.tabs[disclaimer].events.click(event());
     expect(f.onSelect).toHaveBeenCalledOnce();
   });
 
   it.each([{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])(
     "retains normal browser link behavior for %j", modifiers => {
       const f = fixture(), click = event(modifiers);
-      f.tabs[5].events.click(click);
+      f.tabs[disclaimer].events.click(click);
       expect(click.preventDefault).not.toHaveBeenCalled();
       expect(f.onSelect).not.toHaveBeenCalled();
       expect(f.active()).toEqual(["upload"]);
@@ -74,13 +76,13 @@ describe("homepage tab navigation", () => {
   );
 
   it("restores history selections without another navigation or replacing the panels", () => {
-    const f = fixture("ai-use-disclaimer"), originalPanel = f.panels[5];
+    const f = fixture("ai-use-disclaimer"), originalPanel = f.panels[disclaimer];
     f.controller.select("repair");
     expect(f.active()).toEqual(["repair"]);
     expect(f.visible()).toEqual(["repair"]);
     f.controller.select("ai-use-disclaimer");
     expect(f.active()).toEqual(["ai-use-disclaimer"]);
-    expect(f.panels[5]).toBe(originalPanel);
+    expect(f.panels[disclaimer]).toBe(originalPanel);
     expect(f.onSelect).not.toHaveBeenCalled();
   });
 
@@ -88,19 +90,19 @@ describe("homepage tab navigation", () => {
     const f = fixture();
     f.tabs[0].events.keydown(event({ key: "ArrowLeft" }));
     expect(f.active()).toEqual(["ai-use-disclaimer"]);
-    expect(f.tabs[5].focus).toHaveBeenCalledOnce();
-    f.tabs[5].events.keydown(event({ key: "ArrowRight" }));
+    expect(f.tabs[disclaimer].focus).toHaveBeenCalledOnce();
+    f.tabs[disclaimer].events.keydown(event({ key: "ArrowRight" }));
     expect(f.active()).toEqual(["upload"]);
     f.tabs[0].events.keydown(event({ key: "End" }));
     expect(f.active()).toEqual(["ai-use-disclaimer"]);
-    f.tabs[5].events.keydown(event({ key: "Home" }));
+    f.tabs[disclaimer].events.keydown(event({ key: "Home" }));
     expect(f.active()).toEqual(["upload"]);
     f.tabs[2].events.keydown(event({ key: " " }));
     expect(f.active()).toEqual(["translation"]);
     expect(f.onSelect).toHaveBeenLastCalledWith("translation");
     // The Gen 5 main menu stacks the options, so up and down step through them too.
     f.tabs[2].events.keydown(event({ key: "ArrowDown" }));
-    expect(f.active()).toEqual(["changelog"]);
+    expect(f.active()).toEqual(["migration"]);
     f.tabs[3].events.keydown(event({ key: "ArrowUp" }));
     expect(f.active()).toEqual(["translation"]);
     const otherKey = event({ key: "PageDown" });

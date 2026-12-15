@@ -18,6 +18,7 @@ import {
   moveTrainerPokemon,
   setTrainerAiFlagForAll,
   updateTrainerField,
+  updateTrainerName,
   updateTrainerPokemonField,
 } from "../pokeweb/trainerModel";
 import { getTrainerCustomizationStatus, getTrainerMemberSettings, trainerCustomizationNeedsInstall, updateTrainerMemberSettings, type TrainerMemberSettings } from "../pokeweb/trainerCustomizationModel";
@@ -263,6 +264,9 @@ export function attachTrainerDetail(
           } else if (sprite) sprite.innerHTML = renderTrainerSpriteImage(project, trainer);
           refreshSlotDerived();
         }
+      } else if (narc === "trname") {
+        field.textContent = updateTrainerName(project, trainerId(), nextValue);
+        renderHub();
       } else if (narc === "trtext") {
         const match = /^text_(\d+)_entry_\d+$/u.exec(fieldName);
         if (!match) throw new Error(`Unsupported trainer text field: ${fieldName}`);
@@ -393,7 +397,7 @@ export function attachTrainerDetail(
   }, { signal });
 
   const installFields = (container: HTMLElement) => {
-    container.querySelectorAll<HTMLElement>("[contenteditable='true'][data-field-name]").forEach((field) => {
+    container.querySelectorAll<HTMLElement>("[data-field-name]:is([contenteditable='true'], [contenteditable='plaintext-only'])").forEach((field) => {
       if (field.dataset.trainerEditInstalled === "true") return;
       field.dataset.trainerEditInstalled = "true";
       let initialValue = field.textContent?.trim() ?? "";
@@ -411,6 +415,7 @@ export function attachTrainerDetail(
         delete field.dataset.commitLabel;
       });
       field.addEventListener("keydown", (event) => {
+        if (event.isComposing) return;
         if (picker?.handleKey(event)) return;
         if (event.key === "Enter") {
           event.preventDefault();

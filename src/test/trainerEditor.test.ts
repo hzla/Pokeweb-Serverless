@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getTrainerRecord, type TrainerRecord } from "../pokeweb/trainerModel";
+import { canEditTrainerName, getTrainerRecord, type TrainerRecord } from "../pokeweb/trainerModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { getTrainerTestBattleTeamText } from "../ui/trainerEditor";
 import { renderTrainerDetail, renderTrainerListRowContent } from "../ui/trainerDetail";
 
 vi.mock("../pokeweb/trainerModel", async (original) => ({
   ...await original<typeof import("../pokeweb/trainerModel")>(),
+  canEditTrainerName: vi.fn(),
   getTrainerRecord: vi.fn(),
 }));
 vi.mock("../pokeweb/romPatchModel", async (original) => ({
@@ -27,6 +28,7 @@ beforeEach(() => {
     texts: [{ label: "Intro", typeId: 0, entryIndex: 0, bankIndex: 10, exists: true, value: "Let's battle!" }],
   };
   vi.mocked(getTrainerRecord).mockReset().mockImplementation(() => trainer);
+  vi.mocked(canEditTrainerName).mockReset().mockReturnValue(false);
 });
 
 describe("trainer list and detail", () => {
@@ -43,6 +45,14 @@ describe("trainer list and detail", () => {
   it("shows the level range across the party", () => {
     trainer.party[1].level = 15;
     expect(renderTrainerListRowContent(project, 1)).toContain("Lv 12–15");
+  });
+
+  it("makes the trainer heading editable when its name text is loaded", () => {
+    expect(renderTrainerDetail(project, 1, 0, false)).toContain("<h1>Test &lt;Trainer&gt;</h1>");
+    vi.mocked(canEditTrainerName).mockReturnValue(true);
+    expect(renderTrainerDetail(project, 1, 0, false)).toContain(
+      '<h1><span class="td-name" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="Trainer name" data-narc="trname" data-field-name="name">Test &lt;Trainer&gt;</span></h1>',
+    );
   });
 
   it("only offers Balance report locally or with the AI feature unlock", () => {

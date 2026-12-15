@@ -151,7 +151,12 @@ export function updateTextEntry(project: ProjectState, narcName: TextNarcName, b
   if (!entry) throw new Error(`Text entry ${flatEntryIndex} does not exist in bank ${bankId}`);
   const before = entry[1];
   entry[1] = value;
-  commitTextBank(project, narcName, bankId);
+  try {
+    commitTextBank(project, narcName, bankId);
+  } catch (error) {
+    entry[1] = before;
+    throw error;
+  }
   recordFieldChange(project, narcName, `Text Bank ${bankId}`, `entry ${flatEntryIndex}`, before, value, {
     key: `text:${narcName}:${bankId}:${flatEntryIndex}`,
   });

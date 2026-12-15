@@ -171,6 +171,35 @@
   line-height: 1.2;
 }
 
+#trainer-data .td-title h1 {
+  min-width: 0;
+}
+
+#trainer-data .td-name {
+  display: inline-block;
+  min-width: 4ch;
+  margin-left: -4px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--field-line);
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+#trainer-data .td-name:hover {
+  border-color: var(--field-line);
+}
+
+#trainer-data .td-name:focus {
+  border-color: var(--amber);
+  outline: none;
+}
+
+#trainer-data .td-name.invalid {
+  border-color: var(--red, #bb5252);
+}
+
 :is(#trainer-data, #facility-data, #encounter-data, #item-data) .td-num {
   color: var(--text-muted);
   font-size: 16px;

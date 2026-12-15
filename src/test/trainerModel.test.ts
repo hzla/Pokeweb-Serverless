@@ -9,6 +9,7 @@ import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
 import {
   addTrainer,
   canDeleteTrainer,
+  canEditTrainerName,
   deleteTrainer,
   addTrainerPokemon,
   autofillTrainerPokemonMoves,
@@ -26,11 +27,13 @@ import {
   setTrainerAiFlagForAll,
   trainerPokemonSpriteSlug,
   updateTrainerField,
+  updateTrainerName,
   updateTrainerPokemonField,
 } from "../pokeweb/trainerModel";
 import { getTrainerTextLines, updateTrainerText } from "../pokeweb/trainerTextModel";
 import { decodeRecord, type NarcStore, type ProjectState } from "../pokeweb/projectStore";
-import { decodeGen5TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
+import { decodeGen4TextBank, decodeGen5TextBank, encodeGen4TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
+import { getTextBank, updateTextEntry } from "../pokeweb/textModel";
 import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
 
 const SHOWDOWN_IMPORT_TEXT = [
@@ -561,6 +564,51 @@ describe("trainerModel", () => {
     expect(readU16(project.narcs.trtext_offsets!.rawFiles[0], 4)).toBe(12);
     expect(readU16(project.narcs.trtext_table!.rawFiles[0], 12)).toBe(2);
     expect(readU16(project.narcs.trtext_table!.rawFiles[0], 14)).toBe(0);
+  });
+
+  it("renames cached and newly added trainers in the same bank as the Text Editor", () => {
+    const project = makeProject(3);
+    addTrainerTextFixtures(project);
+    expect(getTrainerRecord(project, 1).readable.name).toBe("Cheren");
+
+    const added = addTrainer(project, 1);
+    expect(added.readable.name).toBe("Trainer");
+    expect(canEditTrainerName(project, added.id)).toBe(true);
+    expect(updateTrainerName(project, 1, "  Juniper  ")).toBe("Juniper");
+    expect(updateTrainerName(project, added.id, "María")).toBe("María");
+    expect(decodeGen5TextBank(project.narcs.message_texts!.rawFiles[382]).map((entry) => entry[1]))
+      .toEqual(["None", "Juniper", "María"]);
+    expect(getTrainerRecord(project, added.id).readable.name).toBe("María");
+    expect(project.actionChangelog?.entries.some((entry) => entry.key === "text:message_texts:382:2")).toBe(true);
+
+    expect(() => updateTrainerName(project, added.id, "VAR(")).toThrow("Unclosed VAR");
+    expect(getTextBank(project, "message_texts", 382)[added.id][1]).toBe("María");
+    updateTextEntry(project, "message_texts", 382, added.id, "Rei");
+    expect(getTrainerRecord(project, added.id).readable.name).toBe("Rei");
+  });
+
+  it("uses the BW1 trainer name bank", () => {
+    const project = makeProject(0);
+    project.session.baseRom = "BW";
+    project.session.baseVersion = "B";
+    const files: Uint8Array[] = Array.from({ length: 191 }, () => new Uint8Array());
+    files[190] = encodeGen5TextBank([["0_0", "None", 0], ["0_1", "Cheren", 0]]);
+    project.narcs.message_texts = makeStore("message_texts", files, files.length);
+
+    expect(updateTrainerName(project, 1, "Ren")).toBe("Ren");
+    expect(decodeGen5TextBank(files[190])[1][1]).toBe("Ren");
+  });
+
+  it("preserves Gen IV trainer name encoding", () => {
+    const project = makeProject(0);
+    project.session.baseRom = "Pt";
+    project.session.baseVersion = "Pt";
+    const files: Uint8Array[] = Array.from({ length: 619 }, () => new Uint8Array());
+    files[618] = encodeGen4TextBank([["0_0", "None", 0x1357], ["0_1dt", "{TRAINER_NAME:Tristan}", 0x1357]]);
+    project.narcs.message_texts = makeStore("message_texts", files, files.length);
+
+    expect(updateTrainerName(project, 1, "Cedric")).toBe("Cedric");
+    expect(decodeGen4TextBank(files[618])[1]).toEqual(["0_1dt", "{TRAINER_NAME:Cedric}", 0x1357]);
   });
 
   it("deletes only the newest added trainer and clears its name, dialogue, and roster data", async () => {

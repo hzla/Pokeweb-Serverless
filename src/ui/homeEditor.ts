@@ -127,6 +127,7 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
           <a href="${homeTabUrl("upload")}" id="home-tab-upload" class="home-tab" role="tab" aria-selected="true" aria-controls="home-panel-upload" data-home-tab="upload">ROM Upload</a>
           <a href="${homeTabUrl("repair")}" id="home-tab-repair" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-repair" tabindex="-1" data-home-tab="repair">Repair</a>
           <a href="${homeTabUrl("translation")}" id="home-tab-translation" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-translation" tabindex="-1" data-home-tab="translation">Translation</a>
+          <a href="${homeTabUrl("migration")}" id="home-tab-migration" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-migration" tabindex="-1" data-home-tab="migration">Game Migration</a>
           <a href="${homeTabUrl("changelog")}" id="home-tab-changelog" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-changelog" tabindex="-1" data-home-tab="changelog">Changelog Generator</a>
           <a href="${homeTabUrl("about")}" id="home-tab-about" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-about" tabindex="-1" data-home-tab="about">About</a>
           <a href="${homeTabUrl("ai-use-disclaimer")}" id="home-tab-ai-use-disclaimer" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-ai-use-disclaimer" tabindex="-1" data-home-tab="ai-use-disclaimer">AI Use Disclaimer</a>
@@ -172,6 +173,7 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
         <section id="home-panel-translation" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-translation" data-home-panel="translation" hidden>
           
         </section>
+        <section id="home-panel-migration" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-migration" data-home-panel="migration" hidden></section>
         <section id="home-panel-changelog" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-changelog" data-home-panel="changelog" hidden>
           
         </section>
@@ -324,7 +326,7 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
   const localRomButton = root.querySelector<HTMLButtonElement>("#local-rom-open-btn");
   const optionalPanels = new Map<HomeTab, Promise<void>>();
   const loadPanel = (tab: HomeTab) => {
-    if (optionalPanels.has(tab) || (tab !== "repair" && tab !== "translation" && tab !== "changelog")) return;
+    if (optionalPanels.has(tab) || (tab !== "repair" && tab !== "translation" && tab !== "migration" && tab !== "changelog")) return;
     const panel = root.querySelector<HTMLElement>(`[data-home-panel="${tab}"]`)!;
     const request = mountOptionalPanel(tab, panel, options.beforeCompare).catch((error) => {
       optionalPanels.delete(tab);
@@ -412,12 +414,15 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
 
 const downloadRom = (bytes: Uint8Array, filename: string) => downloadBlob(bytesBlob(bytes, "application/octet-stream"), filename);
 
-async function mountOptionalPanel(tab: "repair" | "translation" | "changelog", root: HTMLElement, beforeCompare: () => Promise<void>): Promise<void> {
+async function mountOptionalPanel(tab: "repair" | "translation" | "migration" | "changelog", root: HTMLElement, beforeCompare: () => Promise<void>): Promise<void> {
   if (tab === "translation") {
     const { renderTranslationCard, attachTranslationCard } = await import("./translation");
     if (!root.isConnected) return;
     root.innerHTML = renderTranslationCard();
     attachTranslationCard(root, downloadRom);
+  } else if (tab === "migration") {
+    const { mountRomMigration } = await import("./romMigration");
+    if (root.isConnected) mountRomMigration(root, downloadRom);
   } else if (tab === "repair") {
     const { renderDsiRomRepairCard, attachDsiRomRepairCard } = await import("./dsiRomRepair");
     if (!root.isConnected) return;
