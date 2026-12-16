@@ -730,8 +730,15 @@ Their operand-free handlers were checked in the native US White 2 overlay.
 The **Texts** tab lists story text banks assigned by every current map header
 whose main or auxiliary script ID matches the selected file. Shared banks are
 grouped with their map names and zones. Select a bank, search its entries, and
-click an entry to edit it in the sidebar. Explicit bank references can also be
-opened through **View bank**.
+click an entry to edit it in the sidebar. Focusing a command with an explicit
+bank ID selects that bank in **Texts**, even when the command references a
+message you have yet to add. **View bank** opens the bank from the sidebar.
+
+**Add message** appends an entry to the selected bank and opens it for editing.
+Use the displayed entry ID in your script, then save the text and apply your
+script edits. **Delete last message** removes the final ID from every block and
+keeps at least one message in the bank. To empty an earlier entry while keeping
+its ID, select it and use **Clear text**, then **Save text**.
 
 Clicking `msg_actor_ex` (`0x003C`) or `msg_actor` (`0x003D`), or one of their
 arguments, opens the referenced dialogue in the sidebar. Literal IDs and

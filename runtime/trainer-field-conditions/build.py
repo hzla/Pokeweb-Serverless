@@ -8,6 +8,7 @@ REPO = HERE.parents[1]
 WS = REPO.parent
 BUILD = HERE / 'build'
 ASSETS = REPO / 'src/assets/codeinjection'
+VERSION = '0.2.0'
 TOOLS = Path(os.environ.get('ARM_TOOLCHAIN_BIN', WS / 'toolchains/arm-gnu-toolchain-14.2.rel1-darwin-arm64-arm-none-eabi/bin'))
 JAR = Path(os.environ.get('RPM_TOOL_JAR', WS / 'pw2-build-work/ctrmap/CTRMap.jar'))
 parser = argparse.ArgumentParser(description=__doc__)
@@ -40,6 +41,7 @@ for game in games:
         ('Native animation queue', '167', 0x021b1474, 0x54),
         ('Native message queue', '167', 0x021b1610, 0x60),
         ('Native active position lookup', '167', 0x021abb90, 16),
+        ('Battle event lookup for custom fields', '167', 0x021bcb7c, 52),
         ('Native slot to position mapping', '167', 0x0219c638, 0x32),
         ('Native side classification', '167', 0x0219d35c, 16),
         ('Native entry ability activation', '167', 0x021a14e8, 16),
@@ -69,7 +71,7 @@ for game in games:
     run(TOOLS / 'arm-none-eabi-g++', '-nostdlib', '-Wl,-r', obj, hook, '-o', elf)
     assert not subprocess.check_output([TOOLS / 'arm-none-eabi-nm', '-u', elf]).strip()
     meta = profile_build / 'metadata.yml'
-    meta.write_text(f'PMCGameID: {game}\nPMCModulePriority: 4\nPMCVersion: 0.1.1\n')
+    meta.write_text(f'PMCGameID: {game}\nPMCModulePriority: 4\nPMCVersion: {VERSION}\n')
     esdb = profile_build / 'symbols.yml'
     esdb.write_text('Segments:\n  - ID: 0\n    Name: ARM9\n    Type: EXECUTABLE\n  - ID: 167\n    Name: 167\n    Type: OVERLAY\nSymbols: []\n')
     filename = f'TrainerFieldConditions{game}.dll'
@@ -84,7 +86,7 @@ for game in games:
     # allowing installation to reject renamed, duplicate and conflicting modules.
     description = profile_build / 'runtime.json'
     run(REPO / 'node_modules/.bin/vite-node', HERE / 'inspect.ts', ASSETS / filename, description)
-    manifest = dict(version='0.1.1', idCode=PROFILES[game], fileName=filename, hooks=[s for s in signatures if s['patchSize']],
+    manifest = dict(version=VERSION, idCode=PROFILES[game], fileName=filename, hooks=[s for s in signatures if s['patchSize']],
                     signatures=signatures, **json.loads(description.read_text()))
     (ASSETS / ('trainerFieldConditionsManifest.json' if game == 'W2' else 'trainerFieldConditionsB2Manifest.json')).write_text(json.dumps(manifest, indent=2) + '\n')
     # Fixed-address image for CPU checks; the bundled DLL is separately validated.

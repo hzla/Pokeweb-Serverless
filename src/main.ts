@@ -90,6 +90,7 @@ import { createNarcStore, getCachedRecordCount, type ProjectState } from "./poke
 import { typeChartOverlayId } from "./pokeweb/typeChartModel";
 import { openTestBattleEmulator, openTitleScreenEmulator } from "./pokeweb/testBattleEmulatorLauncher";
 import { buildMoveTestBattleDownloads, buildQuickLaunchDownloads, buildTestBattleDownloads } from "./pokeweb/testBattle";
+import type { TestLocationOptions } from "./pokeweb/testLocation";
 import { buildOverworldTestWarpDownloads, type OverworldTestWarpSelection } from "./pokeweb/testOverworldWarp";
 import { renderDebugNarcs } from "./ui/debugNarcs";
 import { renderMusicEditor } from "./ui/musicEditor";
@@ -226,6 +227,7 @@ type AppHistoryState = {
   matrixHeaderId?: number;
   overworldId?: number;
   overworldHeaderId?: number;
+  scriptFileId?: number;
   mapZoneId?: number;
   mapId?: number;
   mapMatrixCell?: Map3dMatrixCell;
@@ -254,6 +256,8 @@ type SaveFilePickerOptionsLike = {
 };
 const ROUTE_KEY = "pokeweb-serverless-route";
 const OVERWORLD_ROUTE_KEY = "pokeweb-serverless-overworld-id";
+const OVERWORLD_HEADER_ROUTE_KEY = "pokeweb-serverless-overworld-header-id";
+const SCRIPT_FILE_ROUTE_KEY = "pokeweb-serverless-script-file-id";
 const MOVE_ANIMATION_ROUTE_KEY = "pokeweb-serverless-move-animation-id";
 const PWAN_ANIMATION_ROUTE_KEY = "pokeweb-serverless-pwan-animation-species-id";
 const TRAINER_SPRITE_ROUTE_KEY = "pokeweb-serverless-trainer-sprite-class-id";
@@ -555,11 +559,13 @@ export async function startEditor(): Promise<void> {
   if (project && hasExportBase) {
     hydrateProject(project);
   }
-  const initialState = routeStateFromUrl() ?? routeStateFromStorage();
+  const storedState = routeStateFromStorage();
+  const initialState = routeStateFromUrl() ?? storedState;
   activeHomeTab = homeTabOrDefault(initialState.homeTab);
-  activeOverworldId = initialState.overworldId;
-  activeOverworldHeaderId = initialState.overworldHeaderId;
-  if (activeOverworldId !== undefined) lastOverworld = { overworldId: activeOverworldId, overworldHeaderId: activeOverworldHeaderId };
+  selectOverworld(initialState.overworldId ?? storedState.overworldId,
+    initialState.overworldId === undefined ? storedState.overworldHeaderId : initialState.overworldHeaderId);
+  lastOverworld = activeOverworldId === undefined ? undefined : { overworldId: activeOverworldId, overworldHeaderId: activeOverworldHeaderId };
+  restoreScriptFile(initialState.scriptFileId);
   activeHeaderRowId = initialState.headerRowId;
   activePwtView = initialState.pwtView;
   activeSubwayView = initialState.subwayView;
@@ -753,10 +759,7 @@ function renderApp(): void {
         selectTextBank(headerProject, "story_texts", bankId);
         applyRouteState({ route: "storyText" });
       } : undefined,
-      onOpenScript: canVisit("bw2Scripts") ? (scriptId) => {
-        (headerProject.bw2ScriptEditor ??= { drafts: {} }).selectedFileId = scriptId;
-        applyRouteState({ route: "bw2Scripts" });
-      } : undefined,
+      onOpenScript: canVisit("bw2Scripts") ? (scriptFileId) => applyRouteState({ route: "bw2Scripts", scriptFileId }) : undefined,
       onOpenMap: canVisit("maps3d") ? (zoneId) => applyRouteState({ route: "maps3d", mapZoneId: zoneId }) : undefined,
       onOpenEncounters: canVisit("encounters") ? (encounterId) => {
         selectEncounterArea(headerProject, encounterId);
@@ -854,6 +857,11 @@ function renderApp(): void {
         autoDecompile: true,
         onApply: () => { dirty = true; scheduleSave(scriptProject); renderDirtyIndicator(); },
         onDraftChange: () => { scheduleSave(scriptProject); },
+        onFileChange: () => {
+          if (route !== "bw2Scripts" || project !== scriptProject) return;
+          syncRouteStorage();
+          syncBrowserHistory(true);
+        },
       });
     }).catch((error) => {
       if (content.isConnected && route === "bw2Scripts" && project === scriptProject) content.innerHTML = `<section class="bw2-script-empty"><h1>BW2 Scripts</h1><p>${escapeHtml(error instanceof Error ? error.message : String(error))}</p></section>`;
@@ -919,9 +927,8 @@ function renderApp(): void {
       (overworldId) => openOverworld(overworldId),
       canVisit("bw2Scripts") ? (target) => {
         const state = (project!.bw2ScriptEditor ??= { drafts: {} });
-        state.selectedFileId = target.fileId;
         state.focusEntry = target.entry;
-        applyRouteState({ route: "bw2Scripts" });
+        applyRouteState({ route: "bw2Scripts", scriptFileId: target.fileId });
       } : undefined,
     );
     if (pokemonOverworldSpritesStatus(currentProject) === "installed") {
@@ -1023,10 +1030,7 @@ function renderApp(): void {
             selectTextBank(project!, "story_texts", bankId);
             applyRouteState({ route: "storyText" });
           } : undefined,
-          openScript: canVisit("bw2Scripts") ? (scriptId) => {
-            (project!.bw2ScriptEditor ??= { drafts: {} }).selectedFileId = scriptId;
-            applyRouteState({ route: "bw2Scripts" });
-          } : undefined,
+          openScript: canVisit("bw2Scripts") ? (scriptFileId) => applyRouteState({ route: "bw2Scripts", scriptFileId }) : undefined,
           openEncounters: canVisit("encounters") ? (encounterId) => {
             selectEncounterArea(project!, encounterId);
             applyRouteState({ route: "encounters" });
@@ -2299,7 +2303,7 @@ async function launchTestBattle(trainerId: number, showdownText = "", rosterSour
   const baseName = project.session.romName || "pokeweb";
   try {
     await scheduleSave.flush(project);
-    const { romBytes, saveBytes } = await buildTestBattleDownloads(project, trainerId, { playerTeamText: showdownText, rosterSource });
+    const { romBytes, saveBytes } = await buildTestBattleDownloads(project, trainerId, { playerTeamText: showdownText, rosterSource, skipBwMenu: true });
     await emulator.launch({
       romName: `${baseName}-test-battle-trainer-${trainerId}.nds`,
       saveName: `${baseName}-test-battle-trainer-${trainerId}.sav`,
@@ -2326,7 +2330,7 @@ async function launchQuickLaunch(): Promise<void> {
   const baseName = activeProject.session.romName || "pokeweb";
   try {
     await scheduleSave.flush(activeProject);
-    const { romBytes, saveBytes } = await buildQuickLaunchDownloads(activeProject, { playerTeamText });
+    const { romBytes, saveBytes } = await buildQuickLaunchDownloads(activeProject, { playerTeamText, skipBwMenu: true });
     await emulator.launch({
       romName: `${baseName}-quick-launch.nds`,
       saveName: `${baseName}-quick-launch.dsv`,
@@ -2342,25 +2346,26 @@ async function launchQuickLaunch(): Promise<void> {
   }
 }
 
-async function launchOverworldTestWarp(selection: OverworldTestWarpSelection): Promise<void> {
-  if (!project) return;
-  if (project.session.baseRom !== "BW2") throw new Error("Test Warp to Here is only available for Black 2 and White 2 ROMs.");
+async function launchOverworldTestWarp(selection: OverworldTestWarpSelection, options: TestLocationOptions): Promise<string> {
+  if (!project) throw new Error("Load a project before testing.");
   if (!hasExportBase) throw new Error("This saved project does not include the original ROM bytes. Please load the ROM again before exporting.");
   const activeProject = project;
-  const emulator = openTestBattleEmulator();
-  const name = `${activeProject.session.romName || "pokeweb"}-test-warp-${selection.overworldId}-${selection.x}-${selection.y}`;
+  const emulator = openTestBattleEmulator({ mode: "field" });
+  const name = `${activeProject.session.romName || "pokeweb"}-test-location-${selection.overworldId}-${selection.x}-${selection.y}`;
   try {
     await scheduleSave.flush(activeProject);
-    const { romBytes, saveBytes } = await buildOverworldTestWarpDownloads(activeProject, selection);
+    const { romBytes, saveBytes, useWarp } = await buildOverworldTestWarpDownloads(activeProject, selection, options);
+    const status = `Tile ${selection.x}, ${selection.y} · ${useWarp ? "Press Down to warp" : "Direct start"}`;
     await emulator.launch({
       romName: `${name}.nds`,
       saveName: `${name}.dsv`,
       trainerId: 0,
       pokemonNames: activeProject.texts.banks.pokedex?.slice() ?? [],
-      testLabel: `overworld ${selection.overworldId}, tile ${selection.x}, ${selection.y} — press Down in Aspertia City to warp`,
+      testLabel: `Overworld ${selection.overworldId} · ${status}`,
       romBytes,
       saveBytes,
     });
+    return status;
   } catch (error) {
     emulator.close();
     throw error;
@@ -2375,7 +2380,7 @@ async function launchMoveTestBattle(moveId: number, scriptText: string): Promise
   const baseName = project.session.romName || "pokeweb";
   try {
     await scheduleSave.flush(project);
-    const { romBytes, saveBytes } = await buildMoveTestBattleDownloads(project, moveId, { moveAnimationScriptText: scriptText });
+    const { romBytes, saveBytes } = await buildMoveTestBattleDownloads(project, moveId, { moveAnimationScriptText: scriptText, skipBwMenu: true });
     await emulator.launch({
       romName: `${baseName}-test-move-${moveId}.nds`,
       saveName: `${baseName}-test-move-${moveId}.dsv`,
@@ -2878,6 +2883,28 @@ function defaultLoadedRoute(): AppRoute {
   return canVisit("headers") ? "headers" : "debugNarcs";
 }
 
+function scriptFileRouteKey(project: ProjectState): string {
+  return `${SCRIPT_FILE_ROUTE_KEY}:${project.romInfo.idCode}:${project.romInfo.fileName}`;
+}
+
+function restoreScriptFile(requested?: number): void {
+  const files = project?.narcs.scripts?.rawFiles;
+  if (!project || project.session.baseRom !== "BW2" || !files?.length) return;
+  const current = project.bw2ScriptEditor?.selectedFileId;
+  const stored = storedRouteId(scriptFileRouteKey(project));
+  const selected = [requested, current, stored].find(id => id !== undefined && Number.isSafeInteger(id) && id >= 0 && id < files.length);
+  if (selected !== undefined) (project.bw2ScriptEditor ??= { drafts: {} }).selectedFileId = selected;
+}
+
+function selectOverworld(overworldId?: number, headerId?: number): void {
+  const files = project?.narcs.overworlds?.rawFiles;
+  activeOverworldId = overworldId !== undefined && Number.isSafeInteger(overworldId) && overworldId >= 0 &&
+    (!files || overworldId < files.length) ? overworldId : undefined;
+  const headers = project?.headers?.rows;
+  const header = headerId === undefined ? undefined : headers?.[headerId + 1];
+  activeOverworldHeaderId = activeOverworldId !== undefined && (!headers || (header && Number(header.overworlds_id ?? header.map_id) === activeOverworldId)) ? headerId : undefined;
+}
+
 function applyRouteState(nextState: AppHistoryState, options: { replace?: boolean; fromHistory?: boolean } = {}): void {
   const requestedRoute = nextState.route;
   if (
@@ -2890,8 +2917,10 @@ function applyRouteState(nextState: AppHistoryState, options: { replace?: boolea
   if (requestedRoute === "grottoOdds" && !canVisit("grottos")) return;
 
   activeHomeTab = homeTabOrDefault(nextState.homeTab);
-  activeOverworldId = nextState.overworldId;
-  activeOverworldHeaderId = nextState.overworldHeaderId;
+  const returningToOverworld = requestedRoute === "overworlds" && nextState.overworldId === undefined;
+  selectOverworld(returningToOverworld ? lastOverworld?.overworldId : nextState.overworldId,
+    returningToOverworld ? lastOverworld?.overworldHeaderId : nextState.overworldHeaderId);
+  if (requestedRoute === "bw2Scripts") restoreScriptFile(nextState.scriptFileId);
   if (nextState.headerRowId !== undefined) activeHeaderRowId = nextState.headerRowId;
   if (nextState.pwtView !== undefined) activePwtView = nextState.pwtView;
   if (nextState.subwayView !== undefined) activeSubwayView = nextState.subwayView;
@@ -2907,7 +2936,6 @@ function applyRouteState(nextState: AppHistoryState, options: { replace?: boolea
   activeTrainerSpriteClassId = nextState.trainerSpriteClassId;
   activePwanAnimationSpeciesId = nextState.pwanAnimationSpeciesId;
   route = safeRoute(project ? requestedRoute : "upload");
-  if (route !== "overworlds" && nextState.route !== "overworlds") activeOverworldId = nextState.overworldId;
   if (route === "overworlds" && activeOverworldId !== undefined) lastOverworld = { overworldId: activeOverworldId, overworldHeaderId: activeOverworldHeaderId };
   syncRouteStorage();
   if (!options.fromHistory) syncBrowserHistory(options.replace ?? false);
@@ -2919,6 +2947,11 @@ function syncRouteStorage(): void {
   const overworldId = activeOverworldId ?? lastOverworld?.overworldId;
   if (overworldId !== undefined) window.localStorage.setItem(OVERWORLD_ROUTE_KEY, String(overworldId));
   else window.localStorage.removeItem(OVERWORLD_ROUTE_KEY);
+  const headerId = activeOverworldId === undefined ? lastOverworld?.overworldHeaderId : activeOverworldHeaderId;
+  if (headerId !== undefined) window.localStorage.setItem(OVERWORLD_HEADER_ROUTE_KEY, String(headerId));
+  else window.localStorage.removeItem(OVERWORLD_HEADER_ROUTE_KEY);
+  const scriptFileId = project?.bw2ScriptEditor?.selectedFileId;
+  if (project && scriptFileId !== undefined) window.localStorage.setItem(scriptFileRouteKey(project), String(scriptFileId));
   if (activeMoveAnimationMoveId !== undefined) window.localStorage.setItem(MOVE_ANIMATION_ROUTE_KEY, String(activeMoveAnimationMoveId));
   else window.localStorage.removeItem(MOVE_ANIMATION_ROUTE_KEY);
   if (activeTrainerSpriteClassId !== undefined) window.localStorage.setItem(TRAINER_SPRITE_ROUTE_KEY, String(activeTrainerSpriteClassId));
@@ -2955,6 +2988,7 @@ function currentHistoryState(): AppHistoryState {
   if (route === "pwt") return { route, pwtView: activePwtView };
   if (route === "facilities") return { route, subwayView: activeSubwayView };
   if (route === "overworlds") return { route, overworldId: activeOverworldId, overworldHeaderId: activeOverworldHeaderId };
+  if (route === "bw2Scripts") return { route, scriptFileId: project?.bw2ScriptEditor?.selectedFileId };
   if (route === "maps3d") return { route, mapZoneId: activeMapZoneId, mapId: activeMapId, mapMatrixCell: activeMapMatrixCell };
   if (route === "cutscenes") return { route, cutsceneSequenceId: activeCutsceneSequenceId, cutsceneSceneId: activeCutsceneSceneId };
   if (route === "moveAnimation") return { route, moveAnimationMoveId: activeMoveAnimationMoveId };
@@ -2988,6 +3022,7 @@ function routeUrl(
   if (nextRoute === "cutscenes" && cutsceneSceneId) return `#cutscenes/scene/${encodeURIComponent(cutsceneSceneId)}`;
   if (nextRoute === "cutscenes" && cutsceneSequenceId !== undefined) return `#cutscenes/${cutsceneSequenceId}`;
   if (nextRoute === "overworlds" && overworldId !== undefined) return `#overworlds/${overworldId}${overworldHeaderId === undefined ? "" : `/${overworldHeaderId}`}`;
+  if (nextRoute === "bw2Scripts" && project?.bw2ScriptEditor?.selectedFileId !== undefined) return `#bw2Scripts/${project.bw2ScriptEditor.selectedFileId}`;
   if (nextRoute === "maps3d" && mapMatrixCell) return `#maps3d/matrix/${mapMatrixCell.matrixId}/${mapMatrixCell.x}/${mapMatrixCell.y}`;
   if (nextRoute === "maps3d" && mapZoneId !== undefined) return `#maps3d/${mapZoneId}${mapId === undefined ? "" : `/${mapId}`}`;
   if (nextRoute === "moveAnimation" && moveAnimationMoveId !== undefined) return `#moveAnimation/${moveAnimationMoveId}`;
@@ -3019,6 +3054,7 @@ function routeStateFromUrl(): AppHistoryState | undefined {
     subwayView: routeName === "facilities" && idText && /^[a-z0-9-]{1,12}$/u.test(idText) ? idText : undefined,
     overworldId: routeName === "overworlds" && Number.isSafeInteger(id) ? id : undefined,
     overworldHeaderId: routeName === "overworlds" && Number.isSafeInteger(formIndex) && formIndex! >= 0 ? formIndex : undefined,
+    scriptFileId: routeName === "bw2Scripts" && idText && /^\d+$/u.test(idText) && Number.isSafeInteger(id) ? id : undefined,
     mapZoneId: routeName === "maps3d" && Number.isSafeInteger(id) && id! >= 0 ? id : undefined,
     mapId: routeName === "maps3d" && idText !== "matrix" && Number.isSafeInteger(formIndex) && formIndex! >= 0 ? formIndex : undefined,
     mapMatrixCell: routeName === "maps3d" && idText === "matrix" ? validMapMatrixCell({ matrixId: Number(extraText), x: Number(xText), y: Number(yText) }) : undefined,
@@ -3030,10 +3066,17 @@ function routeStateFromUrl(): AppHistoryState | undefined {
   };
 }
 
+function storedRouteId(key: string): number | undefined {
+  const value = window.localStorage.getItem(key);
+  if (value === null || !/^\d+$/u.test(value)) return undefined;
+  const id = Number(value);
+  return Number.isSafeInteger(id) ? id : undefined;
+}
+
 function routeStateFromStorage(): AppHistoryState {
   const savedRoute = window.localStorage.getItem(ROUTE_KEY);
   const routeName = isAppRoute(savedRoute) ? savedRoute : project ? "headers" : "upload";
-  const savedOverworldId = Number(window.localStorage.getItem(OVERWORLD_ROUTE_KEY));
+  const savedOverworldId = storedRouteId(OVERWORLD_ROUTE_KEY);
   const savedMoveAnimationMoveIdText = window.localStorage.getItem(MOVE_ANIMATION_ROUTE_KEY);
   const savedMoveAnimationMoveId = savedMoveAnimationMoveIdText === null ? undefined : Number(savedMoveAnimationMoveIdText);
   const savedTrainerSpriteClassIdText = window.localStorage.getItem(TRAINER_SPRITE_ROUTE_KEY);
@@ -3042,7 +3085,9 @@ function routeStateFromStorage(): AppHistoryState {
   const savedPwanAnimationSpeciesId = savedPwanAnimationSpeciesIdText === null ? undefined : Number(savedPwanAnimationSpeciesIdText);
   return {
     route: routeName,
-    overworldId: Number.isSafeInteger(savedOverworldId) ? savedOverworldId : undefined,
+    overworldId: savedOverworldId,
+    overworldHeaderId: savedOverworldId === undefined ? undefined : storedRouteId(OVERWORLD_HEADER_ROUTE_KEY),
+    scriptFileId: project ? storedRouteId(scriptFileRouteKey(project)) : undefined,
     moveAnimationMoveId: Number.isSafeInteger(savedMoveAnimationMoveId) ? savedMoveAnimationMoveId : undefined,
     trainerSpriteClassId: Number.isSafeInteger(savedTrainerSpriteClassId) ? savedTrainerSpriteClassId : undefined,
     pwanAnimationSpeciesId: Number.isSafeInteger(savedPwanAnimationSpeciesId) ? savedPwanAnimationSpeciesId : undefined,
@@ -3061,6 +3106,7 @@ function routeStateFromHistory(value: unknown): AppHistoryState | undefined {
     matrixHeaderId: Number.isSafeInteger(maybe.matrixHeaderId) && maybe.matrixHeaderId! >= 0 ? maybe.matrixHeaderId : undefined,
     overworldId: Number.isSafeInteger(maybe.overworldId) ? maybe.overworldId : undefined,
     overworldHeaderId: Number.isSafeInteger(maybe.overworldHeaderId) && maybe.overworldHeaderId! >= 0 ? maybe.overworldHeaderId : undefined,
+    scriptFileId: Number.isSafeInteger(maybe.scriptFileId) && maybe.scriptFileId! >= 0 ? maybe.scriptFileId : undefined,
     mapZoneId: Number.isSafeInteger(maybe.mapZoneId) && maybe.mapZoneId! >= 0 ? maybe.mapZoneId : undefined,
     mapId: Number.isSafeInteger(maybe.mapId) && maybe.mapId! >= 0 ? maybe.mapId : undefined,
     mapMatrixCell: validMapMatrixCell(maybe.mapMatrixCell),

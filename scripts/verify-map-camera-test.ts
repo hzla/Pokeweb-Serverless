@@ -18,7 +18,8 @@ for(const [name,position] of [
   ['lookout',{zoneId:427,tileX:35,tileZ:709,height:144,facing:'up'}],
   ['route13',{zoneId:370,tileX:697,tileZ:239,height:0,facing:'right'}],
 ] as const){
-  const dirty=JSON.stringify([Object.keys(project.fileSystem?.replacements??{}),Object.values(project.narcs).map(n=>n&&[...n.dirty])]),result=await buildMapCameraTestDownloads(project,position);
+  const dirty=JSON.stringify([Object.keys(project.fileSystem?.replacements??{}),Object.values(project.narcs).map(n=>n&&[...n.dirty])]),result=await buildMapCameraTestDownloads(project,position,{useWarp:true});
+  if(!result.trigger)throw new Error('The fallback must create a step warp.');
   if(hash(result.saveBytes)!==hash(save.rawSaveBytes))throw new Error('The bundled save changed.');
   if(dirty!==JSON.stringify([Object.keys(project.fileSystem?.replacements??{}),Object.values(project.narcs).map(n=>n&&[...n.dirty])]))throw new Error('The fixture modified the project.');
   const rom=new NintendoDSRom(result.romBytes,{fileData:'view'}),headers=new NARC(rom.getFileByName('a/0/1/2')).files[0],scriptId=readU16(headers,427*48+6),eventId=readU16(headers,427*48+22),scripts=new NARC(rom.getFileByName('a/0/5/6')),events=new NARC(rom.getFileByName('a/1/2/6'));

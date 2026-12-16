@@ -10,6 +10,7 @@ import { canUseAiFeatures } from "../pokeweb/aiFeatureAccess";
 import { resolveBw2ScriptOverlay, type Bw2ScriptOverlayContext } from "../pokeweb/bw2ScriptOverlayContext";
 import { bw2ScriptPartPosition, bw2ScriptFullPosition, joinBw2ScriptSource, splitBw2ScriptSource, type Bw2ScriptSourcePart, type Bw2ScriptSourceParts } from "../pokeweb/bw2ScriptSourceParts";
 import { escapeHtml, formatBytes } from "./dom";
+import { readEditorView, writeEditorView } from "./editorViewStorage";
 import { installBw2ScriptCodeEditor, type Bw2ScriptCodeEditor, type Bw2ScriptCursor } from "./bw2ScriptCodeEditor";
 import { installBw2ScriptMapPreview, type Bw2ScriptMapPreview } from "./bw2ScriptMapPreview";
 import { bw2ScriptMessageReference, bw2ScriptWordLimits } from "../pokeweb/bw2ScriptTextModel";
@@ -22,6 +23,7 @@ import { prepareBw2ScriptEntryResources } from "../pokeweb/bw2ScriptEntryReferen
 type Options = {
   onApply: () => void;
   onDraftChange: () => void;
+  onFileChange?: () => void;
   /** Decompile a file when it opens without a draft of its own, so it is ready to read and edit. */
   autoDecompile?: boolean;
 };
@@ -50,6 +52,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   let partEditors: Partial<Record<Bw2ScriptSourcePart, Bw2ScriptCodeEditor>> = {};
   let activePart: Bw2ScriptSourcePart | "texts" = "script";
   let settingSource = false;
+  let restoringCursor = false;
   let mapPreview: Bw2ScriptMapPreview | undefined;
   let texts: Bw2ScriptTexts | undefined;
   let portraits: ReturnType<typeof installBw2ScriptPortraits> | undefined;
@@ -211,6 +214,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   }
   function updateCursor(cursor: Bw2ScriptCursor): void {
     if (stopped) return;
+    if (!restoringCursor) rememberCursorLine(cursor.line);
     const overlayId = state.drafts[fileId]?.imported?.overlayId ?? (overlaySelector?.value === "auto" ? overlayContext?.overlayId : overlaySelector?.value ? Number(overlaySelector.value) : undefined);
     const focus = sourceContext.focusAt(cursor.line);
     if (entrySlot && focus?.kind === "script" && focus.entries.length) entrySlot.value = String(focus.entries[0]);
@@ -295,6 +299,11 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     if (auto) auto.textContent = autoId !== undefined ? `Auto — Overlay ${autoId}` : shared || overlayContext.kind === "base" ? "Auto — Base commands" : overlayContext.kind === "ambiguous" ? "Auto — Conflicting maps" : "Auto — Context unavailable";
   }
   function openFile(): void {
+    const saved = readEditorView(project, "script", fileId);
+    const line = cursorMemory.get(project)?.get(fileId) ?? (typeof saved === "number" && Number.isSafeInteger(saved) && saved > 0 ? saved : undefined);
+    restoringCursor = true;
+    state.selectedFileId = fileId;
+    options.onFileChange?.();
     previewEntryMapping = undefined;
     clearTimer();
     editor?.destroy();
@@ -364,15 +373,20 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     else if (options.autoDecompile && count > 0) decompileFromRom();
     const focus = state.focusEntry;
     delete state.focusEntry;
-    const line = cursorMemory.get(project)?.get(fileId);
+    restoringCursor = false;
     if (focus !== undefined) showEntry(focus);
-    else if (line !== undefined && line > 1) editor.focusError({ line, column: 1 });
+    else if (line !== undefined && line > 1 && line <= editor.getValue().split("\n").length) editor.focusError({ line, column: 1 });
+  }
+  function rememberCursorLine(line: number): void {
+    const lines = cursorMemory.get(project) ?? new Map<number, number>();
+    if (lines.get(fileId) === line) return;
+    lines.set(fileId, line);
+    cursorMemory.set(project, lines);
+    writeEditorView(project, "script", fileId, line);
   }
   function rememberCursor(): void {
     if (!editor) return;
-    const lines = cursorMemory.get(project) ?? new Map<number, number>();
-    cursorMemory.set(project, lines);
-    try { lines.set(fileId, editor.getCursor().line); } catch { /* A closed editor has no cursor to keep. */ }
+    try { rememberCursorLine(editor.getCursor().line); } catch { /* A closed editor has no cursor to keep. */ }
   }
   /** Puts the cursor on the script that runs as this entry. */
   function showEntry(entry: number): void {
@@ -402,9 +416,8 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     if (!Number.isInteger(next) || !files.some((file) => file.id === next)) return;
     rememberCursor();
     fileId = next;
-    state.selectedFileId = fileId;
-    options.onDraftChange();
     openFile();
+    options.onDraftChange();
   });
   compileButton.addEventListener("click", validate);
   root.querySelector<HTMLButtonElement>("#bw2-decompile")?.addEventListener("click", decompileFromRom);

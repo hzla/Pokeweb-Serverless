@@ -973,7 +973,7 @@ function applyEntityDefaults(raw: RawRecord, kind: OverworldEntityKind, index: n
   }
 }
 
-function getSemanticEntityField(raw: RawRecord, kind: OverworldEntityKind, index: number, field: string, translation: SceneTranslation): number {
+export function getSemanticEntityField(raw: RawRecord, kind: OverworldEntityKind, index: number, field: string, translation: SceneTranslation): number {
   if (kind === "npc") {
     if (field === "x_cord") return Number(raw[`npc_${index}_${field}`] ?? 0) - translation.translateX;
     if (field === "y_cord") return Number(raw[`npc_${index}_${field}`] ?? 0) - translation.translateY;

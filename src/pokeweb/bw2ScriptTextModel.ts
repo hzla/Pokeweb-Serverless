@@ -1,14 +1,16 @@
+import { readU16 } from "../nds/binary";
 import { bw2CommandByName } from "./bw2ScriptCompiler/commands";
 import { bw2ScriptMacroByName } from "./bw2ScriptCompiler/macros";
 import type { Statement } from "./bw2ScriptCompiler/types";
 import { parseHeaders } from "./headerModel";
 import type { ProjectState } from "./projectStore";
 import { decodeGen5TextBank, encodeGen5TextBank, type Gen5TextEntry } from "./text";
-import { applyTextReplacement, getTextBank, parseTextEntryId } from "./textModel";
+import { addTextEntries, applyTextReplacement, deleteLastTextEntries, getTextBank, parseTextEntryId } from "./textModel";
 
 export type Bw2ScriptTextBank = { bankId: number; maps: { zoneId: number; name: string }[] };
 export type Bw2ScriptMessageReference = { entryId?: number; bankId?: number; defaultBank: boolean; reason?: string; variables?: Record<number, { length: number; label: string }> };
 export type Bw2ScriptCall = Extract<Statement, { kind: "call" }>;
+export const BW2_SCRIPT_MESSAGE_LIMIT = 0x4000;
 
 /** Headers are the current project headers, including edits made in the map editor. */
 export function bw2ScriptTextBanks(project: ProjectState, fileId: number): Bw2ScriptTextBank[] {
@@ -44,7 +46,7 @@ export function bw2ScriptMessageReference(call: Bw2ScriptCall | undefined, const
   const value = (index: number): number | undefined => {
     const arg = args[index];
     const number = arg?.kind === "number" ? arg.value : arg?.kind === "name" ? constants.get(arg.name) : undefined;
-    return number !== undefined && Number.isInteger(number) && number >= 0 && number < 0x4000 ? number : undefined;
+    return number !== undefined && Number.isInteger(number) && number >= 0 && number < BW2_SCRIPT_MESSAGE_LIMIT ? number : undefined;
   };
   if (args.length !== (opcode === 0x3c ? 5 : opcode === 0x43 ? 2 : 4)) return { defaultBank: false, reason: "Complete the message command's arguments to resolve its text." };
   const bankId = opcode === 0x43 ? 0x400 : value(0), entryId = value(opcode === 0x43 ? 0 : 1);
@@ -53,8 +55,25 @@ export function bw2ScriptMessageReference(call: Bw2ScriptCall | undefined, const
 }
 
 export function bw2ScriptTextEntries(project: ProjectState, bankId: number): { flatIndex: number; block: number; entry: number; value: Gen5TextEntry }[] {
-  if (!project.narcs.story_texts?.rawFiles[bankId]) throw new Error(`Story text bank ${bankId} is not loaded.`);
-  return getTextBank(project, "story_texts", bankId).map((value, flatIndex) => ({ flatIndex, ...parseTextEntryId(value[0]), value }));
+  const bytes = project.narcs.story_texts?.rawFiles[bankId];
+  if (!bytes) throw new Error(`Story text bank ${bankId} is not loaded.`);
+  const entries = getTextBank(project, "story_texts", bankId);
+  if (bytes.length < 4 || (!entries.length && (readU16(bytes, 2) !== 0 || bytes.length < 12 + 8 * readU16(bytes, 0)))) {
+    throw new Error(`Story text bank ${bankId} could not be decoded.`);
+  }
+  return entries.map((value, flatIndex) => ({ flatIndex, ...parseTextEntryId(value[0]), value }));
+}
+
+export function appendBw2ScriptText(project: ProjectState, bankId: number): number {
+  const last = bw2ScriptTextEntries(project, bankId).at(-1)?.entry ?? -1;
+  if (last >= BW2_SCRIPT_MESSAGE_LIMIT - 1) throw new Error("This bank has reached the limit for script message IDs.");
+  return addTextEntries(project, "story_texts", bankId, 1);
+}
+
+export function deleteLastBw2ScriptText(project: ProjectState, bankId: number, entryId: number): void {
+  const last = bw2ScriptTextEntries(project, bankId).at(-1)?.entry;
+  if (last !== entryId || entryId <= 0) throw new Error("Only the last message can be deleted, and the bank must keep at least one message.");
+  deleteLastTextEntries(project, "story_texts", bankId, 1);
 }
 
 /** Encode and verify the staged bank before the shared text model commits it.

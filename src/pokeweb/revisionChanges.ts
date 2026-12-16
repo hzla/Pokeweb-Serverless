@@ -63,7 +63,17 @@ export async function unpackChanges(report: RevisionReport): Promise<RevisionCha
   });
 }
 
-export async function compareRevisionImages(before: Uint8Array, after: Uint8Array): Promise<RevisionChange[]> {
+export async function compareRevisionImages(before: Uint8Array, after: Uint8Array, origin: "editor" | "external" = "editor"): Promise<RevisionChange[]> {
+  if (origin === "external") {
+    const binary = { domain: "file_system", subject: "External edits", text: "Imported changes to the ROM binary from outside Pokeweb." };
+    try {
+      const { compareExternalResources } = await import("./romChanges");
+      return [...compareExternalResources(before, after), binary];
+    } catch {
+      // The binary rollback must still work if ROM resources are unreadable.
+      return [binary];
+    }
+  }
   try {
     const { compareRomChanges } = await import("./romChanges");
     return compareRomChanges(before, after);

@@ -13,7 +13,7 @@ const native = vi.hoisted(() => ({
   save: vi.fn((save: Uint8Array) => save.slice()),
   party: vi.fn((save: Uint8Array) => save.slice()),
   move: vi.fn((save: Uint8Array) => save.slice()),
-  prepare: vi.fn(), stage: vi.fn(), export: vi.fn(), romSave: vi.fn(),
+  prepareBw: vi.fn(), prepare: vi.fn(), stage: vi.fn(), export: vi.fn(), romSave: vi.fn(),
 }));
 vi.mock("../pokeweb/battleHarness", async original => ({
   ...await original<typeof import("../pokeweb/battleHarness")>(),
@@ -28,6 +28,7 @@ vi.mock("../pokeweb/exportRom", () => ({ exportModifiedRom: native.export }));
 vi.mock("../pokeweb/black2UpgradeModel", () => ({ detectBw2Upgrade: (project: ProjectState) =>
   project.codeInjection?.modules?.some(module => module.fileName === "White2Upgrade.dll") ? "white2-upgrade" : undefined,
   usesExpandedBw2Data: (project: ProjectState) => project.codeInjection?.modules?.some(module => module.fileName === "White2Upgrade.dll") ?? false }));
+vi.mock("../pokeweb/bwTestMenuSkip", () => ({ prepareBwTestMenuSkip: native.prepareBw }));
 vi.mock("../pokeweb/pmcModel", () => ({
   prepareBw2TestBattleCodeInjection: native.prepare, stageCodeInjectionDll: native.stage,
   listCodeInjectionDlls: (project: ProjectState) => project.codeInjection?.modules ?? [],
@@ -98,6 +99,22 @@ describe("Pokeweb automatic battle boot", () => {
     expect(native.party).not.toHaveBeenCalled();
     expect(native.guard).toHaveBeenCalledTimes(upgrade ? 1 : 0);
     expect(rawSaveBytesFromDesmumeDsv(result.saveBytes)).toEqual(saved);
+    expect(source).toEqual(before);
+  });
+  it.each(["B", "W"] as const)("isolates %s menu skipping and preserves timed native playback", async version => {
+    const source = project();
+    Object.assign(source.session, { baseRom: "BW", baseVersion: version });
+    source.romInfo.idCode = version === "B" ? "IRBO" : "IRAO";
+    const before = structuredClone(source);
+    native.prepareBw.mockImplementation((temporary: ProjectState) => { temporary.arm9Dirty = true; return true; });
+    await buildQuickLaunchDownloads(source, { skipBwMenu: true });
+    expect(native.prepareBw).toHaveBeenCalledTimes(1);
+    expect(native.prepare).not.toHaveBeenCalled();
+    expect(native.export.mock.calls[0][0].arm9Dirty).toBe(true);
+    expect(source).toEqual(before);
+    await buildQuickLaunchDownloads(source);
+    expect(native.prepareBw).toHaveBeenCalledTimes(1);
+    expect(native.export.mock.calls[1][0]).toBe(source);
     expect(source).toEqual(before);
   });
   it("disables an imported test trigger during overworld quick launch", async () => {

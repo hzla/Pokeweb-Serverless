@@ -16,8 +16,11 @@ core._main(0,0);const size=Math.max(romBytes.length,128*1024*2**romBytes[0x14]),
 core.HEAPU8.set(romBytes,pointer);core.HEAPU8.fill(255,pointer+romBytes.length,pointer+size);core.HEAPU8.set(save,core._savGetPointer(save.length));core._savUpdateChangeFlag();if(core._loadROM(size)!==1)throw new Error("Emulator rejected ROM.");
 const trace:object[]=[];let arrived=false;
 for(let frame=0;frame<3200;frame++){
-  // Continue through title/menu, then walk onto the test trigger.
-  const keys=frame>=500&&frame<1700?(frame%120<3?32:frame%60<3?128:0):frame>=2000&&frame<2030||frame>=2500&&frame<2530?4:0;
+  // A direct start with menu skipping must arrive without any input.
+  const menu = !expected.menuSkip && frame >= 500 && frame < 1700;
+  const step = expected.menuSkip ? 900 : 2000;
+  const keys = menu ? (frame % 120 < 3 ? 32 : frame % 60 < 3 ? 128 : 0)
+    : expected.trigger && frame >= step && frame < step + 26 ? 4 : 0;
   core._runFrame(1,keys,0,0,0);if(fatal.length)throw new Error(fatal.join("\n"));
   if(frame%300===0||frame===3199){
     const ram=Buffer.from(core.HEAPU8.buffer,core._getSymbol(7)>>>0,0x400000),d=expected.destination,pattern=Buffer.alloc(4);pattern.writeUInt32LE(d.zoneId);

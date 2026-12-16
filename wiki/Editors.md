@@ -50,7 +50,11 @@ Each commit or development export offers an optional name, description, change p
 
 **Restore** replaces the current project and adds a new version. Commit first to keep current ROM changes. Only data written to the ROM is recoverable. Browser-only drafts are excluded.
 
-When editing in another tool such as CTRMap, keep an untouched development export and edit a copy. Use **Import external edits** in the original project's history to bring the copy back, even if the tool removed its history. Choose only a copy of the same project. Pokeweb records one binary change named **External edits**. Later exports compare against that imported version. Export with history again before moving to another browser.
+When editing in another tool such as CTRMap, keep an untouched development export and edit a copy. Use **Import external edits** in the original project's history to bring the copy back, even if the tool removed its history. Choose only a copy of the same project. Pokeweb records one version named **External edits**. Later exports compare against that imported version. Export with history again before moving to another browser.
+
+**View changes → Scripts** and **Download TXT** list added, removed and changed script files. For Black 2 and White 2, Pokeweb can also show entry numbers, command names and argument changes when both versions decode reliably. File IDs start at 0. Entry and command numbers start at 1. Private helpers are identified by byte offset. Large or ambiguous edits may show only a file or entry. The binary rollback covers all ROM changes, including edits made outside the script archive.
+
+For Black, White, Black 2 and White 2, **Headers** shows zone IDs and changed fields such as weather, camera, script assignments and movement flags. **Maps** covers terrain tiles, buildings, models, area settings, texture files and matrix cells. **Overworld Files** shows changes to NPCs, warps, furniture and triggers. NPCs are matched by unique object ID when available. Coordinates refer to the ROM data. Large edits and unsupported layouts may show a count or file-level summary.
 
 Opening an externally edited development ROM can recover the preceding version from embedded recovery data or a matching browser copy. If recovery fails, supply the untouched export to keep history, or start a new history. A ROM with no history opens as a new project when loaded through the ordinary upload screen.
 

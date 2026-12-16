@@ -3,6 +3,8 @@ import { loadOverlayTable } from "../nds/code";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
 import { installCodeInjectionPatch } from "./codeInjectionInstall";
+import { isCustomField } from "./customFieldReader";
+import { prepareTrainerCustomField } from "./fieldRecipeModel";
 import { addRomFile, getRomFileBytes, setRomFileReplacement } from "./fileSystemModel";
 import { listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
 import type { ProjectState } from "./projectStore";
@@ -39,6 +41,7 @@ export const TRAINER_SIDE_CONDITIONS = [
 ] as const;
 export type TrainerFieldConditions = {
   weather: number;
+  customField: number;
   fields: number;
   player: number;
   opponent: number;
@@ -48,7 +51,7 @@ export type TrainerFieldConditions = {
   opponentToxicSpikes: number;
 };
 export function emptyTrainerFieldConditions(): TrainerFieldConditions {
-  return { weather: 0, fields: 0, player: 0, opponent: 0, playerSpikes: 0, playerToxicSpikes: 0, opponentSpikes: 0, opponentToxicSpikes: 0 };
+  return { weather: 0, customField: 0, fields: 0, player: 0, opponent: 0, playerSpikes: 0, playerToxicSpikes: 0, opponentSpikes: 0, opponentToxicSpikes: 0 };
 }
 type RetainedSources = {
   idCode: string; revision: number; arm9RamAddress: number; overlayTable: Uint8Array;
@@ -97,6 +100,7 @@ function stageFile(project: ProjectState, bytes: Uint8Array): void {
 function checkedInteger(value: number, max: number): boolean { return Number.isInteger(value) && value >= 0 && value <= max; }
 function validateConditions(c: TrainerFieldConditions): void {
   if (!checkedInteger(c.weather, 5) || !checkedInteger(c.fields, FIELD_MASK) || (c.fields & ~FIELD_MASK)
+    || (c.customField !== 0 && !isCustomField(c.customField))
     || !checkedInteger(c.player, SIDE_MASK) || (c.player & ~SIDE_MASK)
     || !checkedInteger(c.opponent, SIDE_MASK) || (c.opponent & ~SIDE_MASK)
     || !checkedInteger(c.playerSpikes, 3) || !checkedInteger(c.opponentSpikes, 3)
@@ -104,7 +108,8 @@ function validateConditions(c: TrainerFieldConditions): void {
     throw new Error("Invalid trainer field conditions.");
 }
 function tableCount(bytes: Uint8Array): number {
-  if (bytes.length < HEADER_SIZE || readU32(bytes, 0) !== 0x43465750 || readU16(bytes, 4) !== 1
+  const version = readU16(bytes, 4);
+  if (bytes.length < HEADER_SIZE || readU32(bytes, 0) !== 0x43465750 || (version !== 1 && version !== 2)
     || readU16(bytes, 6) !== RECORD_SIZE || readU32(bytes, 12) !== 0) throw new Error("Unrecognized trainer field conditions table.");
   const count = readU32(bytes, 8);
   if (count < 1 || count > 65536 || bytes.length !== HEADER_SIZE + count * RECORD_SIZE)
@@ -123,10 +128,10 @@ export function readTrainerFieldTable(bytes: Uint8Array, trainerId: number): Tra
   if (trainerId >= count) return emptyTrainerFieldConditions();
   const at = HEADER_SIZE + trainerId * RECORD_SIZE;
   const conditions = {
-    weather: bytes[at], fields: readU16(bytes, at + 2), player: readU16(bytes, at + 4), opponent: readU16(bytes, at + 6),
+    weather: bytes[at], customField: bytes[at + 1], fields: readU16(bytes, at + 2), player: readU16(bytes, at + 4), opponent: readU16(bytes, at + 6),
     playerSpikes: bytes[at + 8], playerToxicSpikes: bytes[at + 9], opponentSpikes: bytes[at + 10], opponentToxicSpikes: bytes[at + 11],
   };
-  if (bytes[at + 1] !== 0) throw new Error("Unrecognized trainer field conditions record.");
+  if (readU16(bytes, 4) === 1 && conditions.customField !== 0) throw new Error("Unrecognized trainer field conditions record.");
   validateConditions(conditions);
   return conditions;
 }
@@ -137,7 +142,12 @@ export function writeTrainerFieldTable(bytes: Uint8Array, trainerId: number, con
   const result = createTrainerFieldTable(Math.max(count, trainerId + 1));
   result.set(bytes.subarray(HEADER_SIZE), HEADER_SIZE);
   const at = HEADER_SIZE + trainerId * RECORD_SIZE;
-  result[at] = conditions.weather; writeU16(result, at + 2, conditions.fields);
+  // Version 2 assigns the second byte to a custom field ID. Keep old tables
+  // byte-compatible until a trainer is assigned a custom field.
+  if (conditions.customField || readU16(bytes, 4) === 2) writeU16(result, 4, 2);
+  result[at] = conditions.weather;
+  result[at + 1] = conditions.customField;
+  writeU16(result, at + 2, conditions.fields);
   writeU16(result, at + 4, conditions.player); writeU16(result, at + 6, conditions.opponent);
   result.set([conditions.playerSpikes, conditions.playerToxicSpikes, conditions.opponentSpikes, conditions.opponentToxicSpikes], at + 8);
   return result;
@@ -146,10 +156,14 @@ export function getTrainerFieldConditions(project: ProjectState, trainerId: numb
   const bytes = fileBytes(project, TRAINER_FIELD_CONDITIONS_PATH);
   return bytes ? readTrainerFieldTable(bytes, trainerId) : emptyTrainerFieldConditions();
 }
-export function updateTrainerFieldCondition(project: ProjectState, trainerId: number, field: string, value: number): void {
+function assertTrainerConditionsEditable(project: ProjectState, trainerId: number) {
   const status = getTrainerFieldConditionsStatus(project);
   if (!status.installed || !status.compatible) throw new Error(status.message);
   if (!checkedInteger(trainerId, (project.narcs.trdata?.fileCount ?? 0) - 1)) throw new Error("Trainer does not exist.");
+  return status;
+}
+export function updateTrainerFieldCondition(project: ProjectState, trainerId: number, field: string, value: number): void {
+  assertTrainerConditionsEditable(project, trainerId);
   const before = getTrainerFieldConditions(project, trainerId), next = { ...before };
   const match = /^(fields|player|opponent)_(\d+)$/u.exec(field);
   if (match) {
@@ -162,9 +176,34 @@ export function updateTrainerFieldCondition(project: ProjectState, trainerId: nu
   } else throw new Error("Unknown field condition.");
   validateConditions(next);
   if (JSON.stringify(before) === JSON.stringify(next)) return;
+  saveTrainerFieldConditions(project, trainerId, next);
+}
+export async function updateTrainerCustomFieldCondition(project: ProjectState, trainerId: number, field: number): Promise<void> {
+  await installCodeInjectionPatch(project, staged => {
+    const status = assertTrainerConditionsEditable(staged, trainerId);
+    if (status.updateAvailable) throw new Error("Update Trainer Field Conditions before assigning a custom field.");
+    const before = getTrainerFieldConditions(staged, trainerId);
+    if (before.customField === field) return;
+    if (field !== 0) prepareTrainerCustomField(staged, field);
+    saveTrainerFieldConditions(staged, trainerId, { ...before, customField: field });
+  });
+}
+function saveTrainerFieldConditions(project: ProjectState, trainerId: number, conditions: TrainerFieldConditions): void {
   const bytes = fileBytes(project, TRAINER_FIELD_CONDITIONS_PATH) ?? createTrainerFieldTable(project.narcs.trdata!.fileCount);
-  stageFile(project, writeTrainerFieldTable(bytes, trainerId, next));
+  stageFile(project, writeTrainerFieldTable(bytes, trainerId, conditions));
   recordGenericChange(project, "trdata", `Updated battle field conditions for trainer ${trainerId}.`, "Trainer Field Conditions", { key: `trainer-field:${trainerId}` });
+}
+/** Map referenced field IDs to the first trainer that starts each field. */
+export function trainerCustomFieldReferences(project: ProjectState): Map<number, number> {
+  const references = new Map<number, number>();
+  const bytes = fileBytes(project, TRAINER_FIELD_CONDITIONS_PATH);
+  if (!bytes || readU16(bytes, 4) !== 2) return references;
+  const count = tableCount(bytes);
+  for (let trainer = 0; trainer < count; trainer++) {
+    const field = bytes[HEADER_SIZE + trainer * RECORD_SIZE + 1];
+    if (field && !references.has(field)) references.set(field, trainer);
+  }
+  return references;
 }
 /** Preserve battle configuration when Add Trainer clones an existing trainer. */
 export function cloneTrainerFieldConditions(project: ProjectState, source: number, target: number): void {
@@ -195,7 +234,7 @@ function matchesModule(rpm: RpmModule, manifest: Pick<typeof white2, "version" |
 function isKnownModule(rpm: RpmModule, game?: Game): boolean {
   const target = rpm.metadata.PMCGameID;
   return isGame(target) && (game === undefined || game === target)
-    && (matchesModule(rpm, profiles[target]) || matchesModule(rpm, previous[target]));
+    && (matchesModule(rpm, profiles[target]) || previous[target].some(manifest => matchesModule(rpm, manifest)));
 }
 export function getTrainerFieldConditionsStatus(project: ProjectState) {
   const state = { supported: false, compatible: false, installed: false, updateAvailable: false,
@@ -240,7 +279,7 @@ export function getTrainerFieldConditionsStatus(project: ProjectState) {
     state.compatible = true;
     state.message = state.updateAvailable ? "Update available."
       : state.installed ? "Installed. Configure battle conditions in each trainer's settings. Export the ROM to keep changes."
-      : "Ready. Conditions are applied once before entry abilities and persist until removed or replaced.";
+      : "Ready. Opening conditions are applied before entry abilities.";
   } catch (error) { state.message = error instanceof Error ? error.message : String(error); }
   return state;
 }
@@ -260,6 +299,6 @@ export async function installTrainerFieldConditions(project: ProjectState): Prom
     }
     // Existing authored records are retained on every installation.
     if (!fileBytes(staged, TRAINER_FIELD_CONDITIONS_PATH)) stageFile(staged, createTrainerFieldTable(Math.max(1, staged.narcs.trdata?.fileCount ?? 1)));
-    recordGenericChange(staged, "code_injection", "Installed permanent, removable trainer battle field conditions.", "Trainer Field Conditions", { key: "code-injection:trainer-field-conditions" });
+    recordGenericChange(staged, "code_injection", "Installed trainer battle field conditions.", "Trainer Field Conditions", { key: "code-injection:trainer-field-conditions" });
   });
 }

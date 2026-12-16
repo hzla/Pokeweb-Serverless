@@ -160,9 +160,7 @@ export async function prepareRevision(source: Uint8Array, current: RomHistory, b
   const previous = prior ? await readRevision(source, current, prior.id) : source;
   const base = prior ?? await record(source, 1, "Original ROM");
   const next = await record(bytes, base.id + 1, "");
-  const entries = base.hash === next.hash ? [] : origin === "external"
-    ? [{ domain: "file_system", subject: "External edits", text: "Imported changes to the ROM binary from outside Pokeweb." }]
-    : await compareRevisionImages(previous, bytes);
+  const entries = base.hash === next.hash ? [] : await compareRevisionImages(previous, bytes, origin);
   return { base, previous, next, entries, warning: origin === "external" ? undefined : animationLoss(previous, bytes) };
 }
 

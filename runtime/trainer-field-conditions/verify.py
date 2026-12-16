@@ -12,7 +12,7 @@ from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_HOOK_CODE
 from unicorn.arm_const import *
 HERE = Path(__file__).resolve().parent
-WS = HERE.parents[2]
+REPO = HERE.parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--game', choices=PROFILES, default='W2')
 game = parser.parse_args().game
@@ -31,10 +31,14 @@ FIELD = A(0x021dd928)
 SIDE = 0x0689e960
 MAIN, SETUP, ENEMY, FLOW, QUEUE = 0x02200000,0x02200100,0x02200300,0x02200400,0x02201000
 STOP, STACK = 0x023f0000,0x023e0000
+OBSERVER, WORK, RECIPE_BASE = 0x02212000, 0x02212100, 0x02310000
+RECIPE_REGISTER, RECIPE_GET, RECIPE_PUSH, RECIPE_MESSAGE, RECIPE_POP = [STOP+i*4 for i in range(32,37)]
+recipe = json.loads((REPO/'src/assets/data/fieldRecipeRuntime.json').read_text())
+recipe_symbols = {s['name']: s['address'] for s in recipe['symbols'] if s['name']}
 regs = [UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3]
 checks = []
 class Machine:
-    def __init__(self, record=bytes(12), trainer=2, count=4, battle=1, comm=0):
+    def __init__(self, record=bytes(12), trainer=2, count=4, battle=1, comm=0, version=1):
         self.uc = Uc(UC_ARCH_ARM,UC_MODE_THUMB)
         self.uc.mem_map(0x02000000,0x400000)
         self.uc.mem_map(0x06800000,0x100000)
@@ -44,7 +48,7 @@ class Machine:
             if s['p_type']=='PT_LOAD': self.uc.mem_write(s['p_vaddr'],s.data())
         self.write(MAIN,SETUP); self.write(SETUP,battle); self.uc.mem_write(SETUP+0x20,bytes([comm]));self.write(SETUP+0x4c,ENEMY);self.write(ENEMY,trainer)
         self.write(FLOW+4,MAIN);self.write(FLOW+12,QUEUE)
-        self.table = struct.pack('<IHHII',0x43465750,1,12,count,0)+bytes(count*12)
+        self.table = struct.pack('<IHHII',0x43465750,version,12,count,0)+bytes(count*12)
         if trainer < count:
             at=16+trainer*12;self.table=self.table[:at]+record+self.table[at+12:]
         self.cursor=0;self.reads=0;self.events=0;self.removed=[];self.order=[];self.style=0;self.positions={0:0,12:1};self.activationResult=0
@@ -55,6 +59,25 @@ class Machine:
             self.uc.mem_write(address,struct.pack('<HH',0xf000|((delta>>12)&2047),0xf800|((delta>>1)&2047)))
         self.call(A(0x021d5af4),FIELD,0)
         self.uc.mem_write(SIDE,bytes(448))
+    def add_custom_observer(self, field=16, duration=3):
+        code = bytearray(recipe['code'])
+        for rel in recipe['relocations']:
+            target = rel['target']
+            assert target['module'] == 'base'
+            if target['type'] == 'THUMB_BRANCH_LINK':
+                assert target['address'] == recipe_symbols['FieldInit']+2
+                continue  # The fixture calls FieldSetup directly.
+            assert target['type'] == 'OFFSET'
+            source = recipe['symbols'][rel['sourceSymbolIndex']]
+            pointer = RECIPE_BASE + source['address'] + (source['type'] == 'FUNCTION_THM')
+            struct.pack_into('<I',code,target['address'],pointer)
+        api = {1:RECIPE_REGISTER,2:RECIPE_GET,9:STOP+0x100,10:STOP+0x100,11:RECIPE_PUSH,12:RECIPE_POP,
+               13:RECIPE_MESSAGE,14:A(0x021abb90),15:A(0x021b1474)}
+        for index,pointer in api.items():
+            struct.pack_into('<I',code,recipe_symbols['FieldApi']+4*index,pointer|1)
+        struct.pack_into('<6H',code,recipe_symbols['FieldBook']+8+12*field,0,0,duration,240,512,513)
+        self.uc.mem_write(RECIPE_BASE,bytes(code))
+        self.call(RECIPE_BASE+recipe_symbols['FieldSetup'])
     def write(self,at,value): self.uc.mem_write(at,struct.pack('<I',value))
     def read(self,at): return struct.unpack('<I',self.uc.mem_read(at,4))[0]
     def ret(self,value=0):
@@ -63,6 +86,23 @@ class Machine:
         a=[uc.reg_read(r) for r in regs]
         if at==STOP: uc.emu_stop();return
         if at==STOP+0x100: self.ret()
+        elif at==RECIPE_BASE+recipe_symbols['startField']:
+            assert a[0]==FLOW and a[3]==0
+            self.order.append(('custom',a[1],a[2])) # Run the actual callback.
+        elif at==RECIPE_REGISTER:
+            assert a==[3,65532,7,0]
+            self.write(A(0x021db1d4)+4,OBSERVER)
+            self.write(OBSERVER+16,3)
+            self.uc.mem_write(OBSERVER+56,struct.pack('<HB',65532,31))
+            self.ret(OBSERVER)
+        elif at==RECIPE_GET:
+            assert a[0]==2;self.ret(31)
+        elif at==RECIPE_PUSH:
+            assert a[:2]==[FLOW,4];self.ret(WORK)
+        elif at==RECIPE_MESSAGE:
+            assert a[:2]==[WORK+4,2];self.order.append(('custom-message',a[2]));self.ret()
+        elif at==RECIPE_POP:
+            assert a[:2]==[FLOW,WORK];self.ret()
         elif at==A(0x02070ca8): self.ret()
         elif at==A(0x02070ecc):
             path=bytes(uc.mem_read(a[1],80)).split(b'\0')[0]
@@ -117,8 +157,8 @@ class Machine:
         return self.uc.reg_read(UC_ARM_REG_R0)
     def start(self): return self.call(START,MAIN,FLOW)
 
-def record(weather=0,fields=0,player=0,opponent=0,layers=(0,0,0,0)):
-    return struct.pack('<BBHHH4B',weather,0,fields,player,opponent,*layers)
+def record(weather=0,fields=0,player=0,opponent=0,layers=(0,0,0,0),custom=0):
+    return struct.pack('<BBHHH4B',weather,custom,fields,player,opponent,*layers)
 
 # Real first-turn caller and adapter ABI, including all four formats.
 for style in range(4):
@@ -213,4 +253,28 @@ assert ('message',18,857,1) in m.order
 m=Machine(record(0,2));m.positions={14:5};m.call(FINISH,FLOW)
 assert ('message',18,857,14) in m.order
 checks.append('Opening cues/messages: one per hazard regardless of layers; missing sides; active actor IDs; native activation return value')
+
+for style in range(4):
+    m=Machine(record(fields=4,custom=16),version=2)
+    m.style=style;m.positions={1:4,14:5};m.add_custom_observer()
+    m.call(A(0x0219f5c8),FLOW)
+    assert m.order[-6:]==[('animation',4,4,356),('message',19,117),('custom',14,16),
+        ('animation',5,5,240),('custom-message',512),('abilities',)]
+    assert m.read(OBSERVER+28)==16 and m.read(FIELD+0x28+2*4)==1
+    m.call(FINISH,FLOW)
+    assert m.order.count(('custom',14,16))==1
+    for left in [2,1,0]:
+        m.call(RECIPE_BASE+recipe_symbols['FieldTurn'],0,FLOW,31,0)
+        assert m.read(OBSERVER+28)==(16 if left else 0)
+    assert m.order[-1]==('custom-message',513)
+for version,custom in [(1,16),(2,15),(2,80)]:
+    m=Machine(record(fields=4,custom=custom),version=version);m.add_custom_observer()
+    m.call(FINISH,FLOW);assert m.order==[('abilities',)] and not m.read(OBSERVER+28)
+m=Machine(record(custom=79),version=2);m.positions={1:4};m.add_custom_observer(field=79,duration=0)
+m.call(FINISH,FLOW);assert m.order==[('custom',1,79),('animation',4,4,240),('custom-message',512),('abilities',)]
+for _ in range(4): m.call(RECIPE_BASE+recipe_symbols['FieldTurn'],0,FLOW,31,0)
+assert m.read(OBSERVER+28)==79
+m=Machine(record(fields=4,custom=16),version=2);m.call(FINISH,FLOW)
+assert m.order==[('animation',0,0,356),('message',19,117),('abilities',)]
+checks.append('custom opening field: native event lookup, one activation before entry abilities, native coexistence, missing observer and invalid record handling')
 print(json.dumps({'game':game,'checks':checks,'result':'passed','scope':'ARM CPU integration; file/display/event boundaries stubbed; no DS visual acceptance'},indent=2))

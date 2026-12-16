@@ -506,12 +506,13 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
             ${(["spring", "summer", "autumn", "winter"] as const).map(season => `<button class="mx-season" type="button" data-map3d-season="${season}" aria-pressed="${activeSeason === season}">${SEASON_ICONS[season]}${season[0].toUpperCase() + season.slice(1)}</button>`).join("")}
           </div>
           ${gen4 ? "" : `<span class="mx-split">
-            <button class="btn sm -primary" id="map3d-game-test" type="button" aria-pressed="false" disabled title="Pick a tile, then play from there in the emulator">Open Game &amp; Warp Here</button>
+            <button class="btn sm -primary" id="map3d-game-test" type="button" aria-pressed="false" disabled title="Pick a tile, then play from there in the emulator">Play from here</button>
             <details class="mx-menu mx-split-menu" id="map3d-game-options">
               <summary class="btn sm -primary" aria-label="Game test options" title="Game test options">▾</summary>
               <div class="mx-menu-list">
                 <label class="mx-menu-check"><input type="checkbox" id="map3d-game-noclip" ${readStoredText(GAME_NOCLIP_KEY) === "off" ? "" : "checked"} /> Walk through walls</label>
                 <p class="mx-note">Off keeps the game's normal collisions, so you test the map as players walk it. Pick a walkable tile.</p>
+                <label class="mx-menu-check"><input type="checkbox" id="map3d-game-warp" /> Use step warp</label>
               </div>
             </details>
           </span>`}
@@ -933,7 +934,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     }
     if (mapGameTest) {
       mapGameTest.setAttribute("aria-pressed", String(Boolean(destination)));
-      mapGameTest.textContent = destination ? "Click a tile… (Esc cancels)" : "Open Game & Warp Here";
+      mapGameTest.textContent = destination ? "Click a tile… (Esc cancels)" : "Play from here";
     }
     canvasWrap?.classList.toggle("map3d-warp-pick", Boolean(destination));
     updateTileToolHints();
@@ -1013,14 +1014,20 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     if (exportStatus) exportStatus.textContent = "Preparing game test…";
     try {
       const { buildMapExploreTestDownloads } = await import("../pokeweb/mapExploreTest");
-      const { romBytes, saveBytes, walkThroughWalls, menuSkip } = await buildMapExploreTestDownloads(project, destination, { walkThroughWalls: gameNoclip?.checked ?? true });
-      const instruction = menuSkip ? "Press Down" : "Continue, then press Down", walls = `Walk Through Walls ${walkThroughWalls ? "on" : "off"}`;
+      const { romBytes, saveBytes, walkThroughWalls, menuSkip, trigger } = await buildMapExploreTestDownloads(project, destination, {
+        season: data.season,
+        walkThroughWalls: gameNoclip?.checked ?? true,
+        useWarp: root.querySelector<HTMLInputElement>("#map3d-game-warp")?.checked,
+      });
+      const instruction = trigger ? (menuSkip ? "Press Down to warp" : "Continue, then press Down to warp")
+        : (menuSkip ? "Direct start" : "Continue to start here");
+      const walls = `Walk Through Walls ${walkThroughWalls ? "on" : "off"}`;
       const name = `${project.session.romName || project.session.baseVersion}-map-test-${destination.zoneId}-${destination.tileX}-${destination.tileZ}`;
       const label = `Zone ${destination.zoneId} · Tile ${destination.tileX}, ${destination.tileZ}`;
       await emulator.launch({ romName: `${name}.nds`, saveName: `${name}.dsv`, trainerId: 0,
         testLabel: `${label} — ${instruction} · ${walls}`, romBytes, saveBytes });
       if (exportStatus && activeData === data) exportStatus.textContent = `${instruction} → ${label} · ${walls} for this test`;
-      return `${instruction} to warp.`;
+      return `${label} · ${instruction}`;
     } catch (error) {
       emulator.close();
       if (activeData === data) throw error;
@@ -1080,7 +1087,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   exportTerrainButton?.addEventListener("click", () => void exportGlb(false));
 
   function updateTileToolHints() {
-    if (dragLabel) dragLabel.textContent = warpDestination ? "Click the tile to warp to · Drag: pan · Esc: cancel"
+    if (dragLabel) dragLabel.textContent = warpDestination ? "Click the starting tile · Drag: pan · Esc: cancel"
       : grassMode === "tree" ? `Click or drag to plant: ${paintBrush?.label.toLowerCase()} · Shift-drag: pan · Esc: Select`
       : grassMode === "fence" ? `Drag a path to draw: ${paintBrush?.label.toLowerCase()} — turns become corners · Shift-drag: pan · Esc: Select`
       : grassMode === "stamp" || grassMode === "prop" ? `Click to place: ${paintBrush?.label.toLowerCase()}${brushTurns() ? " · T: turn" : ""} · Shift-drag: pan · Esc: Select`

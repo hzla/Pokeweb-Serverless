@@ -9,9 +9,10 @@ Open **Maps → Cutscenes** with a US White 2 ROM loaded. The navigation link is
 Choose **Maps → Field tours** for the separate live field
 backend. The Route 13 example tours the coast, walks the actual player in from
 above the view, blends to the gameplay camera and unlocks movement without an
-ending fade. Edit ordered action cards, target coordinates or JSON; map picking
-and free-view camera capture are available. **Download W2 test ROM** supplies an
-unchanged save: press Down in Aspertia to warp to the target and start the tour.
+ending fade. Edit ordered action cards, target coordinates or JSON, or pick a point
+on the map. **Download W2 test ROM** supplies a matching save that starts the
+tour at its entry tile. For the fallback, select **Use step warp** before
+exporting and press **Down** in Aspertia.
 Choose **Nate/Rosa** for the preview avatar and use the previous/next frame buttons
 to inspect every 60 Hz display frame. The highlighted pose strip and texture index
 follow the ROM's standard standing/walking animation records, including alternating

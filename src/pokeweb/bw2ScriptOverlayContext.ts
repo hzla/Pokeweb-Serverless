@@ -50,6 +50,23 @@ export function bw2ScriptOverlayContextForZones(dispatch: ReadonlyMap<number, nu
     : { kind: "detected", overlayId, zones, description: `Overlay ${overlayId}, read from the loaded ROM's native map dispatcher.` };
 }
 
+/** Read map assignments once per image when comparing a batch of changed scripts. */
+export function bw2ScriptOverlayLookup(rom: NintendoDSRom) {
+  const overlays = rom.loadArm9Overlays([12, ...new Set(OVERLAY_ORDER)]), field = overlays.get(12);
+  const dispatch = field && findBw2ScriptOverlayDispatch(field, overlays);
+  if (!dispatch) return;
+  const headers = new NARC(rom.getFileByName("a/0/1/2"), { fileData: "view" }).files[0];
+  if (!headers || headers.length % 48) return;
+  const assignments = new Map<number, number[]>();
+  for (let p = 0; p < headers.length; p += 48) {
+    const id = readU16(headers, p + 6);
+    const zones = assignments.get(id) ?? [];
+    zones.push(p / 48);
+    assignments.set(id, zones);
+  }
+  return (id: number) => bw2ScriptOverlayContextForZones(dispatch, assignments.get(id) ?? []);
+}
+
 export function cacheBw2ScriptRuntimeContext(project: ProjectState, rom: NintendoDSRom): void {
   if (project.session.baseRom !== "BW2") return;
   try {

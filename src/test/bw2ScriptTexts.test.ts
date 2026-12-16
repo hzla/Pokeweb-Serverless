@@ -16,8 +16,8 @@ function fixture() {
     headers: { count: 2, rows: { 1: { script_id: 854, text_bank_id: 0, index: 427, location_name: "Aspertia" } as HeaderRow, 2: { script_id: 854, text_bank_id: 1, index: 428, location_name: "Other map" } as HeaderRow } },
   } as unknown as ProjectState;
   type Event = { target?: unknown };
-  const node = () => ({ innerHTML: "", textContent: "", value: "", hidden: false, disabled: false, className: "", attributes: {} as Record<string, string>, setAttribute(name: string, value: string) { this.attributes[name] = value; }, listeners: {} as Record<string, (event: Event) => void>, addEventListener(type: string, listener: (event: Event) => void) { this.listeners[type] = listener; } });
-  const nodes = new Map(["text-bank", "text-search", "text-context", "text-entries", "message-text", "message-status", "message-save", "message-open-bank", "message-bank", "message-block", "message-text-tab", "message-preview-tab", "message-edit-pane", "message-preview-pane"].map((id) => [`#bw2-${id}`, node()]));
+  const node = () => ({ innerHTML: "", textContent: "", value: "", hidden: false, disabled: false, className: "", focus: vi.fn(), attributes: {} as Record<string, string>, setAttribute(name: string, value: string) { this.attributes[name] = value; }, listeners: {} as Record<string, (event: Event) => void>, addEventListener(type: string, listener: (event: Event) => void) { this.listeners[type] = listener; } });
+  const nodes = new Map(["text-bank", "text-search", "text-context", "text-status", "text-entries", "text-add", "text-delete", "message-text", "message-status", "message-save", "message-clear", "message-open-bank", "message-bank", "message-block", "message-text-tab", "message-preview-tab", "message-edit-pane", "message-preview-pane"].map((id) => [`#bw2-${id}`, node()]));
   const host = () => ({ ...node(), querySelector: (id: string) => nodes.get(id) });
   const sidebar = host(), panel = host(), onDirty = vi.fn(), onShow = vi.fn();
   const editor = installBw2ScriptTexts(project, sidebar as unknown as HTMLElement, panel as unknown as HTMLElement, 854, onDirty, onShow);
@@ -100,6 +100,55 @@ describe("BW2 dialogue sidebar and Texts tab", () => {
     const html = sidebar.innerHTML;
     editor.setReference({ defaultBank: false, bankId: 1, entryId: 0 });
     expect(sidebar.innerHTML).toBe(html);
+  });
+  it("adds a writable message to the explicitly referenced bank and retains the chosen map bank for default references", () => {
+    const f = fixture();
+    const other = f.project.narcs.story_texts!.rawFiles[0];
+    f.editor.setReference({ defaultBank: false, bankId: 1, entryId: 1 });
+    expect(f.sidebar.innerHTML).toContain("missing from story bank 1");
+    expect(f.node("text-bank").value).toBe("1");
+    expect(f.node("text-delete").disabled).toBe(true);
+    f.node("text-search").value = "old filter";
+    f.click("text-add");
+    expect(f.onDirty).toHaveBeenCalledOnce();
+    expect(f.node("text-search").value).toBe("");
+    expect(f.node("text-status").textContent).toBe("Added message 1 to bank 1.");
+    expect(f.node("text-entries").innerHTML).toContain("Entry 1");
+    expect(f.sidebar.innerHTML).toContain("Story bank 1 · Entry 1");
+    expect(f.node("message-text").focus).toHaveBeenCalledOnce();
+    f.node("message-text").value = "New script dialogue";
+    f.click("message-save");
+    expect(decodeGen5TextBank(f.project.narcs.story_texts!.rawFiles[1]).map(entry => entry[1])).toEqual(["Other map text", "New script dialogue"]);
+    expect(f.project.narcs.story_texts!.rawFiles[0]).toBe(other);
+    f.editor.setReference({ defaultBank: true, entryId: 0 });
+    expect(f.node("text-bank").value).toBe("0");
+    expect(f.sidebar.innerHTML).toContain("Story bank 0 · Entry 0");
+  });
+  it("confirms tail deletion, clears a removed draft, and can clear an earlier message without shifting IDs", () => {
+    const f = fixture(), confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    vi.stubGlobal("window", { confirm });
+    try {
+      f.editor.setReference({ defaultBank: true, entryId: 0 });
+      f.click("message-clear");
+      expect(f.node("message-status").textContent).toBe("Text draft · not saved");
+      f.click("message-save");
+      expect(decodeGen5TextBank(f.project.narcs.story_texts!.rawFiles[0]).map(entry => entry.slice(0, 2))).toEqual([
+        ["0_0", ""], ["0_1", "</textarea><img src=x onerror=alert(1)>"],
+      ]);
+      f.editor.setReference({ defaultBank: true, entryId: 1 });
+      f.node("message-text").value = "Unsaved old draft";
+      f.node("message-text").listeners.input({});
+      f.click("text-delete");
+      expect(f.onDirty).toHaveBeenCalledOnce();
+      f.click("text-delete");
+      expect(confirm).toHaveBeenLastCalledWith(expect.stringContaining("message 1 from bank 0"));
+      expect(f.node("text-delete").disabled).toBe(true);
+      expect(f.sidebar.innerHTML).toContain("missing from story bank 0");
+      f.click("text-add");
+      expect(f.sidebar.innerHTML).toContain("Story bank 0 · Entry 1");
+      expect(f.sidebar.innerHTML).not.toContain("Unsaved old draft");
+      expect(f.onDirty).toHaveBeenCalledTimes(3);
+    } finally { vi.unstubAllGlobals(); }
   });
   it("switches sidebar Text/Preview tabs, previews unsaved input with known variable limits and disposes old previews", () => {
     const f = fixture();

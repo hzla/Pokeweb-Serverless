@@ -72,7 +72,7 @@ function groupChangelogEntries(entries: RenderableChangelogEntry[]): Array<{ key
     if (domain === "trdata" || domain === "trpok" || domain === "trainer_text") return "trainers";
     if (domain === "grotto_odds") return "grottos";
     if (domain === "tutor_moves") return "moves";
-    if (domain === "matrix" || domain === "overworlds" || domain === "maps3d") return "maps";
+    if (domain === "matrix" || domain === "maps3d") return "maps";
     if (domain === "move_animations" || domain === "battle_animations" || domain === "move_spas") return "animations";
     if (domain === "pokemon_sprites" || domain === "pokemon_icons" || domain === "starter_sprites") return "sprites";
     if (domain.startsWith("pwt_") || domain.startsWith("subway_") || domain.startsWith("wbt_") || domain === "facilities") return "facilities";

@@ -1039,7 +1039,15 @@
   overflow: visible;
 }
 
-/* "Open Game & Warp Here": while it waits for a tile, the map takes a crosshair. */
+#overworld-editor .ow-toolbar label:has(#overworld-use-warp) {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* Play from here uses a crosshair while waiting for a tile. */
 #overworld-editor .overworld-stage.-warp-pick .overworld-map {
   cursor: crosshair;
 }

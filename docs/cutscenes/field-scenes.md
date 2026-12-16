@@ -8,13 +8,16 @@ can be imported, exported and edited visually. Route 13 (zone 370) is the
 verified fixture. The version-2 dedicated native sequence timeline remains a
 separate backend; its response branches are not yet field actions.
 
-The field tour uses existing game field-script instructions. Ordinary movement/dialogue tours add no
-executable adapter; seasonal tours install the field environment extension described below. Test downloads use the app's existing quick-launch startup
-patches, append a private script/step trigger to the download, and supply the
-bundled save unchanged. Press **Down** in Aspertia to warp to Route 13 and begin.
-There is an initial map-loading transition. After that, the tour, player entry,
-camera return and restored input all stay in the same live field. Normal ROM
-export does not install field-tour triggers; use Download W2 test ROM here.
+Choose **Download W2 test ROM** and load the matching save. Ordinary tours
+start automatically at the entry tile. A one-time map script clears its test
+marker and runs the tour. The camera returns and movement resumes in the same
+field. The script and save changes are confined to the test download.
+
+Choose **Use step warp** to start in Aspertia and press **Down** to begin the
+tour. The exporter also uses this fallback if it cannot safely extend the
+destination's script or event table, or if the test save already uses work
+`0x41AD`. Seasonal tours keep their on-site trigger and field environment
+extension. Walk onto the specified lookout tile to begin.
 
 Ordinary tours require a following gameplay camera with no dynamic
 regions and a final coordinate inside its supported camera bounds. The stationary
@@ -302,21 +305,15 @@ including that prelude. The exporter subtracts its duration for native samples.
 `compileFieldScene` can emit a body without the test warp, for installation by
 an author-controlled field trigger that enters at the declared player coordinate.
 
-Build and verify the Route 13 fixture with:
+To build the Route 13 example, run the following command. Add `--warp` for the step trigger.
 
 ```sh
 npx vite-node scripts/build-field-scene-test.ts CLEAN.nds NEW_TEST.nds
-npx vite-node scripts/verify-field-scene-emulator.ts NEW_TEST.nds NEW_TEST.sav OUTPUT_DIR
 ```
 
-The emulator checker is calibrated to the supplied Route 13 example, not an
-arbitrary field scene. It inspects every frame across the tour/handoff, verifies
-the stable player binding, ignores attempted input while locked, checks final
-player position, verifies the restored native camera and exercises movement
-and the deep-water boundary after input returns. Camera/movement handlers are
-checked against the recognized US W2 binary before test export. Field and native
-renderer overlays remain byte-identical to the input; existing quick-launch
-startup patches are separate from scene compilation.
+Load the resulting ROM and matching save together. The manifest's
+`trigger.launchMode` identifies a direct start (`direct`), an Aspertia warp
+(`save-warp`) or a seasonal on-site trigger (`entry-step`).
 
 Broader scene acceptance requires a capture spanning the tour, player entrance, camera
 return and the first user-controlled steps. Check every frame for black/fade

@@ -6,10 +6,7 @@ import { fileURLToPath } from "node:url";
 import { PNG } from "pngjs";
 import { loadProjectFromRomBytes } from "../src/pokeweb/loader";
 import { loadFieldCamera, saveFieldCamera, createCameraRectangle, evaluateFieldCamera, encodeCameraRegions, decodeCameraRegions, type CameraRectangle } from "../src/pokeweb/fieldCameraModel";
-import { NintendoDSRom } from "../src/nds/rom";
-import { NARC } from "../src/nds/narc";
-import { buildQuickLaunchDownloads, loadTestBattleSave, getTestBattleConfigForProject, toDesmumeDsv } from "../src/pokeweb/testBattle";
-import { patchOverworldTestWarpEvent, patchOverworldTestWarpSave } from "../src/pokeweb/testOverworldWarp";
+import { buildOverworldLocationTest } from "../src/pokeweb/testOverworldWarp";
 
 const input = process.argv[2], out = process.argv[3];
 if (!input || !out) throw new Error("Pass clean US White 2 ROM and an output artifact directory.");
@@ -24,14 +21,8 @@ const r = createCameraRectangle(doc.preset, 0, 0); r.width = r.height = 1024;
 for (const e of [r.start, r.end]) Object.assign(e, { pitch: doc.preset.pitch + 1.25, yaw: doc.preset.yaw + 5, distance: doc.preset.distance + 8, fov: doc.preset.fov + 1 });
 if (!baseline) saveFieldCamera(project, doc, [r]);
 const quantized = decodeCameraRegions(encodeCameraRegions([r]))[0] as CameraRectangle;
-const [downloads, fixture] = await Promise.all([buildQuickLaunchDownloads(project), loadTestBattleSave(getTestBattleConfigForProject(project))]);
-const rom = new NintendoDSRom(downloads.romBytes, { fileData: "view" }), headers = new NARC(rom.getFileByName("a/0/1/2")).files[0];
-const eventsId = rom.fileId("a/1/2/6"), events = new NARC(rom.files[eventsId]);
-const originEvents = new DataView(headers.buffer, headers.byteOffset).getUint16(fixture.zoneId * 48 + 22, true);
-events.files[originEvents] = patchOverworldTestWarpEvent(events.files[originEvents], fixture, target);
-const romBytes = rom.save({ files: new Map([[eventsId, events.save()]]), preserveOriginalLength: false });
-const saveBytes = toDesmumeDsv(patchOverworldTestWarpSave(fixture.rawSaveBytes, target));
-console.log(JSON.stringify({ origin: { zone: fixture.zoneId, x: fixture.gridX, z: fixture.gridZ }, target, expected: quantized.start }));
+const { romBytes, saveBytes, useWarp } = await buildOverworldLocationTest(project, target, { useWarp: process.argv.includes("--warp") });
+console.log(JSON.stringify({ useWarp, target, expected: quantized.start }));
 const coreUrl = new URL("../public/desmond/desmond.js", import.meta.url), source = await fs.readFile(coreUrl, "utf8");
 let ready!: () => void; const initialized = new Promise<void>(r => { ready = r; }); const fatal: string[] = [];
 const log = (...args: unknown[]) => { const line = args.join(" "); if (/Undefined instruction|Assertion failed|Aborted\(/iu.test(line)) fatal.push(line); };
@@ -46,7 +37,7 @@ const pattern = Buffer.alloc(10); pattern.writeUInt16LE(Math.round(quantized.sta
 let observed = false;
 let maximumPositionError = 0;
 for (let frame = 0; frame < 1700; frame++) {
-  core._runFrame(1, frame >= 900 && frame < 930 ? 4 : 0, 0, 0, 0);
+  core._runFrame(1, useWarp && frame >= 900 && frame < 930 ? 4 : 0, 0, 0, 0);
   if (frame % 120 === 0 || frame === 1699) {
     const memory = ram(); let at = -1; const matches: number[] = [];
     while ((at = memory.indexOf(pattern, at + 1)) >= 0) {
@@ -69,4 +60,4 @@ for (let frame = 0; frame < 1700; frame++) {
 await fs.writeFile(`${out}/ram.bin`, ram());
 if (fatal.length) throw new Error(fatal.join("\n"));
 if (!baseline && !observed) throw new Error("Did not observe the authored camera angles/distance/FOV in the native camera object.");
-console.log(baseline ? "Baseline warp completed." : `Previously unbound zone camera became active in the emulator after the fixture warp. Maximum stationary camera position error: ${maximumPositionError} world units.`);
+console.log(baseline ? "Baseline launch completed." : `Previously unbound zone camera became active in the emulator after launch. Maximum stationary camera position error: ${maximumPositionError} world units.`);

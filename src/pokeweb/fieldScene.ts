@@ -42,6 +42,8 @@ export type FieldScene = {
 };
 export type FieldSceneAuthoring = { scenes: Record<string, FieldScene>; selectedId?: string; previewPlayer?: 'male' | 'female' };
 // Native no-ops identify our export-only launch script without reserving game variables.
+// The persistent season adapter owns 0x41ae. Use the preceding word only when both save copies have it clear.
+export const FIELD_TEST_WORK = 0x41ad;
 export const FIELD_TEST_PREFIX = Uint8Array.from(Array.from({length:32},(_,i)=>[(0x50574631 >>> i)&1,0]).flat());
 const directions = ['up', 'down', 'left', 'right'];
 const validId = (s: unknown): s is string => typeof s === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(s);
@@ -183,9 +185,10 @@ export function fieldScenePlayerPath(scene: FieldScene) {
 }
 
 /** Only existing W2 field opcodes: no native sequence assets or executable patch. */
-export function compileFieldScene(input: FieldScene, testWarp: boolean | 'entry-trigger' = false, actorIds?: Record<string,number>,dialogueBindings:FieldDialogueBindings={}): { source: string; compiled: CompiledBw2Script } {
+export function compileFieldScene(input: FieldScene, testWarp: boolean | 'entry-trigger' | 'direct' = false, actorIds?: Record<string,number>,dialogueBindings:FieldDialogueBindings={}): { source: string; compiled: CompiledBw2Script } {
   const scene = readFieldScene(input), nativeIds=actorIds??fieldSceneActorIds(scene), lines = ['preserve_layout', 'script :field_tour, entry: 1 do'];
   if(testWarp) for(let i=0;i<FIELD_TEST_PREFIX.length;i+=2) lines.push(FIELD_TEST_PREFIX[i]?'  cmd_0001':'  nop');
+  if (testWarp === 'direct') lines.push(`  work_set_const ${FIELD_TEST_WORK}, 0`);
   lines.push('  lock');
   if (testWarp === true) lines.push(`  cmd_00c2 ${scene.zoneId}, ${scene.entry.tileX}, ${scene.entry.tileZ}, ${directions.indexOf(scene.entry.facing)}`, `  sleep ${scene.environment?60:30}`, '  lock');
   const assigned=new Set<number>();

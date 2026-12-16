@@ -13,7 +13,8 @@ import { createMapTestWalkRuntime, mapTestProfile } from "../src/pokeweb/mapTest
 import { generateGen5MapHeights } from "../src/pokeweb/gen5MapHeightGeneration";
 import { readGen5MapBin } from "../src/pokeweb/gen5MapImportFormats";
 import { prepareMapHeightEdit, applyMapHeightEdit } from "../src/pokeweb/mapHeightEdit";
-const [input,output,zoneArg] = process.argv.slice(2);
+const [input,output,zoneArg] = process.argv.slice(2).filter(arg => !arg.startsWith("--"));
+const useWarp = process.argv.includes("--warp");
 if (!input || !output) throw new Error("Pass a local US Gen 5 ROM, new external output prefix and optional zone ID.");
 globalThis.fetch = (async request => {
   const url = request instanceof URL ? request : new URL(request instanceof Request ? request.url : String(request));
@@ -33,13 +34,31 @@ if (process.argv.includes("--generate-heights")) for (const chunk of scene.chunk
 }
 const destination = bottomLeftMapTestTile(project,scene), hash = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 const state = () => JSON.stringify([project.fileSystem,project.codeInjection,Object.values(project.narcs).map(s=>s&&[...s.dirty]),project.actionChangelog]);
-const before = state(), result = await buildMapExploreTestDownloads(project,destination);
+const before = state(), result = await buildMapExploreTestDownloads(project,destination,{useWarp,season:scene.season});
 if (state() !== before) throw new Error("The game test changed the source project.");
-if (hash(rawSaveBytesFromDesmumeDsv(result.saveBytes)) !== hash(save.rawSaveBytes)) throw new Error("The launch save differs from the bundled save.");
-const rom = new NintendoDSRom(result.romBytes,{fileData:"view"}), scripts = new NARC(rom.getFileByName(project.session.baseRom === "BW" ? "a/0/5/7" : "a/0/5/6")).files[result.trigger.scriptId], entries = gen5ScriptEntries(scripts);
-const body = scripts.subarray(entries[result.trigger.entryId-1]), at = body.findIndex((n,i)=>n===0xc2&&body[i+1]===0);
-if (at < 0 || JSON.stringify([0,1,2].map(i=>readU16(body,at+2+i*2))) !== JSON.stringify([destination.zoneId,destination.tileX,destination.tileZ])) throw new Error("The exported warp destination differs.");
+const raw = rawSaveBytesFromDesmumeDsv(result.saveBytes), saveUnchanged = hash(raw) === hash(save.rawSaveBytes);
+const rom = new NintendoDSRom(result.romBytes, { fileData: "view" }), bw = project.session.baseRom === "BW";
+const scriptsPath = bw ? "a/0/5/7" : "a/0/5/6";
+if (useWarp !== Boolean(result.trigger)) throw new Error("Unexpected launch method.");
+if (result.trigger) {
+  if (!saveUnchanged) throw new Error("The fallback modified the bundled save.");
+  const scripts = new NARC(rom.getFileByName(scriptsPath)).files[result.trigger.scriptId], entries = gen5ScriptEntries(scripts);
+  const body = scripts.subarray(entries[result.trigger.entryId-1]), at = body.findIndex((n,i)=>n===0xc2&&body[i+1]===0);
+  if (at < 0 || JSON.stringify([0,1,2].map(i=>readU16(body,at+2+i*2))) !== JSON.stringify([destination.zoneId,destination.tileX,destination.tileZ])) throw new Error("The exported warp destination differs.");
+} else {
+  const original = new NintendoDSRom(project.originalRomBytes!, { fileData: "view" });
+  for (const path of [scriptsPath, getTestBattleConfigForProject(project).paths.overworlds]) {
+    if (hash(rom.getFileByName(path)) !== hash(original.getFileByName(path))) throw new Error("Direct start changed map events or scripts.");
+  }
+  for (const half of [0, bw ? 0x24000 : 0x26000]) {
+    const loc = half + 0x19538, flag = bw ? 0x966 : 0x965;
+    const flags = half + (bw ? 0x20100 + 0x27c : 0x1ff00 + 0x35e);
+    if (!(raw[flags + (flag >> 3)] & (1 << (flag & 7))) || readU16(raw, loc + 4) !== destination.zoneId
+      || readU16(raw, loc + 18) !== destination.tileX || readU16(raw, loc + 26) !== destination.tileZ)
+      throw new Error("The direct start destination differs.");
+  }
+}
 const runtime = createMapTestWalkRuntime(profile.version);
 await fs.writeFile(output+".nds",result.romBytes,{flag:"wx"}); await fs.writeFile(output+".sav",rawSaveBytesFromDesmumeDsv(result.saveBytes),{flag:"wx"}); await fs.writeFile(output+".dll",runtime,{flag:"wx"});
-const report = { game:profile.version,destination,trigger:result.trigger,projectUnchanged:true,saveUnchanged:true,temporaryWalkThroughWalls:true,heightChecks,romSha256:hash(result.romBytes) };
+const report = { game:profile.version,destination,trigger:result.trigger,useWarp,menuSkip:result.menuSkip,projectUnchanged:true,saveUnchanged,temporaryWalkThroughWalls:true,heightChecks,romSha256:hash(result.romBytes) };
 await fs.writeFile(output+".json",JSON.stringify(report,null,2),{flag:"wx"}); console.log(JSON.stringify(report));

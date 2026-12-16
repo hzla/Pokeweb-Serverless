@@ -233,20 +233,24 @@ export function parseHeaders(project: ProjectState): HeaderCollection {
 
   for (let rowId = 1; rowId <= count; rowId += 1) {
     const offset = (rowId - 1) * rowLength;
-    const raw = readHeaderRow(data, offset, format);
-    rows[rowId] = {
-      ...raw,
-      overworlds_id: raw.map_id,
-      enc_data_id: encounterDataId(raw),
-      place_name_id: placeNameId(raw),
-      name_icon_id: nameIconId(raw),
-      difficulty_level_adjustment: difficultyLevelAdjustment(raw),
-      index: rowId - 1,
-      location_name: locations[placeNameId(raw)] ?? "Unknown Location",
-    };
+    rows[rowId] = readGen5HeaderRow(data, offset, format, rowId - 1, locations);
   }
 
   return { count, rows };
+}
+
+export function readGen5HeaderRow(data: Uint8Array, offset: number, format: FieldSpec[], index: number, locations: string[]): HeaderRow {
+  const raw = readHeaderRow(data, offset, format);
+  return {
+    ...raw,
+    overworlds_id: raw.map_id,
+    enc_data_id: encounterDataId(raw),
+    place_name_id: placeNameId(raw),
+    name_icon_id: nameIconId(raw),
+    difficulty_level_adjustment: difficultyLevelAdjustment(raw),
+    index,
+    location_name: locations[placeNameId(raw)] ?? "Unknown Location",
+  };
 }
 
 function parseGen4Headers(project: ProjectState): HeaderCollection {

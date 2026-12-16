@@ -38,9 +38,9 @@ The review overlays the computed surfaces and compares nine height samples per w
 
 ## Test the map in game
 
-For supported US revision-0 Black, White, Black 2 and White 2 ROMs, **Test in game** boots a temporary ROM with the matching bundled save. After **Continue**, press **Down** to take a temporary step warp under the saved player to the loaded map's bottommost, then leftmost, dry walkable tile. Unassigned matrix-cell previews need a map header first. The camera panel's test action uses its selected position instead.
+Choose **Play from here** and click a tile to start there in the emulator. Supported US revision-0 Black, White, Black 2 and White 2 ROMs skip the main menu. If a modified game shows the menu, choose **Continue**. A matrix-cell preview needs an unambiguous in-game location. Direct start uses the season shown in the map editor and the bundled save's story flags. Later transitions follow the game's season rules.
 
-The temporary ROM includes an always-on Walk Through Walls module for normal and rail collision checks. It does not create walking surfaces or replace scripted movement. Native signatures and conflicting collision hooks are checked. Test warps, PMC installation and the debug module are confined to a detached test project; ordinary project saves, ROM exports and the bundled/user save files remain unchanged. Apply or cancel imports and save permission edits before testing.
+The arrow beside **Play from here** opens the test options. **Walk through walls** is on by default. Turn it off to test normal collision checks. To enter a map by a transition, enable **Use step warp** and press **Down** when the field appears. Test changes stay in a temporary ROM and save. Apply or cancel imports and save permission edits before testing.
 
 Automated fixtures cover both game families, native/compressed textures, two collision layers, seasonal isolation, transaction guards, undo, project reopen, and ROM export. The local validator `scripts/verify-gen5-map-import.ts <ROM> [header ID]` also checks native BIN identity and import/export/reload against a supplied ROM without writing it or user saves.
 
@@ -228,7 +228,7 @@ Choose **Walk camera**, then click a terrain tile to snap immediately. Arrow key
 
 The selected camera tile has a cyan outline and a gold ring at the exact preview position. A readout on the map shows tile X/Z, player height, zone, matrix chunk and coordinates within that chunk, with an arrow-key reminder while snapped. **Locate on map** opens an overhead view centered on the marker; **Return to camera** resumes walking from that point. The marker remains visible in free view until another map is loaded or the Camera tab is closed.
 
-With US White 2 loaded, **Test in game** appears beside the snapped-position readout. Snap to a tile, click it, then **Continue → Down** in the opened emulator. An export-only step warp beneath the bundled save's player and its southern neighbor sends the player to that zone/tile, with the preview's facing. The bundled save and editor project stay unchanged; W2 resolves the arrival height from native terrain/BDHC, rather than the preview's manually entered Y. Save pending permission edits and apply/cancel pending GLB imports before testing. The button disables in free view.
+With US White 2 loaded, snap to a tile and choose **Test in game** beside the position readout. The emulator starts on that tile facing the preview direction. The game resolves ground height on grid maps. The camera uses the same collision and step warp options as **Play from here**. The button is disabled in free view.
 
 
 The selected camera tile has a cyan outline and a gold ring at the exact preview position, including when using **Snap camera** without walking. A readout on the map shows tile X/Z, player height, zone, matrix chunk and coordinates within that chunk. **Locate on map** opens an overhead view centered on the marker; **Return to camera** resumes the snapped view and restores walking when it was active. The marker remains visible in free view until another map is loaded or the Camera tab is closed.

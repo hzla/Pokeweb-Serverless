@@ -27,8 +27,9 @@ import { getTagBattleStabilizationStatus, installTagBattleStabilization } from "
 import {
   getTrainerCustomizationStatus, hydrateTrainerCustomizationSources, installTrainerCustomization,
 } from "./trainerCustomizationModel";
+import { readFieldRecipes } from "./fieldRecipeModel";
 import {
-  getTrainerFieldConditionsStatus, installTrainerFieldConditions, TRAINER_FIELD_CONDITIONS_PATH,
+  getTrainerFieldConditionsStatus, installTrainerFieldConditions, TRAINER_FIELD_CONDITIONS_PATH, trainerCustomFieldReferences,
 } from "./trainerFieldConditionsModel";
 import { TRAINER_MOVE_POOLS_PATH } from "./trainerMovePools";
 import { TRAINER_NICKNAMES_PATH } from "./trainerNicknames";
@@ -140,7 +141,20 @@ export function inspectMigrationPatches(project: ProjectState, rows: MigrationRo
   }
   const fields = getTrainerFieldConditionsStatus(project);
   if (fields.installed && fields.compatible) {
-    add("Trainer Field Conditions", [`patches/TrainerFieldConditions${version}.dll`], installTrainerFieldConditions, { dataPaths: [TRAINER_FIELD_CONDITIONS_PATH] });
+    const customIds = [...trainerCustomFieldReferences(project).keys()];
+    add("Trainer Field Conditions", [`patches/TrainerFieldConditions${version}.dll`], target => {
+      if (customIds.length) {
+        const sourceFields = readFieldRecipes(project);
+        const targetFields = readFieldRecipes(target);
+        for (const id of customIds) {
+          const source = sourceFields.find(field => field.id === id);
+          const destination = targetFields.find(field => field.id === id);
+          if (!source || JSON.stringify(source) !== JSON.stringify(destination))
+            throw new Error(`The destination needs the matching custom field ${source?.name ?? `#${id}`} before importing trainer settings.`);
+        }
+      }
+      return installTrainerFieldConditions(target);
+    }, { dataPaths: [TRAINER_FIELD_CONDITIONS_PATH] });
   }
   const trainerCaps = getTrainerLevelCapsStatus(project);
   if (trainerCaps.installed && trainerCaps.compatible) {

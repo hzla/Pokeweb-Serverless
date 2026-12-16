@@ -801,7 +801,7 @@ function parseMap(bytes: Uint8Array): RawRecord {
   return raw;
 }
 
-function parseOverworlds(bytes: Uint8Array): RawRecord {
+export function parseOverworlds(bytes: Uint8Array): RawRecord {
   const raw: RawRecord = {};
   const header: FieldSpec[] = [
     [4, "file_length"],

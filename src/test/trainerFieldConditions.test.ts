@@ -1,28 +1,39 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
-import { readU32, writeU32 } from "../nds/binary";
+import { describe, expect, it, vi } from "vitest";
+import { readU16, readU32, writeU32 } from "../nds/binary";
+import { exportModifiedRom } from "../pokeweb/exportRom";
+import { applyFieldRecipes, newField } from "../pokeweb/fieldRecipeModel";
+import { loadProjectFromRomBytes } from "../pokeweb/loader";
+import { stageCodeInjectionDll } from "../pokeweb/pmcModel";
+import { inspectMigrationPatches } from "../pokeweb/romMigrationPatches";
 import { parseRpm, writeRpm } from "../pokeweb/rpm";
 import {
   createTrainerFieldTable, emptyTrainerFieldConditions, readTrainerFieldTable, writeTrainerFieldTable,
   getTrainerFieldConditionsStatus, isTrainerFieldConditionsModule,
+  cloneTrainerFieldConditions, getTrainerFieldConditions, installTrainerFieldConditions,
+  updateTrainerCustomFieldCondition, updateTrainerFieldCondition,
   TRAINER_GLOBAL_CONDITIONS, TRAINER_SIDE_CONDITIONS, TRAINER_FIELD_CONDITIONS_PATH,
 } from "../pokeweb/trainerFieldConditionsModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { renderTrainerFieldSettings, renderTrainerFieldInstaller } from "../ui/trainerFieldConditions";
 import white2 from "../assets/codeinjection/trainerFieldConditionsManifest.json";
 import black2 from "../assets/codeinjection/trainerFieldConditionsB2Manifest.json";
+import { romFixtureExists } from "./romFixtures";
 const profiles = { W2: white2, B2: black2 };
 const manifest = white2;
 
 const defaults = emptyTrainerFieldConditions();
-const authored = { weather: 5, fields: 0xf6, player: 0x393f, opponent: 0x393f,
+const authored = { weather: 5, customField: 0, fields: 0xf6, player: 0x393f, opponent: 0x393f,
   playerSpikes: 3, playerToxicSpikes: 2, opponentSpikes: 1, opponentToxicSpikes: 1 };
 const bundles = {
   W2: new Uint8Array(readFileSync(new URL("../assets/codeinjection/TrainerFieldConditionsW2.dll", import.meta.url))),
   B2: new Uint8Array(readFileSync(new URL("../assets/codeinjection/TrainerFieldConditionsB2.dll", import.meta.url))),
 };
 const bundled = bundles.W2;
+const legacyBundle = (game: keyof typeof bundles, version: "0.1.0" | "0.1.1") => new Uint8Array(readFileSync(
+  new URL(`./fixtures/trainer-fields-${version}/TrainerFieldConditions${game}.dll`, import.meta.url),
+));
 
 describe("trainer field configuration", () => {
   it("defaults every trainer to native battle behavior", () => {
@@ -44,6 +55,18 @@ describe("trainer field configuration", () => {
     expect(readTrainerFieldTable(table, 2)).toEqual(authored);
     expect(readTrainerFieldTable(table, 15).weather).toBe(1);
     expect(readTrainerFieldTable(table, 14)).toEqual(defaults);
+  });
+  it("upgrades the table on the first custom assignment and preserves older native records", () => {
+    const original = writeTrainerFieldTable(createTrainerFieldTable(3), 1, authored);
+    expect(readU16(original, 4)).toBe(1);
+    const assigned = writeTrainerFieldTable(original, 2, { ...defaults, customField: 79 });
+    expect(readU16(assigned, 4)).toBe(2);
+    expect(readTrainerFieldTable(assigned, 1)).toEqual(authored);
+    expect(readTrainerFieldTable(assigned, 2).customField).toBe(79);
+    const grown = writeTrainerFieldTable(assigned, 3, authored);
+    expect(readTrainerFieldTable(grown, 2).customField).toBe(79);
+    expect(readTrainerFieldTable(writeTrainerFieldTable(grown, 2, defaults), 2)).toEqual(defaults);
+    for (const customField of [1, 15, 80, 16.5]) expect(() => writeTrainerFieldTable(grown, 2, { ...defaults, customField })).toThrow();
   });
   it("rejects unsupported effects, transient guards, invalid layers and IDs", () => {
     const table = createTrainerFieldTable(3);
@@ -71,9 +94,9 @@ describe("trainer field configuration", () => {
 
 describe("bundled runtime and supported profiles", () => {
   for (const game of ["W2", "B2"] as const) {
-    it(`${game}: binds gameplay and animation evidence to the shipped DLL`, () => {
+    it(`${game}: binds earlier gameplay and animation evidence to its 0.1.1 fixture`, () => {
       const receipt = JSON.parse(readFileSync(new URL("../../runtime/trainer-field-conditions/verification.json", import.meta.url), "utf8")).profiles[game];
-      expect(createHash("sha256").update(bundles[game]).digest("hex")).toBe(receipt.dllSha256);
+      expect(createHash("sha256").update(legacyBundle(game, "0.1.1")).digest("hex")).toBe(receipt.dllSha256);
       expect(receipt.cpu.result).toBe("passed");
       expect(receipt.dsGameplay.afterTenTurns).toEqual(receipt.dsGameplay.initial);
       expect(receipt.dsGameplay.afterBrickBreak.reflect).toBe(0);
@@ -103,8 +126,8 @@ describe("bundled runtime and supported profiles", () => {
       project.codeInjection = { modules: [{ path: `patches/${profiles[foreign].fileName}`, fileName: profiles[foreign].fileName, target: "patches" }] } as ProjectState["codeInjection"];
       expect(getTrainerFieldConditionsStatus(project)).toMatchObject({ supported: true, compatible: false, installed: false, message: expect.stringContaining("Conflicting") });
     });
-    it(`${game}: offers an update for the exact previous runtime and rejects altered copies`, () => {
-      const legacy = new Uint8Array(readFileSync(new URL(`./fixtures/trainer-fields-0.1.0/TrainerFieldConditions${game}.dll`, import.meta.url)));
+    it.each(["0.1.0", "0.1.1"] as const)(`${game}: offers an update for version %s and rejects altered copies`, version => {
+      const legacy = legacyBundle(game, version);
       const path = `patches/${profiles[game].fileName}`;
       const project = { session: { baseRom: "BW2", baseVersion: game }, romInfo: { idCode: profiles[game].idCode },
         narcs: {}, overlays: {}, arm9: new Uint8Array(), fileSystem: { additions: { [path]: legacy }, replacements: {} },
@@ -153,4 +176,51 @@ describe("bundled runtime and supported profiles", () => {
     expect(html).not.toContain("Opening weather and move animations");
     expect(html).not.toContain("primary opposing trainer supplies these settings");
   });
+});
+
+describe("custom opening field conditions", () => {
+  for (const [game, name] of [["B2", "cleanblack2.nds"], ["W2", "cleanwhite2.nds"]] as const) {
+    const rom = new URL(`../../../${name}`, import.meta.url);
+    it.skipIf(!romFixtureExists(rom))(`${game}: assigns, reloads and clears a custom field alongside old trainer settings`, async () => {
+      const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+        const url = new URL(String(input));
+        if (url.protocol !== "file:") throw new Error("Expected a local runtime asset.");
+        return new Response(new Uint8Array(readFileSync(url)));
+      });
+      try {
+        const load = (bytes: Uint8Array) => loadProjectFromRomBytes(bytes, name, { selectedNarcs: ["trdata", "trpok"] });
+        const clean = readFileSync(rom);
+        const project = await load(clean);
+        await installTrainerFieldConditions(project);
+        updateTrainerFieldCondition(project, 2, "fields_2", 1);
+        updateTrainerFieldCondition(project, 2, "weather", 3);
+        stageCodeInjectionDll(project, profiles[game].fileName, legacyBundle(game, "0.1.1"));
+        const field = { ...newField(16), name: "Rock & Crystal", duration: 3, animation: 356,
+          start: "The crystals grew!", end: "The crystals faded.", rules: [{ action: 1, type: 5, value: 1.4 }] };
+        await applyFieldRecipes(project, [field], []);
+        const reloaded = await load(await exportModifiedRom(project, { forDsi: false }));
+        expect(getTrainerFieldConditionsStatus(reloaded).updateAvailable).toBe(true);
+        expect(renderTrainerFieldSettings(reloaded, 2)).toContain('data-trainer-field="customField" disabled');
+        await expect(updateTrainerCustomFieldCondition(reloaded, 2, 16)).rejects.toThrow(/Update Trainer Field Conditions/);
+        await installTrainerFieldConditions(reloaded);
+        await expect(updateTrainerCustomFieldCondition(reloaded, 2, 17)).rejects.toThrow(/already saved/);
+        await updateTrainerCustomFieldCondition(reloaded, 2, 16);
+        cloneTrainerFieldConditions(reloaded, 2, 3);
+        const reopened = await load(await exportModifiedRom(reloaded, { forDsi: false }));
+        expect(getTrainerFieldConditions(reopened, 2)).toEqual({ ...defaults, weather: 3, fields: 4, customField: 16 });
+        expect(getTrainerFieldConditions(reopened, 3)).toEqual(getTrainerFieldConditions(reopened, 2));
+        expect(renderTrainerFieldSettings(reopened, 2)).toContain('value="16" selected>Rock &amp; Crystal');
+        const trainerPatch = inspectMigrationPatches(reopened, []).find(patch => patch.name === "Trainer Field Conditions");
+        expect(trainerPatch).toBeDefined();
+        const destination = await load(clean);
+        expect(() => trainerPatch!.install(destination)).toThrow(/matching custom field Rock & Crystal/);
+        await expect(applyFieldRecipes(reopened, [], [field])).rejects.toThrow(/trainer #2/);
+        await updateTrainerCustomFieldCondition(reopened, 2, 0);
+        await expect(applyFieldRecipes(reopened, [], [field])).rejects.toThrow(/trainer #3/);
+        await updateTrainerCustomFieldCondition(reopened, 3, 0);
+        await applyFieldRecipes(reopened, [], [field]);
+        expect(getTrainerFieldConditions(reopened, 2)).toEqual({ ...defaults, weather: 3, fields: 4 });
+      } finally { fetch.mockRestore(); }
+    }, 45_000);
+  }
 });

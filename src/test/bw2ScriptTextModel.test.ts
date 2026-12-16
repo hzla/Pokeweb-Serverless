@@ -1,9 +1,14 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { bw2ScriptTextBanks, bw2ScriptMessageReference, bw2ScriptTextEntries, updateBw2ScriptText, bw2ScriptDisplayText, bw2ScriptWordLimits } from "../pokeweb/bw2ScriptTextModel";
+import { equalBytes } from "../nds/binary";
+import { appendBw2ScriptText, bw2ScriptTextBanks, bw2ScriptMessageReference, bw2ScriptTextEntries, deleteLastBw2ScriptText, updateBw2ScriptText, bw2ScriptDisplayText, bw2ScriptWordLimits } from "../pokeweb/bw2ScriptTextModel";
 import { buildBw2ScriptSourceContext } from "../pokeweb/bw2ScriptContextModel";
 import { decodeGen5TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
 import type { ProjectState } from "../pokeweb/projectStore";
 import type { HeaderRow } from "../pokeweb/headerModel";
+import { exportModifiedRom } from "../pokeweb/exportRom";
+import { loadProjectFromRomBytes } from "../pokeweb/loader";
+import { romFixtureExists } from "./romFixtures";
 
 function fixture(): ProjectState {
   const bank: Gen5TextEntry[] = [["0_0A", "Hello\\nVAR(256, 1)!\\r", 0], ["0_1c", "Short text", 0], ["1_0", "Alternate", 0], ["1_1", "Second block", 0]];
@@ -91,6 +96,29 @@ describe("BW2 script-linked dialogue", () => {
     expect(project.narcs.story_texts!.dirty.size).toBe(0);
     expect(() => bw2ScriptTextEntries(project, 99)).toThrow(/not loaded/);
   });
+  it("appends the same ID to every block and deletes only the last message without changing other text", () => {
+    const project = fixture(), store = project.narcs.story_texts!, original = store.rawFiles[0].slice(), other = store.rawFiles[1];
+    expect(appendBw2ScriptText(project, 0)).toBe(2);
+    expect(bw2ScriptTextEntries(project, 0).filter(entry => entry.entry === 2).map(entry => entry.value.slice(0, 2)))
+      .toEqual([["0_2", ""], ["1_2", ""]]);
+    updateBw2ScriptText(project, 0, "1_2", "", "Block-specific dialogue");
+    expect(() => deleteLastBw2ScriptText(project, 0, 1)).toThrow(/last message/);
+    deleteLastBw2ScriptText(project, 0, 2);
+    expect(store.rawFiles[0]).toEqual(original);
+    expect(store.rawFiles[1]).toBe(other);
+    expect(project.narcs.scripts!.dirty.size).toBe(0);
+    expect(() => deleteLastBw2ScriptText(project, 1, 0)).toThrow(/at least one/);
+  });
+  it("starts an empty retail-shaped bank at message zero and rejects corrupt bank data", () => {
+    const project = fixture(), store = project.narcs.story_texts!;
+    store.rawFiles[0] = Uint8Array.of(1, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 4, 0, 0, 0);
+    const corrupt = store.rawFiles[1] = Uint8Array.of(1, 0, 2, 0);
+    expect(appendBw2ScriptText(project, 0)).toBe(0);
+    expect(decodeGen5TextBank(store.rawFiles[0]).map(entry => entry.slice(0, 2))).toEqual([["0_0", ""]]);
+    expect(() => appendBw2ScriptText(project, 1)).toThrow(/could not be decoded/);
+    expect(store.rawFiles[1]).toBe(corrupt);
+    expect([...store.dirty]).toEqual([0]);
+  });
   it("renders line and page breaks while retaining runtime substitutions", () => {
     expect(bw2ScriptDisplayText("VAR(256, 1): Hi\\nthere\\r\\nBye\\f")).toBe("VAR(256, 1): Hi\nthere\n\nBye\n\n");
   });
@@ -101,3 +129,26 @@ describe("BW2 script-linked dialogue", () => {
     expect(bw2ScriptWordLimits(fixture(), context.callsBefore(6), context.constantBindings)[1].length).toBe(20);
   });
 });
+
+for (const name of ["cleanblack2.nds", "cleanwhite2.nds"]) {
+  const path = new URL(`../../../${name}`, import.meta.url);
+  it.skipIf(!romFixtureExists(path))(`round-trips an appended script message in ${name}`, async () => {
+    const load = (bytes: Uint8Array) => loadProjectFromRomBytes(bytes, name, { selectedNarcs: ["headers", "scripts", "story_texts"] });
+    const fileId = 854;
+    const project = await load(readFileSync(path));
+    const bank = bw2ScriptTextBanks(project, fileId).find(({ bankId }) => bw2ScriptTextEntries(project, bankId).length)!;
+    expect(bank).toBeDefined();
+    const script = Uint8Array.from(project.narcs.scripts!.rawFiles[fileId]);
+    const text = "New dialogue for this script.\\nIt saves with the ROM.";
+    const id = appendBw2ScriptText(project, bank.bankId);
+    updateBw2ScriptText(project, bank.bankId, `0_${id}`, "", text);
+    const reopened = await load(await exportModifiedRom(project, { forDsi: false }));
+    const context = buildBw2ScriptSourceContext(`script :greet, entry: 1 do\ntalk message: ${id}\nend`);
+    const reference = bw2ScriptMessageReference(context.callAt(2), context.constantBindings)!;
+    expect(bw2ScriptTextEntries(reopened, bank.bankId).find(entry => entry.entry === reference.entryId && entry.block === 0)?.value[1]).toBe(text);
+    expect(equalBytes(reopened.narcs.scripts!.rawFiles[fileId], script)).toBe(true);
+    deleteLastBw2ScriptText(reopened, bank.bankId, id);
+    const withoutMessage = await load(await exportModifiedRom(reopened, { forDsi: false }));
+    expect(bw2ScriptTextEntries(withoutMessage, bank.bankId).some(entry => entry.entry === id)).toBe(false);
+  }, 30_000);
+}

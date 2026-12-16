@@ -1,17 +1,23 @@
 // Native Gen V conditions are permanent (status 1), and remain removable.
+#include <stdint.h>
+
 using u8 = unsigned char;
 using u16 = unsigned short;
 using u32 = unsigned int;
 using i32 = int;
 static_assert(sizeof(u32) == 4);
 
-template<class F> static F api(u32 address) {
+static constexpr u32 nativeAddress(u32 address) {
 #ifdef GAME_BLACK2
     if (address >= 0x020191d8 && address < 0x02100000) address -= 44;
     else if (address >= 0x02199900 && address < 0x021e0000) address -= 64;
 #endif
-    return reinterpret_cast<F>(address | 1);
+    return address;
 }
+template<class F> static F api(u32 address) { return reinterpret_cast<F>(nativeAddress(address) | 1); }
+static const uint32_t CustomFieldSetterApi[] = {nativeAddress(0x021bcb7c) | 1};
+#include "../field-recipes/setter.h"
+
 static u16 half(const u8* b) { return b[0] | (u16(b[1]) << 8); }
 static u32 word(const u8* b) { return half(b) | (u32(half(b + 2)) << 16); }
 static bool readRecord(u32 trainer, u8* record) {
@@ -21,17 +27,20 @@ static bool readRecord(u32 trainer, u8* record) {
     api<void(*)(void*)>(0x02070ca8)(file);
     if (!api<u32(*)(void*, const char*)>(0x02070ecc)(file, "rom:/battle/trainer-fields.bin")) return false;
     u8 header[16];
+    u16 version = 0;
     bool valid = api<i32(*)(void*, void*, u32)>(0x02070e6c)(file, header, 16) == 16;
     if (valid) {
         const u32 count = word(header + 8);
-        valid = word(header) == 0x43465750 && half(header + 4) == 1 && half(header + 6) == 12
+        version = half(header + 4);
+        valid = word(header) == 0x43465750 && (version == 1 || version == 2) && half(header + 6) == 12
             && word(header + 12) == 0 && count > 0 && count <= 65536 && trainer < count
             && api<u32(*)(void*)>(0x02070dec)(file) == 16 + count * 12;
     }
     if (valid) valid = api<u32(*)(void*, u32, u32)>(0x02070e54)(file, 16 + trainer * 12, 0)
         && api<i32(*)(void*, void*, u32)>(0x02070e6c)(file, record, 12) == 12;
     api<u32(*)(void*)>(0x02070de0)(file);
-    return valid && record[0] <= 5 && record[1] == 0 && !(half(record + 2) & ~0xF6u)
+    const bool custom = valid && (record[1] == 0 || (version == 2 && record[1] >= 16 && record[1] < 80));
+    return custom && record[0] <= 5 && !(half(record + 2) & ~0xF6u)
         && !(half(record + 4) & ~0x393Fu) && !(half(record + 6) & ~0x393Fu)
         && record[8] <= 3 && record[9] <= 2 && record[10] <= 3 && record[11] <= 2;
 }
@@ -130,6 +139,10 @@ extern "C" __attribute__((visibility("default"))) u32 TrainerFieldFinish(void* s
                 openingMessage(serverFlow, sideMessages[effect] + side);
             }
         }
+        // The leads are placed, so the shared setter can render its animation
+        // and message before entry abilities can replace the opening field.
+        const u32 customOwner = mons[1] < 24 ? mons[1] : mons[0];
+        if (record[1] && customOwner < 24) setRecipeField(serverFlow, customOwner, record[1], 0);
     }
     // Preserve retail activation and its return value, including weather abilities.
     return api<u32(*)(void*)>(0x021a14e8)(serverFlow);

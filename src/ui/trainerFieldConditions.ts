@@ -1,7 +1,9 @@
+import { isCustomField } from "../pokeweb/customFieldReader";
+import { readFieldRecipes } from "../pokeweb/fieldRecipeModel";
 import { frostbiteSnowLabel } from "../pokeweb/frostbiteSnowModel";
 import {
   getTrainerFieldConditions, getTrainerFieldConditionsStatus, installTrainerFieldConditions,
-  TRAINER_FIELD_WEATHERS, TRAINER_GLOBAL_CONDITIONS, TRAINER_SIDE_CONDITIONS, updateTrainerFieldCondition,
+  TRAINER_FIELD_WEATHERS, TRAINER_GLOBAL_CONDITIONS, TRAINER_SIDE_CONDITIONS, updateTrainerCustomFieldCondition, updateTrainerFieldCondition,
 } from "../pokeweb/trainerFieldConditionsModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
@@ -33,6 +35,17 @@ export function attachTrainerFieldInstaller(project: ProjectState, root: HTMLEle
     });
   });
 }
+function renderTrainerCustomField(project: ProjectState, selected: number, status: Status): string {
+  let fields: ReturnType<typeof readFieldRecipes> = [];
+  try { fields = readFieldRecipes(project).filter(field => isCustomField(field.id)); } catch { /* Native controls still work. */ }
+  if (!fields.length && !selected) return "";
+  const options = [{ id: 0, name: "None" }, ...fields];
+  if (selected && !fields.some(field => field.id === selected)) options.push({ id: selected, name: `Missing field #${selected}` });
+  const disabled = !status.compatible || status.updateAvailable;
+  return `<label class="trainer-field-select">Custom field<select data-trainer-field="customField" ${disabled ? "disabled" : ""}${status.updateAvailable ? ' title="Update field conditions to assign a custom field."' : ""}>
+    ${options.map(({ id, name }) => `<option value="${id}" ${id === selected ? "selected" : ""}>${escapeHtml(name)}</option>`).join("")}
+  </select></label>`;
+}
 export function renderTrainerFieldSettings(project: ProjectState, trainerId: number): string {
   const status = getTrainerFieldConditionsStatus(project);
   if (!status.installed) return "";
@@ -45,6 +58,7 @@ export function renderTrainerFieldSettings(project: ProjectState, trainerId: num
       <div class="trainer-field-columns">
         <fieldset><legend>Whole field</legend>
           <label class="trainer-field-select">Weather<select data-trainer-field="weather" ${disabled}>${TRAINER_FIELD_WEATHERS.map((name, value) => `<option value="${value}" ${value === c.weather ? "selected" : ""}>${frostbiteSnowLabel(project, name)}</option>`).join("")}</select></label>
+          ${renderTrainerCustomField(project, c.customField, status)}
           ${TRAINER_GLOBAL_CONDITIONS.map(({ id, label }) => toggle(`fields_${id}`, label, Boolean(c.fields & (1 << id)))).join("")}
         </fieldset>
         ${(["player", "opponent"] as const).map(side => `<fieldset><legend>${side === "player" ? "Player side" : "Opposing side"}</legend>
@@ -62,14 +76,21 @@ const controllers = new WeakMap<HTMLElement, AbortController>();
 export function attachTrainerFieldSettings(project: ProjectState, root: HTMLElement, onDirty?: () => void): void {
   controllers.get(root)?.abort();
   const controller = new AbortController(); controllers.set(root, controller);
-  root.addEventListener("change", event => {
+  root.addEventListener("change", async event => {
     const input = event.target as HTMLInputElement | HTMLSelectElement;
     const key = input.dataset.trainerField;
     const card = input.closest<HTMLElement>(".trainer-card"), id = Number(card?.dataset.index);
     if (!key || !card || !Number.isInteger(id)) return;
-    const note = input.closest(".trainer-field-settings")?.querySelector<HTMLElement>("[data-trainer-field-status]");
+    const settings = input.closest(".trainer-field-settings");
+    const note = settings?.querySelector<HTMLElement>("[data-trainer-field-status]");
+    const value = input instanceof HTMLInputElement && input.type === "checkbox" ? Number(input.checked) : Number(input.value);
     try {
-      updateTrainerFieldCondition(project, id, key, input instanceof HTMLInputElement && input.type === "checkbox" ? Number(input.checked) : Number(input.value));
+      if (key === "customField") {
+        const controls = settings?.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input:enabled, select:enabled");
+        controls?.forEach(control => { control.disabled = true; });
+        try { await updateTrainerCustomFieldCondition(project, id, value); }
+        finally { controls?.forEach(control => { control.disabled = false; }); }
+      } else updateTrainerFieldCondition(project, id, key, value);
       input.removeAttribute("aria-invalid");
       if (note) note.textContent = "Saved to project. Export the ROM to keep changes.";
       onDirty?.();

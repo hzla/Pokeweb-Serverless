@@ -146,6 +146,11 @@ export const HEADER_NARCS: NarcDefinition[] = [
   { path: "a/0/5/6", name: "scripts" },
 ];
 
+export function headerDefinitionsFor(baseRom: BaseRom): NarcDefinition[] {
+  if (baseRom === "BW2") return HEADER_NARCS;
+  return HEADER_NARCS.map((definition) => (definition.name === "scripts" ? { ...definition, path: "a/0/5/7" } : definition));
+}
+
 export const BW_NARCS: NarcDefinition[] = [
   { path: "a/0/9/8", name: "pokedex_search" },
   { path: "a/1/6/7", name: "pokemon_footprints" },

@@ -7,12 +7,15 @@ import { BATTLE_FIELD_EFFECTS } from "./battleFieldEffects";
 import { battleBranchTarget } from "./battleRuntimeBindings";
 import { installCodeInjectionPatch, uninstallCodeInjectionPatch, loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { typeNamesForProject } from "./constants";
+import { isCustomField } from "./customFieldReader";
 import { fieldRecipeBattleContext, readMoveBattleSource } from "./moveEffectsModel";
 import { moveHistoryInitCall } from "./moveHistoryBindings";
+import { getOverlayWorkingBytes } from "./overlayEditModel";
 import { readCodeInjectionFile, removeOwnedCodeInjectionFiles, stageCodeInjectionDll } from "./pmcModel";
 import type { ProjectState } from "./projectStore";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
 import { addTextEntries, commitTextBank, getTextBank, parseTextEntryId } from "./textModel";
+import { trainerCustomFieldReferences } from "./trainerFieldConditionsModel";
 const path = "patches/FieldRecipes.dll";
 export const nativeFieldNames: Record<number, string> = { ...BATTLE_FIELD_EFFECTS, 9: "Sun", 10: "Rain", 11: "Hail", 12: "Sandstorm" };
 export const actions = ["Move-type damage multiplier", "Attacker-type damage multiplier", "End-of-turn damage", "End-of-turn healing", "Move type never misses", "Stat boost by Pokémon type"] as const;
@@ -260,9 +263,14 @@ export async function applyFieldRecipes(project: ProjectState, fields: FieldReci
     const stage = fields.length ? installCodeInjectionPatch : uninstallCodeInjectionPatch;
     await stage(project, staged => stageFieldRecipes(staged, fields, expected));
 }
+function loadFieldRecipeSources(project: ProjectState, rom: NintendoDSRom): void {
+    loadCodeInjectionNarcs(project, rom, ["moves", "message_texts"]);
+    const overlay = project.session.baseRom === "BW" ? 93 : 167;
+    project.overlays[overlay] = getOverlayWorkingBytes(project, rom, overlay);
+}
 function stageFieldRecipes(staged: ProjectState, fields: FieldRecipe[], expected: FieldRecipe[]) {
     const rom = new NintendoDSRom(staged.originalRomBytes!, { fileData: "view" });
-    loadCodeInjectionNarcs(staged, rom, ["moves", "message_texts"]);
+    loadFieldRecipeSources(staged, rom);
     validate(staged, fields);
     const old = readCodeInjectionFile(staged, rom, path);
     const current = readFieldRecipes(staged);
@@ -270,6 +278,12 @@ function stageFieldRecipes(staged: ProjectState, fields: FieldRecipe[], expected
         throw Error("Field recipes changed. Reopen the editor.");
     const removed = current.filter(f => f.id >= 16 && !fields.some(next => next.id === f.id));
     if (removed.length) {
+        const trainerReferences = trainerCustomFieldReferences(staged);
+        for (const field of removed) {
+            const trainer = trainerReferences.get(field.id);
+            if (trainer !== undefined)
+                throw Error(`Remove ${field.name} from trainer #${trainer}'s opening field conditions first.`);
+        }
         for (const owner of ["AbilityEffects", "MoveEffects"]) {
             const bytes = readCodeInjectionFile(staged, rom, `patches/${owner}.dll`);
             if (!bytes || bytes.length <= 4)
@@ -295,6 +309,21 @@ function verifyFieldRuntime(project: ProjectState, bytes: Uint8Array, fields: Fi
     const expected = build(project, fields, JSON.parse(String(metadata.FieldMessages)), version);
     if (!equalBytes(expected, bytes)) throw Error("The installed field runtime could not be verified.");
     return version;
+}
+
+/** Prepare the shared battle-local activation callback for a trainer opening field. */
+export function prepareTrainerCustomField(project: ProjectState, id: number): void {
+    const rom = new NintendoDSRom(project.originalRomBytes!, { fileData: "view" });
+    loadFieldRecipeSources(project, rom);
+    const fields = readFieldRecipes(project);
+    if (!isCustomField(id) || !fields.some(field => field.id === id))
+        throw Error("Choose a custom field already saved in this ROM.");
+    const source = readCodeInjectionFile(project, rom, path);
+    if (!source) throw Error("The custom field runtime is missing.");
+    if (parseRpm(source, { allowedMagics: ["DLXF"] }).metadata.FieldRecipeVersion === 1)
+        stageFieldRecipes(project, fields, fields);
+    else
+        verifyFieldRuntime(project, source, fields);
 }
 
 // Called inside the recipe editor's install transaction. Older assignments

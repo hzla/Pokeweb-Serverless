@@ -1,39 +1,35 @@
-# BW2 overworld test warp
+# Test a Gen 5 overworld location
 
-Select a tile in the Overworld Editor and click **Test Warp to Here**. The
-browser emulator starts with the bundled Aspertia City save. Press Down to
-enter the warp one tile south of the player. This feature is only shown for
-BW2 projects and also accepts selections from the Permissions Matrix.
+In the Overworld editor, choose **Play from here** and click a tile. Or select
+a Permissions tile and choose **Test from here**. The game opens at that tile
+with the current project edits. Pick a walkable location free of NPCs.
 
-The build uses the existing temporary-ROM export and emulator launcher, with
-the appropriate vanilla, White2Upgrade, or Black2Upgrade save. Editor changes
-are included in the build. Test warp changes are applied only to the exported
-ROM and a copy of the save.
+Black, White, Black 2 and White 2 use a temporary ROM and a copy of the matching
+bundled save. The game loads the destination's terrain, buildings and events.
+Direct start uses the preview season, which is spring in the Overworld editor.
+The game's season rules apply on later transitions. Story progress and time of
+day still determine which NPCs and events appear. Testing a location does not
+advance the story.
 
-## ROM and save changes
+The test buttons skip the title and main menu on supported US revision-0 games.
+Black and White keep the normal boot sequence if their startup code or Continue
+callbacks differ from the supported layout. Choose **Continue** if the menu appears.
 
-- Resolve Aspertia's event archive through zone 427's exported header, whose
-  matrix is 0. Use the exported NitroFS paths so file ID shifts during code
-  injection are respected.
-- Append a 20-byte `CONNECT_DATA` with transition type 5 (`EXIT_TYPE_WARP`),
-  grid position, one-tile dimensions, and destination exit ID `0x100`.
-- Exit ID `0x100` selects the save's `SITUATION.special_loc`. Store the chosen
-  zone and direct coordinates there. Scene offsets are added back to the
-  selected tile; each tile is 16 world units, centered at +8, using fx32.
-- Update both save copies (separated by `0x26000`). `SITUATION` starts at
-  `0x19500`; its third 28-byte `LOCATION` starts at `+0x38`. Refresh the CRC
-  over `0xa8` bytes, its local checksum at `0x195aa`, checksum-table entry 28,
-  and the checksum table's CRC.
+## Fallback
 
-BW2 loads event data from the ROM on Continue. Warps do not need the cached
-NPC save-slot patch used by trainer tests. The destination is direct, so no
-destination warp record is required. The grid-map runtime resolves ground
-height when initializing the player.
+For a map that needs a normal transition, select **Use step warp** before
+launching. Press **Down** once the player appears at the bundled save location.
+The 3D map and snapped camera share this option in the menu beside **Play from here**.
 
-## Save reference and checks
+## Test files
 
-- `reference_repos/PKHeX/PKHeX.Core/Saves/Access/SaveBlockAccessor5B2W2.cs`:
-  save-block offsets and checksum locations.
+Direct start writes the zone, direction and centered tile coordinates to the
+special location in save block 28. The game consumes a one-time flag in block 45
+(`0x966` in Black and White, `0x965` in the sequels) and rebuilds the field
+objects on Continue. Both copies and their checksums are updated before any
+item expansion conversion. Direct location tests leave the origin map's events
+and scripts alone.
 
-Focused tests cover event/script preservation, exact warp bytes, scene
-offsets, BW2 gating, and both copies/checksums of all three bundled BW2 saves.
+The Overworld fallback uses an Aspertia step warp with special exit `0x100`
+for BW2 destinations on matrix 0. Other matrices, Black and White, and the 3D
+map editor use a temporary step script. These changes stay in the test files.

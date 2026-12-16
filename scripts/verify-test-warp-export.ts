@@ -25,7 +25,7 @@ const map = scene.maps.find((entry) => x >= entry.x && x < entry.x + entry.width
 assert(map && !map.empty && !map.missing);
 const result = await buildOverworldTestWarpDownloads(project, {
   overworldId: 0, mapId: map.id, index: (y - map.y) * map.width + x - map.x, x, y,
-});
+}, { useWarp: true });
 const rom = new NintendoDSRom(result.romBytes);
 const pmcId = detectPmcInstallFromRom(rom)?.pmc?.overlayId;
 assert(pmcId !== undefined, "No active PMC loader detected");

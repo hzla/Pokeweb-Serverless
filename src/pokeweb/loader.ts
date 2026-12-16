@@ -34,6 +34,7 @@ import {
   BW_NARCS,
   GEN4_MESSAGE_BANKS,
   HEADER_NARCS,
+  headerDefinitionsFor,
   VERSION_BY_ID_CODE_EXACT,
   VERSION_BY_ID_CODE_PREFIX,
   detectVersionInfo,
@@ -305,11 +306,6 @@ async function reportLoadProgress(onProgress: LoadProgress | undefined, message:
 function detectRigAtlasSettings(rom: NintendoDSRom, arm9: Uint8Array): ProjectState["rigAtlas"] {
   const expanded = rom.idCode === "IRDO" && detectWhite2ExpandedRigAtlasPatchState(arm9, rom.arm9RamAddress) === "patched";
   return { width: 256, height: expanded ? 256 : 128, expanded };
-}
-
-function headerDefinitionsFor(baseRom: BaseRom): NarcDefinition[] {
-  if (baseRom === "BW2") return HEADER_NARCS;
-  return HEADER_NARCS.map((definition) => (definition.name === "scripts" ? { ...definition, path: "a/0/5/7" } : definition));
 }
 
 function extractNarcSet(rom: NintendoDSRom, project: ProjectState, definitions: NarcDefinition[]): void {

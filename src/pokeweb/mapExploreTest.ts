@@ -2,7 +2,9 @@ import { adaptSaveForProject } from "./itemExpansionModel";
 import { readU16 } from "../nds/binary";
 import { NintendoDSRom } from "../nds/rom";
 import { NARC } from "../nds/narc";
-import { installMapCameraTestWarp, type MapCameraTestPosition } from "./mapCameraTest";
+import { directTestSave, type TestLocationOptions } from "./testLocation";
+import { prepareBwTestMenuSkip } from "./bwTestMenuSkip";
+import { installMapTestStepWarp, validatePosition, type MapCameraTestPosition } from "./mapCameraTest";
 import { getTestBattleConfigForProject, loadTestBattleSave, toDesmumeDsv } from "./testBattle";
 import { exportModifiedRom } from "./exportRom";
 import { loadActiveRomBytes } from "./persistence";
@@ -30,33 +32,33 @@ export function bottomLeftMapTestTile(project: ProjectState, data: Map3dSceneDat
   if (!position) throw new Error("This map has no dry walkable tile for the player to land on.");
   return position;
 }
-export type MapExploreTestOptions = {
+export type MapExploreTestOptions = TestLocationOptions & {
   /** Always-on collision bypass in the test ROM (default on). Off keeps the game's collisions, including any toggle patch the project has. */
   walkThroughWalls?: boolean;
 };
 
-/**
- * Work on a detached project. Temporary warp/PMC/DLL changes never enter normal saves or exports. Black 2 and White 2
- * test ROMs also get the bundled main menu skip, so the save loads straight into the field; then press Down.
- */
-export async function buildMapExploreTestDownloads(project: ProjectState, destination: MapCameraTestPosition, { walkThroughWalls = true }: MapExploreTestOptions = {}) {
+/** Keep menu skipping, collisions and any fallback trigger confined to the test export. */
+export async function buildMapExploreTestDownloads(project: ProjectState, destination: MapCameraTestPosition, { walkThroughWalls = true, ...options }: MapExploreTestOptions = {}) {
   mapTestProfile(project);
+  validatePosition(destination);
   const source = project.originalRomBytes ?? await loadActiveRomBytes(); if (!source) throw new Error("Reconnect the source ROM before testing.");
   const temporary = structuredClone({ ...project, originalRomBytes: undefined }) as ProjectState; temporary.originalRomBytes = source;
-  if (walkThroughWalls) await installMapTestWalkRuntime(temporary,source);
-  else validateMapTestNativeCode(temporary,source);
-  const menuSkip = Boolean(await prepareBw2TestBattleCodeInjection(temporary));
-  const config = getTestBattleConfigForProject(temporary), [romBytes,save] = await Promise.all([exportModifiedRom(temporary,{preserveOriginalLength:true}),loadTestBattleSave(config)]);
+  const baseRom = project.session.baseRom === "BW" ? "BW" : "BW2";
+  const config = getTestBattleConfigForProject(temporary);
+  const save = await loadTestBattleSave(config);
+  const direct = directTestSave(save.rawSaveBytes, baseRom, destination, options);
+  if (walkThroughWalls) await installMapTestWalkRuntime(temporary, source, { warp: !direct });
+  else if (!direct) validateMapTestNativeCode(temporary, source, { collisions: false });
+  const menuSkip = baseRom === "BW" ? prepareBwTestMenuSkip(temporary, source) : Boolean(await prepareBw2TestBattleCodeInjection(temporary));
+  const romBytes = await exportModifiedRom(temporary, { preserveOriginalLength: true });
   const rom = new NintendoDSRom(romBytes,{fileData:"view"}), headers = new NARC(rom.getFileByName(config.paths.headers)).files[0];
   const format = project.formats.headers; if (!format) throw new Error("Unsupported map header layout."); let size = 0; const offsets: Record<string,number> = {};
   for (const [bytes,name] of format) { offsets[name] = size; size += bytes; }
-  if (!headers || Math.max(destination.zoneId,save.zoneId)*size+size>headers.length) throw new Error("The test origin or destination header is missing.");
+  if (!headers || !size || (destination.zoneId + 1) * size > headers.length) throw new Error("The test destination header is missing.");
+  if (direct) return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, direct)), destination, trigger: undefined, walkThroughWalls, menuSkip };
+  if ((save.zoneId + 1) * size > headers.length) throw new Error("The test origin header is missing.");
   if (offsets.script_id === undefined || offsets.map_id === undefined) throw new Error("Unsupported map header layout.");
   const scriptId = readU16(headers,save.zoneId*size+offsets.script_id), eventId = readU16(headers,save.zoneId*size+offsets.map_id);
-  const scriptsId = rom.fileId(project.session.baseRom === "BW" ? "a/0/5/7" : "a/0/5/6"), eventsId = rom.fileId(config.paths.overworlds), scripts = new NARC(rom.files[scriptsId]), events = new NARC(rom.files[eventsId]);
-  if (!scripts.files[scriptId] || !events.files[eventId]) throw new Error("The bundled save map has missing scripts or events.");
-  const warp = installMapCameraTestWarp(scripts.files[scriptId],events.files[eventId],save,destination);
-  scripts.files[scriptId] = warp.scripts; events.files[eventId] = warp.events;
-  return { romBytes: rom.save({ files: new Map([[scriptsId,scripts.save()],[eventsId,events.save()]]),preserveOriginalLength:true }), saveBytes: toDesmumeDsv(adaptSaveForProject(project, save.rawSaveBytes)), destination,
-    trigger: { zoneId: save.zoneId, tileX: save.gridX, tileZ: save.gridZ, scriptId,eventId,entryId:warp.entryId }, walkThroughWalls, menuSkip };
+  const warp = installMapTestStepWarp(rom, config, scriptId, eventId, save, destination);
+  return { ...warp, saveBytes: toDesmumeDsv(adaptSaveForProject(project, save.rawSaveBytes)), destination, walkThroughWalls, menuSkip };
 }

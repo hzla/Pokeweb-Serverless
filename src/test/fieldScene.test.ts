@@ -1,17 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import example from '../../examples/cutscenes/route13.field-scene.json';
 import { readFieldScene, compileFieldScene, fieldScenePlayerPath, storeFieldScene } from '../pokeweb/fieldScene';
-import { appendFieldSceneScript, validateFieldSceneGround, validateFieldSceneInterpolation } from '../pokeweb/fieldSceneTest';
+import { addFieldTourStart, appendFieldSceneScript, validateFieldSceneGround, validateFieldSceneInterpolation } from '../pokeweb/fieldSceneTest';
 import { compileBw2Script, decompileBw2Script } from '../pokeweb/bw2ScriptCompiler';
 import { gen5ScriptEntries } from '../pokeweb/gen5ScriptCommands';
 import { createProjectDocument } from '../pokeweb/projectDocument';
 import { openProjectSession } from '../pokeweb/projectSession';
 import { makeEditProject } from './fixtures/editProject';
 import { appendCutsceneTestScript, appendCutsceneTestTrigger, removeNativeCutsceneTestTriggers, filterTestTriggers, installCutsceneTestFixture } from '../pokeweb/nativeCutsceneTest';
-import { FIELD_TEST_PREFIX } from '../pokeweb/fieldScene';
+import { FIELD_TEST_PREFIX, FIELD_TEST_WORK } from '../pokeweb/fieldScene';
 const scene = () => readFieldScene(example);
 
 describe('live field tours', () => {
+  it('starts once on the field tick and preserves previous initialization and conditional scripts', () => {
+    const empty = Uint8Array.of(4,0,0,0,0,0,0,0, 0,0,0,0);
+    const condition = [0xad,0x41,0xee,0x2f,7,0];
+    const first = addFieldTourStart(empty, 7)!;
+    expect([...first]).toEqual([...empty.slice(0,8), 1,0,2,0,0,0, 0,0, ...condition, 0,0,0,0]);
+    const original = Uint8Array.of(4,0,0,0,0,0,0,0, 1,0,8,0,0,0, 2,0,5,0,0,0, 0,0, 0xa1,0x40,6,0,4,0, 0,0);
+    expect([...addFieldTourStart(original, 7)!]).toEqual([...original.slice(0,22), ...condition, ...original.slice(22)]);
+    expect(addFieldTourStart(original.slice(0,-2), 7)).toBeUndefined();
+    expect(addFieldTourStart(new Uint8Array(0x984), 7)).toBeUndefined();
+    const { instructions } = compileFieldScene(scene(), 'direct').compiled;
+    expect(instructions.find(i => i.opcode === 0x28)?.operands).toEqual([FIELD_TEST_WORK, 0]);
+    expect(instructions.some(i => i.opcode === 0xc2)).toBe(false);
+  });
   it('uses the actual player and returns to the final gameplay pose before releasing input', () => {
     const { compiled, source } = compileFieldScene(scene()), ops = compiled.instructions.map(i => i.opcode);
     expect(compiled.instructions.filter(i => i.opcode === 0x64).map(i => i.operands[0])).toEqual([255, 255]);

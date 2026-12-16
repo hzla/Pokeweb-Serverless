@@ -1,3 +1,4 @@
+import { directTestSave, patchTestLocation, type TestLocationOptions } from "./testLocation";
 import { adaptSaveForProject } from "./itemExpansionModel";
 import { readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { NARC } from "../nds/narc";
@@ -6,10 +7,8 @@ import { getOverworldScene } from "./overworldModel";
 import type { ProjectState } from "./projectStore";
 import {
   exportTestBattleBaseRom,
-  getTestBattleConfig,
   getTestBattleConfigForProject,
   loadTestBattleSave,
-  refreshTestBattleSaveBlockChecksum,
   toDesmumeDsv,
   type TestBattleDownload,
 } from "./testBattle";
@@ -17,6 +16,7 @@ import { normalizeTestBattleSavePartyNicknames } from "./testBattleTeam";
 
 export type OverworldTestWarpSelection = {
   overworldId: number;
+  headerRowId?: number;
   mapId: number;
   index: number;
   x: number;
@@ -28,47 +28,71 @@ type WarpOrigin = { zoneId: number; gridX: number; gridY: number; gridZ: number 
 
 const ASPERTIA_ZONE_ID = 427;
 const BW2_HEADER_SIZE = 48;
-const SITUATION_OFFSET = 0x19500;
-const SITUATION_LENGTH = 0xa8;
-const SPECIAL_LOCATION_OFFSET = 0x38;
 const SPECIAL_EXIT_ID = 0x100;
 
 export function resolveOverworldTestWarpDestination(project: ProjectState, selection: OverworldTestWarpSelection): OverworldTestWarpDestination {
-  if (project.session.baseRom !== "BW2") throw new Error("Test Warp to Here is only available for Black 2 and White 2 ROMs.");
-  const scene = getOverworldScene(project, selection.overworldId);
+  if (project.session.baseRom !== "BW2" && project.session.baseRom !== "BW") throw new Error("Tile testing is only available for Gen 5 ROMs.");
+  const scene = getOverworldScene(project, selection.overworldId, selection.headerRowId);
   const map = scene.maps.find((entry) => entry.id === selection.mapId
     && selection.x >= entry.x && selection.x < entry.x + entry.width
     && selection.y >= entry.y && selection.y < entry.y + entry.height);
   if (!Number.isInteger(selection.x) || !Number.isInteger(selection.y) || !map || map.empty || map.missing
     || selection.index !== (selection.y - map.y) * map.width + selection.x - map.x) {
-    throw new Error("Select a valid map tile before testing a warp.");
+    throw new Error("Select a valid map tile before testing in game.");
   }
   const destination = { zoneId: scene.header.index, gridX: selection.x + scene.translateX, gridZ: selection.y + scene.translateY };
   validateDestination(destination);
   return destination;
 }
 
-export async function buildOverworldTestWarpDownloads(project: ProjectState, selection: OverworldTestWarpSelection): Promise<TestBattleDownload> {
-  const destination = resolveOverworldTestWarpDestination(project, selection);
+function testLocation({ zoneId, gridX, gridZ }: OverworldTestWarpDestination) {
+  return { zoneId, tileX: gridX, tileZ: gridZ, height: 0, facing: "down" as const };
+}
+
+export function buildOverworldTestWarpDownloads(project: ProjectState, selection: OverworldTestWarpSelection, options: TestLocationOptions = {}) {
+  return buildOverworldLocationTest(project, resolveOverworldTestWarpDestination(project, selection), options);
+}
+
+export async function buildOverworldLocationTest(project: ProjectState, destination: OverworldTestWarpDestination, options: TestLocationOptions = {}): Promise<TestBattleDownload & { useWarp: boolean }> {
+  if (project.session.baseRom !== "BW2" && project.session.baseRom !== "BW") throw new Error("Tile testing is only available for Gen 5 ROMs.");
+  validateDestination(destination);
+  const position = testLocation(destination);
+  if (project.session.baseRom === "BW") {
+    const { buildMapExploreTestDownloads } = await import("./mapExploreTest");
+    const result = await buildMapExploreTestDownloads(project, position, { ...options, walkThroughWalls: false });
+    return { romBytes: result.romBytes, saveBytes: result.saveBytes, useWarp: Boolean(result.trigger) };
+  }
   const config = getTestBattleConfigForProject(project);
   const [baseRomBytes, save] = await Promise.all([exportTestBattleBaseRom(project), loadTestBattleSave(config)]);
-  if (save.zoneId !== ASPERTIA_ZONE_ID) throw new Error("The bundled warp test save must start in Aspertia City.");
-  const rom = new NintendoDSRom(baseRomBytes);
+  const raw = normalizeTestBattleSavePartyNicknames(save.rawSaveBytes, project, "BW2");
+  const rom = new NintendoDSRom(baseRomBytes, { fileData: "view" });
   // Resolve IDs from the exported ROM: code injection can shift NitroFS file IDs,
   // and a header's event archive ID is not the same as its zone or matrix ID.
   const headers = new NARC(rom.files[rom.fileId(config.paths.headers)]).files[0];
+  if (!headers || headers.length < (destination.zoneId + 1) * BW2_HEADER_SIZE) throw new Error("The test destination header is missing.");
+  const direct = directTestSave(raw, "BW2", position, options);
+  if (direct) return { romBytes: baseRomBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, direct)), useWarp: false };
+  if (save.zoneId !== ASPERTIA_ZONE_ID) throw new Error("The bundled warp test save must start in Aspertia City.");
   const headerOffset = save.zoneId * BW2_HEADER_SIZE;
   if (!headers || headerOffset + BW2_HEADER_SIZE > headers.length || readU16(headers, headerOffset + 4) !== 0) {
     throw new Error("The Aspertia City test save requires an overworld on matrix 0.");
   }
   const overworldId = readU16(headers, headerOffset + 22);
+  // The outdoor CONNECT_DATA transition can leave the screen black when
+  // crossing into a different matrix. Use the map tester's scripted warp there.
+  if (readU16(headers, destination.zoneId * BW2_HEADER_SIZE + 4) !== 0) {
+    const { installMapTestStepWarp } = await import("./mapCameraTest");
+    const warp = installMapTestStepWarp(rom, config, readU16(headers, headerOffset + 6), overworldId, save, position);
+    return { romBytes: warp.romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, raw)), useWarp: true };
+  }
   const fileId = rom.fileId(config.paths.overworlds);
   const overworlds = new NARC(rom.files[fileId]);
   const events = overworlds.files[overworldId];
   if (!events) throw new Error(`Aspertia City overworld ${overworldId} is missing.`);
   overworlds.files[overworldId] = patchOverworldTestWarpEvent(events, save, destination);
-  const saveBytes = patchOverworldTestWarpSave(normalizeTestBattleSavePartyNicknames(save.rawSaveBytes, project, "BW2"), destination);
+  const saveBytes = patchOverworldTestWarpSave(raw, destination);
   return {
+    useWarp: true,
     romBytes: rom.save({ files: new Map([[fileId, overworlds.save()]]), preserveOriginalLength: true }),
     saveBytes: toDesmumeDsv(adaptSaveForProject(project, saveBytes)),
   };
@@ -110,31 +134,13 @@ export function patchOverworldTestWarpEvent(bytes: Uint8Array, origin: WarpOrigi
 
 /** Patch both save copies' special destination and their block/checksum-table CRCs. */
 export function patchOverworldTestWarpSave(bytes: Uint8Array, destination: OverworldTestWarpDestination): Uint8Array {
-  validateDestination(destination);
-  const config = getTestBattleConfig("BW2");
-  const layout = config.saveLayout;
-  if (bytes.length < layout.saveHalfOffset + 0x25fa4) throw new Error("The bundled BW2 warp test save is truncated.");
-  const out = bytes.slice();
-  for (const half of [0, layout.saveHalfOffset]) {
-    // LOCATION is 28 bytes; special_loc is the third LOCATION in SITUATION.
-    const offset = half + SITUATION_OFFSET + SPECIAL_LOCATION_OFFSET;
-    out.fill(0, offset, offset + 28);
-    writeU32(out, offset, 1); // LOCATION_TYPE_DIRECT (no destination warp needed).
-    writeU16(out, offset + 4, destination.zoneId);
-    writeU16(out, offset + 6, 0xffff);
-    writeU16(out, offset + 8, 2); // EXIT_DIR_DOWN.
-    writeU32(out, offset + 16, destination.gridX * 0x10000 + 0x8000);
-    // Grid maps resolve terrain height when the player model is initialized.
-    writeU32(out, offset + 24, destination.gridZ * 0x10000 + 0x8000);
-    refreshTestBattleSaveBlockChecksum(out, layout, half, SITUATION_OFFSET, SITUATION_LENGTH, 0x195aa, 28);
-  }
-  return out;
+  return patchTestLocation(bytes, "BW2", testLocation(destination), "warp");
 }
 
 function validateDestination(destination: OverworldTestWarpDestination): void {
   if (!Number.isInteger(destination.zoneId) || destination.zoneId < 0 || destination.zoneId > 0x7fff
     || !Number.isInteger(destination.gridX) || destination.gridX < 0 || destination.gridX > 0x7fff
     || !Number.isInteger(destination.gridZ) || destination.gridZ < 0 || destination.gridZ > 0x7fff) {
-    throw new Error("The selected tile is outside the BW2 location coordinate range.");
+    throw new Error("The selected tile is outside the Gen 5 location coordinate range.");
   }
 }

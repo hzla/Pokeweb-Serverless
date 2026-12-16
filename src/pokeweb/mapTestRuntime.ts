@@ -25,19 +25,24 @@ export function createMapTestWalkRuntime(version: MapTestVersion): Uint8Array {
     metadata: { PMCGameID: version, PMCVersion: "0.1.0", PMCModulePriority: 4 } };
   return writeRpm(rpm, { ident: "DLXF" });
 }
-export function validateMapTestNativeCode(project: ProjectState, source: Uint8Array) {
+export function validateMapTestNativeCode(project: ProjectState, source: Uint8Array, { warp = true, collisions = true } = {}) {
   const profile = mapTestProfile(project), rom = new NintendoDSRom(source, { fileData: "view" });
-  const overlays = loadOverlayTable(project.patches?.arm9OverlayTable ?? rom.arm9OverlayTable, (_, id) => getRomFileBytes(project, rom, id), new Set([profile.fieldOverlay,profile.scriptOverlay]));
+  const ids = new Set([profile.fieldOverlay]);
+  if (warp) ids.add(profile.scriptOverlay);
+  const overlays = loadOverlayTable(project.patches?.arm9OverlayTable ?? rom.arm9OverlayTable, (_, id) => getRomFileBytes(project, rom, id), ids);
   const field = overlays.get(profile.fieldOverlay), table = overlays.get(profile.scriptOverlay);
-  if (!field || !table || readU32(project.overlays[profile.scriptOverlay] ?? table.data, profile.scriptTable + 0xc2 * 4) !== profile.warpHandler) throw new Error("This ROM has an unsupported native map-warp handler.");
+  if (!field) throw new Error("Missing map-test field overlay.");
+  if (warp && (!table || readU32(project.overlays[profile.scriptOverlay] ?? table.data, profile.scriptTable + 0xc2 * 4) !== profile.warpHandler)) throw new Error("This ROM has an unsupported native map-warp handler.");
   for (const signature of profile.signatures) {
+    const isWarp = signature.address === (profile.warpHandler & ~1);
+    if (isWarp ? !warp : !collisions) continue;
     const at = signature.address - field.ramAddress;
     if (at < 0 || hex((project.overlays[profile.fieldOverlay] ?? field.data).subarray(at, at + signature.hex.length / 2)) !== signature.hex) throw new Error("Native field code differs from the checked map-test bindings.");
   }
   return profile;
 }
-export async function installMapTestWalkRuntime(project: ProjectState, source: Uint8Array) {
-  const profile = validateMapTestNativeCode(project, source), rom = new NintendoDSRom(source, { fileData: "view" });
+export async function installMapTestWalkRuntime(project: ProjectState, source: Uint8Array, { warp = true } = {}) {
+  const profile = validateMapTestNativeCode(project, source, { warp }), rom = new NintendoDSRom(source, { fileData: "view" });
   let fileName = `MapTestWalkThroughWalls${profile.version}.dll`;
   for (const entry of listCodeInjectionDlls(project)) {
     const added = Object.entries(project.fileSystem?.additions ?? {}).find(([p]) => p.toLowerCase() === entry.path.toLowerCase())?.[1], id = rom.filenames.idOf(entry.path);

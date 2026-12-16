@@ -1418,7 +1418,7 @@
   }
 }
 
-/* Open Game & Warp Here with its options menu */
+/* Play from here and its test options */
 #map-editor .mx-split {
   display: inline-flex;
   align-items: stretch;
@@ -1449,6 +1449,10 @@
   color: var(--text);
   font-size: 13px;
   cursor: pointer;
+}
+
+#map-editor .mx-split-menu .mx-note + .mx-menu-check {
+  margin-top: 10px;
 }
 
 #map-editor .mx-menu-check input {

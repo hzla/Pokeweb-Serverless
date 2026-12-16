@@ -1,3 +1,4 @@
+import { readU16 } from "../nds/binary";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { BW2_MESSAGE_BANKS, BW_MESSAGE_BANKS, GEN4_MESSAGE_BANKS, isGen4Project, type Gen4Version, type NarcName, type TextBankSource } from "./constants";
 import { markDirty, type ProjectState } from "./projectStore";
@@ -163,34 +164,37 @@ export function updateTextEntry(project: ProjectState, narcName: TextNarcName, b
   return entry;
 }
 
-export function addTextEntries(project: ProjectState, narcName: TextNarcName, bankId: number, count: number): void {
+export function addTextEntries(project: ProjectState, narcName: TextNarcName, bankId: number, count: number): number {
   const bank = getTextBank(project, narcName, bankId);
-  const shape = getBankShape(bank);
+  const { numBlocks, numEntries } = getBankShape(bank);
+  const file = project.narcs[narcName]?.rawFiles[bankId];
+  const blocks = !bank.length && !isGen4Project(project) && file && file.length >= 4
+    ? Math.max(1, readU16(file, 0)) : numBlocks;
+  const next = bank.slice();
   for (let n = 0; n < count; n += 1) {
-    for (let block = 0; block < shape.numBlocks; block += 1) {
-      bank.push([`${block}_${shape.numEntries + n}`, "", 0]);
+    for (let block = 0; block < blocks; block += 1) {
+      next.push([`${block}_${numEntries + n}`, "", 0]);
     }
   }
-  sortTextBank(bank);
-  commitTextBank(project, narcName, bankId);
+  sortTextBank(next);
+  commitTextBank(project, narcName, bankId, next);
   recordGenericChange(project, narcName, `${count} text entr${count === 1 ? "y" : "ies"} added to bank ${bankId}.`, `Text Bank ${bankId}`, {
     key: `text-add:${narcName}:${bankId}`,
   });
+  return numEntries;
 }
 
 export function deleteLastTextEntries(project: ProjectState, narcName: TextNarcName, bankId: number, count: number): void {
   const bank = getTextBank(project, narcName, bankId);
   const shape = getBankShape(bank);
   const nextEntryCount = Math.max(1, shape.numEntries - count);
-  const remaining = bank.filter((entry) => parseTextEntryId(entry[0]).entry < nextEntryCount);
-  bank.splice(0, bank.length, ...remaining);
-  commitTextBank(project, narcName, bankId);
   const removed = shape.numEntries - nextEntryCount;
-  if (removed > 0) {
-    recordGenericChange(project, narcName, `${removed} text entr${removed === 1 ? "y" : "ies"} removed from bank ${bankId}.`, `Text Bank ${bankId}`, {
-      key: `text-delete:${narcName}:${bankId}`,
-    });
-  }
+  if (removed <= 0) return;
+  const remaining = bank.filter((entry) => parseTextEntryId(entry[0]).entry < nextEntryCount);
+  commitTextBank(project, narcName, bankId, remaining);
+  recordGenericChange(project, narcName, `${removed} text entr${removed === 1 ? "y" : "ies"} removed from bank ${bankId}.`, `Text Bank ${bankId}`, {
+    key: `text-delete:${narcName}:${bankId}`,
+  });
 }
 
 export function textBankMatchesSearch(entries: Gen5TextEntry[], searchText: string, ignoreCase = false): boolean {
@@ -203,9 +207,17 @@ export function parseTextEntryId(id: string): { block: number; entry: number; su
   return { block: Number(match[1]), entry: Number(match[2]), suffix: match[3] ?? "" };
 }
 
-export function commitTextBank(project: ProjectState, narcName: TextNarcName, bankId: number): void {
+export function commitTextBank(project: ProjectState, narcName: TextNarcName, bankId: number, next?: Gen5TextEntry[]): void {
+  const store = project.narcs[narcName];
+  if (!store) throw new Error(`Text NARC is not loaded: ${narcName}`);
   const bank = getTextBank(project, narcName, bankId);
-  project.narcs[narcName]!.rawFiles[bankId] = isGen4Project(project) ? encodeGen4TextBank(bank) : encodeGen5TextBank(bank);
+  const encode = isGen4Project(project) ? encodeGen4TextBank : encodeGen5TextBank;
+  const bytes = encode(next ?? bank);
+  if (next && next !== bank) {
+    bank.length = next.length;
+    next.forEach((entry, index) => { bank[index] = entry; });
+  }
+  store.rawFiles[bankId] = bytes;
   markDirty(project, narcName, bankId);
   refreshKnownTextBank(project, narcName, bankId, bank);
 }
@@ -254,7 +266,7 @@ function getBankShape(bank: Gen5TextEntry[]): { numBlocks: number; numEntries: n
   const ids = bank.map((entry) => parseTextEntryId(entry[0]));
   return {
     numBlocks: Math.max(1, ...ids.map((id) => id.block + 1)),
-    numEntries: Math.max(1, ...ids.map((id) => id.entry + 1)),
+    numEntries: Math.max(0, ...ids.map((id) => id.entry + 1)),
   };
 }
 

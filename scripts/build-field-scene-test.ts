@@ -13,15 +13,15 @@ import { decodeGen5TextBank } from '../src/pokeweb/text';
 import { formatFieldDialogue } from '../src/pokeweb/fieldSceneDialogue';
 import {extractGameFreakContainer} from '../src/pokeweb/map3dModel';
 
-const [input, output, scenePath = 'examples/cutscenes/route13.field-scene.json',audioPath] = process.argv.slice(2);
-if (!input || !output || !output.endsWith('.nds')) throw new Error('Usage: vite-node scripts/build-field-scene-test.ts INPUT.nds NEW_OUTPUT.nds [SCENE.json]');
+const [input, output, scenePath = 'examples/cutscenes/route13.field-scene.json',audioPath] = process.argv.slice(2).filter(arg => arg !== '--warp');
+if (!input || !output || !output.endsWith('.nds')) throw new Error('Usage: vite-node scripts/build-field-scene-test.ts INPUT.nds NEW_OUTPUT.nds [SCENE.json] [--warp]');
 globalThis.fetch = (async request => new Response(new Uint8Array(await fs.readFile(new URL(String(request)))))) as typeof fetch;
 const project = await loadProjectFromRomBytes(new Uint8Array(await fs.readFile(input)), 'field-tour.nds', { selectedNarcs: ['headers'] });
 const scene = readFieldScene(JSON.parse(await fs.readFile(scenePath, 'utf8')));
 if(audioPath&&scene.music)addRomFile(project,scene.music.path,new Uint8Array(await fs.readFile(audioPath)));
 storeFieldScene(project, scene);
 assert.deepEqual(openProjectSession(structuredClone(createProjectDocument(project, true))).fieldScenes, project.fieldScenes);
-const dl = await buildFieldSceneTestDownloads(project, scene), rom = new NintendoDSRom(dl.romBytes, { fileData: 'view' });
+const dl = await buildFieldSceneTestDownloads(project, scene, { useWarp: process.argv.includes('--warp') }), rom = new NintendoDSRom(dl.romBytes, { fileData: 'view' });
 const original = new NintendoDSRom(project.originalRomBytes!, { fileData: 'view' });
 for(const path of ['a/0/0/9','a/1/2/5','a/0/4/8'])assert.deepEqual(rom.getFileByName(path),original.getFileByName(path),'Field collision/matrix/actor resources unchanged: '+path);
 if(scene.trees?.length){const before=new NARC(original.getFileByName('a/0/0/8')),after=new NARC(rom.getFileByName('a/0/0/8'));for(let i=0;i<before.files.length;i++)if(i!==281)assert.deepEqual(after.files[i],before.files[i]);assert.deepEqual(extractGameFreakContainer(after.files[281]).files.slice(1),extractGameFreakContainer(before.files[281]).files.slice(1));}else assert.deepEqual(rom.getFileByName('a/0/0/8'),original.getFileByName('a/0/0/8'));

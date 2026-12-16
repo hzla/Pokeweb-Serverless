@@ -24,9 +24,11 @@ import { pokemonOverworldSpritePreview } from "../pokeweb/pokemonOverworldSprite
 import { isGen4Project } from "../pokeweb/constants";
 import { ensureGen4OverworldSpriteResources, gen4SpecialOverworldIconName, getGen4OverworldSpriteDataUrl } from "../pokeweb/gen4OverworldSpriteModel";
 import type { ProjectState } from "../pokeweb/projectStore";
+import type { TestLocationOptions } from "../pokeweb/testLocation";
 import type { OverworldTestWarpSelection } from "../pokeweb/testOverworldWarp";
 import { escapeHtml, selectText } from "./dom";
 import { changedKeys } from "./detailFields";
+import { readEditorView, writeEditorView } from "./editorViewStorage";
 import { installPicker } from "./trainerInteractions";
 import { installTrainerReferencePicker, openItemShortcut, openSpritePicker, openTrainerShortcut, spriteClassLabels } from "./overworldShortcuts";
 import { buildTrainerOverworldIndex, checkTrainerScript, groundItemEntryForScript, replaceTrainerNpc, supportsOverworldShortcuts, trainerIdForScript } from "../pokeweb/overworldShortcutModel";
@@ -238,7 +240,7 @@ export function renderOverworldEditor(
   overworldId: number,
   onDirty?: () => void,
   onBack?: () => void,
-  onTestWarp?: (selection: OverworldTestWarpSelection) => Promise<void>,
+  onTestWarp?: (selection: OverworldTestWarpSelection, options: TestLocationOptions) => Promise<string>,
   headerRowId?: number,
   onOpenOverworld?: (overworldId: number) => void,
   onOpenScript?: (target: ScriptTarget) => void,
@@ -252,7 +254,14 @@ export function renderOverworldEditor(
   const tileLayerLabels = isGen4 ? { flag: "Type", movement: "Collision" } : { flag: "Flag", movement: "Movement" };
   const memories = viewMemory.get(project) ?? new Map<number, OverworldViewMemory>();
   viewMemory.set(project, memories);
-  const remembered = memories.get(overworldId);
+  const saved = readEditorView(project, "overworld", overworldId) as Partial<OverworldViewMemory> | undefined;
+  const savedKind = saved?.kind, savedTab = saved?.tab, savedSelection = saved?.selection;
+  const storedView = savedKind && OVERWORLD_ENTITY_KINDS.includes(savedKind) && savedTab &&
+    (savedTab === "permissions" || OVERWORLD_ENTITY_KINDS.includes(savedTab))
+    ? { kind: savedKind, tab: savedTab, selection: savedSelection && OVERWORLD_ENTITY_KINDS.includes(savedSelection.kind) &&
+      Number.isSafeInteger(savedSelection.index) && savedSelection.index >= 0 ? savedSelection : undefined } : undefined;
+  const remembered = memories.get(overworldId) ?? storedView;
+  if (remembered) memories.set(overworldId, remembered);
   let activeKind: OverworldEntityKind = remembered?.kind ?? "npc";
   let activeSidebarTab: SidebarTab = remembered?.tab === "permissions" && isGen4Project(project) ? activeKind : remembered?.tab ?? "npc";
   let selectedEntity: OverworldEntitySelection | undefined =
@@ -266,9 +275,9 @@ export function renderOverworldEditor(
   let permissionGridLayout: PermissionGridLayout | undefined;
 
   const testWarpHtml =
-    project.session.baseRom === "BW2" && onTestWarp
+    !isGen4 && onTestWarp
       ? `<div class="overworld-test-warp" id="test-warp-controls" hidden>
-          <button class="btn sm -default" id="test-warp-here" type="button">Test warp here</button>
+          <button class="btn sm -default" id="test-warp-here" type="button">Test from here</button>
           <div class="overworld-test-warp-status" id="test-warp-status" role="status"></div>
         </div>`
       : "";
@@ -351,7 +360,8 @@ export function renderOverworldEditor(
             <button class="btn sm -default" id="zoom-fit" type="button" title="Fit the map">Fit</button>
           </div>
           ${isGen4 ? "" : `<button class="btn sm -default" id="toggle-matrix" type="button" aria-pressed="${layerPrefs.matrix}" title="Permissions matrix">Matrix</button>`}
-          ${testWarpHtml ? `<button class="btn sm -default" id="warp-pick" type="button" aria-pressed="false" title="Click a tile on the map to open the game there">Open Game &amp; Warp Here</button>` : ""}
+          ${testWarpHtml ? `<button class="btn sm -default" id="warp-pick" type="button" aria-pressed="false" title="Click a tile on the map to open the game there">Play from here</button>
+            <label><input type="checkbox" id="overworld-use-warp" /> Use step warp</label>` : ""}
         </div>
         ${isGen4 ? "" : `<div class="ow-legend" id="ow-legend" ${layerPrefs.permissions ? "" : "hidden"}>${renderPermissionLegend()}</div>`}
         <div class="ow-body">
@@ -863,9 +873,9 @@ export function renderOverworldEditor(
     if (changed > 0) onDirty?.();
   }
 
-  // ---------- Test warp: build the ROM and open the emulator with a warp to a tile ----------
+  // ---------- Test the selected tile in the emulator ----------
   const warpPickButton = root.querySelector<HTMLButtonElement>("#warp-pick");
-  const WARP_PICK_LABEL = "Open Game & Warp Here";
+  const WARP_PICK_LABEL = "Play from here";
   let warpPicking = false;
   let warpRunning = false;
 
@@ -879,25 +889,28 @@ export function renderOverworldEditor(
 
   async function runTestWarp(tile: PermissionTileSelection): Promise<void> {
     if (!onTestWarp || warpRunning) return;
-    const selection = { overworldId, ...tile };
+    const selection = { overworldId, headerRowId: scene.headerRowId, ...tile };
     warpRunning = true;
     for (const button of [testWarpButton, warpPickButton]) {
       if (!button) continue;
       button.disabled = true;
       button.textContent = "Building...";
     }
-    if (testWarpStatus) testWarpStatus.textContent = "Building ROM and preparing the test warp...";
+    if (testWarpStatus) testWarpStatus.textContent = "Preparing game test…";
     try {
       commitPermissionPaint();
-      await onTestWarp(selection);
-      if (testWarpStatus) testWarpStatus.textContent = `Test launched for tile ${selection.x}, ${selection.y}. Press Down in Aspertia City to warp there.`;
+      const status = await onTestWarp(selection, {
+        season: MAP_VIEW_SEASON,
+        useWarp: root.querySelector<HTMLInputElement>("#overworld-use-warp")?.checked,
+      });
+      if (testWarpStatus) testWarpStatus.textContent = status;
     } catch (error) {
       if (testWarpStatus) testWarpStatus.textContent = error instanceof Error ? error.message : String(error);
     } finally {
       warpRunning = false;
       if (testWarpButton) {
         testWarpButton.disabled = false;
-        testWarpButton.textContent = "Test Warp to Here";
+        testWarpButton.textContent = "Test from here";
       }
       if (warpPickButton) {
         warpPickButton.disabled = false;
@@ -1386,7 +1399,13 @@ export function renderOverworldEditor(
   }
 
   const fillSidebar = () => {
-    memories.set(overworldId, { kind: activeKind, tab: activeSidebarTab, selection: selectedEntity });
+    const previous = memories.get(overworldId);
+    if (previous?.kind !== activeKind || previous.tab !== activeSidebarTab ||
+      previous.selection?.kind !== selectedEntity?.kind || previous.selection?.index !== selectedEntity?.index) {
+      const view = { kind: activeKind, tab: activeSidebarTab, selection: selectedEntity };
+      memories.set(overworldId, view);
+      writeEditorView(project, "overworld", overworldId, view);
+    }
     updateCellNav();
     updateEntityTabs(root, activeSidebarTab);
     const addButton = root.querySelector<HTMLButtonElement>("#add-entity");

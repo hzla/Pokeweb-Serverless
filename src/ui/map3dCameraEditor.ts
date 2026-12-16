@@ -112,7 +112,7 @@ export class Map3dCameraEditor {
     if(!this.onTestInGame||this.testing||!this.active||!this.doc||!this.data||!this.state.cameraPose||!this.pointSelected)return;
     const token=this.token,position:MapCameraTestPosition={zoneId:this.doc.zoneId,tileX:Math.floor(this.point.x/16),tileZ:Math.floor(this.point.z/16),height:this.point.y,facing:this.facing};
     this.testing=true;this.updateLocation();
-    try{const hint=await this.onTestInGame(position);if(token===this.token&&!this.disposed)this.notice=hint||'Continue, then press Down to warp.';}
+    try{const hint=await this.onTestInGame(position);if(token===this.token&&!this.disposed)this.notice=hint||'Game test launched.';}
     catch(error){if(token===this.token&&!this.disposed)this.notice=error instanceof Error?error.message:String(error);}
     finally{this.testing=false;if(!this.disposed){this.updateLocation();this.render();}}
   }
@@ -458,7 +458,7 @@ export class Map3dCameraEditor {
   }
   private updateLocation(): void {
     const test=this.onTestInGame?this.locationHud.querySelector<HTMLButtonElement>('[data-camera-test]'):undefined;
-    if(test){test.disabled=this.testing||!this.active||!this.doc||!this.pointSelected||!this.state.cameraPose;test.textContent=this.testing?'Preparing test…':'Test in game';test.title=this.state.cameraPose?'Continue the bundled save, then press Down.':'Snap camera to select the test destination.';}
+    if(test){test.disabled=this.testing||!this.active||!this.doc||!this.pointSelected||!this.state.cameraPose;test.textContent=this.testing?'Preparing test…':'Test in game';test.title=this.state.cameraPose?'Play from the snapped tile using the map test options.':'Snap camera to select the test destination.';}
     this.locationHud.closest(".map3d-view")?.classList.toggle("map3d-camera-snapped", Boolean(this.active && this.state.cameraPose));
     this.locationHud.hidden = !this.active || !this.doc || !this.pointSelected;
     if (this.locationHud.hidden) return;

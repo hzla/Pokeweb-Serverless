@@ -64,12 +64,14 @@ describe("BW2 overworld test warp", () => {
     expect(project.narcs.overworlds?.dirty.size).toBe(0);
   });
 
-  it("rejects BW1, missing tiles, stale selection indexes, invalid coordinates, and truncated binary data", () => {
+  it("accepts BW1 and rejects missing tiles, stale selection indexes, invalid coordinates, and truncated binary data", () => {
     const selection = { overworldId: 0, mapId: 0, index: 131, x: 3, y: 4 };
     const project = makeProject();
     expect(() => resolveOverworldTestWarpDestination(project, { ...selection, x: 32 })).toThrow("valid map tile");
     expect(() => resolveOverworldTestWarpDestination(project, { ...selection, index: 0 })).toThrow("valid map tile");
     project.session.baseRom = "BW";
+    expect(resolveOverworldTestWarpDestination(project, selection)).toEqual({ zoneId: 5, gridX: 35, gridZ: 36 });
+    project.session.baseRom = "HGSS";
     expect(() => resolveOverworldTestWarpDestination(project, selection)).toThrow("only available");
     expect(() => patchOverworldTestWarpSave(new Uint8Array(100), destination)).toThrow("truncated");
     expect(() => patchOverworldTestWarpSave(new Uint8Array(0x80000), { ...destination, gridX: NaN })).toThrow("coordinate range");

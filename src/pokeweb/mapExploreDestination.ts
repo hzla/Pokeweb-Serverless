@@ -44,7 +44,7 @@ export function mapExploreDestinationPicker(project: ProjectState, data: Map3dSc
     const shown = matrix(data.sourceMatrixId);
     const displayedCell = matrixCell(shown, chunk.matrixX, chunk.matrixY);
     if (shown.id !== data.matrixId || displayedCell?.mapId !== chunk.chunkId) {
-      throw new Error("Map assignments changed. Reload the map before testing a warp.");
+      throw new Error("Map assignments changed. Reload the map before testing in game.");
     }
 
     const headerMatrixId = Number(currentHeader?.matrix_id);
@@ -83,7 +83,7 @@ export function mapExploreDestinationPicker(project: ProjectState, data: Map3dSc
     const routes = exact.size ? exact : elsewhere;
     if (routes.size === 1) return routes.values().next().value!;
     if (routes.size > 1) throw new Error("This map has multiple in-game locations. Open it through the header you want to test.");
-    throw new Error("Assign this map to an in-game header before testing a warp.");
+    throw new Error("Assign this map to an in-game header before testing in game.");
   }
 
   return (selection: Map3dTile): MapCameraTestPosition => {
@@ -96,8 +96,8 @@ export function mapExploreDestinationPicker(project: ProjectState, data: Map3dSc
     }
     const { zoneId, cell } = linkedCell(chunk);
     const x = cell.x * 32 + tileX, z = cell.y * 32 + tileY;
-    if (x > 2047 || z > 2047) throw new Error("The selected tile is outside the native map warp range.");
-    // The game resolves the walking height when the warp loads the existing zone.
+    if (x > 2047 || z > 2047) throw new Error("The selected tile is outside the native map coordinate range.");
+    // The game resolves the walking height when it loads the destination.
     return { zoneId, tileX: x, tileZ: z, height: 0, facing: "up" };
   };
 }

@@ -2,19 +2,21 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { deepStrictEqual } from "node:assert";
 import { describe, expect, it, vi } from "vitest";
-import { concatBytes, writeU32 } from "../nds/binary";
+import { concatBytes, writeU16, writeU32 } from "../nds/binary";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { embedHistoryFile, HISTORY_PATH, SAVED_HEADER } from "../nds/romHistoryFile";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
+import { compileBw2Script } from "../pokeweb/bw2ScriptCompiler";
+import { packGameFreakContainer } from "../pokeweb/map3dModel";
 import { nuzlockeEncountersArchive, NUZLOCKE_ENCOUNTERS_ARCHIVE } from "../pokeweb/nuzlockeEncountersModel";
 import { expandBundledPmcWorkHeap } from "../pokeweb/pmcHeapRuntime";
 import { PMC_OVERLAY_ID_PATH, PMC_SYMBOL_PATH } from "../pokeweb/pmcModel";
-import { compareRomChanges } from "../pokeweb/romChanges";
+import { compareExternalResources, compareRomChanges } from "../pokeweb/romChanges";
 import { appendExternalRevision, exportWithHistory, finishRevision, fitHistory, historySize, importHistory,
   newRomHistory, prepareRevision, readRevision, readVersionChanges, stageRevision } from "../pokeweb/romHistory";
 import { packChanges, unpackChanges } from "../pokeweb/revisionChanges";
-import { isCommitShortcut } from "../ui/romHistoryView";
+import { isCommitShortcut, revisionText } from "../ui/romHistoryView";
 import { makePaddedRom } from "./fixtures/projectRom";
 import { makeTwlRom, verifyAllDigests } from "./fixtures/dsiRom";
 
@@ -132,7 +134,161 @@ describe("version change reports", () => {
   });
 });
 
+describe("external field resources", () => {
+  const archive = (...files: Uint8Array[]) => {
+    const narc = new NARC();
+    narc.files = files;
+    return narc.save();
+  };
+  const build = (resources: Record<string, Uint8Array>, game = "IREO") => {
+    const header = new Uint8Array(0x4000);
+    header.set(new TextEncoder().encode(game), 12);
+    const image = rom(header);
+    image.arm9 = new Uint8Array(64);
+    return image.save({ addedFiles: Object.entries(resources).sort(([a], [b]) => a.localeCompare(b)).map(([path, bytes]) => ({ path, bytes })) });
+  };
+
+  it("compares zero-based headers, packed flags, matrix cells and area assignments across a repack", async () => {
+    const world = (edited: boolean) => {
+      const headers = new Uint8Array(96);
+      const matrix = new Uint8Array(24);
+      writeU32(matrix, 0, 1); writeU16(matrix, 4, 2); writeU16(matrix, 6, 1);
+      writeU32(matrix, 12, 0xffffffff);
+      const areas = new Uint8Array(10);
+      if (edited) {
+        writeU16(headers, 48 + 6, 474);
+        writeU16(headers, 48 + 20, 0x2005);
+        writeU16(headers, 48 + 28, (7 << 9) | 3);
+        writeU16(headers, 48 + 30, 1 << 10);
+        writeU32(matrix, 12, 85); writeU32(matrix, 20, 1);
+        writeU16(areas, 2, 28);
+      }
+      return build({ "a/0/1/2": archive(headers), "a/0/0/9": archive(matrix), "a/0/1/3": areas });
+    };
+    const before = world(false), after = world(true);
+    const { history } = await appendExternalRevision(before, newRomHistory(), after);
+    const reopened = (await importHistory(rom(await exportWithHistory(after, history))))!;
+    const changes = await readVersionChanges(undefined, reopened.history, 2);
+    const text = revisionText(reopened.history.revisions[1], changes);
+    for (const expected of ["Header 1 Script ID changed from 0 to 474", "Header 1 Bicycle Allowed changed from 0 to 1",
+      "Header 1 Weather ID changed from 0 to 3", "Header 1 Camera ID changed from 0 to 7", "Encounter Data ID changed from 0 to 5",
+      "Funfest pattern changed from 0 to 1", "Matrix file 0 cell (1, 0) map changed from empty to 85",
+      "cell (1, 0) header changed from 0 to 1", "Map area 0 texture set changed from 0 to 28"]) expect(text).toContain(expected);
+    expect(compareRomChanges(before, after)).toEqual(changes.filter(e => e.domain !== "file_system"));
+    deepStrictEqual(await readRevision(reopened.bytes, reopened.history, 1), before);
+    const repacked = rom(before).save({ addedFiles: [{ path: "other.bin", bytes: new Uint8Array(123) }] });
+    expect(compareExternalResources(before, repacked)).toEqual([]);
+  });
+
+  it.each(["IREO", "IRBO"])("matches NPCs by ID and separates warps, triggers and furniture in %s", game => {
+    const world = (edited: boolean) => {
+      const header = Uint8Array.of(0, 0, 0, 0, 1, edited ? 2 : 1, 1, 1);
+      const furniture = new Uint8Array(20), npc = new Uint8Array(36), warp = new Uint8Array(20), trigger = new Uint8Array(22);
+      writeU16(npc, 0, 17);
+      const extra = new Uint8Array(edited ? 36 : 0);
+      if (edited) {
+        writeU16(furniture, 0, 9);
+        writeU16(extra, 0, 42); writeU16(extra, 2, 81);
+        writeU16(npc, 10, 47); writeU16(npc, 28, 10);
+        writeU16(warp, 0, 300); writeU16(warp, 2, 5);
+        writeU16(trigger, 4, 0x4080);
+      }
+      const data = concatBytes([header, furniture, extra, npc, warp, trigger, new Uint8Array(4)]);
+      writeU32(data, 0, data.length - 8);
+      return build({ [game === "IRBO" ? "a/1/2/5" : "a/1/2/6"]: archive(data) }, game);
+    };
+    const changes = compareExternalResources(world(false), world(true));
+    expect(changes.map(row => row.text)).toEqual([
+      "Overworld file 0 furniture 0 script changed from 0 to 9.",
+      "Overworld file 0 NPC 17 script changed from 0 to 47.",
+      "Overworld file 0 NPC 17 X changed from 0 to 10.",
+      "Overworld file 0 NPC 42 added (sprite 81, script 0).",
+      "Overworld file 0 warp 0 destination zone changed from 0 to 300.",
+      "Overworld file 0 warp 0 destination warp changed from 0 to 5.",
+      "Overworld file 0 trigger 0 variable changed from 0 to 16512.",
+    ]);
+  });
+
+  it("reports map layers and buildings, bounds bulk edits and isolates malformed resources", () => {
+    const world = (edited: boolean) => {
+      const layer = new Uint8Array(8196);
+      writeU16(layer, 0, 32); writeU16(layer, 2, 32);
+      const second = layer.slice(), placements = new Uint8Array(20);
+      writeU32(placements, 0, 1);
+      if (edited) {
+        for (let i = 0; i < 200; i++) writeU16(layer, 10 + i * 8, 1);
+        writeU16(second, 10 + 33 * 8, 2);
+        writeU32(placements, 4, 4096);
+        placements[19] = 3;
+      }
+      const model = Uint8Array.of(66, 77, 68, 48, Number(edited));
+      const map = packGameFreakContainer("GC", [model, layer, second, placements]);
+      return build({ "a/0/0/8": archive(map, Uint8Array.of(Number(edited))),
+        "a/1/2/6": archive(new Uint8Array(edited ? 2 : 1)), "a/0/5/6": Uint8Array.of(Number(edited)) });
+    };
+    const rows = compareExternalResources(world(false), world(true)).map(row => row.text);
+    expect(rows).toContain("Map file 0 3D model changed.");
+    expect(rows).toContain("Map file 0 terrain layer 1 changed on 200 tiles.");
+    expect(rows).toContain("Map file 0 terrain layer 2 tile (1, 1) flags changed from none to Water.");
+    expect(rows).toContain("Map file 0 building 0 position changed from (0, 0, 0) to (1, 0, 0).");
+    expect(rows).toContain("Map file 0 building 0 model ID changed from 0 to 3.");
+    expect(rows).toContain("Map file 1 changed.");
+    expect(rows).toContain("Overworld file 0 changed.");
+  });
+});
+
 describe("external edits", () => {
+  const script = (body: string, rest = "") => compileBw2Script(
+    `preserve_layout\nscript :start, entry: 1 do\n${body}\nhalt\nend\n${rest}`
+  ).bytes;
+  const withScripts = (files: Uint8Array[], bw1 = false) => {
+    const archive = new NARC();
+    archive.files = files;
+    return rom(makePaddedRom(bw1 ? "IRBO" : "IREO")).save({
+      addedFiles: [{ path: bw1 ? "a/0/5/7" : "a/0/5/6", bytes: archive.save() }],
+    });
+  };
+
+  it("keeps entry and command details through export, TXT download and rollback", async () => {
+    const fixed = script("sleep 12");
+    const member = (flag: number) => script("lock\nunlock", `script :second, entry: 2 do\nset_flag ${flag}\nhalt\nend`);
+    const first = withScripts([fixed, member(20)]), changed = withScripts([fixed, member(30)]);
+    const { history } = await appendExternalRevision(first, newRomHistory(), changed);
+    const opened = (await importHistory(rom(await exportWithHistory(changed, history))))!;
+    const changes = await readVersionChanges(undefined, opened.history, 2);
+    expect(changes.filter(e => e.domain === "scripts")).toEqual([{
+      domain: "scripts", subject: "Script file 1", text: "Script file 1, entry 2, command 1 changed from set_flag(20) to set_flag(30).",
+    }]);
+    expect(revisionText(opened.history.revisions[1], changes)).toContain(changes[0].text);
+    expect(compareRomChanges(first, changed).filter(e => e.domain === "scripts")).toEqual([changes[0]]);
+    deepStrictEqual(await readRevision(opened.bytes, opened.history, 1), first);
+  });
+
+  it("aligns insertions and ignores relocated calls and unchanged later entries", async () => {
+    const rest = "script :second, entry: 2 do\nset_flag 8\nhalt\nend\ndef tick\nsleep 4\nvm_return\nend";
+    const a = withScripts([script("call :tick\nlock\nunlock", rest)]);
+    const b = withScripts([script("call :tick\nsleep 9\nlock\nunlock", rest)]);
+    const changes = async (from: Uint8Array, to: Uint8Array) =>
+      (await prepareRevision(from, newRomHistory(), to, "external")).entries.filter(e => e.domain === "scripts").map(e => e.text);
+    expect(await changes(a, b)).toEqual(["Script file 0, entry 1, command 2 added sleep(9)."]);
+    expect(await changes(b, a)).toEqual(["Script file 0, entry 1, command 2 removed sleep(9)."]);
+    const c = withScripts([script("call :tick\nlock\nunlock", rest.replace("sleep 4", "sleep 5"))]);
+    expect(await changes(a, c)).toEqual([expect.stringMatching(/helper at 0x[0-9a-f]+, command 1 changed from sleep\(4\) to sleep\(5\)/)]);
+  });
+
+  it("keeps file-level fallbacks independent for unsupported scripts, BW1 and removed members", async () => {
+    const from = [Uint8Array.of(1), script("sleep 1"), script("lock")];
+    const to = [Uint8Array.of(2), script("sleep 2")];
+    for (const bw1 of [true, false]) {
+      const draft = await prepareRevision(withScripts(from, bw1), newRomHistory(), withScripts(to, bw1), "external");
+      expect(draft.entries.filter(e => e.domain === "scripts").map(e => e.text)).toEqual([
+        "Script file 0 changed.",
+        bw1 ? "Script file 1 changed." : "Script file 1, entry 1, command 1 changed from sleep(1) to sleep(2).",
+        "Script file 2 removed.",
+      ]);
+    }
+  });
+
   it("records a binary revision for an in-place edit, then compares further edits only to that import", async () => {
     const original = attack(base(), 45), first = attack(original, 60);
     const saved = (await stageRevision(original, newRomHistory(), first)).history;
@@ -163,7 +319,9 @@ describe("external edits", () => {
       addedFiles: [{ path: "external/new.bin", bytes: Uint8Array.of(5) }] });
     await expect(importHistory(rom(rebuilt), async () => original)).rejects.toThrow(/integrity/);
     const result = (await importHistory(rom(rebuilt), async () => first))!;
-    expect(result.history.revisions.at(-1)?.summary?.count).toBe(1);
+    expect(result.history.revisions.at(-1)?.summary?.counts).toEqual({ scripts: 2, headers: 2, maps: 2, overworlds: 2, file_system: 1 });
+    expect((await readVersionChanges(undefined, result.history, 3)).filter(e => e.domain === "scripts").map(e => e.text))
+      .toEqual(["Script file 0 added.", "Script file 1 added."]);
     expect(rom(result.bytes).filenames.idOf(HISTORY_PATH)).toBeUndefined();
     for (const path of paths) deepStrictEqual(rom(result.bytes).getFileByName(path), archive.save());
     expect(rom(result.bytes).fileId("external/new.bin")).toBe(rom(rebuilt).fileId("external/new.bin"));

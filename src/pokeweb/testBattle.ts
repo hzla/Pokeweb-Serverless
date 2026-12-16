@@ -1,3 +1,4 @@
+import { prepareBwTestMenuSkip } from "./bwTestMenuSkip";
 import { adaptSaveForProject } from "./itemExpansionModel";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
@@ -101,13 +102,18 @@ export type TestBattleDownload = {
 export type HgTestBattleSaveKind = "hg-engine" | "vanilla";
 export type TestBattleSaveKind = "bw" | "bw2" | "white2-upgrade" | "black2-upgrade";
 
-export type TestBattleBuildOptions = {
+type TestBattleBootOptions = {
+  /** Emulator buttons opt in. Native BW playback tools still send title and menu inputs at fixed frames. */
+  skipBwMenu?: boolean;
+};
+
+export type TestBattleBuildOptions = TestBattleBootOptions & {
   playerTeamText?: string;
   /** Fight this roster (Trainer Customization: a trainer ID, or a party or pool ID with bit 15 set) instead of the game's own pick. */
   rosterSource?: number;
 };
 
-export type MoveTestBattleBuildOptions = {
+export type MoveTestBattleBuildOptions = TestBattleBootOptions & {
   moveAnimationScriptText?: string;
 };
 
@@ -209,7 +215,7 @@ export async function buildTestBattleDownloads(project: ProjectState, trainerId:
     return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchHarnessSave(party, project, { trainerId }))) };
   }
 
-  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project), loadTestBattleSave(config)]);
+  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options), loadTestBattleSave(config)]);
   const save = normalizeLoadedTestBattleSave(project, config, loadedSave);
   const trainerPatchedRom = patchTestBattleTrainerSlot(baseRomBytes, project, config, trainerId);
   const { romBytes, npc } = patchTestBattleOverworldNpc(trainerPatchedRom, project, config, save, trainerId);
@@ -228,7 +234,7 @@ export async function buildTestBattleDownloads(project: ProjectState, trainerId:
  */
 export async function buildQuickLaunchDownloads(project: ProjectState, options: TestBattleBuildOptions = {}): Promise<TestBattleDownload> {
   const config = getTestBattleConfigForProject(project);
-  const [romBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project), loadTestBattleSave(config)]);
+  const [romBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options), loadTestBattleSave(config)]);
   const playerTeamText = options.playerTeamText?.trim() ?? "";
   const saveBytes = playerTeamText
     ? patchTestBattleSavePlayerParty(loadedSave.rawSaveBytes, project, playerTeamText, config.baseRom)
@@ -253,7 +259,7 @@ export async function buildMoveTestBattleDownloads(project: ProjectState, moveId
     return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchHarnessSave(party, project, { trainerId: TEST_BATTLE_BASE_TRAINER_ID }))) };
   }
 
-  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project), loadTestBattleSave(config)]);
+  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options), loadTestBattleSave(config)]);
   const save = normalizeLoadedTestBattleSave(project, config, loadedSave);
   const movePatchedRom = options.moveAnimationScriptText === undefined ? baseRomBytes : patchMoveAnimationScript(baseRomBytes, project, config, moveId, options.moveAnimationScriptText);
   const { romBytes, npc } = patchTestBattleOverworldNpc(movePatchedRom, project, config, save, TEST_BATTLE_BASE_TRAINER_ID);
@@ -265,7 +271,15 @@ export async function buildMoveTestBattleDownloads(project: ProjectState, moveId
   return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchedSaveBytes)) };
 }
 
-export async function exportTestBattleBaseRom(project: ProjectState): Promise<Uint8Array> {
+export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu }: TestBattleBootOptions = {}): Promise<Uint8Array> {
+  if (project.session.baseRom === "BW" && skipBwMenu) {
+    const source = project.originalRomBytes ?? await loadActiveRomBytes();
+    if (!source) throw new Error("Reconnect the source ROM before testing.");
+    const temporary = structuredClone({ ...project, originalRomBytes: undefined }) as ProjectState;
+    temporary.originalRomBytes = source;
+    prepareBwTestMenuSkip(temporary, source);
+    return exportModifiedRom(temporary, { preserveOriginalLength: true });
+  }
   if (project.session.baseRom !== "BW2") return exportModifiedRom(project, { preserveOriginalLength: true });
   const temporaryProject = structuredClone(project) as ProjectState;
   if (supportsAutomaticTestBattle(temporaryProject) && detectBw2Upgrade(temporaryProject) === "white2-upgrade") {

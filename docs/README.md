@@ -12,7 +12,7 @@ Check each guide for its supported games and revisions. Browser previews and str
 - [Browse building models](building-library.md)
 - [Import edited building models (BW2)](building-glb-import.md)
 - [Inspect and edit building placements](map-building-inspector.md)
-- [Test an overworld location (BW2)](overworld-test-warp.md)
+- [Test an overworld location (Gen 5)](overworld-test-warp.md)
 - [Edit weather graphics and bundles](overworld-weather-bundles.md)
 
 ## Moves and battles

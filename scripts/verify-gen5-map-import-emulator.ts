@@ -6,11 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { PNG } from "pngjs";
-import { NARC } from "../src/nds/narc";
-import { NintendoDSRom } from "../src/nds/rom";
 import type { ProjectState } from "../src/pokeweb/projectStore";
-import { buildQuickLaunchDownloads, getTestBattleConfigForProject, loadTestBattleSave, toDesmumeDsv } from "../src/pokeweb/testBattle";
-import { patchOverworldTestWarpEvent, patchOverworldTestWarpSave } from "../src/pokeweb/testOverworldWarp";
+import { buildOverworldLocationTest } from "../src/pokeweb/testOverworldWarp";
 
 export async function verifyMapImportEmulator(project: ProjectState, permissions: Uint8Array, output: string) {
   assert(project.romInfo.idCode === "IRDO", "emulator smoke check requires US White 2");
@@ -21,15 +18,11 @@ export async function verifyMapImportEmulator(project: ProjectState, permissions
     assert(url.protocol === "file:", "emulator test assets must remain local");
     return new Response(new Uint8Array(await readFile(url)));
   }) as typeof fetch;
-  let downloads, fixture;
-  try { [downloads, fixture] = await Promise.all([buildQuickLaunchDownloads(project), loadTestBattleSave(getTestBattleConfigForProject(project))]); }
-  finally { globalThis.fetch = oldFetch; }
-  const rom = new NintendoDSRom(downloads.romBytes, { fileData: "view" }), headers = new NARC(rom.getFileByName("a/0/1/2")).files[0];
-  const target = { zoneId: 427, gridX: 35, gridZ: 709 }, eventsId = rom.fileId("a/1/2/6"), events = new NARC(rom.files[eventsId]);
-  const eventsIndex = new DataView(headers.buffer, headers.byteOffset).getUint16(fixture.zoneId * 48 + 22, true);
-  events.files[eventsIndex] = patchOverworldTestWarpEvent(events.files[eventsIndex], fixture, target);
-  const romBytes = rom.save({ files: new Map([[eventsId, events.save()]]), preserveOriginalLength: false });
-  const saveBytes = toDesmumeDsv(patchOverworldTestWarpSave(fixture.rawSaveBytes, target));
+  let downloads;
+  try {
+    downloads = await buildOverworldLocationTest(project, { zoneId: 427, gridX: 35, gridZ: 709 }, { useWarp: process.argv.includes("--warp"), season: "winter" });
+  } finally { globalThis.fetch = oldFetch; }
+  const { romBytes, saveBytes, useWarp } = downloads;
   const coreUrl = new URL("../public/desmond/desmond.js", import.meta.url), source = await readFile(coreUrl, "utf8");
   let ready!: () => void; const initialized = new Promise<void>(resolve => { ready = resolve; }), fatal: string[] = [];
   const log = (...args: unknown[]) => { const line = args.join(" "); if (/Undefined instruction|Assertion failed|Aborted\(/iu.test(line)) fatal.push(line); };
@@ -46,7 +39,7 @@ export async function verifyMapImportEmulator(project: ProjectState, permissions
   core.HEAPU8.set(saveBytes, core._savGetPointer(saveBytes.length)); core._savUpdateChangeFlag(); assert.equal(core._loadROM(size), 1);
   let importedPayloadObserved = false;
   for (let frame = 0; frame < 1700; frame++) {
-    core._runFrame(1, frame >= 900 && frame < 930 ? 4 : 0, 0, 0, 0);
+    core._runFrame(1, useWarp && frame >= 900 && frame < 930 ? 4 : 0, 0, 0, 0);
     if (frame % 300 === 0 || frame === 1699) {
       const memory = Buffer.from(core.HEAPU8.buffer, core._getSymbol(7) >>> 0, 0x400000);
       importedPayloadObserved ||= memory.indexOf(permissions) >= 0;
