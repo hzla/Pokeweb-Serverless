@@ -731,3 +731,8 @@
 #facility-data.pwt-data .pwt-class-note.-warn {
   border-color: var(--warn, #c9a227);
 }
+
+.pwt-dialogue { margin: 12px 0; }
+.pwt-dialogue summary { cursor: pointer; font-weight: 600; }
+.pwt-dialogue label { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: center; margin-top: 6px; }
+.pwt-dialogue input { color: inherit; background: #0002; border: 1px solid #8886; padding: 6px; }

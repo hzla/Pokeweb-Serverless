@@ -667,7 +667,7 @@ describe("code-injection patch categories", () => {
     ]);
     expect(headings(panels[3])).toEqual(["Frostbite", "Snow", "Modern Status Effects", "Fairy Type Support", "Move Expansion", "Mega Evolution", "Regional Forms", "Species Expansion"]);
     expect(headings(panels[4])).toEqual([
-      "Pokémon Overworld Sprites", "Critical Hits", "Six-Pokémon PWT", "PWT Ability Selection", "Infinite Rare Candy", "Hard Level Caps", "Trainer Level Caps",
+      "Pokémon Overworld Sprites", "Critical Hits", "Expanded PWT Champions Roster", "PWT Trainer Dialogue", "Six-Pokémon PWT", "PWT Ability Selection", "Infinite Rare Candy", "Hard Level Caps", "Trainer Level Caps",
       "Trainer Field Conditions", "Nuzlocke Style Encounters", "Porta PC",
     ]);
     expect(headings(panels[5])).toEqual(["Debug Save Flag", "Walk Through Walls", "Instant Battle Victory"]);

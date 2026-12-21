@@ -5,6 +5,9 @@ import type { NarcName } from "../pokeweb/constants";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 import { getFacilitySetRecord, getPwtSetAbilityOptions, getPwtSetFormOptions, updateFacilitySetField } from "../pokeweb/battleFacilityModel";
 import {
+  addPwtTrainer,
+  pwtIssues,
+  usablePwtPicks,
   battleClassForObjCode,
   copyPwtSetForTrainer,
   createPwtTeam,
@@ -73,6 +76,47 @@ describe("pwtModel", () => {
     expect(() => updateFacilitySetField(project, "pwt_sets_3", copy, "abilitySlot", 2)).toThrow(/unavailable/iu);
     expect(getFacilitySetRecord(project, "pwt_sets_3", 1).abilitySlot).toBe(3);
   });
+  it("keeps duplicates independent and makes extra Champions selectable only with the patch", () => {
+    const project = makeProject();
+    project.romInfo.idCode = "IRDO";
+    project.narcs.message_texts = { ...project.narcs.pwt_trainer_table!, name: "message_texts", rawFiles: [], dirty: new Set() };
+    const banks = project.texts.messageTexts!;
+    banks[407] = [];
+    banks[409].forEach((entry, i) => { entry[0] = `0_${i}`; });
+    banks[410] = structuredClone(banks[409]);
+    const id = addPwtTrainer(project, 0);
+    expect(getPwtTrainer(project, id).tournaments).toEqual([]);
+    const team = getPwtTeam(project, "leaders", id);
+    expect(team.setIds).toEqual([4, 5]);
+    expect(team.leadSetId).toBe(4);
+    updateFacilitySetField(project, "pwt_sets_3", 4, "nature", 5);
+    expect(getFacilitySetRecord(project, "pwt_sets_3", 1).natureId).not.toBe(5);
+    while (banks[409].length < 8) addPwtTrainer(project);
+    for (let i = 0; i < 8; i++) updatePwtTrainerField(project, i, "tournament_1", true);
+    expect(getTournamentTrainers(project, 1)).toHaveLength(7);
+    project.codeInjection = { modules: [{ path: "patches/ExpandedChampionsW2.dll", target: "patches", fileName: "ExpandedChampionsW2.dll", version: "1.0.0", gameId: "W2" }] };
+    expect(getTournamentTrainers(project, 1)).toHaveLength(8);
+    expect(pwtIssues(project)).toContain("Unova Leaders needs 7 rank 3 trainers (has 0).");
+    for (let i = 0; i < 8; i++) {
+      updatePwtTrainerField(project, i, "rank", 3);
+      updatePwtTrainerField(project, i, "expertType", TYPE_ANY);
+    }
+    expect(pwtIssues(project)).toContain("Type Expert · Normal has 8 rank 2–3 trainers (maximum 7).");
+  });
+
+  it("detects a random team pick that can strand the remaining slots", () => {
+    const project = makeProject();
+    const sets = project.narcs.pwt_sets_3!.rawFiles;
+    sets[3] = sets[1].slice();
+    writeU16(sets[1], 12, 1);
+    writeU16(sets[2], 12, 1);
+    writeU16(sets[3], 12, 2);
+    const trainer = { ...getPwtTrainer(project, 0), hasLead: false };
+    const team = { ...getPwtTeam(project, "leaders", 0), setIds: [1, 2, 3] };
+    expect(usablePwtPicks(project, trainer, team)).toBe(1);
+    expect(usablePwtPicks(project, trainer, { ...team, setIds: [2, 3] })).toBe(2);
+  });
+
   it("reads trainer rows, names and tournament membership", () => {
     const project = makeProject();
     const cheren = getPwtTrainer(project, 0);
@@ -186,6 +230,9 @@ function makeProject(): ProjectState {
   ]);
   const files: Partial<Record<NarcName, Uint8Array[]>> = {
     pwt_trainer_table: [table],
+    pwt_regular_leads: [list(0, [0])],
+    pwt_regular_rosters: [list(0, [0])],
+    pwt_sets_0: [set(0)],
     pwt_map_1: [list(0, [0]), list(2, [1]), list(2, [3])],
     pwt_map_2: [list(0, [0]), list(2, [1, 2]), list(2, [2, 3])],
     pwt_sets_3: [set(0), set(508), set(506), set(573)],

@@ -1,3 +1,4 @@
+import { pwtPatchKeys, pwtPatches, pwtPatchStatus, installPwtPatch } from "./pwtExpansion";
 import { NintendoDSRom } from "../nds/rom";
 import { sha256Hex } from "../nds/sha256";
 import { applyAbilityStorageFix, getAbilityStorageFixStatus } from "./abilityStorageFixModel";
@@ -113,6 +114,11 @@ export function inspectMigrationPatches(project: ProjectState, rows: MigrationRo
   if (getPwtAbilityStatus(project) === "installed") {
     // The installer checks the destination's reserved bits before we import the edited PWT sets.
     add("PWT Ability Selection", [`patches/PwtAbilitySelection${version}.dll`], installPwtAbilitySelection, { beforeFiles: true });
+  }
+  for (const key of pwtPatchKeys) {
+    if (pwtPatchStatus(project, key) === "installed") {
+      add(pwtPatches[key].name, [`patches/${key}${version}.dll`], target => installPwtPatch(target, key));
+    }
   }
   if (getPwtSixPokemonStatus(project) === "installed") {
     add("Six-Pokémon PWT", [`patches/PwtSixPokemon${version}.dll`], installPwtSixPokemon);

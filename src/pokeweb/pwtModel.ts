@@ -8,7 +8,8 @@ import { getRomFileBytes } from "./fileSystemModel";
 import { loadActiveRomBytes } from "./persistence";
 import { createNarcStore, markDirty, type ProjectState } from "./projectStore";
 import { cleanDisplayText } from "./text";
-import { getTextBank, updateTextEntry } from "./textModel";
+import { dialogueStart, dialogueSize, pwtPatchStatus } from "./pwtExpansion";
+import { commitTextBank, getTextBank, updateTextEntry } from "./textModel";
 
 /**
  * The Pokémon World Tournament, laid out the way players think about it: tournaments that pick trainers,
@@ -254,7 +255,7 @@ export function trainerInTournament(trainer: Pick<PwtTrainer, "flags" | "exclusi
 export function getTournamentTrainers(project: ProjectState, tournamentId: number, expertType?: number): PwtTrainer[] {
   const trainers = getPwtTrainers(project).filter((trainer) => trainerInTournament(trainer, tournamentId, expertType));
   // Champions takes the first seven of the table that name it.
-  return tournamentId === 1 ? trainers.slice(0, 7) : trainers;
+  return tournamentId === 1 && pwtPatchStatus(project, "ExpandedChampions") !== "installed" ? trainers.slice(0, 7) : trainers;
 }
 
 export function poolsForTrainer(trainer: PwtTrainer): PwtPoolId[] {
@@ -384,7 +385,9 @@ export function getPwtTeam(project: ProjectState, pool: PwtPoolId, trainerIndex:
   const file = trainerIndex + 1;
   const roster = project.narcs[definition.rosters]?.rawFiles[file];
   const lead = project.narcs[definition.leads]?.rawFiles[file];
-  if (!roster || roster.length < 4) return { pool, trainerIndex, exists: false, setIds: [], header: 2 };
+  const placeholder = trainerIndex >= 128 && roster?.length === 6 && readU16(roster, 0) === 0
+    && readU16(roster, 2) === 1 && readU16(roster, 4) === 0;
+  if (!roster || roster.length < 4 || placeholder) return { pool, trainerIndex, exists: false, setIds: [], header: 2 };
   const values = u16Values(roster);
   const count = Math.min(values[1] ?? 0, values.length - 2);
   const leadValues = lead && lead.length >= 6 ? u16Values(lead) : [];
@@ -551,4 +554,156 @@ function setFile(project: ProjectState, narc: NarcName, id: number, bytes: Uint8
   store.rawFiles[id] = bytes;
   store.records.delete(id);
   markDirty(project, narc, id);
+}
+
+export function addPwtTrainer(project: ProjectState, source?: number): number {
+  const index = getPwtTrainerCount(project);
+  const table = tableBytes(project);
+  if (index >= 255 || table.length !== index * TRAINER_ROW_LENGTH) throw Error("Cannot extend this PWT table (maximum 255 trainers).");
+  const template = source ?? 0;
+  getPwtTrainer(project, template);
+  const names = getTextBank(project, "message_texts", 409);
+  const titles = getTextBank(project, "message_texts", 410);
+  if (names.length !== index || titles.length !== index) throw Error("PWT names and titles must match the trainer count.");
+  const rows = new Uint8Array(table.length + TRAINER_ROW_LENGTH);
+  rows.set(table);
+  const row = rows.subarray(table.length);
+  row.set(table.subarray(template * TRAINER_ROW_LENGTH, (template + 1) * TRAINER_ROW_LENGTH));
+  // New entries start unassigned so duplicating a story trainer cannot change the bracket.
+  row[5] = row[6] = 0;
+  row[7] = TYPE_NONE;
+  if (source === undefined) writeU16(row, 14, 0);
+  const teams = PWT_POOL_ORDER.map(pool => {
+    const def = PWT_POOLS[pool];
+    const team = getPwtTeam(project, pool, template);
+    const sets = new Map<number, Uint8Array>();
+    if (!project.narcs[def.leads] || !project.narcs[def.rosters] || !project.narcs[def.sets]) throw Error("Load all PWT archives first.");
+    if (source !== undefined && team.exists) {
+      for (const id of [...team.setIds, team.leadSetId]) if (id !== undefined) sets.set(id, readSet(project, pool, id));
+      if (project.narcs[def.sets]!.rawFiles.length + sets.size > 65536) throw Error("PWT set archive is full.");
+    }
+    return { pool, team, sets };
+  });
+  const lines = getTextBank(project, "message_texts", 407);
+  if (source !== undefined && lines.length === dialogueSize && pwtPatchStatus(project, "PwtDialogue") === "installed") {
+    const next = lines.slice();
+    for (let i = 0; i < 8; i++) next[dialogueStart(index) + i] = [`0_${dialogueStart(index) + i}`, lines[dialogueStart(source) + i][1], 0];
+    commitTextBank(project, "message_texts", 407, next);
+  }
+  commitTextBank(project, "message_texts", 409, [...names, [`0_${index}`, source === undefined ? "Trainer" : names[template][1], 0]]);
+  commitTextBank(project, "message_texts", 410, [...titles, [`0_${index}`, source === undefined ? "Trainer" : titles[template][1], 0]]);
+  setFile(project, "pwt_trainer_table", 0, rows);
+  for (const { pool, team, sets } of teams) {
+    if (!sets.size) continue;
+    const ids = new Map(Array.from(sets, ([id, data]) => [id, appendSet(project, pool, data)]));
+    writeTeam(project, { ...team, trainerIndex: index, setIds: team.setIds.map(id => ids.get(id)!),
+      leadSetId: team.leadSetId === undefined ? undefined : ids.get(team.leadSetId) }, `Copied team to #${index}`);
+  }
+  recordGenericChange(project, "pwt_trainer_table", `Added PWT trainer #${index}.`);
+  return index;
+}
+
+const quotas: Record<number, number[]> = {
+  4: [4, 1, 2], 11: [4, 0, 1, 1, 1], 12: [3, 2, 2], 14: [3, 2, 2],
+};
+
+export function pwtRankEligible(id: number, rank: number) {
+  if (id === 1) return true;
+  if (id === 2) return rank >= 1 && rank <= 3;
+  return ((quotas[id] ?? [0, 0, 7])[rank - 1] ?? 0) > 0;
+}
+
+export function pwtIssues(project: ProjectState, trainers = getPwtTrainers(project)) {
+  const issues: string[] = [];
+  for (const cup of PWT_TOURNAMENTS) {
+    if (cup.id === 3) continue;
+    const members = trainers.filter(t => t.tournaments.includes(cup.id));
+    if (cup.id === 1) {
+      if (members.length < 7) issues.push("Champions needs at least 7 trainers.");
+      continue;
+    }
+    for (const type of cup.id === 2 ? PWT_TYPE_NAMES.map((_, i) => i) : [undefined]) {
+      const pool = members.filter(t => trainerInTournament(t, cup.id, type));
+      const label = type === undefined ? cup.name : `Type Expert · ${PWT_TYPE_NAMES[type]}`;
+      const main = pool.filter(t => t.rank === 2 || t.rank === 3).length;
+      if (cup.id === 2 && main > 7) issues.push(`${label} has ${main} rank 2–3 trainers (maximum 7).`);
+      const needs = cup.id === 2 ? [7 - main] : quotas[cup.id] ?? [0, 0, 7];
+      needs.forEach((count, i) => {
+        const available = pool.filter(t => t.rank === i + 1).length;
+        if (available < count) issues.push(`${label} needs ${count} rank ${i + 1} trainers (has ${available}).`);
+      });
+    }
+  }
+  for (const trainer of trainers) {
+    if (trainer.rank <= 1 && trainer.exclusive !== 1) continue;
+    const required = new Map<PwtPoolId, number>();
+    for (const id of trainer.tournaments) {
+      if (id === 12 || id === 13 || !pwtRankEligible(id, trainer.rank)) continue;
+      const pool = pwtTournament(id)!.pool;
+      required.set(pool, Math.max(required.get(pool) ?? 0, id === 11 ? 3 : 6));
+    }
+    for (const [pool, count] of required) {
+      const team = getPwtTeam(project, pool, trainer.index);
+      if (usablePwtPicks(project, trainer, team) < count) {
+        issues.push(`#${trainer.index} ${trainer.name} needs ${count} usable Pokémon in ${PWT_POOLS[pool].label} including any fixed lead.`);
+      }
+    }
+  }
+  return issues;
+}
+
+// The game picks greedily. Every possible sequence must leave a legal next pick.
+// Regular non-rental teams allow repeated species. The lead always excludes its file.
+export function usablePwtPicks(project: ProjectState, trainer: PwtTrainer, team: PwtTeam) {
+  const sets = project.narcs[PWT_POOLS[team.pool].sets]?.rawFiles;
+  const lead = trainer.hasLead && team.leadSetId !== undefined ? sets?.[team.leadSetId] : undefined;
+  if (trainer.hasLead && (!lead || lead.length !== 16 || !readU16(lead, 0))) return 0;
+  const choices: { species: number; item: number }[] = [];
+  for (const id of team.setIds) {
+    const set = sets?.[id];
+    if (!set || set.length !== 16 || !readU16(set, 0)) return 0;
+    const species = team.pool === "regular" ? -choices.length - 1 : readU16(set, 0);
+    const item = readU16(set, 12);
+    if (lead && (id === team.leadSetId || species === readU16(lead, 0) || (item && item === readU16(lead, 12)))) continue;
+    choices.push({ species, item: item || -choices.length - 1 });
+  }
+  function minimum(pool: typeof choices, needed: number): number {
+    if (!needed || !pool.length) return 0;
+    const species = new Set(pool.map(p => p.species)).size;
+    const items = new Set(pool.map(p => p.item)).size;
+    if (species === pool.length || items === pool.length) return Math.min(needed, species, items);
+    // Each pick removes at most two edges from any disjoint matching.
+    const seenS = new Set<number>(), seenI = new Set<number>();
+    for (const p of pool) {
+      if (seenS.has(p.species) || seenI.has(p.item)) continue;
+      seenS.add(p.species);
+      seenI.add(p.item);
+      if (seenS.size >= needed * 2 - 1) return needed;
+    }
+    let best = needed;
+    const tried = new Set<string>();
+    for (const p of pool) {
+      const key = p.species + "/" + p.item;
+      if (tried.has(key)) continue;
+      tried.add(key);
+      const left = pool.filter(q => q.species !== p.species && q.item !== p.item);
+      best = Math.min(best, 1 + minimum(left, best - 1));
+      if (best === 1) break;
+    }
+    return best;
+  }
+  return lead ? 1 + minimum(choices, 5) : minimum(choices, 6);
+}
+
+export async function validatePwtExport(project: ProjectState) {
+  const dialogue = pwtPatchStatus(project, "PwtDialogue") === "installed";
+  const expanded = pwtPatchStatus(project, "ExpandedChampions") === "installed";
+  if (!dialogue && !expanded && !ARCHIVES_TO_LOAD.some(name => name !== "personal" && project.narcs[name]?.dirty.size)) return;
+  await ensurePwtArchives(project);
+  const count = getPwtTrainerCount(project);
+  if (count > 255 || tableBytes(project).length % 16) throw Error("Invalid PWT trainer table size.");
+  if ([409, 410].some(bank => getTextBank(project, "message_texts", bank).length < count)) throw Error("Missing PWT trainer names or titles.");
+  if (dialogue && getTextBank(project, "message_texts", 407).length < dialogueSize) throw Error("Missing expanded PWT dialogue.");
+  const problems = pwtIssues(project);
+  if (problems.length) throw Error("World Tournament: " + problems.join(" "));
 }
