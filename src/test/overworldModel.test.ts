@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { NPC_FIELD_DEFS, renderFieldControl } from "../ui/overworldEditor";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
 import { parseHeaders } from "../pokeweb/headerModel";
 import {
@@ -19,6 +20,23 @@ import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 
 describe("overworldModel", () => {
+  it("offers named NPC movement IDs and preserves a custom choice", () => {
+    const key = "movement_permissions";
+    const field = { key, ...NPC_FIELD_DEFS[key], customValueLabel: "Custom movement ID" };
+    const control = renderFieldControl(field, 201, false);
+    expect(control).toContain('<select class="ow-input sidebar-field-select"');
+    expect(control).toContain('value="2" >Look around in place (2)');
+    expect(control).toContain('value="201" selected>Other (201)');
+    expect(control).toContain('<summary class="ow-muted">Custom movement ID</summary>');
+
+    const project = makeProject();
+    const npc = { kind: "npc" as const, index: 0 };
+    updateOverworldEntityField(project, 0, npc, key, "2");
+    expect(getOverworldScene(project, 0).raw.npc_0_movement_permissions).toBe(2);
+    updateOverworldEntityField(project, 0, npc, key, "201");
+    expect(getOverworldScene(project, 0).raw.npc_0_movement_permissions).toBe(201);
+  });
+
   it("uses the selected header when an event file is shared between maps", () => {
     const project = makeProject();
     project.headers = parseHeaders(project);

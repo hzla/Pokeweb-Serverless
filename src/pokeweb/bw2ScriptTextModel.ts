@@ -1,6 +1,6 @@
 import { readU16 } from "../nds/binary";
 import { bw2CommandByName } from "./bw2ScriptCompiler/commands";
-import { bw2ScriptMacroByName } from "./bw2ScriptCompiler/macros";
+import { bw2ScriptMacroByName, bw2ScriptMacroSequence } from "./bw2ScriptCompiler/macros";
 import type { Statement } from "./bw2ScriptCompiler/types";
 import { parseHeaders } from "./headerModel";
 import type { ProjectState } from "./projectStore";
@@ -27,7 +27,7 @@ export function bw2ScriptTextBanks(project: ProjectState, fileId: number): Bw2Sc
   return [...banks.values()].sort((a, b) => a.bankId - b.bankId);
 }
 
-/** Resolve documented actor/sign messages, including their verified macro
+/** Resolve documented actor/sign messages, and system messages, including their verified macro
  * expansions. Runtime work values are never guessed as static text IDs. */
 export function bw2ScriptMessageReference(call: Bw2ScriptCall | undefined, constants: ReadonlyMap<string, number>, overlayId?: number): Bw2ScriptMessageReference | undefined {
   if (!call || call.helperOnly) return;
@@ -35,21 +35,24 @@ export function bw2ScriptMessageReference(call: Bw2ScriptCall | undefined, const
   let args = call.args;
   const macro = bw2ScriptMacroByName(call.name);
   if (macro) {
-    const message = macro.sequence.find((command) => [0x3c, 0x3d, 0x43].includes(command.opcode));
+    const parameters = Object.fromEntries(macro.parameters.flatMap((parameter, index) =>
+      args[index] === undefined ? [] : [[parameter.name, args[index]] as const],
+    ));
+    const message = bw2ScriptMacroSequence(macro, parameters).find((command) => [0x34, 0x3c, 0x3d, 0x43].includes(command.opcode));
     if (!message) return;
-    if (args.length !== macro.parameters.length) return { defaultBank: false, reason: "Complete the macro's arguments to resolve its text." };
-    const parameters = new Map(macro.parameters.map((parameter, index) => [parameter.name, args[index]]));
+    if (args.length < macro.parameters.filter(parameter => !parameter.optional).length || args.length > macro.parameters.length) return { defaultBank: false, reason: "Complete the macro's arguments to resolve its text." };
     opcode = message.opcode;
-    args = message.args.map((arg) => typeof arg === "number" ? { kind: "number", value: arg, line: call.line, column: call.column } : parameters.get(arg)!);
+    args = message.args.map((arg) => typeof arg === "number" ? { kind: "number", value: arg, line: call.line, column: call.column } : parameters[arg]);
   }
-  if (opcode !== 0x3c && opcode !== 0x3d && opcode !== 0x43) return;
+  if (opcode !== 0x34 && opcode !== 0x3c && opcode !== 0x3d && opcode !== 0x43) return;
+  const implicitBank = opcode === 0x34 || opcode === 0x43;
   const value = (index: number): number | undefined => {
     const arg = args[index];
     const number = arg?.kind === "number" ? arg.value : arg?.kind === "name" ? constants.get(arg.name) : undefined;
     return number !== undefined && Number.isInteger(number) && number >= 0 && number < BW2_SCRIPT_MESSAGE_LIMIT ? number : undefined;
   };
-  if (args.length !== (opcode === 0x3c ? 5 : opcode === 0x43 ? 2 : 4)) return { defaultBank: false, reason: "Complete the message command's arguments to resolve its text." };
-  const bankId = opcode === 0x43 ? 0x400 : value(0), entryId = value(opcode === 0x43 ? 0 : 1);
+  if (args.length !== (opcode === 0x3c ? 5 : implicitBank ? 2 : 4)) return { defaultBank: false, reason: "Complete the message command's arguments to resolve its text." };
+  const bankId = implicitBank ? 0x400 : value(0), entryId = value(implicitBank ? 0 : 1);
   if (bankId === undefined || entryId === undefined) return { defaultBank: false, reason: "The bank or message ID reads a runtime work variable or an unresolved value." };
   return { entryId, defaultBank: bankId === 0x400, bankId: bankId === 0x400 ? undefined : bankId };
 }

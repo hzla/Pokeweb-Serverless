@@ -27,7 +27,7 @@ export function planBw2HelperFrames(program: Program): HelperFrames {
   const scan = (node: unknown): void => {
     if (typeof node === "number") { if (node >= BW2_SCRATCH_WORK_FIRST && node < BW2_SCRATCH_WORK_END) unavailable.add(node); }
     else if (Array.isArray(node)) node.forEach(scan);
-    else if (node && typeof node === "object") for (const [key, value] of Object.entries(node)) if (key !== "line" && key !== "column" && key !== "endLine") scan(value);
+    else if (node && typeof node === "object") for (const [key, value] of Object.entries(node)) if (key !== "line" && key !== "column" && key !== "endLine" && key !== "sourceEnd") scan(value);
   };
   scan(program);
   // Raw data encodes words as individual bytes rather than number operands.
@@ -53,7 +53,10 @@ export function planBw2HelperFrames(program: Program): HelperFrames {
     }
     visitBw2Statements(definition.body, (statement) => {
       if (statement.kind === "label") owners.set(statement.target, definition);
-      if (statement.kind === "assign" && !bindings.has(statement.name) && !globals.has(statement.name)) locals.push({ name: statement.name, id: allocate(statement.name, statement) });
+      const destination = statement.kind === "assign" ? statement.name : statement.kind === "call" || statement.kind === "macro" ? statement.result : undefined;
+      if (destination !== undefined && !bindings.has(destination) && !globals.has(destination)) {
+        locals.push({ name: destination, id: allocate(destination, statement) });
+      }
     });
     if (definition.kind === "block" && bindings.size) fail("Automatic locals require a script or helper, not a shared layout block", definition);
     frames.set(definition.name, { parameters, locals, slots: [...bindings.values()], bindings });

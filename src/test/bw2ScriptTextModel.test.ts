@@ -41,19 +41,32 @@ describe("BW2 script-linked dialogue", () => {
     expect(bw2ScriptMessageReference(context.callAt(6), context.constantBindings)).toEqual({ entryId: 3, bankId: 169, defaultBank: false });
     expect(bw2ScriptMessageReference(context.callAt(7), context.constantBindings)).toBeUndefined();
   });
+  it("resolves announce and CURRENT_TEXT_BANK in the linked Texts panel", () => {
+    const source = "script :main, entry: 1 do\nannounce 2\nmessage_actor CURRENT_TEXT_BANK, 3, 0, 0\nend";
+    const context = buildBw2ScriptSourceContext(source);
+    for (const line of [2, 3]) {
+      expect(bw2ScriptMessageReference(context.callAt(line), context.constantBindings))
+        .toEqual({ entryId: line, defaultBank: true, bankId: undefined });
+    }
+  });
   it("does not confuse runtime work IDs or helpers with static text references", () => {
     const context = buildBw2ScriptSourceContext("work :message, 0x8000\nscript :main, entry: 1 do\nmsg_actor_ex 0x400, message, 0xfe, 0, 0\nmsg_actor_ex 0x4000, 1, 0xfe, 0, 0\nend");
     for (const line of [3, 4]) expect(bw2ScriptMessageReference(context.callAt(line), context.constantBindings)?.reason).toContain("runtime");
     expect(bw2ScriptMessageReference({ kind: "call", name: "msg_actor_ex", args: [], helperOnly: true, line: 1, column: 1 }, new Map())).toBeUndefined();
   });
-  it("resolves talk and sign macro text by parameter identity across reordered keywords and multiline calls", () => {
+  it("resolves say and sign macro text by parameter identity across reordered keywords and multiline calls", () => {
     const context = buildBw2ScriptSourceContext("MESSAGE = 17\nscript :main, entry: 1 do\nword_set_rival_name 1\ntalk(message: MESSAGE)\nread_sign(\nstyle: :road,\nmessage: MESSAGE,\n)\nfinish_interaction\ngive_item item: 465, quantity: 1\nmsg_place_sign 17, 1\nend");
     for (const line of [4, 5, 6, 7, 11]) {
       expect(bw2ScriptMessageReference(context.callAt(line), context.constantBindings)).toEqual({ entryId: 17, bankId: undefined, defaultBank: true });
       expect(bw2ScriptWordLimits(fixture(), context.callsBefore(line), context.constantBindings)[1]).toEqual({ length: 7, label: "rival name" });
     }
     for (const line of [9, 10]) expect(bw2ScriptMessageReference(context.callAt(line), context.constantBindings)).toBeUndefined();
-    expect(context.callAt(6)?.args.map((arg) => arg.kind === "number" ? arg.value : arg.name)).toEqual(["MESSAGE", "road"]);
+    expect(context.callAt(6)?.args.map((arg) => arg.kind === "number" ? arg.value : arg.kind === "text" ? arg.text : arg.name)).toEqual(["MESSAGE", "road"]);
+  });
+  it("links dialogue from say with an explicit speaker to the same story text bank", () => {
+    const context = buildBw2ScriptSourceContext("script :main, entry: 1 do\nsay 2, actor: 3\nsay actor: 3, message: 4\nend");
+    expect(bw2ScriptMessageReference(context.callAt(2), context.constantBindings)).toMatchObject({ defaultBank: true, entryId: 2 });
+    expect(bw2ScriptMessageReference(context.callAt(3), context.constantBindings)).toMatchObject({ defaultBank: true, entryId: 4 });
   });
   it("does not guess dynamic macro messages and retains complete macro navigation during unrelated invalid edits", () => {
     const context = buildBw2ScriptSourceContext("work :message, 0x8000\nscript :main, entry: 1 do\ntalk message: message\nread_sign style: :town, message: message\nend");

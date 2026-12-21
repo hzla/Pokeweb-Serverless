@@ -22,8 +22,9 @@ export function parseFieldScriptRuntime(bytes: Uint8Array, base: number, scripts
       const start = readU16(bytes, cursor), end = readU16(bytes, cursor + 2), fileId = readU16(bytes, cursor + 4);
       const messageArchive = readU16(bytes, cursor + 6);
       if (start < 2000 || end < start || end >= previous || fileId >= scripts.length || messageArchive > 10) break;
-      if (!gen5ScriptEntries(scripts[fileId] ?? new Uint8Array()).length) break;
-      ranges.push({ start, end, fileId });
+      // A structurally valid row can reference an unreadable member (e.g. BW2's
+      // 8000 range). Omit that range without losing the rest of the table.
+      if (gen5ScriptEntries(scripts[fileId] ?? new Uint8Array()).length) ranges.push({ start, end, fileId });
       previous = start;
     }
     if (ranges.length >= 20 && ranges.length > globals.length) globals = ranges;

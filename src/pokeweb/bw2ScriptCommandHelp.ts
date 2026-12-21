@@ -1,8 +1,10 @@
+import { fieldDescriptions } from "./bw2ScriptDescriptions";
+import { POKE_ADD_OPCODE } from "./pokeAddContract";
 import { FIELD_PORTRAIT_OPCODE } from "./dialoguePortraitArt";
 import { bw2CommandFactByName, bw2CommandFactByOpcode } from "./bw2ScriptCompiler/commandFacts";
 import { bw2CommandByName } from "./bw2ScriptCompiler/commands";
 import { bw2MovementByName } from "./bw2ScriptCompiler/movementCommands";
-import { bw2ScriptMacroByName } from "./bw2ScriptCompiler/macros";
+import { bw2ScriptMacroArgumentOrder, bw2ScriptMacroByName } from "./bw2ScriptCompiler/macros";
 
 export type Bw2ScriptCommandHelp = {
   name: string; opcode: number; description: string; note?: string;
@@ -21,7 +23,23 @@ const workId = "Existing work-variable ID. This command reads the variable, rath
 const actor = "Local actor/object ID from this map's event data. It is separate from its script entry number.";
 const direction = "Facing direction: 0 = up, 1 = down, 2 = left, 3 = right. Work/literal operands can also read a work variable.";
 const stackComparison = "0 <, 1 ==, 2 >, 3 <=, 4 >=, 5 !=, 6 OR, 7 AND. Binary operations pop right then left and push a boolean result.";
+const listMenuInit = (corner: "top-left" | "top-right"): Semantics => ({
+  description: `Set up a list menu anchored by its ${corner} corner.`,
+  parameters: [
+    ["x", "Horizontal anchor coordinate in 8-pixel tiles from the left edge."],
+    ["y", "Vertical anchor coordinate in 8-pixel tiles from the top edge."],
+    ["default_index", "Initially highlighted option, starting at 0."],
+    ["cancellable", "Use 1 to allow cancellation with B or 0 to disable it."],
+    ["result", "Work slot that receives the choice when list_menu_show finishes."],
+  ],
+});
 const HELP: Readonly<Record<number, Semantics>> = {
+  [POKE_ADD_OPCODE]: {
+    description: "Run the custom gift handler. Use poke_add to supply defaults and install the runtime.",
+    parameters: [["delivery", "Result work slot for the delivery destination."],
+      ...bw2ScriptMacroByName("poke_add")!.parameters.map(p => [p.name, p.description] as [string, string])],
+    note: "The raw handler uses 16383 for omitted nature, IVs and moves.",
+  },
   [FIELD_PORTRAIT_OPCODE]: {
     description: "Show a trainer cutout above the native dialogue box.",
     parameters: [["portrait", "Portrait ID from this project's dialogue portrait picker. Use zero to clear."]],
@@ -58,30 +76,87 @@ const HELP: Readonly<Record<number, Semantics>> = {
   0x2f: { description: "Release the event's actor locks.", parameters: [] },
   0x3c: { description: "Display a dialogue balloon for a specified actor and wait for printing to finish.", parameters: [["text_bank", "Story text bank ID. 0x0400 uses the current script's default bank, normally assigned by its map header. Values at 0x4000 or above read a work variable."], ["message_id", "Zero-based entry ID within that bank; can also read a work variable."], ["actor", "Actor ID. 0x00fe is the following companion; 0x00ff is the player. Other local IDs come from map event data."], ["position", "0 = automatic, 1 = up, 2 = down, 3 = upper left, 4 = lower left, 5 = upper right, 6 = lower right."], ["balloon_type", "0 = normal dialogue balloon. Other values select alternate balloon styles."]], note: "Text variables such as VAR(256, 1) are expanded from the script's word buffers at runtime. The sidebar shows the stored text and preserves those controls." },
   0x3d: { description: "Display a dialogue balloon for the actor being talked to and wait for printing to finish.", parameters: [["text_bank", "Story text bank ID; 0x0400 selects the current script's default bank. Work IDs read runtime storage."], ["message_id", "Zero-based entry ID in that bank, using work/literal resolution."], ["position", "0 = automatic, 1 = up, 2 = down, 3 = upper left, 4 = lower left, 5 = upper right, 6 = lower right."], ["balloon_type", "0 = normal dialogue balloon."]], note: "The speaker is the script's talk target; there is no actor operand." },
+  0x57: { description: "Put a Pokémon species name in a dialogue slot.", parameters: [["slot", "Zero-based word buffer. Slot 0 supplies VAR(257, 0) in the message."], ["species", "Species ID, named constant or work variable."]], note: "VAR(257, 0) uses the species name. A nickname uses a different writer and VAR(258, 0)." },
   0x64: { description: "Start a movement-command list on a local actor.", parameters: [["actor", actor], ["movement", "Symbolic movement-data label. The compiler relocates its relative pointer."]] },
   0x65: { description: "Wait for the currently monitored actor movement to complete.", parameters: [] },
   0x6b: { description: "Add a map actor from its event definition.", parameters: [["actor", actor]] },
   0x6c: { description: "Remove a currently instantiated map actor.", parameters: [["actor", actor]] },
   0x6d: { description: "Immediately set a map actor's grid position and facing direction.", parameters: [["actor", actor], ["x", "Horizontal grid X coordinate (signed 16-bit, using work/literal resolution)."], ["elevation", "Vertical grid Y coordinate (height), not the map's north/south axis."], ["z", "Grid Z coordinate: the map's north/south axis."], ["direction", direction]], note: "Operand order is actor, X, Y/height, Z, direction. This repositions the actor immediately; it does not play a walking animation." },
   0x74: { description: "Turn the interacting actor toward the player.", parameters: [] },
+  0xae: listMenuInit("top-left"),
+  0xaf: {
+    description: "Add a selectable row to the list menu.",
+    parameters: [
+      ["label", "Story text message ID or double-quoted text for the option label."],
+      ["hint", "Message ID or double-quoted text for an optional hint. Use 65535 for no hint."],
+      ["value", "Value written to the menu’s result slot when the player selects this row."],
+    ],
+    note: "Use CANCEL (65534) as the return value of an explicit Cancel row to match the B button.",
+  },
+  0xb2: listMenuInit("top-right"),
   0xa6: { description: "Play a sound effect.", parameters: [["sound", "Game sound-effect ID, resolved using the work/literal convention."]] },
+  0x10c: { description: "Give a Pokémon to the player’s party.", parameters: [["result", "Work slot. Receives 1 when the Pokémon was added."], ["species", "Pokémon species ID, such as SPECIES_TEPIG = 498."], ["form", "Form index. Use 0 for the standard form."], ["level", "Level of the gift Pokémon."]], note: "You can assign the result with gift_added = poke_party_add SPECIES_TEPIG, 0, 10." },
   0x1c1: { description: "Select this script's elevator-floor table.", parameters: [["table", "Symbolic data label pointing to floor records; the compiler recalculates the relative pointer."]] },
 };
 
-export function bw2ScriptCommandHelp(name: string, overlayId?: number): Bw2ScriptCommandHelp | undefined {
+const parameterHelp: Record<string, string> = {
+  result: "Work slot that receives the result.",
+  success: "Work slot that receives the success flag.",
+  party_index: "Party position starting at 0 for the lead Pokémon.",
+  trainer: "Trainer record ID.",
+  trainer_1: "First opposing trainer’s record ID.",
+  trainer_2: "Second opposing trainer’s record ID.",
+  ally: "Trainer record ID for the player’s partner.",
+  badge_index: "Badge position starting at 0 for the first badge.",
+  slot: "Word buffer index. Use the same slot in the message placeholder.",
+  species: "Species ID or a SPECIES_ constant.",
+  item: "Item ID or an ITEM_ constant.",
+  move_id: "Move ID or a MOVE_ constant.",
+  form: "Form index. Use 0 for the base form.",
+  message: "Message ID in the selected text bank.",
+  actor_id: actor,
+  zone_id: "Destination or location header ID.",
+  bound: "Exclusive upper limit. A bound of 3 allows 0, 1 and 2.",
+};
+
+export function bw2ScriptCommandHelp(name: string, overlayId?: number, argumentCount = 0): Bw2ScriptCommandHelp | undefined {
   const macro = bw2ScriptMacroByName(name);
-  if (macro) return { name, opcode: macro.sequence[0].opcode, macro: true, commandCount: macro.sequence.length, description: macro.description,
-    parameters: macro.parameters.map((parameter) => ({ ...parameter, width: 2 })),
-    note: `Expands to ${macro.sequence.length} commands (${macro.sequence.reduce((bytes, command) => bytes + 2 + command.args.length * 2, 0)} bytes). ${macro.note ?? ""}`.trim() };
+  if (macro) {
+    const alternate = macro.alternate;
+    const sequence = alternate && argumentCount > macro.parameters.findIndex(parameter => parameter.name === alternate.parameter)
+      ? alternate.sequence : macro.sequence;
+    const size = sequence.reduce((bytes, command) =>
+      bytes + 2 + (command.widths?.reduce((total, width) => total + width, 0) ?? command.args.length * 2), 0);
+    return { name, opcode: sequence[0].opcode, macro: true, commandCount: macro.menu ? undefined : sequence.length, description: macro.description,
+      parameters: bw2ScriptMacroArgumentOrder(macro).map((name) => ({
+        ...(macro.parameters.find(parameter => parameter.name === name) ?? { name, description: "List of message IDs for the menu rows, in display order." }),
+        width: macro.parameters.find(parameter => parameter.name === name)?.movementTarget ? 4 : 2,
+      })),
+      note: macro.menu ? macro.note : `Expands to ${sequence.length} commands (${size} bytes). ${macro.note ?? ""}`.trim(),
+    };
+  }
   if (name === "flag_set?") return { name, opcode: 0x10, description: "Test a Boolean event flag in the game's separate flag storage.", note: "A work alias such as bianca_intro_progress is integer progress, not an event-flag ID. Write bianca_intro_progress != 0 instead.", parameters: [{ name: "flag_id", width: 2, description: "Literal event-flag ID below 0x4000. This predicate does not test a work variable." }] };
   const command = bw2CommandByName(name, true, overlayId);
   if (!command) return;
   const fact = bw2CommandFactByName(name) ?? bw2CommandFactByOpcode(command.opcode, overlayId);
+  const [description, labels] = fieldDescriptions[command.opcode] ?? [];
+  const names = labels?.split(",");
   const semantics: Semantics | undefined = overlayId === 66 && command.opcode === 0x03e8
     ? { description: "Start Aspertia's introduction petal animation.", parameters: [], note: "Overlay 66 command. The animation is part of the opening scene with Mom; it takes no script operands." }
     : overlayId === 66 && command.opcode === 0x03f3
       ? { description: "Initialize Aspertia's map gimmick for the ending scene.", parameters: [], note: "Overlay 66 command, used by the ending entry before restoring actors and positioning the player." }
       : HELP[command.opcode];
-  return { name, opcode: command.opcode, description: semantics?.description ?? fact?.description ?? "BW2 VM command. Its byte layout is known; its semantic parameter descriptions are not yet documented.", note: semantics?.note ?? fact?.note,
-    parameters: command.widths.map((width, index) => ({ width, name: semantics?.parameters[index]?.[0] ?? fact?.parameters[index]?.name ?? `argument_${index + 1}`, description: semantics?.parameters[index]?.[1] ?? fact?.parameters[index]?.description ?? `Raw unsigned ${width * 8}-bit operand. Runtime interpretation depends on this command.` })) };
+  return {
+    name, opcode: command.opcode,
+    description: semantics?.description ?? fact?.description ?? description ?? "The operand layout is known. The effect of this command is still undocumented.",
+    note: semantics?.note ?? fact?.note,
+    parameters: command.widths.map((width, index) => {
+      const label = semantics?.parameters[index]?.[0] ?? fact?.parameters[index]?.name ?? (names?.[index] || `argument_${index + 1}`);
+      return {
+        width, name: label,
+        description: semantics?.parameters[index]?.[1] ?? fact?.parameters[index]?.description ?? parameterHelp[label]
+          ?? `Raw unsigned ${width * 8}-bit operand. Runtime interpretation depends on this command.`,
+      };
+    }),
+  };
 }

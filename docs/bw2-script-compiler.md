@@ -238,7 +238,7 @@ VS_RECORDER = 465
 
 script :greeter, entry: 1 do
   lock
-  talk message: 1
+  say message: 1
   give_item item: VS_RECORDER, quantity: 1
   finish_interaction
 end
@@ -252,21 +252,27 @@ end
 
 | Macro | Exact expansion | Arguments |
 | --- | --- | --- |
-| `talk` | Interaction sound `0x0547`, face player, `message_actor 0x0400, MESSAGE, 0, 0`, final confirmation, balloon close; five commands, 20 bytes | `message:` is a zero-based entry in the current script's story bank |
+| `say` (default speaker) | Interaction sound `0x0547`, face player, `message_actor 0x0400, MESSAGE, 0, 0`, final confirmation, balloon close; five commands, 20 bytes | A zero-based message ID, inline text or a work variable. |
+| `announce` | `msg_system MESSAGE, 0`, `wait_last`, `msg_system_close` | A story message ID or inline text from the current map bank. No actor is required. |
+| `move_actor` | `apply_movement ACTOR, :path` followed by `wait_movement` | An actor ID or work variable plus a movement label. For simultaneous movement, start each list before the shared wait. |
+| `warp_to` | Quick fade to black and wait, move to a zone and tile, then quick fade in and wait | `zone:`, `x:`, `z:` and optional `height:` (0) and `facing:` (`DIR_DOWN`). |
 | `read_sign` | Sign action log `(17, 0)`, interaction sound `0x0547`, sign message, sign close; four commands, 18 bytes | Required `message:` and `style:`; styles are `:info` (0), `:town` (1), `:post` (2), and `:road` (3) |
 | `give_item` | Push shared slots `0x8000`/`0x8001`, set item/quantity with opcode `0x002A`, call global script 2805, pop slots in reverse order; seven commands, 32 bytes | Required `item:` and `quantity:`; the helper awards the item, handles bag capacity, and presents its result |
 | `finish_interaction` | Completion check (`0x0030`), unlock (`0x002F`), halt (`0x0002`); three commands, six bytes | No arguments; terminates the script VM rather than returning from a helper |
 
-`talk` and `read_sign` use the header-associated default bank and do not lock
-actors or terminate the event. `talk` targets the actor being talked to, with
-automatic placement and the normal balloon style. Other sounds, banks, speakers,
+`say` and `read_sign` use the header-associated default bank and do not lock
+actors or terminate the event. `say` uses the NPC being spoken to by default.
+With an explicit speaker, for example `say "Hello", actor: 3`, it uses
+`msg_actor_ex`, waits for confirmation and closes the balloon without
+playing the interaction sound or turning the NPC. Other sounds, banks,
 placement, confirmation, or window-closing variants retain their explicit commands.
 `read_sign` keeps the sign action log; it is not interchangeable with displaying
 only a message. `give_item` is distinct from the global item-success presentation
 helper, which does not itself add an item.
 
-All message, item, and quantity arguments accept literals/constants below
-`0x4000` or explicit work bindings for runtime values. Sign `style:` is a literal
+`announce` takes a static message ID or inline text. The other macros in this
+table accept constants below `0x4000` or work bindings for message, item, and
+quantity values. Sign `style:` is a literal
 operand, so it accepts aliases, numbers, and constants but rejects work bindings.
 Keyword order, parentheses, multiline arguments, and postfix conditions work
 like the companion macro below. `finish_interaction` does not cause an additional
@@ -279,7 +285,7 @@ verified macros before falling back to expanded commands. Every result still
 passes the original byte-identical check. `recoverMacros: false` keeps all these
 sequences expanded, and unresolved data continues to make imports read-only.
 
-The sidebar resolves `talk` and `read_sign` through their underlying message
+The sidebar resolves `say` and `read_sign` through their underlying message
 operands, including reordered keywords and constant aliases. Runtime message
 works remain unresolved instead of being guessed. Text editing, the Texts tab,
 and preview name-buffer limits share the existing text store. Sign text uses the
@@ -434,11 +440,7 @@ such as unlocking actors before an early script return.
 
 ## Use with a loaded Pokeweb project
 
-The editor is currently available only when Pokeweb is opened on `localhost`,
-`127.0.0.1`, or IPv6 loopback. Other hosts hide the menu link and reject direct
-route/editor access.
-
-Open **Texts → BW2 Scripts** after loading a Black 2 or White 2 ROM with the
+Open **Headers → Scripts** after loading a Black 2 or White 2 ROM with the
 Scripts archive. Select a script file, then click **Decompile from ROM** or write it
 in the Ruby-like editor. Syntax highlighting, line numbers, command completion,
 undo/redo, and live compiler errors are available. Click an error location to
@@ -744,7 +746,7 @@ Clicking `msg_actor_ex` (`0x003C`) or `msg_actor` (`0x003D`), or one of their
 arguments, opens the referenced dialogue in the sidebar. Literal IDs and
 uppercase constants are resolved; runtime work values are reported as unresolved.
 `0x0400` selects the current script's default bank, normally supplied by the map
-header. `talk message:` and `read_sign message:` navigate to the same stored
+header. `say message:` and `read_sign message:` navigate to the same stored
 entry and preview as their equivalent native message commands. A file shared by maps with different banks offers a map-specific bank
 selector. Unassigned global scripts may require their caller's runtime bank.
 

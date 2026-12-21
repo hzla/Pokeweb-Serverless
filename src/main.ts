@@ -84,6 +84,7 @@ import { prepareBw2ScriptOverlayContext } from "./pokeweb/bw2ScriptOverlayContex
 import { loadProjectFromRomBytes, loadProjectFromRomFile } from "./pokeweb/loader";
 import { moveEffectHandlerOverlayId } from "./pokeweb/moveEffectHandlerModel";
 import { prepareBw2FormEvolutionCodeInjection } from "./pokeweb/pmcModel";
+import { projectScriptSources } from "./pokeweb/scriptSources";
 import { animationLoss, appendExternalRevision, exportWithHistory, finishRevision, importHistory, newRomHistory, prepareRevision, readRevision, stageRevision, type Revision } from "./pokeweb/romHistory";
 import { replaceActiveProject, activeRomMatchesProject, clearActiveProject, debounceProjectSave, hasActiveRomBytes, loadActiveProject, loadActiveRomBytes, loadActiveRomMetadata, reconnectActiveRom, saveActiveProject } from "./pokeweb/persistence";
 import { createNarcStore, getCachedRecordCount, type ProjectState } from "./pokeweb/projectStore";
@@ -155,6 +156,7 @@ type AppRoute =
   | "upload"
   | "fileSystem"
   | "codeInjection"
+  | "academy"
   | "bw2Scripts"
   | "followingPokemon"
   | "music"
@@ -268,6 +270,7 @@ const APP_ROUTES: AppRoute[] = [
   "upload",
   "fileSystem",
   "codeInjection",
+  "academy",
   "bw2Scripts",
   "followingPokemon",
   "music",
@@ -339,6 +342,7 @@ const EDITOR_REQUIREMENTS: Record<
   Exclude<AppRoute, "upload" | "fileSystem" | "codeInjection" | "followingPokemon" | "patches" | "debugNarcs" | "grottoOdds" | "docGenerators" | "mastersheet" | "maps3d" | "changelog" | "tutorMoves">,
   NarcName[]
 > = {
+  academy: [],
   bw2Scripts: ["scripts"],
   headers: ["headers", "message_texts"],
   flyDestinations: ["headers", "message_texts"],
@@ -844,6 +848,18 @@ function renderApp(): void {
     return;
   }
 
+  if (route === "academy") {
+    const active = project;
+    content.innerHTML = "";
+    void import("./ui/academy").then(({ renderAcademy }) => {
+      if (content.isConnected && route === "academy" && project === active) {
+        stopBw2ScriptView = renderAcademy(active, content, () => navigate(canVisit("bw2Scripts") ? "bw2Scripts" : "headers"));
+      }
+    }).catch(error => {
+      if (route === "academy") content.textContent = String(error);
+    });
+    return;
+  }
   if (route === "bw2Scripts") {
     const scriptProject = project;
     content.innerHTML = '<section class="bw2-script-empty"><h1>BW2 Scripts</h1><p>Loading script context…</p></section>';
@@ -1652,11 +1668,11 @@ function attachProjectMenu(): void {
 function renderHeadersMenu(): string {
   // BW2's weather editors live here: weather is assigned per area and zone.
   const weather = project?.session.baseRom === "BW2";
-  const scripts = canUseAiFeatures() && project?.session.baseRom === "BW2";
-  const active = route === "headers" || route === "overworlds" || (scripts && route === "bw2Scripts") || route === "flyDestinations" || route === "matrixEditor" || (weather && (route === "weather" || route === "weatherGraphics"));
+  const scripts = project?.session.baseRom === "BW2";
+  const active = route === "headers" || route === "overworlds" || (scripts && (route === "bw2Scripts" || route === "academy")) || route === "flyDestinations" || route === "matrixEditor" || (weather && (route === "weather" || route === "weatherGraphics"));
   return `<div class="header-more ${active ? "-active" : ""}">
     <button class="header-item header-more-trigger ${active ? "-active" : ""}" type="button" aria-haspopup="true" aria-expanded="false">Headers</button>
-    <div class="header-more-menu">${navItem("headers", "Headers")}${navItem("overworlds", "Overworlds", lastOverworld ? undefined : 0)}${scripts ? navItem("bw2Scripts", "Scripts") : ""}${project?.session.baseRom === "BW2" ? navItem("flyDestinations", "Fly destinations") : ""}${project && isGen5Project(project) ? navItem("matrixEditor", "Matrix editor") : ""}${weather ? navItem("weather", "Weather areas") + navItem("weatherGraphics", "Weather graphics") : ""}</div>
+    <div class="header-more-menu">${navItem("headers", "Headers")}${navItem("overworlds", "Overworlds", lastOverworld ? undefined : 0)}${scripts ? navItem("bw2Scripts", "Scripts") + navItem("academy", "Learn Scripting") : ""}${project?.session.baseRom === "BW2" ? navItem("flyDestinations", "Fly destinations") : ""}${project && isGen5Project(project) ? navItem("matrixEditor", "Matrix editor") : ""}${weather ? navItem("weather", "Weather areas") + navItem("weatherGraphics", "Weather graphics") : ""}</div>
   </div>`;
 }
 
@@ -2076,7 +2092,8 @@ async function openRomRevision(id: number, restore: boolean): Promise<void> {
     const next = await loadProjectFromRomBytes(bytes, current.romInfo.fileName, {
       fairy: current.session.fairy, selectedNarcs: loadedNarcNames(current),
     });
-    const staged = await stageRevision(source, history, bytes, `Restored #${id}`, true);
+    const restoredSources = history.revisions.find(r => r.id === id)?.scriptSources ?? {};
+    const staged = await stageRevision(source, history, bytes, `Restored #${id}`, true, restoredSources);
     next.romHistory = staged.history;
     next.romInfo.sourceSha256 = staged.history.revisions.at(-1)!.hash;
     resetActionChangelog(next);
@@ -2131,7 +2148,7 @@ async function saveRom(mode: "default" | "frost" | "history" | "release" | "comm
     let downloadReport: (() => void) | undefined;
     if (includeHistory) {
       status.textContent = "Comparing versions…";
-      const draft = await prepareRevision(source, history, bytes);
+      const draft = await prepareRevision(source, history, bytes, "editor", projectScriptSources(current));
       if (draft.warning && !window.confirm(draft.warning)) return;
       status.hidden = true;
       const notes = await promptVersionNotes(draft.next.id, draft.entries, commit);
@@ -2718,7 +2735,8 @@ function hasAnyRomChanges(currentProject: ProjectState): boolean {
 function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grottoOdds">): boolean {
   if (nextRoute === "mapStudio") return canOpenMapStudio();
   if (!project) return false;
-  if (nextRoute === "bw2Scripts") return canUseAiFeatures() && hasExportBase && project.session.baseRom === "BW2" && !isGen4Project(project) && Boolean(project.narcs.scripts);
+  if (nextRoute === "academy") return hasExportBase && project.session.baseRom === "BW2";
+  if (nextRoute === "bw2Scripts") return hasExportBase && project.session.baseRom === "BW2" && !isGen4Project(project) && Boolean(project.narcs.scripts);
   if (nextRoute === "changelog") return true;
   if (nextRoute === "megaAnimation") return listedMegaEvolutionDll(project);
   if (nextRoute === "cgearButtons") return (project.session.baseRom === "BW" || project.session.baseRom === "BW2") && hasExportBase;

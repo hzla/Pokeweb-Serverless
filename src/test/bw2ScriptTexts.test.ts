@@ -173,7 +173,7 @@ describe("BW2 dialogue sidebar and Texts tab", () => {
     expect(f.onDirty).not.toHaveBeenCalled();
     expect(f.project.narcs.story_texts!.dirty.size).toBe(0);
   });
-  it.each(["talk message: 0", "read_sign style: :town, message: 0"])("keeps text editing, unsaved previews, and variable placeholders working for %s", (macro) => {
+  it.each(["say message: 0", "read_sign style: :town, message: 0"])("keeps text editing, unsaved previews, and variable placeholders working for %s", (macro) => {
     const f = fixture();
     const source = `preserve_layout\nscript :main, entry: 1 do\nword_set_rival_name 1\n${macro}\nfinish_interaction\nend`;
     const bytes = compileBw2Script(source).bytes;

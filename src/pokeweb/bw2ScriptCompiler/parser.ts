@@ -1,8 +1,9 @@
 import { Bw2ScriptCompileError, type Definition, type Expression, type Program, type SourcePosition, type Statement, type Value, type MovementStatement } from "./types";
+import { bw2ResultCommand } from "./commands";
 import { BW2_OVERLAY_LAYOUTS } from "./commandLayouts";
-import { BW2_SCRIPT_MACROS, bw2ScriptMacroByName } from "./macros";
+import { BW2_SCRIPT_MACROS, bw2ScriptMacroArgumentOrder, bw2ScriptMacroByName } from "./macros";
 
-type Token = SourcePosition & { kind: "word" | "number" | "punctuation" | "newline" | "eof"; text: string };
+type Token = SourcePosition & { kind: "word" | "number" | "string" | "punctuation" | "newline" | "eof"; text: string };
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
@@ -22,13 +23,21 @@ function tokenize(source: string): Token[] {
     }
     if (/\s/.test(character)) { offset++; column++; continue; }
     const remaining = source.slice(offset);
+    const quoted = /^"(?:[^"\\\r\n]|\\[^\r\n])*"/.exec(remaining)?.[0];
+    if (quoted) {
+      tokens.push({ ...position, kind: "string", text: quoted });
+      offset += quoted.length;
+      column += quoted.length;
+      continue;
+    }
+    if (character === '"') throw new Bw2ScriptCompileError("Unterminated double-quoted text", position);
     const word = /^[A-Za-z_][A-Za-z_0-9]*(?:\?|!(?!=))?/.exec(remaining)?.[0];
     const number = /^(?:0[xX][0-9a-fA-F]+|[0-9]+)/.exec(remaining)?.[0];
-    const punctuation = /^(?:==|!=|<=|>=|&&|\|\||\+=|-=|[():,=<>!+-])/.exec(remaining)?.[0];
+    const punctuation = /^(?:==|!=|<=|>=|&&|\|\||\+=|-=|[\[\]():,=<>!+-])/.exec(remaining)?.[0];
     const text = word ?? number ?? punctuation;
     if (!text) {
       const message = character === '"' || character === "'"
-        ? "Text literals are not supported yet; use existing message IDs"
+        ? "Use double quotes for text literals"
         : `Unsupported character '${character}'`;
       throw new Bw2ScriptCompileError(message, position);
     }
@@ -42,6 +51,7 @@ function tokenize(source: string): Token[] {
 
 const PRECEDENCE: Readonly<Record<string, number>> = { "||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4 };
 const RESERVED = new Set(["script", "def", "work", "if", "elsif", "else", "unless", "while", "until", "case", "when", "do", "end", "break", "next", "return", "true", "false", "call", "preserve_layout", "entry", "data", "block", "movement", "movement_alignment", "label", "jump", "overlay", "condition_encoding", "vm_compare", "stack_condition", "flag_set?"]);
+RESERVED.add("talk");
 for (const name of Object.keys(BW2_SCRIPT_MACROS)) RESERVED.add(name);
 
 class Parser {
@@ -85,6 +95,14 @@ class Parser {
     if (this.token.kind === "word" && !RESERVED.has(this.token.text)) return { ...position, kind: "name", name: this.name() };
     this.fail("Expected an integer, constant, or bound work variable");
   }
+  private argument(): Value {
+    if (this.token.kind !== "string") return this.value();
+    const literal = this.take();
+    try {
+      const text = (JSON.parse(literal.text) as string).replace(/[\n\r\f]/g, character => ({ "\n": "\\n", "\r": "\\r", "\f": "\\f" })[character]!);
+      return { ...literal, kind: "text", text, sourceLength: literal.text.length };
+    } catch { this.fail("Invalid escape in text literal", literal); }
+  }
   private expression(minimum = 1): Expression {
     return this.nested(() => {
       const position = this.token;
@@ -117,38 +135,72 @@ class Parser {
       return statements;
     });
   }
-  private arguments(): Value[] {
+  private arguments(allowText = false): Value[] {
     const values: Value[] = [];
     const parenthesized = this.accept("(");
     if (parenthesized) this.newlines();
     if (!(parenthesized ? this.at(")") : this.token.kind === "newline" || this.token.kind === "eof" || this.at("if") || this.at("unless"))) {
       do {
         if (parenthesized) this.newlines();
-        values.push(this.value());
+        values.push(allowText ? this.argument() : this.value());
         if (parenthesized) this.newlines();
       } while (this.accept(","));
     }
     if (parenthesized) this.expect(")");
     return values;
   }
-  private macroArguments(name: string, position: SourcePosition): Record<string, Value> {
-    const parameters = bw2ScriptMacroByName(name)!.parameters;
+  private menuOptionList(): Value[] {
+    const options: Value[] = [];
+    this.expect("[");
+    this.newlines();
+    while (!this.at("]")) {
+      options.push(this.argument());
+      this.newlines();
+      if (!this.accept(",")) break;
+      this.newlines();
+    }
+    this.expect("]");
+    return options;
+  }
+  private macroArguments(name: string, position: SourcePosition): Pick<Extract<Statement, { kind: "macro" }>, "keywords" | "menuOptions"> {
+    const macro = bw2ScriptMacroByName(name)!;
+    const { parameters, menu } = macro;
+    let menuOptions: Value[] | undefined;
     const values: Record<string, Value> = {};
     const parenthesized = this.accept("(");
     if (parenthesized) this.newlines();
+    const keywordAtCursor = () => this.token.kind === "word" && this.tokens[this.index + 1]?.text === ":";
+    let keywordStyle = keywordAtCursor();
+    const order = bw2ScriptMacroArgumentOrder(macro);
+    let index = 0;
     while (!(parenthesized ? this.at(")") : this.token.kind === "newline" || this.token.kind === "eof" || this.at("if") || this.at("unless"))) {
-      const key = this.take();
-      if (key.kind !== "word") this.fail(`'${name}' requires keyword arguments`, key);
-      if (!parameters.some((parameter) => parameter.name === key.text)) this.fail(`Unknown '${name}' keyword '${key.text}'`, key);
-      if (Object.hasOwn(values, key.text)) this.fail(`Duplicate '${name}' keyword '${key.text}'`, key);
-      this.expect(":"); values[key.text] = this.value();
+      const keyword = keywordAtCursor();
+      if (keyword !== keywordStyle) {
+        if (!keyword || !macro.allowTrailingKeywords) this.fail(`Use either positional or keyword arguments for '${name}'`);
+        keywordStyle = true;
+      }
+      if (!keywordStyle) {
+        const parameter = order[index++];
+        if (parameter === undefined) this.fail(`Too many arguments for '${name}'`);
+        if (menu && parameter === "options") menuOptions = this.menuOptionList();
+        else values[parameter] = this.argument();
+      } else {
+        const key = this.take();
+        const list = menu && key.text === "options";
+        if (!list && !order.includes(key.text)) this.fail(`Unknown '${name}' keyword '${key.text}'`, key);
+        if (Object.hasOwn(values, key.text) || (list && menuOptions)) this.fail(`Duplicate '${name}' keyword '${key.text}'`, key);
+        this.expect(":");
+        if (list) menuOptions = this.menuOptionList();
+        else values[key.text] = this.argument();
+      }
       if (parenthesized) this.newlines();
       if (!this.accept(",")) break;
       this.newlines();
     }
     if (parenthesized) this.expect(")");
-    for (const parameter of parameters) if (!Object.hasOwn(values, parameter.name)) this.fail(`'${name}' requires '${parameter.name}:'`, position);
-    return values;
+    if (menu && !menuOptions?.length) this.fail(`'${name}' requires a nonempty options: list`, position);
+    for (const parameter of parameters) if (!parameter.optional && !Object.hasOwn(values, parameter.name)) this.fail(`'${name}' requires '${parameter.name}:'`, position);
+    return { keywords: values, menuOptions };
   }
   private statement(): Statement {
     const position = this.token;
@@ -206,13 +258,20 @@ class Parser {
       statement = { ...position, kind: "call", name: args[0].name, args: args.slice(1), helperOnly: true };
     } else if (bw2ScriptMacroByName(this.token.text)) {
       const name = this.take().text;
-      statement = { ...position, kind: "macro", name, keywords: this.macroArguments(name, position) };
+      if (bw2ScriptMacroByName(name)?.result) this.fail(`Assign the result of '${name}' to a work variable`, position);
+      statement = { ...position, kind: "macro", name, ...this.macroArguments(name, position) };
     } else {
       const name = this.name();
       if (this.at("=") || this.at("+=") || this.at("-=")) {
         const operator = this.take().text as "=" | "+=" | "-=";
-        statement = { ...position, kind: "assign", name, operator, value: this.value() };
-      } else statement = { ...position, kind: "call", name, args: this.arguments() };
+        if (operator === "=" && bw2ScriptMacroByName(this.token.text)?.result) {
+          const command = this.take();
+          statement = { ...position, kind: "macro", name: command.text, ...this.macroArguments(command.text, command), result: name };
+        } else if (operator === "=" && bw2ResultCommand(this.token.text)) {
+          const command = this.take().text;
+          statement = { ...position, kind: "call", name: command, args: this.arguments(true), result: name };
+        } else statement = { ...position, kind: "assign", name, operator, value: this.value() };
+      } else statement = { ...position, kind: "call", name, args: this.arguments(true) };
     }
     if (this.at("if") || this.at("unless")) {
       const modifier = this.take();
@@ -220,6 +279,8 @@ class Parser {
       const condition: Expression = modifier.text === "unless" ? { ...modifier, kind: "not", expression } : expression;
       statement = { ...position, kind: "if", branches: [{ condition, body: [statement] }], otherwise: [] };
     }
+    const last = this.tokens[this.index - 1];
+    statement.sourceEnd = { line: last.line, column: last.column + last.text.length };
     this.lineEnd();
     return statement;
   }

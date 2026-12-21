@@ -2,6 +2,20 @@
 
 The Overworld editor edits the entity file referenced by a header. This includes NPCs, interactable furniture, warps, triggers, and permission tiles.
 
+## Learn Scripting
+
+Load a Black 2 or White 2 ROM and open **Headers → Learn Scripting**. Choose a lesson from **All lessons**. Click a numbered step to find its controls. Select an NPC on the map to preview its dialogue, or select open floor to place a new interaction.
+
+**Check my work** checks the exercise against its example. **Test in game** starts a fresh test save in a separate emulator tab. Choose a starting condition to try another branch. Each run replaces the previous practice run. Map tests support US revision 0. Custom scripts and event layouts can prevent Pokeweb from finding a suitable room.
+
+Practice uses a copy of the loaded project with applied edits. Lesson drafts and progress stay in this browser. **Reset lesson** clears the current exercise. To use an idea in your project, use **Copy code** and check the entry, message, NPC and flag IDs in your project before applying it.
+
+## Saved script source
+
+In the Black 2 and White 2 script editor, **Compile & Apply** saves the applied source, including names, formatting and both standalone and inline `#` comments. Quoted dialogue becomes message IDs when applied. **Commit** records this source with the current version. Use **Export with history** to take it to another browser. Unapplied drafts stay in the current browser.
+
+**Decompile from ROM** restores saved source when it recompiles to the same script under the same command overlay and passes the relocation checks. After external changes, Pokeweb reads the current script and tries to place comments on matching commands within the same entry and branch. Review **Unmatched comments** at the end of the file and use **Download saved source** to compare with the previous applied copy before applying again. A release ROM alone has no saved source.
+
 ## Required Data
 
 | Data | Why it is needed |
@@ -32,7 +46,7 @@ The Overworld editor edits the entity file referenced by a header. This includes
 | --- | --- | --- |
 | `overworld_id` | Local NPC/event ID. This is displayed read-only in the sidebar. | `0`, `5` |
 | `overworld_sprite` | Sprite/object graphic ID. The editor uses this to preview the NPC sprite when known. | `1`, `128` |
-| `movement_permissions` | Movement behavior/permission value. Copy from similar vanilla NPCs for patrols. | `0`, `2` |
+| Movement | Idle behavior selected from a dropdown. The number in parentheses is the ROM’s movement ID. | Stand still (0), Look around in place (2) |
 | `movement_permissions_2` | Secondary movement behavior value. Usually copied with movement permissions. | `0` |
 | `overworld_flag` | Event flag controlling whether the NPC appears or disappears. | `0`, `1650` |
 | `script_id` | Script run when the NPC is interacted with or used as a trainer. Trainer scripts often use IDs above `3000` or `5000`. | `3002` |
@@ -86,14 +100,14 @@ Warp records send the player to another map/zone.
 
 ## Trigger Fields
 
-Triggers run scripts when the player enters an area or when a variable/value check matches.
+In Black 2 and White 2, a trigger can check the player’s movement and a work variable before running its script. Set these fields in **Overworlds → Trigger**.
 
 | Field | Meaning | Example |
 | --- | --- | --- |
 | script | Script/event ID for the trigger. | `120` |
-| variable | Game variable to check. | `0x4000` as decimal `16384` |
-| value | Required or written value, depending on trigger type. | `1` |
-| type | Trigger type/control value. Use donor trigger records. | `0`, `1` |
+| Variable | Work slot to check. Use `0` to skip the work check. | `0x4000` as decimal `16384` |
+| Value | Number the selected work slot must equal. | `1` |
+| Fires when | Movement condition or automatic activation. | `0`, `1` |
 | is rail | `0` for grid trigger, `1` for rail trigger. | `0` |
 | grid x | Trigger X coordinate. | `8` |
 | grid y | Trigger map-plane Y/Z coordinate. | `14` |

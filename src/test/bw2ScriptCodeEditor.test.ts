@@ -1,9 +1,34 @@
 import { Text } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
-import { bw2ScriptSourceOffset, highlightBw2ScriptLine, bw2ScriptEditorSymbols } from "../ui/bw2ScriptCodeEditor";
+import { bw2ScriptConstantValue, bw2ScriptSourceOffset, highlightBw2ScriptLine, bw2ScriptEditorSymbols, bw2ScriptWorkSlotAt } from "../ui/bw2ScriptCodeEditor";
+import { bw2RomScriptConstants } from "../pokeweb/bw2ScriptCompiler/scriptConstants";
+
+it("uses names from the ROM and honors an explicit definition in hover help", () => {
+  const names = bw2RomScriptConstants({ pokedex: ["", "Slither Wing"], moves: ["", "U-turn", "U Turn"] });
+  expect(bw2ScriptConstantValue("", "SPECIES_SLITHER_WING", names)).toBe(1);
+  expect(bw2ScriptConstantValue("SPECIES_SLITHER_WING = 99", "SPECIES_SLITHER_WING", names)).toBe(99);
+  expect(bw2ScriptConstantValue("", "MOVE_U_TURN__2", names)).toBe(2);
+  expect(bw2ScriptConstantValue("", "MOVE_U_TURN", names)).toBeUndefined();
+});
 
 describe("Ruby-like script highlighting", () => {
   const tokens = (line: string) => highlightBw2ScriptLine(line).map((token) => [line.slice(token.from, token.to), token.kind]);
+  it("reports the compiler’s assigned slots and respects routine scope", () => {
+    const source = "work :reserved, 0x8020\nscript :main, entry: 1 do\nhas_space = item_check_space 17, 1\nend\ndef other(has_space)\nend";
+    expect(bw2ScriptWorkSlotAt(source, 3, "has_space")).toEqual({ id: 0x8021, temporary: true });
+    expect(bw2ScriptWorkSlotAt(source, 5, "has_space")).toEqual({ id: 0x8021, temporary: true });
+    expect(bw2ScriptWorkSlotAt(source, 1, "has_space")).toBeUndefined();
+    expect(bw2ScriptWorkSlotAt(source, 3, "reserved")).toEqual({ id: 0x8020, temporary: false });
+    expect(bw2ScriptEditorSymbols(source).scopes[0].variables.has("has_space")).toBe(true);
+  });
+  it("looks up built-in and file-defined values for hover even with incomplete source", () => {
+    const source = "MY_SPECIES = 0x01F2 # Tepig\nDIR_DOWN = 3\nscript :main, entry: 1 do\n  announce";
+    expect(bw2ScriptConstantValue(source, "MY_SPECIES")).toBe(498);
+    expect(bw2ScriptConstantValue(source, "DIR_DOWN")).toBe(3);
+    expect(bw2ScriptConstantValue(source, "DIR_UP")).toBe(0);
+    expect(bw2ScriptConstantValue(source, "NO_HINT")).toBe(65535);
+    expect(bw2ScriptConstantValue(source, "UNKNOWN")).toBeUndefined();
+  });
   it("recognizes helper parameters and locals within their own routine", () => {
     const source = "script :main, entry: 1 do\nreward(4)\nend\ndef reward(item)\nquantity = 1\ngive_item item: item, quantity: quantity\nend";
     const symbols = bw2ScriptEditorSymbols(source), scope = symbols.scopes.find((scope) => scope.from === 4)!;
@@ -23,8 +48,8 @@ describe("Ruby-like script highlighting", () => {
     expect(tokens("work :count, 0x8000")).toEqual([["work", "keyword"], [":count", "symbol"], ["0x8000", "number"]]);
   });
   it("keeps comments inside escaped quoted text as string content", () => {
-    expect(tokens('say "a \\"quoted\\" # string" # comment')).toEqual([['"a \\"quoted\\" # string"', "string"], ["# comment", "comment"]]);
-    expect(tokens('say "unfinished # string')).toEqual([['"unfinished # string', "string"]]);
+    expect(tokens('say "a \\"quoted\\" # string" # comment')).toEqual([["say", "command"], ['"a \\"quoted\\" # string"', "string"], ["# comment", "comment"]]);
+    expect(tokens('say "unfinished # string')).toEqual([["say", "command"], ['"unfinished # string', "string"]]);
   });
   it("highlights helpers, commands, constants, and operators without requiring valid syntax", () => {
     expect(tokens("def pause_once()")).toEqual([["def", "keyword"], ["pause_once", "helper"]]);
@@ -34,7 +59,7 @@ describe("Ruby-like script highlighting", () => {
     expect(tokens("stop_companion_following script: 1, movement: :none")).toEqual([["stop_companion_following", "command"], ["script", "keyword"], ["1", "number"], ["movement", "keyword"], [":none", "symbol"]]);
   });
   it("highlights interaction macros and their keyword arguments without coloring bare argument names as keywords", () => {
-    expect(tokens("talk message: MESSAGE")).toEqual([["talk", "command"], ["message", "keyword"], ["MESSAGE", "constant"]]);
+    expect(tokens("say message: MESSAGE")).toEqual([["say", "command"], ["message", "keyword"], ["MESSAGE", "constant"]]);
     expect(tokens("read_sign style: :town, message: 26")).toEqual([["read_sign", "command"], ["style", "keyword"], [":town", "symbol"], ["message", "keyword"], ["26", "number"]]);
     expect(tokens("give_item item: VS_RECORDER, quantity: 1")).toEqual([["give_item", "command"], ["item", "keyword"], ["VS_RECORDER", "constant"], ["quantity", "keyword"], ["1", "number"]]);
     expect(tokens("finish_interaction")).toEqual([["finish_interaction", "command"]]);

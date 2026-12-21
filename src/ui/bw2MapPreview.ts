@@ -12,10 +12,19 @@ import { escapeHtml } from "./dom";
 export type Bw2MapPreviewLanding = { x: number; y: number; z: number };
 export type Bw2MapPreview = {
   setFocus: (focus: Bw2ScriptFocus | undefined, sourceLine: string, overlayId?: number, constants?: ReadonlyMap<string, number>) => void;
+  redraw?: () => void;
   setLanding: (landing: Bw2MapPreviewLanding | undefined, message: string) => void;
   destroy: () => void;
 };
-type Options = { choices: Bw2ScriptMapChoice[]; emptyMessage: string; landing?: { coordinates?: Bw2MapPreviewLanding; message: string } };
+type PracticeDrag = (x: number, y: number, dropped: boolean) => void;
+type Options = {
+  practice?: {
+    center: { x: number; y: number };
+    pick: (x: number, y: number) => void;
+    drag?: (x: number, y: number) => PracticeDrag | undefined;
+    markers: (screen: (x:number,y:number)=>{x:number;y:number;tileSize:number}) => string;
+  };
+  choices: Bw2ScriptMapChoice[]; emptyMessage: string; landing?: { coordinates?: Bw2MapPreviewLanding; message: string } };
 const entityKey = (item: OverworldEntitySelection) => `${item.kind}:${item.index}`;
 const mapCache = new WeakMap<ProjectState, Map<string, Promise<OverworldMapRender>>>();
 
@@ -61,7 +70,7 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
   const status = root.querySelector<HTMLElement>(".bw2-map-loading")!;
   const focusText = root.querySelector<HTMLElement>("#bw2-map-focus")!;
   let tileSize = 8, panX = 0, panY = 0, framed = false;
-  let pointer: { id: number; x: number; y: number; panX: number; panY: number } | undefined;
+  let pointer: { id: number; x: number; y: number; panX: number; panY: number; drag?: PracticeDrag } | undefined;
   let highlightedKey = "";
   const bounds = () => terrain ? mapRenderTileBounds(terrain) : scene ? mapGridBounds(scene) : { x: 0, y: 0, width: 1, height: 1 };
   const worldToScreen = (x: number, y: number) => ({ x: panX + x * tileSize, y: panY + y * tileSize, tileSize });
@@ -72,7 +81,7 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
       ...scene.warps.filter((item) => !item.isRail).map((item) => renderGridEntity(item, worldToScreen, false)),
       ...scene.triggers.filter((item) => !item.isRail).map((item) => renderGridEntity(item, worldToScreen, selected.has(entityKey(item)))),
       ...scene.npcs.map((npc) => renderNpc(project, npc, worldToScreen, selected.has(entityKey(npc)))),
-    ].join("");
+    ].join("") + (options.practice?.markers(worldToScreen) ?? "");
     if (commandTarget) entities.querySelector<HTMLElement>(`[data-kind="${commandTarget.kind}"][data-index="${commandTarget.index}"]`)?.classList.add("bw2-command-actor");
     adjustSpriteDirections(entities);
     if (landingMode) renderLanding();
@@ -123,6 +132,12 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
     tileSize = Math.max(0.25, Math.min((rect.width - 32) / area.width, (rect.height - 32) / area.height));
     panX = (rect.width - area.width * tileSize) / 2 - area.x * tileSize;
     panY = (rect.height - area.height * tileSize) / 2 - area.y * tileSize;
+    if (options.practice) {
+      // About 14 tiles across in a small preview; a large one shows more of the map at 2× instead of bigger tiles.
+      tileSize = Math.max(10, Math.min(rect.width / 14, rect.height / 10, 32));
+      panX = rect.width / 2 - (options.practice.center.x + 0.5) * tileSize;
+      panY = rect.height / 2 - (options.practice.center.y + 0.5) * tileSize;
+    }
     framed = true; draw();
   }
   function updateFocus(): void {
@@ -179,15 +194,37 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
   stage.addEventListener("wheel", (event) => {
     event.preventDefault(); const rect = stage.getBoundingClientRect(); zoom(event.deltaY < 0 ? 1.15 : 1 / 1.15, event.clientX - rect.left, event.clientY - rect.top);
   }, { passive: false });
+  function pointerTile(event: PointerEvent) {
+    const rect = stage.getBoundingClientRect();
+    return { x: Math.floor((event.clientX - rect.left - panX) / tileSize), y: Math.floor((event.clientY - rect.top - panY) / tileSize) };
+  }
   stage.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, panX, panY }; stage.setPointerCapture(event.pointerId);
+    const tile = pointerTile(event);
+    const drag = options.practice?.drag?.(tile.x, tile.y);
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, panX, panY, drag };
+    stage.setPointerCapture(event.pointerId);
   });
   stage.addEventListener("pointermove", (event) => {
     if (!pointer || pointer.id !== event.pointerId) return;
-    panX = pointer.panX + event.clientX - pointer.x; panY = pointer.panY + event.clientY - pointer.y; draw();
+    if (pointer.drag) {
+      const tile = pointerTile(event);
+      pointer.drag(tile.x, tile.y, false);
+    } else {
+      panX = pointer.panX + event.clientX - pointer.x;
+      panY = pointer.panY + event.clientY - pointer.y;
+      draw();
+    }
   });
-  const release = () => { pointer = undefined; };
+  const release = (event: PointerEvent) => {
+    const start = pointer;
+    if (!start || start.id !== event.pointerId) return;
+    pointer = undefined;
+    if (!options.practice || event.type !== "pointerup") return;
+    const tile = pointerTile(event);
+    if (start.drag) start.drag(tile.x, tile.y, true);
+    else if (Math.hypot(event.clientX-start.x, event.clientY-start.y) < 5) options.practice.pick(tile.x, tile.y);
+  };
   stage.addEventListener("pointerup", release); stage.addEventListener("pointercancel", release);
   root.querySelectorAll<HTMLButtonElement>("[data-map-action]").forEach((button) => button.addEventListener("click", () => {
     if (button.dataset.mapAction === "fit") fit();
@@ -198,7 +235,7 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
   const observer = new ResizeObserver(() => { if (!framed) fit(); else draw(); }); observer.observe(stage);
   if (landingMode) renderLanding();
   void open(choices[0]);
-  return { setFocus: (next, line, overlay, bindings) => { focus = next; sourceLine = line; overlayId = overlay; constants = bindings; updateFocus(); },
+  return { redraw: renderEntities, setFocus: (next, line, overlay, bindings) => { focus = next; sourceLine = line; overlayId = overlay; constants = bindings; updateFocus(); },
     setLanding: (next, message) => {
       if (stopped) return;
       landing = next; landingMessage = message; renderLanding();

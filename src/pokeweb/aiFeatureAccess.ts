@@ -1,5 +1,5 @@
 /**
- * Experimental features (Map Studio, Mega Evolution, Regional Forms, Species Expansion, UI screens, BW2 scripts,
+ * Experimental features (Map Studio, Mega Evolution, Regional Forms, Species Expansion, UI screens,
  * cutscenes, field tours and the Balance Report) are developed with AI assistance. They are available locally and on
  * the hosted site once a visitor opens it with `?okWithAI=true`: the unlock is kept in the browser's storage until its
  * site data is cleared (`?okWithAI=0` or `?okWithAI=false` locks them again).

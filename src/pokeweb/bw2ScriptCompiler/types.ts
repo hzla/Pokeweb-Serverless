@@ -11,6 +11,7 @@ export class Bw2ScriptCompileError extends Error {
 
 export type Value = SourcePosition & (
   | { kind: "number"; value: number }
+  | { kind: "text"; text: string; sourceLength: number }
   | { kind: "name" | "symbol"; name: string }
 );
 export type Comparison = "==" | "!=" | "<" | "<=" | ">" | ">=";
@@ -23,9 +24,9 @@ export type Expression = SourcePosition & (
   | { kind: "flag"; value: Value }
   | { kind: "binary"; operator: Comparison | "&&" | "||"; left: Expression; right: Expression }
 );
-export type Statement = SourcePosition & (
-  | { kind: "call"; name: string; args: Value[]; helperOnly?: boolean }
-  | { kind: "macro"; name: string; keywords: Record<string, Value> }
+export type Statement = SourcePosition & { sourceEnd?: SourcePosition } & (
+  | { kind: "call"; name: string; args: Value[]; helperOnly?: boolean; result?: string }
+  | { kind: "macro"; name: string; keywords: Record<string, Value>; menuOptions?: Value[]; result?: string }
   | { kind: "assign"; name: string; operator: "=" | "+=" | "-="; value: Value }
   | { kind: "if"; branches: { condition: Expression; body: Statement[] }[]; otherwise: Statement[]; hasElse?: boolean }
   | { kind: "loop"; condition: Expression; body: Statement[] }
@@ -79,5 +80,9 @@ export type CompiledBw2Script = {
   /** Compiler-owned slots; existing explicit work bindings are never allocated. */
   scratchWorks?: { routine: string; parameters: { name: string; id: number }[]; locals: { name: string; id: number }[] }[];
   entryChanges?: { oldCount: number; newCount: number; mapping: number[]; references: { location: string; before: number; after: number }[] };
+  requiresPokeAddRuntime?: boolean;
+  /** Implicit ROM names resolved for this script, used to save portable source. */
+  romConstants?: Readonly<Record<string, number>>;
+  inlineDialogue?: { bankId: number; firstId: number; count: number }[];
   roundTrip?: { verified: true; editable: boolean; warnings: string[] };
 };

@@ -317,6 +317,12 @@ html .filter-input:focus {
   box-shadow: none;
 }
 
+/* CodeMirror's editing area is contenteditable too, so the field rules (and legacyFields.css, with !important) paint it
+   black; but its selection is drawn in a layer underneath, which that background hid. Code editors keep their own. */
+html #content-container .cm-editor > .cm-scroller > .cm-content[contenteditable="true"]:not(.btn) {
+  background-color: transparent !important;
+}
+
 /* ---------- Checkboxes: the menus' dark box with a red tick ---------- */
 
 html #content-container input[type="checkbox"] {

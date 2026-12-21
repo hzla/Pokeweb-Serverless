@@ -106,6 +106,7 @@ export function promptVersionNotes(id: number, entries: RevisionChange[], commit
 
 function row(version: Revision, hasParent: boolean): string {
   const label = version.name || `Version ${version.id}`;
+  const sources = Object.keys(version.scriptSources ?? {}).length;
   const available = Boolean(version.summary || hasParent);
   const details = version.id === 1 ? "Baseline" : version.summary ? changeCount(version.summary.count)
     : available ? "Earlier format" : "Details unavailable";
@@ -113,14 +114,14 @@ function row(version: Revision, hasParent: boolean): string {
     <strong>#${version.id}</strong>
     <div class="rom-history-name">
       <b>${escapeHtml(label)}</b>
-      <small>${escapeHtml(new Date(version.time).toLocaleString())} · ${details} · ${version.delta ? size(version.delta.size) + " rollback" : "Latest version"}</small>
+      <small>${escapeHtml(new Date(version.time).toLocaleString())} · ${details}${sources ? ` · ${sources} saved script${sources === 1 ? "" : "s"}` : ""} · ${version.delta ? size(version.delta.size) + " rollback" : "Latest version"}</small>
     </div>
     <div class="rom-history-actions">
       ${available ? `<button type="button" data-version-action="changes" aria-expanded="false">View changes</button>
       <button type="button" data-version-action="txt">Download TXT</button>` : ""}
       <button type="button" data-version-action="pin" aria-pressed="${version.pinned}">${version.pinned ? "Unpin" : "Pin"}</button>
       <button type="button" data-version-action="rename">Rename</button>
-      <button type="button" data-version-action="download">Download</button>
+      <button type="button" data-version-action="download">${sources ? "Download ROM only" : "Download"}</button>
       <button type="button" data-version-action="restore">Restore</button>
     </div>
     ${version.description ? `<p class="revision-message">${escapeHtml(version.description)}</p>` : ""}
@@ -160,7 +161,7 @@ export function renderRomHistory(root: HTMLElement, project: ProjectState, actio
       <button class="btn -default" type="button" data-history-import>Import external edits</button>
       <button class="btn -default" type="button" data-history-release>Export release ROM</button>
     </div>
-    <p>Commits stay in this browser until you export with history. Older unpinned versions expire when the budget fills.</p>
+    <p>Commits stay in this browser until you export with history. Development ROMs include applied script source and comments. Older unpinned versions expire when the budget fills.</p>
     ${count ? `<ol>${history.revisions.map((r, i) => row(r, history.revisions[i - 1]?.id === r.id - 1)).reverse().join("")}</ol>` : '<p class="rom-history-empty">Your first commit or export with history saves the original ROM and your edited version.</p>'}`;
   const enabled = root.querySelector<HTMLInputElement>("[data-history-enabled]")!;
   const budget = root.querySelector<HTMLSelectElement>("[data-history-budget]")!;

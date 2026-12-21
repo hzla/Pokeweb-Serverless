@@ -8,6 +8,8 @@
 import { FIELD_PORTRAIT_OPCODE } from "../dialoguePortraitArt";
 import { bw2CommandFactByName, bw2CommandFactByOpcode } from "./commandFacts";
 import { BW2_BASE_LAYOUTS, BW2_OVERLAY_LAYOUTS } from "./commandLayouts";
+import { BW2_SCRIPT_MACROS } from "./macros";
+import { BW2_COMMAND_RESULT_OPERANDS } from "./workAliases";
 import type { RelocationKind } from "./types";
 export type CommandDefinition = { opcode: number; widths: readonly (1 | 2 | 4)[]; relative?: Readonly<Record<number, Exclude<RelocationKind, "entry">>>; dispatchId?: number; workOperands?: readonly number[] };
 export const BW2_SCRIPT_COMMANDS: Readonly<Record<string, CommandDefinition>> = Object.freeze({
@@ -27,6 +29,10 @@ export const BW2_SCRIPT_COMMANDS: Readonly<Record<string, CommandDefinition>> = 
   wait_movement: { opcode: 0x65, widths: [] },
   join_avenue_shop_menu: { opcode: 0x03f3, widths: [2, 2, 2, 2, 2, 2, 2, 2], dispatchId: 60, workOperands: [0, 1, 2, 3, 4, 5, 6, 7] },
   face_player: { opcode: 0x74, widths: [] },
+  list_menu_init_top_left: { opcode: 0xae, widths: BW2_BASE_LAYOUTS[0xae].widths },
+  list_menu_add: { opcode: 0xaf, widths: BW2_BASE_LAYOUTS[0xaf].widths },
+  list_menu_show: { opcode: 0xb0, widths: BW2_BASE_LAYOUTS[0xb0].widths },
+  list_menu_init_top_right: { opcode: 0xb2, widths: BW2_BASE_LAYOUTS[0xb2].widths },
   play_sound: { opcode: 0xa6, widths: [2] },
 });
 
@@ -57,7 +63,18 @@ for (const [id, layout] of Object.entries(BW2_BASE_LAYOUTS)) {
 }
 for (const [name, definition] of Object.entries(BW2_SCRIPT_COMMANDS)) if (definition.dispatchId === undefined) layoutOpcodes.set(definition.opcode, { name, definition });
 
+const macroOpcodes = new Set(Object.values(BW2_SCRIPT_MACROS).flatMap(macro =>
+  [...macro.sequence, ...(macro.alternate?.sequence ?? [])].map(command => command.opcode)));
+
+export function bw2ResultCommand(name: string) {
+  const command = layoutNames.get(name);
+  const resultIndex = command && BW2_COMMAND_RESULT_OPERANDS[command.opcode];
+  if (command && resultIndex !== undefined) return { command, resultIndex };
+}
+
 export function bw2CommandByName(name: string, imported = false, overlayId?: number): CommandDefinition | undefined {
+  if (name === "list_menu_init_tr") name = "list_menu_init_top_right";
+  if (name === "list_menu_init_tl") name = "list_menu_init_top_left";
   const fact = bw2CommandFactByName(name);
   if (fact) {
     if (fact.overlayId !== undefined && fact.overlayId !== overlayId && !(fact.overlayId === 60 && overlayId === 58)) return;
@@ -70,7 +87,9 @@ export function bw2CommandByName(name: string, imported = false, overlayId?: num
     const layout = BW2_OVERLAY_LAYOUTS[overlayId]?.[opcode];
     if (layout) return { opcode, widths: layout.widths };
   }
-  return Object.hasOwn(BW2_SCRIPT_COMMANDS, name) ? BW2_SCRIPT_COMMANDS[name] : imported ? layoutNames.get(name) : undefined;
+  if (Object.hasOwn(BW2_SCRIPT_COMMANDS, name)) return BW2_SCRIPT_COMMANDS[name];
+  const layout = layoutNames.get(name);
+  return bw2ResultCommand(name)?.command ?? (layout && (imported || macroOpcodes.has(layout.opcode)) ? layout : undefined);
 }
 export function bw2CommandByOpcode(opcode: number, overlayId?: number): { name: string; definition: CommandDefinition } | undefined {
   if (opcode === 0x03f3 && overlayId === 60) return { name: "join_avenue_shop_menu", definition: BW2_SCRIPT_COMMANDS.join_avenue_shop_menu };

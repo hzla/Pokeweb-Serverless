@@ -17,14 +17,24 @@ type ReadyMessage = {
 const READY_TIMEOUT_MS = 15000;
 const TEST_BATTLE_EMULATOR_VERSION = "test-battle-desmond-2026-09-23-direct-rom";
 
-export function openTestBattleEmulator(options: { mode?: "title" | "field" } = {}): { launch: (payload: TestBattleEmulatorPayload) => Promise<void>; close: () => void } {
+let academyTabName: string | undefined;
+let academyRun: string | undefined;
+
+export function openTestBattleEmulator(options: { mode?: "title" | "field"; reuseAcademyTab?: boolean } = {}): { launch: (payload: TestBattleEmulatorPayload) => Promise<void>; close: () => void } {
   const sessionId = createSessionId();
   const url = new URL("test-battle-emulator.html", window.location.href);
   url.searchParams.set("pokeweb", TEST_BATTLE_EMULATOR_VERSION);
   if (options.mode) url.searchParams.set("mode", options.mode);
   url.hash = `session=${encodeURIComponent(sessionId)}`;
 
-  const emulatorWindow = window.open(url.href, "_blank");
+  // Reload a fresh emulator for each lesson run, even when only the session hash changes.
+  if (options.reuseAcademyTab) {
+    url.searchParams.set("run", sessionId);
+    academyTabName ??= "pokeweb-academy-" + sessionId;
+    academyRun = sessionId;
+  }
+  const current = () => !options.reuseAcademyTab || academyRun === sessionId;
+  const emulatorWindow = window.open(url.href, options.reuseAcademyTab ? academyTabName : "_blank");
   if (!emulatorWindow) throw new Error("Could not open the emulator tab. Please allow pop-ups for this site and try again.");
 
   const ready = waitForReady(emulatorWindow, sessionId);
@@ -34,6 +44,7 @@ export function openTestBattleEmulator(options: { mode?: "title" | "field" } = {
   return {
     launch: async (payload) => {
       await ready;
+      if (!current() || emulatorWindow.closed) throw new Error("This emulator session is no longer open.");
       const romBuffer = transferableBuffer(payload.romBytes);
       const saveBuffer = transferableBuffer(payload.saveBytes);
       emulatorWindow.postMessage(
@@ -53,7 +64,7 @@ export function openTestBattleEmulator(options: { mode?: "title" | "field" } = {
         [romBuffer, saveBuffer],
       );
     },
-    close: () => emulatorWindow.close(),
+    close: () => { if (current()) emulatorWindow.close(); },
   };
 }
 

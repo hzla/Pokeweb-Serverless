@@ -1,0 +1,1074 @@
+/*
+ * Learn Scripting. Built from the editor's own pieces so it reads as part of Pokeweb: hexagonal .btn buttons (green
+ * adds and blue main actions come from gen5ButtonRoles), folder tabs (.md-tabs), section bands, the theme's square
+ * fields, Bag-list rows for lessons and steps, and charcoal panels on the dot grid.
+ */
+.academy {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 510px;
+  margin-top: 0;
+  color: var(--g5-text);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.academy * {
+  box-sizing: border-box;
+}
+
+.academy [hidden] {
+  display: none !important;
+}
+
+.academy :is(select, input, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 9px;
+  color: inherit;
+  font: inherit;
+}
+
+.academy :is(button, summary, select) {
+  cursor: pointer;
+}
+
+/* legacyLayout.css makes .btn inline-block after unova.css made it inline-flex, which leaves the theme's "+" mark
+   after an "Add …" label instead of before it. */
+.academy .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.academy :is(h1, h2, h3) {
+  margin: 0 0 8px;
+  color: var(--g5-text);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.academy h1 {
+  font-size: 22px;
+}
+
+.academy h2 {
+  font-size: 17px;
+}
+
+.academy h3 {
+  font-size: 14px;
+}
+
+.academy p {
+  margin: 6px 0 12px;
+}
+
+.academy code {
+  color: var(--g5-selected);
+}
+
+.academy :is(.ac-prose, .ac-step-strip, .ac-lesson-title, .ac-go, .ac-note, .ac-feedback, .ac-review-link) code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: .9em;
+  color: var(--g5-selected);
+  background: rgb(0 0 0 / 25%);
+  border-radius: 3px;
+  padding: 0 .2em;
+  overflow-wrap: anywhere;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.academy pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 2px solid var(--g5-edge);
+  background: var(--g5-black);
+  color: var(--g5-text);
+  font:
+    12px/1.55 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.academy details {
+  border-top: 2px solid var(--g5-black);
+  padding: 8px 0;
+}
+
+.academy summary {
+  font-weight: 600;
+}
+
+.ac-prerequisites ul {
+  margin: 6px 0 0;
+  padding-inline-start: 1.3em;
+}
+
+.ac-review-link {
+  border: 0;
+  background: transparent;
+  color: var(--g5-text);
+  padding: 2px 0;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ac-review-link:is(:hover, :focus-visible) {
+  color: var(--g5-selected);
+}
+
+.academy .ac-prose {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ac-muted,
+.ac-location,
+.ac-map-key {
+  color: var(--g5-muted);
+  font-size: 13px;
+}
+
+.ac-spacer {
+  flex: 1;
+}
+
+.ac-bar,
+.ac-footer,
+.ac-row,
+.ac-title,
+.ac-tools,
+.ac-map-key,
+.ac-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- The bar under the page tabs, and the footer: lesson list, practice-copy note, progress ---------- */
+
+.ac-bar,
+.ac-footer {
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  background: var(--g5-panel);
+}
+
+.ac-bar {
+  border-bottom: 2px solid var(--g5-black);
+}
+
+.ac-footer {
+  border-top: 2px solid var(--g5-black);
+}
+
+.ac-progress {
+  color: var(--g5-muted);
+  font: 600 13px/1 var(--font-cond);
+}
+
+/* The menus' gauge: a teal frame around a dark track, the fill ending in a chevron. */
+.ac-gauge {
+  display: block;
+  width: 120px;
+  height: 14px;
+  padding: 2px;
+  border: 2px solid var(--g5-gauge-edge);
+  background: var(--g5-gauge-track);
+}
+
+.ac-gauge > span {
+  display: block;
+  height: 100%;
+  min-width: 6px;
+  background: var(--g5-gauge-edge);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 4px) 0,
+    100% 50%,
+    calc(100% - 4px) 100%,
+    0 100%
+  );
+}
+
+/* ---------- Lesson list: one panel on the grid, units as bands, lessons as Bag-list rows ---------- */
+
+/* min-height: 0 lets the panel shrink to the page and scroll; without it the flex item grew past the page instead. */
+.ac-library {
+  flex: 1;
+  min-height: 0;
+  width: min(100% - 32px, 920px);
+  margin: 24px auto;
+  padding: 16px 16px 8px;
+  overflow: auto;
+  border: 2px solid var(--g5-black);
+  background: var(--g5-panel);
+  align-self: start;
+}
+
+/* ---------- Table of contents: search, topics, then the units ---------- */
+
+/* The search and topics stay in view while the list scrolls under them. */
+.ac-toc-tools {
+  position: sticky;
+  top: -16px;
+  z-index: 2;
+  margin: 0 -16px 8px;
+  padding: 12px 16px 8px;
+  border-bottom: 2px solid var(--g5-black);
+  background: var(--g5-panel);
+}
+
+.ac-toc-search {
+  display: block;
+  width: 100%;
+}
+
+.ac-toc-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+
+/* A chosen topic is filled in the menus' selection blue, like a selected Bag row. */
+.ac-toc-topics .btn[aria-pressed="true"] {
+  --g5-edge-color: var(--g5-menu-on-edge);
+  --g5-face: var(--g5-menu-on);
+  color: var(--g5-selected);
+}
+
+/* While searching every matching unit is open; one hatched band per unit would stack up. */
+.ac-toc.is-filtering .ac-unit[open] > summary::after {
+  display: none;
+}
+
+.ac-toc-summary {
+  margin: 0;
+  color: var(--g5-muted);
+  font-size: 13px;
+}
+
+.ac-lesson-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.ac-lesson-topics {
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--g5-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-lesson.is-current .ac-lesson-topics {
+  color: var(--g5-menu-on-edge);
+}
+
+.ac-toc-empty {
+  padding: 16px 4px;
+}
+
+/* The lesson picker in a lesson: a field-like button that opens the contents in a panel over the lesson column. */
+.ac-go {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 28px 0 9px;
+  border: 2px solid var(--g5-edge);
+  background: var(--g5-black)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa5bb' stroke-width='1.5'/%3E%3C/svg%3E")
+    no-repeat right 9px center;
+  color: var(--g5-text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.ac-go span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ac-go:hover {
+  border-color: var(--g5-menu-edge);
+}
+
+.ac-go:focus-visible,
+.ac-go[aria-expanded="true"] {
+  border-color: var(--g5-selected);
+  outline: none;
+}
+
+.ac-grid {
+  position: relative;
+}
+
+.ac-toc-drawer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  border-right: 2px solid var(--g5-black);
+  background: var(--g5-panel);
+}
+
+.ac-toc-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  border-bottom: 2px solid var(--g5-black);
+}
+
+.ac-toc-drawer-head h2 {
+  margin: 0;
+}
+
+.ac-toc-drawer .ac-toc-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 16px 8px;
+  overflow: auto;
+}
+
+.ac-title {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.ac-title p {
+  margin-bottom: 0;
+  color: var(--g5-muted);
+}
+
+.ac-library details.ac-unit {
+  padding: 0 0 8px;
+  border: 0;
+}
+
+/* A unit is a band: raised grey, slanted end, hatching. */
+.ac-unit > summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 70px 0 12px;
+  background: var(--g5-raised);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  list-style: none;
+}
+
+.ac-unit > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Only the open unit carries the hatching, so the list isn't a column of them. */
+.ac-unit[open] > summary::after {
+  content: "";
+  position: absolute;
+  inset: 7px 22px 7px auto;
+  width: 40px;
+  background: var(--g5-hatch) no-repeat center / 40px 16px;
+}
+
+.ac-unit > summary b,
+.ac-lesson b,
+.ac-step b {
+  min-width: 22px;
+  color: var(--g5-muted);
+  font: 600 13px/1 var(--font-cond);
+  text-align: right;
+}
+
+.ac-unit[open] > summary b {
+  color: var(--g5-selected);
+}
+
+.ac-unit > summary:hover {
+  background: var(--g5-menu);
+}
+
+.ac-unit > summary:focus-visible {
+  outline: 2px solid var(--g5-selected);
+  outline-offset: -2px;
+}
+
+.ac-unit-count {
+  color: var(--g5-muted);
+  font: 600 13px/1 var(--font-cond);
+}
+
+.ac-lessons {
+  padding: 3px 0 0;
+  background: var(--g5-black);
+}
+
+/* Lesson and step rows: the Bag list's hexagon in its edge colour, with the dark face 2 px inside. */
+.ac-lesson,
+.ac-step {
+  --g5-cut: 8px;
+  --g5-edge-color: var(--g5-dim);
+  --g5-face: var(--g5-panel);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% - 12px);
+  margin: 0 6px 3px;
+  padding: 0 18px;
+  border: 0;
+  background: var(--g5-edge-color);
+  color: var(--g5-text);
+  font: 500 14px/1.35 var(--font);
+  text-align: left;
+  clip-path: var(--g5-hex);
+}
+
+.ac-lesson {
+  min-height: 34px;
+}
+
+.ac-lesson::after,
+.ac-step::after {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  background: var(--g5-face);
+  clip-path: var(--g5-hex-face);
+}
+
+.ac-lesson:hover,
+.ac-step:hover {
+  --g5-edge-color: var(--g5-menu-edge);
+  --g5-face: var(--g5-menu);
+}
+
+.ac-lesson.is-current,
+.ac-step[aria-current="step"] {
+  --g5-edge-color: var(--g5-menu-on-edge);
+  --g5-face: var(--g5-menu-on);
+  color: var(--g5-selected);
+}
+
+.ac-lesson.is-current b,
+.ac-step[aria-current="step"] b {
+  color: var(--g5-text);
+}
+
+.ac-lesson:focus-visible,
+.ac-step:focus-visible {
+  --g5-edge-color: var(--g5-text);
+  outline: none;
+}
+
+.ac-lesson span {
+  flex: 1;
+}
+
+.ac-lesson em {
+  color: var(--g5-mon);
+  font: 600 13px/1 var(--font-cond);
+  font-style: normal;
+}
+
+.ac-lesson.is-done b,
+.ac-step.is-done b {
+  color: var(--g5-mon);
+}
+
+/* ---------- Lesson workspace: guide, files, map ---------- */
+
+.academy {
+  --ac-guide-w: clamp(265px, 23vw, 350px);
+}
+
+.academy.is-collapsed {
+  --ac-guide-w: 48px;
+}
+
+.ac-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: var(--ac-guide-w) minmax(290px, 1fr) clamp(
+      320px,
+      30vw,
+      530px
+    );
+  background: var(--g5-panel);
+}
+
+/* The Overworld tab takes the Overworlds editor's shape: an inspector column, then the map in the rest. */
+.academy.is-world .ac-grid {
+  grid-template-columns: var(--ac-guide-w) 360px minmax(0, 1fr);
+}
+
+.ac-pane[data-pane="world"] {
+  padding: 0;
+}
+
+.ac-row-value {
+  overflow-wrap: anywhere;
+}
+
+.ac-world-note {
+  margin: 0;
+  padding: 12px 16px;
+}
+
+/* ---------- The lesson column, and its collapsed rail of step numbers ---------- */
+
+.ac-guide-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ac-rail {
+  display: none;
+}
+
+.academy.is-collapsed .ac-guide {
+  padding: 10px 7px;
+  overflow: hidden;
+}
+
+.academy.is-collapsed .ac-guide > :not(.ac-rail) {
+  display: none;
+}
+
+.academy.is-collapsed .ac-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ac-rail-step {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 2px solid var(--g5-dim);
+  background: var(--g5-panel);
+  color: var(--g5-muted);
+  font: 600 14px/1 var(--font-cond);
+}
+
+.ac-rail-step:hover {
+  border-color: var(--g5-menu-edge);
+  background: var(--g5-menu);
+}
+
+.ac-rail-step[aria-current="step"] {
+  border-color: var(--g5-menu-on-edge);
+  background: var(--g5-menu-on);
+  color: var(--g5-text);
+}
+
+.ac-rail-step.is-done {
+  color: var(--g5-mon);
+}
+
+.ac-rail-step:focus-visible {
+  outline: 2px solid var(--g5-selected);
+  outline-offset: 1px;
+}
+
+/* With the lesson collapsed, its current step runs across the top in the menus' selection blue. */
+.ac-step-strip {
+  display: none;
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--g5-menu-on);
+  color: var(--g5-selected);
+}
+
+.academy.is-collapsed .ac-step-strip {
+  display: block;
+}
+
+.ac-guide,
+.ac-right {
+  overflow: auto;
+  padding: 16px;
+}
+
+.ac-guide {
+  border-right: 2px solid var(--g5-black);
+}
+
+.ac-guide select {
+  flex: 1;
+  width: 100%;
+  font-size: 13px;
+}
+
+.ac-unit-name {
+  margin: 10px 0 4px;
+}
+
+.ac-guide ol {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ac-step {
+  align-items: baseline;
+  min-height: 40px;
+  padding: 8px 18px;
+}
+
+.ac-step span {
+  overflow-wrap: anywhere;
+}
+
+/* Notes and the evidence box: a raised panel, no edge stripe. */
+.academy :is(.ac-note, .ac-trace) {
+  padding: 10px 12px;
+  background: var(--g5-raised);
+}
+
+.ac-trace h3 {
+  margin: 0;
+}
+
+.ac-trace pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 145px;
+  overflow: auto;
+}
+
+.ac-trace label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.ac-trace input {
+  width: 112px;
+}
+
+.ac-center,
+.ac-right,
+.ac-pane[data-pane="code"] {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ac-center .ac-tools {
+  min-height: 42px;
+  padding: 6px 14px;
+  background: var(--g5-black);
+}
+
+/* Folder tabs on a black touch bar; the open tab takes the pane's colour. */
+.academy .ac-tabs.md-tabs {
+  --ft-panel: var(--g5-panel);
+  flex: none;
+  background: var(--g5-black);
+}
+
+.ac-pane {
+  flex: 1;
+  padding: 16px;
+  overflow: auto;
+}
+
+.ac-pane[data-pane="code"] {
+  padding: 0;
+}
+
+#ac-code {
+  flex: 1;
+  min-height: 180px;
+}
+
+#ac-add-entry {
+  margin: auto;
+}
+
+#ac-help {
+  min-height: 64px;
+  max-height: 125px;
+  padding: 12px 16px;
+  overflow: auto;
+  border-top: 2px solid var(--g5-black);
+  background: var(--g5-raised);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+#ac-help .ac-help-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 2px solid var(--g5-panel);
+}
+
+.ac-help-text {
+  flex: 1 1 200px;
+  color: var(--g5-text);
+  overflow-wrap: anywhere;
+}
+
+.ac-pane textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  font:
+    16px/1.6 ui-monospace,
+    monospace;
+}
+
+.ac-row {
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+
+.ac-pane[data-pane="text"] label {
+  color: var(--g5-muted);
+  font-size: 13px;
+}
+
+.ac-row label select {
+  display: inline-block;
+  width: auto;
+  margin: 0 0 0 6px;
+}
+
+.ac-trigger-settings {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 5px 14px;
+  margin: 12px 0;
+}
+
+.ac-trigger-settings dt {
+  color: var(--g5-muted);
+}
+
+.ac-trigger-settings dd {
+  margin: 0;
+}
+
+/* ---------- Map and dialogue ---------- */
+
+.ac-right {
+  gap: 10px;
+  border-left: 2px solid var(--g5-black);
+}
+
+.ac-right .ac-tabs.md-tabs {
+  margin: -16px -16px 0;
+}
+
+.ac-location strong {
+  color: var(--g5-text);
+}
+
+.ac-right .bw2-script-map {
+  flex: 1;
+  min-height: 240px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  gap: 7px;
+}
+
+.ac-right :is(.bw2-map-heading, .bw2-map-focus, .bw2-map-legend) {
+  display: none;
+}
+
+.ac-right .bw2-map-stage {
+  min-height: 160px;
+  border: 2px solid var(--g5-black);
+  cursor: crosshair;
+}
+
+.ac-right .bw2-map-tools button {
+  padding: 3px 8px;
+}
+
+/* The key shows the map's own markers. */
+.ac-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ac-key::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+}
+
+.ac-key.-target::before {
+  outline: 2px solid var(--g5-selected);
+  outline-offset: -2px;
+}
+
+.ac-key.-player::before {
+  background: var(--g5-menu-on);
+  outline: 2px solid var(--g5-menu-on-edge);
+  outline-offset: -2px;
+}
+
+.ac-right .ac-tools strong {
+  font-size: 14px;
+}
+
+.ac-right [data-bw2-dialogue-notice]:not(:has(*)) {
+  color: var(--g5-muted);
+  font-size: 12px;
+}
+
+#ac-dialogue [data-bw2-dialogue-notice] p {
+  margin: 4px 0;
+  font-size: 12px;
+}
+
+#ac-dialogue [data-bw2-dialogue-notice] p:last-child:not(.-error) {
+  display: none;
+}
+
+.ac-right .bw2-dialogue-stage canvas {
+  max-width: 100%;
+  margin: auto;
+}
+
+.ac-right .bw2-dialogue-navigation {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 5px;
+}
+
+.ac-right .bw2-dialogue-navigation :is(button, select) {
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+.ac-right .bw2-text-context {
+  margin: 3px 0;
+  font-size: 12px;
+}
+
+/* How the pieces connect (NPC → entry → message); flag branches below it as small buttons. */
+#ac-flow {
+  padding: 8px 12px;
+  background: var(--g5-raised);
+  font-size: 13px;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.ac-branches {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+/* Markers drawn over the map. */
+.ac-marker {
+  position: absolute;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  outline: 2px solid var(--g5-selected);
+  outline-offset: 1px;
+  color: var(--g5-text);
+  font: 700 14px/1 var(--font);
+  text-shadow: 0 1px 2px var(--g5-black);
+  pointer-events: none;
+}
+
+.ac-player {
+  background: color-mix(in srgb, var(--g5-menu-on) 85%, transparent);
+  outline-color: var(--g5-menu-on-edge);
+}
+
+.ac-marker.ac-trigger-drag {
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.ac-marker.ac-trigger-drag:active {
+  cursor: grabbing;
+}
+
+.ac-marker.ac-hidden-pickup {
+  border: 2px solid var(--g5-bag);
+  background: color-mix(in srgb, var(--g5-bag-shade) 70%, transparent);
+  color: var(--g5-bag);
+}
+
+/* ---------- Status line ---------- */
+
+.ac-feedback {
+  padding: 7px 16px;
+  border-top: 2px solid var(--g5-black);
+  background: var(--g5-black);
+  color: var(--g5-mon);
+  font-size: 13px;
+  text-align: center;
+}
+
+.ac-feedback:empty {
+  display: none;
+}
+
+.academy .ac-error {
+  padding: 7px 12px;
+  background: var(--g5-black);
+  color: #ff8a80;
+}
+
+/* ---------- Narrower windows ---------- */
+
+/*
+ * Below 1180 px a legacy rule takes away #content-container's room for the fixed header (so the bar with "All lessons"
+ * sat under it), and body turns flex, so #app shrank to this page's content. Keep both right here. The same legacy
+ * rule affects every page at these widths.
+ */
+@media (max-width: 1180px) {
+  #app:has(> #content-container > .academy) {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  #content-container:has(> .academy) {
+    padding-top: calc(var(--chrome-h) + 10px);
+  }
+}
+
+@media (max-width: 960px) {
+  .academy {
+    height: auto;
+    min-height: calc(100dvh - 64px);
+  }
+
+  .ac-grid,
+  .academy.is-world .ac-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 40%);
+  }
+
+  .academy.is-world .ac-grid {
+    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  }
+
+  .ac-guide {
+    grid-column: 1 / -1;
+    max-height: 250px;
+    border-right: 0;
+    border-bottom: 2px solid var(--g5-black);
+  }
+
+  .academy.is-collapsed .ac-rail {
+    flex-direction: row;
+  }
+
+  .ac-center,
+  .ac-right {
+    height: 570px;
+  }
+
+  .ac-right {
+    border-left-width: 2px;
+  }
+
+  .ac-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 15;
+  }
+}
+
+@media (max-width: 660px) {
+  .ac-grid {
+    display: block;
+  }
+
+  .ac-right {
+    border-left: 0;
+    border-top: 2px solid var(--g5-black);
+  }
+
+  .ac-bar,
+  .ac-footer {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .ac-footer .ac-spacer {
+    display: none;
+  }
+
+  .ac-center {
+    height: 450px;
+  }
+
+  .ac-library {
+    width: calc(100% - 16px);
+    margin: 8px auto;
+    padding: 10px;
+  }
+}
+
+.ac-chain {
+  display: grid;
+  gap: 5px;
+  margin-block: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--ac-accent, #67b8e3);
+}
+.ac-chain button {
+  position: relative;
+  text-align: left;
+  padding: 6px 9px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: inherit;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.ac-chain button::before {
+  content: "";
+  position: absolute;
+  width: 12px;
+  left: -13px;
+  top: 50%;
+  border-bottom: 2px solid var(--ac-accent, #67b8e3);
+}
+.ac-chain button:hover, .ac-chain button:focus-visible, .ac-chain button[aria-current=true] {
+  border-color: var(--ac-accent, #67b8e3);
+}
+.ac-chain span { display: block; font-size: .9em; opacity: .82; }

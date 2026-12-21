@@ -8,12 +8,15 @@ import { resolveBw2ScriptOverlay } from "../pokeweb/bw2ScriptOverlayContext";
 import { installBw2ScriptTexts } from "../ui/bw2ScriptTexts";
 import { joinBw2ScriptSource } from "../pokeweb/bw2ScriptSourceParts";
 import { prepareBw2ScriptEntryResources } from "../pokeweb/bw2ScriptEntryReferences";
+import { confirmBw2EntryRemoval } from "../ui/bw2ScriptDialogs";
 
 vi.mock("../ui/bw2ScriptCodeEditor", () => ({ installBw2ScriptCodeEditor: vi.fn() }));
 vi.mock("../ui/bw2ScriptMapPreview", () => ({ installBw2ScriptMapPreview: vi.fn() }));
 vi.mock("../ui/bw2ScriptTexts", () => ({ installBw2ScriptTexts: vi.fn(() => ({ setReference: vi.fn(), destroy: vi.fn() })) }));
 vi.mock("../pokeweb/bw2ScriptOverlayContext", () => ({ resolveBw2ScriptOverlay: vi.fn(() => ({ kind: "unavailable", zones: [], description: "No source ROM in fixture." })) }));
 vi.mock("../pokeweb/bw2ScriptEntryReferences", async (original) => ({ ...await original<typeof import("../pokeweb/bw2ScriptEntryReferences")>(), prepareBw2ScriptEntryResources: vi.fn(async () => {}) }));
+// The removal dialog answers "detach events" unless a test picks another replacement.
+vi.mock("../ui/bw2ScriptDialogs", () => ({ confirmBw2EntryRemoval: vi.fn(async () => 0) }));
 const SOURCE = "script :main, entry: 1 do\n  nop\nend\n";
 const REPLACEMENT = "script :main, entry: 1 do\n  face_player\nend\n";
 
@@ -26,7 +29,7 @@ function fixture(version: "BW2" | "BW" = "BW2", extra: { autoDecompile?: boolean
     narcs: { scripts: { name: "scripts", fileId: 1, sourcePath: "test", fileCount: 2, rawFiles: [compileBw2Script(SOURCE).bytes, compileBw2Script(SOURCE).bytes], records: new Map(), dirty: new Set() } },
   };
   const nodes = new Map<string, Node>();
-  for (const id of ["source-editor", "definitions-editor", "script-tab", "definitions-tab", "texts-tab", "texts-editor", "message-sidebar", "source-section", "map-preview", "command-help", "script-file", "command-overlay", "decompile", "apply", "compile", "compile-status", "compile-result", "error-location", "draft-state", "source-title", "entry-slot", "entry-replacement", "entry-impact", "add-entry", "clear-entry", "remove-entry", "add-movement", "remove-movement"]) {
+  for (const id of ["source-editor", "definitions-editor", "script-tab", "definitions-tab", "texts-tab", "texts-editor", "message-sidebar", "source-section", "map-preview", "command-help", "script-file", "command-overlay", "decompile", "saved-source", "apply", "compile", "compile-status", "compile-result", "error-location", "draft-state", "source-title", "entry-slot", "entry-replacement", "entry-impact", "add-entry", "clear-entry", "remove-entry", "add-movement", "remove-movement"]) {
     const listeners: Record<string, () => unknown> = {};
     const attributes: Record<string, string> = {};
     nodes.set(`#bw2-${id}`, { value: "0", textContent: "", innerHTML: "", disabled: false, hidden: false, className: "", attributes, querySelector: () => undefined, setAttribute: (name, value) => { attributes[name] = value; }, focus: vi.fn(), selectedOptions: [{ textContent: "" }], listeners, addEventListener: (event, action) => { listeners[event] = action; } });
@@ -48,11 +51,13 @@ function fixture(version: "BW2" | "BW" = "BW2", extra: { autoDecompile?: boolean
   });
   const render = () => renderBw2ScriptEditor(project, root as unknown as HTMLElement, options);
   render();
-  return { project, root, nodes, options, editors, definitionsEditors, previews, render, node: (id: string) => nodes.get(`#bw2-${id}`)! };
+  /** Entry tools act on the entry the cursor is in. */
+  const cursorInEntry = (entry: number) => { const editor = editors.at(-1)!; editor.moveCursor(editor.getValue().split("\n").findIndex((text) => new RegExp(`entry: ${entry}\\b`).test(text)) + 1, "script"); };
+  return { project, root, nodes, options, editors, definitionsEditors, previews, render, cursorInEntry, node: (id: string) => nodes.get(`#bw2-${id}`)! };
 }
 
 describe("BW2 script editor interactions", () => {
-  beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); vi.mocked(resolveBw2ScriptOverlay).mockReturnValue({ kind: "unavailable", zones: [], description: "No source ROM in fixture." }); vi.stubGlobal("window", { location: { hostname: "localhost" } }); });
+  beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); vi.mocked(resolveBw2ScriptOverlay).mockReturnValue({ kind: "unavailable", zones: [], description: "No source ROM in fixture." }); vi.stubGlobal("window", { location: { hostname: "localhost" }, confirm: vi.fn(() => true) }); });
   afterEach(() => { stopBw2ScriptEditor(); vi.useRealTimers(); vi.unstubAllGlobals(); });
   it("stages a new entry and movement in their proper tabs and applies both together", () => {
     const f = fixture(), original = f.project.narcs.scripts!.rawFiles[0].slice();
@@ -69,35 +74,34 @@ describe("BW2 script editor interactions", () => {
   it("composes entry mappings through repeated structural edits without applying intermediate drafts", async () => {
     const f = fixture(); f.node("decompile").listeners.click();
     f.node("add-entry").listeners.click(); f.node("add-entry").listeners.click();
-    f.node("entry-slot").value = "2"; f.node("entry-replacement").value = "0";
+    f.cursorInEntry(2);
     await f.node("remove-entry").listeners.click();
     expect(prepareBw2ScriptEntryResources).toHaveBeenCalled();
+    expect(confirmBw2EntryRemoval).toHaveBeenCalledWith(f.root, expect.objectContaining({ entry: 2 }));
     expect(f.project.bw2ScriptEditor!.drafts[0].entryMapping).toEqual([1]);
     expect(f.editors[0].getValue()).toContain("script :script_3, entry: 2");
     expect(f.node("apply").disabled).toBe(false); expect(f.options.onApply).not.toHaveBeenCalled();
   });
   it("leaves source unchanged when a removal cannot safely inspect event assignments", async () => {
     const f = fixture(); f.node("decompile").listeners.click(); const source = f.editors[0].getValue();
-    f.node("entry-slot").value = "1"; f.node("entry-replacement").value = "0";
+    f.cursorInEntry(1);
     await f.node("remove-entry").listeners.click();
+    expect(confirmBw2EntryRemoval).not.toHaveBeenCalled();
     expect(f.node("compile-status").textContent).toContain("Load map headers");
     expect(f.editors[0].getValue()).toBe(source); expect(f.options.onDraftChange).toHaveBeenCalledTimes(1); expect(f.project.narcs.scripts!.dirty.size).toBe(0);
   });
   it("clears an entry without renumbering and removes an unused movement from Definitions", () => {
-    const f = fixture(); f.node("decompile").listeners.click(); f.node("entry-slot").value = "1"; f.node("clear-entry").listeners.click();
+    const f = fixture(); f.node("decompile").listeners.click(); f.cursorInEntry(1); f.node("clear-entry").listeners.click();
     expect(f.editors[0].getValue()).toContain("block :script_1"); expect(f.editors[0].getValue()).toContain("cleared_entry_1, entry: 1");
     f.node("add-movement").listeners.click(); f.node("definitions-tab").listeners.click();
     const line = f.definitionsEditors[0].getValue().split("\n").findIndex((text) => text.startsWith("movement :new_movement")) + 1;
     f.definitionsEditors[0].moveCursor(line, "new_movement"); f.node("remove-movement").listeners.click();
     expect(f.definitionsEditors[0].getValue()).not.toContain("new_movement"); expect(f.node("apply").disabled).toBe(false);
   });
-  it.each(["pokeweb.example.com", "192.168.1.5", "localhost.example.com", "127.0.0.1.example.com", ""]) ("denies direct editor access on %s", (hostname) => {
-    vi.stubGlobal("window", { location: { hostname } });
+  it.each(["", "?okWithAI=false", "?okWithAI=0"])("allows hosted script editing without opting in (%s)", (search) => {
+    vi.stubGlobal("window", { location: { hostname: "pokeweb.example.com", search } });
     const f = fixture();
-    expect(f.root.innerHTML).toContain("available only on localhost");
-    expect(f.editors).toHaveLength(0);
-    expect(f.previews).toHaveLength(0);
-    expect(f.project.bw2ScriptEditor).toBeUndefined();
+    expect(f.editors).toHaveLength(1);
     expect(f.project.narcs.scripts!.dirty.size).toBe(0);
   });
   it.each(["localhost", "127.0.0.1", "::1", "[::1]"]) ("allows loopback editor access on %s", (hostname) => {
@@ -169,7 +173,8 @@ describe("BW2 script editor interactions", () => {
     expect(f.options.onApply).toHaveBeenCalledOnce();
   });
   it.each([
-    ["talk message: 17", "talk", 5],
+    ["say message: 17", "say", 5],
+    ["say 17, actor: 3", "say", 3],
     ["read_sign style: :town, message: 17", "read_sign", 4],
   ])("recovers %s from ROM and routes its arguments to text previews and macro help", (call, name, count) => {
     const f = fixture(), texts = vi.mocked(installBw2ScriptTexts).mock.results.at(-1)!.value;
@@ -285,6 +290,19 @@ describe("BW2 script editor interactions", () => {
     expect(f.definitionsEditors[0].getValue()).not.toContain("overlay");
   });
 
+  it("asks before decompiling over unapplied edits and keeps them when declined", () => {
+    const f = fixture();
+    f.node("decompile").listeners.click();
+    expect(window.confirm).not.toHaveBeenCalled();
+    f.editors[0].setValue(REPLACEMENT);
+    vi.mocked(window.confirm).mockReturnValueOnce(false);
+    f.node("decompile").listeners.click();
+    expect(window.confirm).toHaveBeenCalledOnce();
+    expect(f.editors[0].getValue()).toBe(REPLACEMENT);
+    f.node("decompile").listeners.click();
+    expect(f.editors[0].getValue()).not.toBe(REPLACEMENT);
+  });
+
   it("decompiles a file without a draft when it opens, and shows a linked entry", () => {
     const f = fixture("BW2", { autoDecompile: true, focusEntry: 1 });
     expect(f.editors[0].getValue()).toContain("entry: 1");
@@ -296,6 +314,24 @@ describe("BW2 script editor interactions", () => {
     f.editors[0].setValue(REPLACEMENT);
     f.render();
     expect(f.editors.at(-1)!.getValue()).toBe(REPLACEMENT);
+  });
+
+  it("shows the saved source and recovers its comments after the current member changes", () => {
+    const f = fixture("BW2", { autoDecompile: true });
+    expect(f.node("saved-source").hidden).toBe(true);
+    const editor = f.editors[0];
+    const authored = editor.getValue().replace("  nop", "  # saved note\n  nop");
+    editor.setValue(authored);
+    f.node("compile").listeners.click();
+    f.node("apply").listeners.click();
+    expect(f.node("saved-source").hidden).toBe(false);
+    f.node("decompile").listeners.click();
+    expect(editor.getValue()).toBe(authored);
+    expect(f.node("draft-state").textContent).toContain("Restored saved source");
+    f.project.narcs.scripts!.rawFiles[0] = compileBw2Script(SOURCE.replace("nop", "lock\n  nop")).bytes;
+    f.render();
+    expect(f.editors.at(-1)!.getValue()).toContain("lock\n  # saved note\n  nop");
+    expect(f.node("draft-state").textContent).toContain("1 comment restored");
   });
 
   it("starts with apply disabled and a compact sidebar", () => {
@@ -479,10 +515,11 @@ describe("BW2 script editor interactions", () => {
   it("double-clicks movement references into Definitions and keeps cursor highlighting read-only", () => {
     const f = fixture(), original = f.project.narcs.scripts!.rawFiles[0];
     f.definitionsEditors[0].setValue("HUGH = 3\nmovement :walk do\n  walk_left 1\n  label :tail\n  turn_up 1\nend\n");
-    f.editors[0].setValue("script :main, entry: 1 do\n  apply_movement HUGH, :walk\n  apply_movement 3, :tail\nend\n");
+    f.editors[0].setValue("script :main, entry: 1 do\n  apply_movement HUGH, :walk\n  move_actor actor: 3, movement: :tail\nend\n");
     const changes = f.options.onDraftChange.mock.calls.length, source = f.project.bw2ScriptEditor!.drafts[0].source;
     f.editors[0].moveCursor(2, "apply_movement");
-    expect(f.previews[0].setFocus).toHaveBeenLastCalledWith(expect.objectContaining({ entries: [1] }), "  apply_movement HUGH, :walk", undefined, new Map([["HUGH", 3]]));
+    expect(f.previews[0].setFocus).toHaveBeenLastCalledWith(expect.objectContaining({ entries: [1] }), "  apply_movement HUGH, :walk", undefined, expect.any(Map));
+    expect(f.previews[0].setFocus.mock.lastCall![3].get("HUGH")).toBe(3);
     expect(f.editors[0].doubleClick(2, "walk")).toBe(true);
     expect(f.node("definitions-tab").attributes["aria-selected"]).toBe("true");
     expect(f.definitionsEditors[0].focusError).toHaveBeenLastCalledWith({ line: 2, column: 1 });

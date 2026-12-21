@@ -58,6 +58,9 @@ function stageCodeInjectionChange<T>(project: ProjectState, change: (staged: Pro
     }
     const result = await change(staged);
     for (const key of keys) Object.assign(project, { [key]: staged[key] });
+    // Script registries are immutable. A staged script apply publishes its
+    // replacement only once the companion runtime has installed successfully.
+    project.scriptSources = staged.scriptSources;
     project.arm9Dirty = staged.arm9Dirty;
     project.originalRomBytes = staged.originalRomBytes;
     return result;

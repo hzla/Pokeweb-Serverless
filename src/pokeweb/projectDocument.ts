@@ -79,6 +79,7 @@ export type ProjectDocument = {
   patches?: PatchState;
   flyDestinations?: import("./flyDestinationModel").FlyDestinationState;
   actionChangelog?: ActionChangelogState;
+  scriptSources?: import("./scriptSources").ScriptSources;
   romHistory?: import("./romHistory").RomHistory;
   recovery?: ProjectSourceRecovery;
 };
@@ -134,6 +135,7 @@ export function createProjectDocument(project: ProjectSession, hasMatchingSource
     docs: project.docs ? { romTitle: project.docs.romTitle, mastersheetMarkdown: project.docs.mastersheetMarkdown,
       mastersheetHighlights: project.docs.mastersheetHighlights, mastersheetInRom: project.docs.mastersheetInRom,
       mastersheetRomSourceHash: project.docs.mastersheetRomSourceHash } : undefined,
+    scriptSources: project.scriptSources,
     scriptDrafts: savedBw2ScriptDrafts(project.bw2ScriptEditor?.drafts),
     cgearButtons: project.cgearButtons, systemShops: project.systemShops, customUi: project.customUi, uiScreens: project.uiScreens,
     cutsceneAuthoring: project.cutsceneAuthoring,
