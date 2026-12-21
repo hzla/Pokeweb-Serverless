@@ -191,6 +191,7 @@ export function getStandaloneStreamConfigs(project: Pick<ProjectState, "codeInje
 }
 
 export type CodeInjectionState = {
+  pwtQuotas?: Record<number, number[]>;
   pmc?: {
     overlayId: number;
     overlayBaseAddress?: number;

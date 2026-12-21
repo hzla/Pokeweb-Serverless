@@ -1,3 +1,4 @@
+import { checkRanks, defaultRanks, quotaIndex, rankQuotas } from "./pwtMatchmaking";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { readU16, writeU16 } from "../nds/binary";
@@ -8,7 +9,7 @@ import { getRomFileBytes } from "./fileSystemModel";
 import { loadActiveRomBytes } from "./persistence";
 import { createNarcStore, markDirty, type ProjectState } from "./projectStore";
 import { cleanDisplayText } from "./text";
-import { dialogueStart, dialogueSize, pwtPatchStatus } from "./pwtExpansion";
+import { installPwtPatch, dialogueStart, dialogueSize, pwtPatchStatus } from "./pwtExpansion";
 import { commitTextBank, getTextBank, updateTextEntry } from "./textModel";
 
 /**
@@ -253,9 +254,9 @@ export function trainerInTournament(trainer: Pick<PwtTrainer, "flags" | "exclusi
 }
 
 export function getTournamentTrainers(project: ProjectState, tournamentId: number, expertType?: number): PwtTrainer[] {
-  const trainers = getPwtTrainers(project).filter((trainer) => trainerInTournament(trainer, tournamentId, expertType));
+  const trainers = getPwtTrainers(project).filter((trainer) => trainerInTournament(trainer, tournamentId, expertType) && pwtRankEligible(project, tournamentId, trainer.rank, expertType ?? (trainer.expertType < TYPE_ANY ? trainer.expertType : undefined)));
   // Champions takes the first seven of the table that name it.
-  return tournamentId === 1 && pwtPatchStatus(project, "ExpandedChampions") !== "installed" ? trainers.slice(0, 7) : trainers;
+  return tournamentId === 1 && !rankQuotas(project, 1) && pwtPatchStatus(project, "ExpandedChampions") !== "installed" ? trainers.slice(0, 7) : trainers;
 }
 
 export function poolsForTrainer(trainer: PwtTrainer): PwtPoolId[] {
@@ -556,7 +557,8 @@ function setFile(project: ProjectState, narc: NarcName, id: number, bytes: Uint8
   markDirty(project, narc, id);
 }
 
-export function addPwtTrainer(project: ProjectState, source?: number): number {
+export function addPwtTrainer(project: ProjectState, origin?: number | { tournamentId: number; expertType?: number }): number {
+  const source = typeof origin === "number" ? origin : undefined;
   const index = getPwtTrainerCount(project);
   const table = tableBytes(project);
   if (index >= 255 || table.length !== index * TRAINER_ROW_LENGTH) throw Error("Cannot extend this PWT table (maximum 255 trainers).");
@@ -569,9 +571,24 @@ export function addPwtTrainer(project: ProjectState, source?: number): number {
   rows.set(table);
   const row = rows.subarray(table.length);
   row.set(table.subarray(template * TRAINER_ROW_LENGTH, (template + 1) * TRAINER_ROW_LENGTH));
-  // New entries start unassigned so duplicating a story trainer cannot change the bracket.
+  // Never inherit tournament assignments from the template.
   row[5] = row[6] = 0;
   row[7] = TYPE_NONE;
+  if (typeof origin === "object") {
+    const { tournamentId: id, expertType } = origin;
+    const cup = pwtTournament(id);
+    if (!cup || cup.membership === "download") throw Error("Choose an editable PWT tournament.");
+    if (cup.membership === "type") {
+      if (expertType === undefined || !PWT_TYPE_NAMES[expertType]) throw Error("Choose a Type Expert type first.");
+      row[0] = row[7] = expertType;
+    } else if (cup.membership === "exclusive") row[6] = id;
+    else row[5] = 1 << FLAG_BITS[id]!;
+
+    const quotas = rankQuotas(project, id, expertType);
+    const preferred = id === 1 ? 4 : 3;
+    const rank = !quotas || quotas[preferred - 1] ? preferred : quotas.findIndex((n, i) => i > 0 && n > 0) + 1;
+    row[8] = (row[8]! & ~7) | rank;
+  }
   if (source === undefined) writeU16(row, 14, 0);
   const teams = PWT_POOL_ORDER.map(pool => {
     const def = PWT_POOLS[pool];
@@ -603,14 +620,39 @@ export function addPwtTrainer(project: ProjectState, source?: number): number {
   return index;
 }
 
-const quotas: Record<number, number[]> = {
-  4: [4, 1, 2], 11: [4, 0, 1, 1, 1], 12: [3, 2, 2], 14: [3, 2, 2],
-};
+export function pwtRankEligible(project: ProjectState, id: number, rank: number, type?: number): boolean {
+  if (id === 2 && type === undefined) return PWT_TYPE_NAMES.some((_, i) => pwtRankEligible(project, id, rank, i));
+  const counts = rankQuotas(project, id, type);
+  if (counts) return (counts[rank - 1] ?? 0) > 0;
+  return id === 1 || (id === 2 && rank >= 1 && rank <= 3);
+}
 
-export function pwtRankEligible(id: number, rank: number) {
-  if (id === 1) return true;
-  if (id === 2) return rank >= 1 && rank <= 3;
-  return ((quotas[id] ?? [0, 0, 7])[rank - 1] ?? 0) > 0;
+export function pwtRankSupply(project: ProjectState, id: number, type?: number) {
+  const supply = Array<number>(7).fill(0);
+  for (const t of getPwtTrainers(project)) {
+    if (t.rank && trainerInTournament(t, id, type)) supply[t.rank - 1]++;
+  }
+  return supply;
+}
+
+export async function setPwtQuotas(project: ProjectState, id: number, type?: number, counts?: number[]) {
+  if (pwtPatchStatus(project, "PwtMatchmaking") !== "installed" || !project.codeInjection?.pwtQuotas) {
+    throw Error("Install Custom PWT Matchmaking first.");
+  }
+  const index = quotaIndex(id, type);
+  const overrides = { ...project.codeInjection.pwtQuotas };
+  if (counts) {
+    checkRanks(counts);
+    const supply = pwtRankSupply(project, id, type);
+    counts.forEach((n, i) => {
+      if (n > supply[i]) throw Error(`Rank ${i + 1} needs ${n} trainers, but only ${supply[i]} are assigned.`);
+    });
+  }
+  if (!counts || counts.join() === defaultRanks(index)?.join()) delete overrides[index];
+  else overrides[index] = counts.slice();
+  await installPwtPatch(project, "PwtMatchmaking", overrides);
+  recordGenericChange(project, "code_injection", counts ? `Rank quotas: ${counts.join(", ")}.` : "Restored default matchmaking.",
+    pwtTournament(id)!.name, { key: `pwt-quotas:${index}` });
 }
 
 export function pwtIssues(project: ProjectState, trainers = getPwtTrainers(project)) {
@@ -618,7 +660,10 @@ export function pwtIssues(project: ProjectState, trainers = getPwtTrainers(proje
   for (const cup of PWT_TOURNAMENTS) {
     if (cup.id === 3) continue;
     const members = trainers.filter(t => t.tournaments.includes(cup.id));
-    if (cup.id === 1) {
+    for (const t of members) {
+      if (!project.codeInjection?.pwtQuotas && !pwtRankEligible(project, cup.id, t.rank)) issues.push(`#${t.index} ${t.name} cannot enter ${cup.name} at rank ${t.rank}. Change rank or remove the assignment.`);
+    }
+    if (cup.id === 1 && !rankQuotas(project, 1)) {
       if (members.length < 7) issues.push("Champions needs at least 7 trainers.");
       continue;
     }
@@ -626,8 +671,10 @@ export function pwtIssues(project: ProjectState, trainers = getPwtTrainers(proje
       const pool = members.filter(t => trainerInTournament(t, cup.id, type));
       const label = type === undefined ? cup.name : `Type Expert · ${PWT_TYPE_NAMES[type]}`;
       const main = pool.filter(t => t.rank === 2 || t.rank === 3).length;
-      if (cup.id === 2 && main > 7) issues.push(`${label} has ${main} rank 2–3 trainers (maximum 7).`);
-      const needs = cup.id === 2 ? [7 - main] : quotas[cup.id] ?? [0, 0, 7];
+      const fixed = rankQuotas(project, cup.id, type);
+      if (!fixed && cup.id === 2 && main > 7) issues.push(`${label} has ${main} rank 2–3 trainers (maximum 7).`);
+      const needs = fixed ?? [7 - main];
+      if (fixed) checkRanks(fixed);
       needs.forEach((count, i) => {
         const available = pool.filter(t => t.rank === i + 1).length;
         if (available < count) issues.push(`${label} needs ${count} rank ${i + 1} trainers (has ${available}).`);
@@ -638,7 +685,7 @@ export function pwtIssues(project: ProjectState, trainers = getPwtTrainers(proje
     if (trainer.rank <= 1 && trainer.exclusive !== 1) continue;
     const required = new Map<PwtPoolId, number>();
     for (const id of trainer.tournaments) {
-      if (id === 12 || id === 13 || !pwtRankEligible(id, trainer.rank)) continue;
+      if (id === 12 || id === 13 || !pwtRankEligible(project, id, trainer.rank, trainer.expertType < TYPE_ANY ? trainer.expertType : undefined)) continue;
       const pool = pwtTournament(id)!.pool;
       required.set(pool, Math.max(required.get(pool) ?? 0, id === 11 ? 3 : 6));
     }
@@ -698,7 +745,9 @@ export function usablePwtPicks(project: ProjectState, trainer: PwtTrainer, team:
 export async function validatePwtExport(project: ProjectState) {
   const dialogue = pwtPatchStatus(project, "PwtDialogue") === "installed";
   const expanded = pwtPatchStatus(project, "ExpandedChampions") === "installed";
-  if (!dialogue && !expanded && !ARCHIVES_TO_LOAD.some(name => name !== "personal" && project.narcs[name]?.dirty.size)) return;
+  const custom = pwtPatchStatus(project, "PwtMatchmaking") === "installed";
+  if (custom && !project.codeInjection?.pwtQuotas) throw Error("Unrecognized PWT matchmaking module.");
+  if (!custom && !dialogue && !expanded && !ARCHIVES_TO_LOAD.some(name => name !== "personal" && project.narcs[name]?.dirty.size)) return;
   await ensurePwtArchives(project);
   const count = getPwtTrainerCount(project);
   if (count > 255 || tableBytes(project).length % 16) throw Error("Invalid PWT trainer table size.");

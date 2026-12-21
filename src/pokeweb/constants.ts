@@ -165,6 +165,7 @@ export const BW_NARCS: NarcDefinition[] = [
   { path: "a/0/1/8", name: "learnsets" },
   { path: "a/0/1/9", name: "evolutions" },
   { path: "a/1/2/3", name: "egg_moves" },
+  { path: "a/0/2/0", name: "baby_species" },
   { path: "a/0/2/1", name: "moves" },
   { path: "a/0/6/6", name: "move_animations" },
   { path: "a/0/6/7", name: "battle_animations" },

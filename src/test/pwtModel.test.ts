@@ -76,7 +76,7 @@ describe("pwtModel", () => {
     expect(() => updateFacilitySetField(project, "pwt_sets_3", copy, "abilitySlot", 2)).toThrow(/unavailable/iu);
     expect(getFacilitySetRecord(project, "pwt_sets_3", 1).abilitySlot).toBe(3);
   });
-  it("keeps duplicates independent and makes extra Champions selectable only with the patch", () => {
+  function editableProject() {
     const project = makeProject();
     project.romInfo.idCode = "IRDO";
     project.narcs.message_texts = { ...project.narcs.pwt_trainer_table!, name: "message_texts", rawFiles: [], dirty: new Set() };
@@ -84,6 +84,35 @@ describe("pwtModel", () => {
     banks[407] = [];
     banks[409].forEach((entry, i) => { entry[0] = `0_${i}`; });
     banks[410] = structuredClone(banks[409]);
+    return project;
+  }
+
+  it("assigns only the open tournament and starts with an eligible rank", () => {
+    const project = editableProject();
+    for (const tournamentId of [1, 4, 5, 11, 13]) {
+      const id = addPwtTrainer(project, { tournamentId });
+      expect(getPwtTrainer(project, id)).toMatchObject({ tournaments: [tournamentId], rank: tournamentId === 1 ? 4 : 3 });
+    }
+    project.codeInjection = { modules: [], pwtQuotas: { 4: [4,0,0,3,0,0,0] } };
+    const custom = addPwtTrainer(project, { tournamentId: 4 });
+    expect(getPwtTrainer(project, custom).rank).toBe(4);
+    expect(getPwtTrainer(project, addPwtTrainer(project)).tournaments).toEqual([]);
+  });
+
+  it("requires a specific Type Expert grouping and rejects Download before adding a row", () => {
+    const project = editableProject();
+    expect(() => addPwtTrainer(project, { tournamentId: 3 })).toThrow(/editable/);
+    expect(() => addPwtTrainer(project, { tournamentId: 2 })).toThrow(/type first/);
+    for (const expertType of [0, 9]) {
+      const id = addPwtTrainer(project, { tournamentId: 2, expertType });
+      expect(id).toBe(expertType === 0 ? 3 : 4);
+      expect(getPwtTrainer(project, id)).toMatchObject({ tournaments: [2], type: expertType, expertType });
+    }
+  });
+
+  it("keeps duplicates independent and makes extra Champions selectable only with the patch", () => {
+    const project = editableProject();
+    const banks = project.texts.messageTexts!;
     const id = addPwtTrainer(project, 0);
     expect(getPwtTrainer(project, id).tournaments).toEqual([]);
     const team = getPwtTeam(project, "leaders", id);
@@ -115,6 +144,19 @@ describe("pwtModel", () => {
     const team = { ...getPwtTeam(project, "leaders", 0), setIds: [1, 2, 3] };
     expect(usablePwtPicks(project, trainer, team)).toBe(1);
     expect(usablePwtPicks(project, trainer, { ...team, setIds: [2, 3] })).toBe(2);
+  });
+
+  it("excludes rank 4 from repeat Driftveil while keeping its story and Champions eligibility", () => {
+    const project = makeProject();
+    updatePwtTrainerField(project, 0, "rank", 4);
+    updatePwtTrainerField(project, 0, "tournament_1", true);
+    updatePwtTrainerField(project, 0, "tournament_11", true);
+    expect(getTournamentTrainers(project, 4)).toEqual([]);
+    expect(getTournamentTrainers(project, 11)[0].index).toBe(0);
+    expect(getTournamentTrainers(project, 1)[0].index).toBe(0);
+    expect(pwtIssues(project).join(" ")).toContain("cannot enter Driftveil at rank 4");
+    updatePwtTrainerField(project, 0, "rank", 3);
+    expect(getTournamentTrainers(project, 4)[0].name).toBe("Cheren");
   });
 
   it("reads trainer rows, names and tournament membership", () => {

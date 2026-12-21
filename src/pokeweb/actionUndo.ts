@@ -8,6 +8,7 @@ import { updateItemField, updateMoveField } from "./moveItemModel";
 import { updateOverworldEntityField, updateOverworldField, updateMapTile, type OverworldEntityKind } from "./overworldModel";
 import {
   updatePokemonEggMove,
+  updatePokemonBabySpecies,
   updatePokemonField,
   updatePokemonTmCompatibility,
   updatePokemonTutorCompatibility,
@@ -110,6 +111,12 @@ export function undoActionChange(project: ProjectState, entry: ActionChangelogEn
     return;
   }
 
+  if (kind === "pokemon-baby") {
+    const [, speciesId] = match(entry.key, /^pokemon:(\d+):baby_species$/u);
+    updatePokemonBabySpecies(project, Number(speciesId), before);
+    return;
+  }
+
   if (kind === "pokemon-egg") {
     const [, speciesId, index] = match(entry.key, /^pokemon:(\d+):egg:(\d+)$/u);
     updatePokemonEggMove(project, Number(speciesId), Number(index), before);
@@ -188,6 +195,7 @@ function undoKind(entry: ActionChangelogEntry): string | undefined {
   if (/^pokemon:\d+:(personal|learnsets|evolutions):[^:]+$/u.test(key)) return "pokemon-field";
   if (/^pokemon:\d+:compat:(tm|hm):\d+$/u.test(key)) return "pokemon-compat";
   if (/^pokemon:\d+:tutor:[^:]+:\d+$/u.test(key)) return "pokemon-tutor";
+  if (/^pokemon:\d+:baby_species$/u.test(key)) return "pokemon-baby";
   if (/^pokemon:\d+:egg:\d+$/u.test(key)) return "pokemon-egg";
   if (/^trainer:\d+:data:[^:]+$/u.test(key)) return "trainer-data";
   if (/^trainer:\d+:pokemon:\d+:(?!autofill-moves$)[^:]+$/u.test(key)) return "trainer-pokemon";

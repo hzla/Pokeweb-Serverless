@@ -77,7 +77,7 @@ export function getAutorunStatus(project: ProjectState): AutorunStatus {
   const module = listCodeInjectionDlls(project).find((entry) => entry.path.toLowerCase() === path.toLowerCase());
   const rom = openRom(project);
   const rows = readOptionRowsState(project, rom);
-  state.optionsRow = rows.rows.includes("autorun") && autorunOptionsTextInstalled(project);
+  state.optionsRow = !!rows.autorunUsesReservedText && autorunOptionsTextInstalled(project);
   state.sharedWithFollowing = rows.rows.includes("following") && rows.rows.includes("autorun");
   if (module) {
     state.installed = true;
@@ -124,8 +124,12 @@ export async function stageAutorun(project: ProjectState, options: AutorunInstal
   if (!rpm || !isAutorunModule(rpm, version) || rpm.metadata.PMCVersion !== AUTORUN_VERSION) {
     throw new Error("The Autorun runtime failed its integrity check.");
   }
-  const result = stageCodeInjectionDll(project, manifest.games[version].fileName, bytes, "patches", project.originalRomBytes);
-  stageAutorunOptionsText(project, true);
+  const profile = manifest.games[version];
+  const installed = readOptionRowsState(project, rom).autorunUsesReservedText
+    && readCodeInjectionFile(project, rom, autorunDllPath(version));
+  const preserveInstalledText = !!installed && [profile.sha256, profile.previousSha256].includes(sha256Hex(installed));
+  stageAutorunOptionsText(project, true, preserveInstalledText);
+  const result = stageCodeInjectionDll(project, profile.fileName, bytes, "patches", project.originalRomBytes);
   const rows = await reconcileOptionRows(project, { autorun: true }, { dllOverride: options.rowsDllOverride });
   recordGenericChange(project, "code_injection", `Autorun installed: with the Running Shoes, moving runs and holding B walks. The Options screen has an Autorun On/Off row${rows.includes("following") ? " below Following Pokémon's" : ""}.`, "Autorun", {
     key: "code-injection:autorun",

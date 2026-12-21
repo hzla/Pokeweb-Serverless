@@ -55,6 +55,15 @@ describe("trainer list and detail", () => {
     );
   });
 
+  it.each([["W2", "IRDO"], ["B2", "IREO"]] as const)("offers both trainer launch modes for %s", (baseVersion, idCode) => {
+    const game: ProjectState = { ...project, session: { ...project.session, baseVersion }, romInfo: { ...project.romInfo, idCode } };
+    const detail = renderTrainerDetail(game, 1, 0, true);
+    expect(detail).toContain('data-trainer-test="overworld">From Overworld');
+    expect(detail).toContain('data-trainer-test="battle">From Battle Start');
+    game.romInfo.idCode = "IRDI";
+    expect(renderTrainerDetail(game, 1, 0, true)).not.toContain("data-test-choices");
+  });
+
   it("only offers Balance report locally or with the AI feature unlock", () => {
     trainer.raw.battle_type_1 = 0;
     const location = { hostname: "hosted.example", search: "" };
@@ -65,6 +74,7 @@ describe("trainer list and detail", () => {
       const detail = () => renderTrainerDetail(project, 1, 0, true);
       expect(detail()).not.toContain("data-balance-report");
       expect(detail()).toContain("data-trainer-test");
+      expect(detail()).toContain("data-vs-banner");
       location.search = "?okWithAI=true";
       expect(detail()).toContain("data-balance-report");
       getItem.mockReturnValue("true");

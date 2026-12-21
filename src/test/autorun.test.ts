@@ -24,7 +24,7 @@ const asset = (name: string) => new Uint8Array(readFileSync(new URL(`../assets/c
 const GAMES = ["B", "W", "B2", "W2"] as const;
 
 /** Synthetic ROM with retail bytes at every hook site and the Options text bank. */
-async function fixture(game: AutorunVersion, options: { optionsHookBytes?: string } = {}): Promise<ProjectState> {
+async function fixture(game: AutorunVersion, options: { optionsHookBytes?: string; autorunText?: [string, string] } = {}): Promise<ProjectState> {
   const bw1 = game === "B" || game === "W";
   const profile = autorunManifest.games[game], rows = rowsManifest.games[game];
   const rom = new NintendoDSRom(new Uint8Array(0x200));
@@ -48,6 +48,12 @@ async function fixture(game: AutorunVersion, options: { optionsHookBytes?: strin
   const member = bw1 ? 29 : 32, blank = bw1 ? "" : "    ";
   const texts = new NARC(); texts.files = Array.from({ length: member + 1 }, () => encodeGen5TextBank([["0_0", "", 0]]));
   texts.files[member] = encodeGen5TextBank(Array.from({ length: 37 }, (_, id) => [`0_${id}`, id === 13 ? "ON" : id === 14 ? "OFF" : [6, 19, 20, 21, 22, 29, 30, 36].includes(id) ? blank : `TEXT ${id}`, 0]));
+  if (options.autorunText) {
+    const entries = decodeGen5TextBank(texts.files[member]);
+    entries[19][1] = options.autorunText[0];
+    entries[29][1] = options.autorunText[1];
+    texts.files[member] = encodeGen5TextBank(entries);
+  }
   const headers = new NARC(); headers.files = [new Uint8Array(48)];
   for (const [index, path, data] of [[0, "a/0/0/2", texts.save()], [1, "a/0/0/3", new NARC().save()], [2, "a/0/1/2", headers.save()]] as const) {
     rom.files[overlayCount + index] = data; rom.filenames = addFilePath(rom.filenames, path, overlayCount + index);
@@ -141,6 +147,33 @@ describe.each(GAMES)("Autorun install on %s", game => {
     const { writeRpm } = await import("../pokeweb/rpm");
     stageCodeInjectionDll(project, "Other.dll", writeRpm({ ...other, metadata: { ...other.metadata, PMCVersion: "other" } }, { ident: "DLXF" }), "patches", project.originalRomBytes);
     expect(getAutorunStatus(project).message).toMatch(/Other\.dll already patches the field movement/u);
+  });
+});
+
+describe("localized Autorun Options text", () => {
+  const autorunText: [string, string] = ["自动奔跑", "按住B键走路。"];
+
+  it("preserves the installed text while moving Autorun off the C-Gear Repel bit", async () => {
+    const project = await fixture("W2", { autorunText }); assets();
+    const rows = "PokewebOptionRowsW2.dll";
+    stageCodeInjectionDll(project, "AutorunW2.dll", asset("AutorunW2.dll"));
+    stageCodeInjectionDll(project, rows, configureOptionRowsDll(asset(rows), ["following", "autorun"], 12));
+    stageCodeInjectionDll(project, "CGearQuickActionsW2.dll", asset("CGearQuickActionsW2.dll"));
+    await expect(exportModifiedRom(project)).rejects.toThrow(/Update Autorun before using it with C-Gear Repel/u);
+
+    await installAutorun(project);
+    const reloaded = await loadProjectFromRomBytes(await exportModifiedRom(project), "fixture.nds");
+    expect(readOptionRowsState(reloaded)).toMatchObject({ rows: ["following", "autorun"], autorunBit: 13 });
+    expect(getAutorunStatus(reloaded)).toMatchObject({ optionsRow: true, updateAvailable: false });
+    expect([optionsText(reloaded)[19], optionsText(reloaded)[29]]).toEqual(autorunText);
+    expect(listCodeInjectionDlls(reloaded).some(entry => entry.fileName === "CGearQuickActionsW2.dll")).toBe(true);
+  });
+
+  it("rejects occupied text entries when installing a new row", async () => {
+    const project = await fixture("W2", { autorunText }); assets();
+    await expect(installAutorun(project)).rejects.toThrow(/Reserved Options text entry 19 is already in use/u);
+    expect(listCodeInjectionDlls(project)).toEqual([]);
+    expect([optionsText(project)[19], optionsText(project)[29]]).toEqual(autorunText);
   });
 });
 

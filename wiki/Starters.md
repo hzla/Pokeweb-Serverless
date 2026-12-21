@@ -2,6 +2,8 @@
 
 The Starters editor changes the three starter Pokemon and updates related scripts, starter sprites, type text, and overlay references.
 
+In Black 2 and White 2, **Apply Starters** also checks Alder’s reference to the rival’s starter, the starter quiz, the party check for evolved starters and the Castelia gift menu. Reapply the current selection to repair a project edited in an older version. The gift items stay the same. Automatic text replacements require recognizable English lines. Review warnings for custom scripts or translations.
+
 ## Required Data
 
 | Data | Why it is needed |

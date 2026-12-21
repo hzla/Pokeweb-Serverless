@@ -235,18 +235,25 @@ Pokémon structures or the action scheduler.
 
 Current packages share immutable recipe bodies and event tables, omit empty
 always-active condition records, and generate callbacks only for events used by
-installed recipes. Compiler-local symbols retain their relocation records without
-exported names. Required public exports and imports remain available. Recurring
-effects retain each actual move's identity even when its recipe body is shared.
+installed recipes. Recurring effects retain each actual move's identity even
+when their recipe bodies are shared.
 
-Packaging version 2 stores the compressed editor recipe book and original move
+Packaging version 3 resolves calls within the DLL during export and removes
+unused private symbols. PMC still links addresses that depend on where the DLL
+loads. Modern Knock Off keeps 96 bytes of per-user tracking. The editor includes
+battle history or persistent effects only when a recipe needs them. It checks
+conditions, prerequisites and individual effects across all moves. Adding or
+removing a recipe automatically selects the appropriate build. An update stops
+if another installed DLL imports a symbol the smaller build would remove.
+
+Packaging versions 2 and 3 store the compressed editor recipe book and original move
 fields in `pokeweb/move-recipes.dat`, outside PMC's loaded DLL. The DLL's
 `MoveRecipeBookHash` binds that file to the installed package; a missing or
 mismatched file prevents editing. Keep it when transferring files between ROMs.
 This sidecar does not need a runtime file reader: battle execution uses the binary
 configuration inside the DLL. Applying a recipe updates both files in one staged
-transaction. Older inline packages keep their original verification layout and
-migrate on the next edit. Removing the final recipe retires the DLL and clears
+transaction. Older packages keep their original verification layout and migrate
+on the next edit or runtime update. Removing the final recipe retires the DLL and clears
 the saved recipe book.
 
 Each move subscribes only to its required native events. The runtime checks
@@ -293,9 +300,10 @@ deterministic and do not accept an effect-chance roll.
 `python3 runtime/move-effects/build.py` rebuilds the bundled relocatable runtime
 using ARM GNU tools and RPMTool. Set `ARM_TOOLCHAIN_BIN` and `RPM_TOOL_JAR` when
 they are not in the workspace's configured tool directories. No ROM is needed
-for this build. The default builds all four compact runtime artifacts with side
-conditions. To build one of them, pass `--side-conditions` with `--base`,
-`--history`, `--persistent` or `--modern-knock`.
+for this build. The default builds six compact runtime artifacts. To build one
+with side conditions, pass `--side-conditions` with `--base`, `--history`,
+`--persistent` or `--modern-knock`. The smaller `--knock-only` and
+`--knock-history` builds include side conditions and custom field setters.
 Retained verification bundles are not overwritten. Add `--test-only` to compile
 an object with all named event wrappers for the Thumb interpreter tests without
 changing any bundled artifact.

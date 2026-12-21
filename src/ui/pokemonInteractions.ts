@@ -34,7 +34,7 @@ import {
 import { escapeHtml, scrollRowBelowStickyHeader, selectText } from "./dom";
 import { stripeRows } from "./legacyInteractions";
 
-type PokemonEditableNarc = "personal" | "learnset" | "evolution" | "egg_moves" | "ko_learnset";
+type PokemonEditableNarc = "personal" | "learnset" | "evolution" | "egg_moves" | "ko_learnset" | "baby_species";
 type PokemonFieldUpdate = ReturnType<typeof updatePokemonField>;
 
 export type PokemonInteractionOptions = {
@@ -710,7 +710,7 @@ function visiblePokemonIds(root: HTMLElement): number[] {
 }
 
 function isPokemonEditableNarc(narc: string): narc is PokemonEditableNarc {
-  return narc === "personal" || narc === "learnset" || narc === "evolution" || narc === "egg_moves" || narc === "ko_learnset";
+  return narc === "personal" || narc === "learnset" || narc === "evolution" || narc === "egg_moves" || narc === "ko_learnset" || narc === "baby_species";
 }
 
 function updatePokemonEditableField(project: ProjectState, speciesId: number, narc: PokemonEditableNarc, fieldName: string, value: string): PokemonFieldUpdate {

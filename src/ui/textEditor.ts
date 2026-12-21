@@ -1,3 +1,4 @@
+import { installPlaceholderGuide } from "./textPlaceholderGuide";
 import { BW2_MESSAGE_BANKS, BW_MESSAGE_BANKS } from "../pokeweb/constants";
 import { layoutBw2Dialogue, loadBw2DialogueAssets, type DialogueFont } from "../pokeweb/bw2DialoguePreview";
 import { parseHeaders } from "../pokeweb/headerModel";
@@ -83,6 +84,7 @@ export function renderTextEditor(project: ProjectState, root: HTMLElement, narcN
   const names = bankNames(project, narcName, bankCount);
   const bankLabel = (id: number) => (names[id] === `Bank ${id}` ? `Bank ${id}` : `${names[id]} - Bank ${id}`);
   const bankOptions = names.map((_name, id) => bankLabel(id));
+  const canGuide = project.session.baseRom === "BW" || project.session.baseRom === "BW2";
   const canPreview = project.session.baseRom === "BW2";
   const pageActions = document.getElementById("page-actions");
   if (pageActions) pageActions.innerHTML = "";
@@ -128,9 +130,11 @@ export function renderTextEditor(project: ProjectState, root: HTMLElement, narcN
         </div>
       </aside>
       <section class="md-detail tx-main" data-text-main></section>
-      <aside class="tx-preview" aria-label="In-game preview">
-        <div class="tx-preview-head"><span class="tx-block-title">In-game preview</span><span class="tx-preview-entry" data-preview-entry></span></div>
-        ${canPreview ? `<div data-preview-root></div>` : `<p class="td-empty">The in-game preview needs a Black 2 / White 2 project.</p>`}
+      <aside class="tx-preview" aria-label="Message tools">
+        ${canGuide ? `<div class="tx-code-tabs"><button type="button" data-text-tab="preview" aria-pressed="true">Preview</button><button type="button" data-text-tab="guide" aria-pressed="false">Placeholder guide</button></div>` : ""}
+        <div class="tx-preview-head"><span class="tx-block-title">${escapeHtml(title)}</span><span class="tx-preview-entry" data-preview-entry></span></div>
+        <div data-placeholder-guide hidden></div>
+        <div data-text-preview>${canPreview ? `<div data-preview-root></div>` : `<p class="td-empty">The in-game preview needs a Black 2 / White 2 project.</p>`}</div>
       </aside>
       <dialog class="text-replace-confirm" aria-labelledby="text-replace-confirm-title">
         <h2 id="text-replace-confirm-title">Confirm replacements</h2>
@@ -154,6 +158,7 @@ export function renderTextEditor(project: ProjectState, root: HTMLElement, narcN
   const previewRoot = root.querySelector<HTMLElement>("[data-preview-root]");
   let font: DialogueFont | undefined;
   let previewText = "";
+  const refreshGuide = canGuide ? installPlaceholderGuide(root, () => previewText) : undefined;
   const preview: Bw2DialoguePreview | undefined = previewRoot ? installBw2DialoguePreview(project, previewRoot, () => previewText, assumedDialogueVariables, { stacked: true }) : undefined;
   preview?.show();
   if (canPreview) {
@@ -297,6 +302,7 @@ export function renderTextEditor(project: ProjectState, root: HTMLElement, narcN
     main.querySelectorAll<HTMLElement>("[data-entry]").forEach((row) => row.classList.toggle("is-selected", Number(row.dataset.entry) === index));
     const textarea = main.querySelector<HTMLTextAreaElement>(`textarea[data-entry-input="${index}"]`);
     previewText = textarea?.value ?? "";
+    refreshGuide?.();
     const id = textarea?.closest("[data-entry]")?.querySelector(".tx-id")?.textContent ?? "";
     previewEntry.textContent = textarea ? `Message ${id}` : "";
     preview?.refresh();
@@ -315,6 +321,7 @@ export function renderTextEditor(project: ProjectState, root: HTMLElement, narcN
     const textarea = (event.target as HTMLElement).closest<HTMLTextAreaElement>("textarea[data-entry-input]");
     if (!textarea) return;
     previewText = textarea.value;
+    refreshGuide?.();
     window.clearTimeout(previewTimer);
     previewTimer = window.setTimeout(() => {
       preview?.refresh();

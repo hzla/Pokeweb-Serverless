@@ -332,7 +332,7 @@
   background: var(--ink-1);
 }
 
-#text-data .tx-preview:has(select[data-bw2-dialogue-zoom] option[value="2"]:checked) {
+#text-data .tx-preview:has([data-text-preview]:not([hidden]) select[data-bw2-dialogue-zoom] option[value="2"]:checked) {
   width: 552px;
 }
 
@@ -441,3 +441,21 @@
 :is(#text-data, #trainer-data) .bw2-dialogue-page figcaption {
   margin-top: 4px;
 }
+
+#text-data .tx-preview:has([data-placeholder-guide]:not([hidden])) { width: clamp(296px, 28vw, 420px); }
+#text-data .tx-code-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--ink-3); }
+#text-data .tx-code-tabs button {
+  background: transparent; border: 0; padding: 8px 6px; font: inherit; color: var(--text-muted);
+  border-bottom: 2px solid transparent; cursor: pointer;
+}
+#text-data .tx-code-tabs button[aria-pressed=true] { color: var(--text); border-color: #65b4ff; }
+#text-data [data-placeholder-guide] { min-height: 0; overflow: auto; line-height: 1.45; overflow-wrap: anywhere; }
+#text-data [data-placeholder-guide] p { margin: 0 0 12px; }
+#text-data [data-placeholder-guide] pre { white-space: pre-wrap; }
+#text-data [data-placeholder-guide] summary { color: #89c8ff; cursor: pointer; }
+#text-data [data-placeholder-guide] input { margin: 12px 0; width: 100%; }
+#text-data .tx-code-row { border-top: 1px solid var(--ink-3); padding: 10px 2px; }
+#text-data .tx-code-row code { color: #89c8ff; }
+#text-data .tx-code-row small { color: var(--text-muted); }
+#text-data .tx-code-row.is-used code, #text-data .tx-code-row.is-used code + small { color: #72e2bc; }
+#text-data .tx-code-row code + small { margin-left: 10px; }

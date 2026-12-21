@@ -1,3 +1,4 @@
+import { installVsBanners, vsInstalled } from "../pokeweb/vsBanners";
 import { pwtPatchKeys, pwtPatches, pwtPatchStatus, installPwtPatch } from "../pokeweb/pwtExpansion";
 import { attachOverworldSpriteImport, overworldSpriteImportControls } from "./pokemonOverworldSpriteImport";
 import {renderPmcCapacity,formatPmcKiB} from "./pmcCapacity";
@@ -233,6 +234,7 @@ const codeInjectionTabs = [
   { id: "quality-of-life", label: "Quality of Life" },
   { id: "major-features", label: "Major Features/Expansions" },
   { id: "add-ons", label: "Minor Features/Add-ons" },
+  { id: "pwt-enhancements", label: "PWT Enhancements" },
   { id: "debug-helpers", label: "Debug Helpers" },
   { id: "updates", label: "Updates Available" },
 ] as const;
@@ -780,6 +782,14 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
         ${renderCascadePersonalCard(cascadeStatus)}
         </section>
         <section class="code-injection-tab-panel" id="code-injection-panel-graphics" role="tabpanel" aria-labelledby="code-injection-tab-graphics" tabindex="0" ${activeTab === "graphics" ? "" : "hidden"}>
+        <section class="code-injection-panel" ${patchVisibility(["B","W","B2","W2"].includes(project.session.baseVersion))}>
+          <div class="code-injection-panel__header"><div><h2>Expanded VS Banners</h2><p>Assign individual trainer banners and add custom portraits.</p></div></div>
+          ${renderSupportedRoms(US_GEN5_REV0)}
+          <div class="code-injection-actions">
+            <button class="btn -primary" id="install-vs-banners" type="button" ${vsInstalled(project)?"disabled":""}>${vsInstalled(project)?"Installed":"Install Expanded VS Banners"}</button>
+            <div class="code-injection-note" id="vs-banners-note" aria-live="polite"></div>
+          </div>
+        </section>
         <section class="code-injection-panel" ${patchVisibility(naturePalettesSupported(project))}><div class="code-injection-panel__header"><div><h2>Nature Palettes</h2><p>25 normal/shiny palette pairs per form. Edit in the Pokémon sprite editor.</p></div></div>${renderSupportedRoms(US_BW2_REV0)}${renderNaturePaletteInstaller(project)}</section>
         <section class="code-injection-panel" ${patchVisibility(summaryStatStatus.supported)}>
           <div class="code-injection-panel__header"><div>
@@ -1390,48 +1400,6 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <div class="code-injection-note" role="status"></div>
             </form>` : `<p>${escapeHtml(criticalHits.message)}</p>`}
         </section>
-        ${pwtPatchKeys.map(key => {
-          const status = pwtPatchStatus(project, key);
-          return `<section class="code-injection-panel" ${patchVisibility(status !== "unsupported")}>
-          <div class="code-injection-panel__header">
-            <div>
-              <h2>${pwtPatches[key].name}</h2>
-              <p>${pwtPatches[key].description}</p>
-            </div>
-            ${renderInlineStatus(status === "installed" ? "Installed" : status === "ready" ? "Ready" : "Unsupported", { className: "code-injection-status" })}
-          </div>
-          ${renderSupportedRoms(US_BW2_REV0)}
-          <div class="code-injection-actions">
-            <button class="btn -primary" id="install-${key}-btn" type="button" ${status === "ready" ? "" : "disabled"}>Install ${pwtPatches[key].name}</button>
-            <div class="code-injection-note" id="${key}-note" aria-live="polite"></div>
-          </div>
-        </section>`;
-        }).join("")}
-        <section class="code-injection-panel" ${patchVisibility(pwtSixPokemonStatus !== "unsupported")}>
-          <div class="code-injection-panel__header">
-            <div>
-              <h2>Six-Pokémon PWT</h2>
-              <p>Repeatable built-in tournaments use six Pokémon per side in every battle format.</p>
-            </div>
-            ${renderInlineStatus(pwtSixPokemonStatus === "installed" ? "Installed" : pwtSixPokemonStatus === "ready" ? "Ready" : "Unsupported", { className: "code-injection-status" })}
-          </div>
-          ${renderSupportedRoms(US_BW2_REV0)}
-          <div class="code-injection-actions">
-            <button class="btn -primary" id="install-pwt-six-pokemon-btn" type="button" ${pwtSixPokemonStatus === "ready" ? "" : "disabled"}>Install Six-Pokémon PWT</button>
-            <div class="code-injection-note" id="pwt-six-pokemon-note" aria-live="polite"></div>
-          </div>
-        </section>
-        <section class="code-injection-panel" ${patchVisibility(pwtAbilityStatus !== "unsupported")}>
-          <div class="code-injection-panel__header">
-            <div><h2>PWT Ability Selection</h2><p>Choose an ability for each trainer and rental set in the PWT editor.</p></div>
-            ${renderInlineStatus(pwtAbilityStatus === "installed" ? "Installed" : pwtAbilityStatus === "ready" ? "Ready" : "Unsupported", { className: "code-injection-status" })}
-          </div>
-          ${renderSupportedRoms(US_BW2_REV0)}
-          <div class="code-injection-actions">
-            <button class="btn -primary" id="install-pwt-ability-btn" type="button" ${pwtAbilityStatus === "ready" ? "" : "disabled"}>Install PWT Ability Selection</button>
-            <div class="code-injection-note" id="pwt-ability-note" aria-live="polite"></div>
-          </div>
-        </section>
         <section class="code-injection-panel" ${patchVisibility(infiniteCandyStatus.supported)}>
           <div class="code-injection-panel__header">
             <div>
@@ -1533,6 +1501,50 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               Uninstall Porta PC
             </button>
             <div class="code-injection-note" id="porta-pc-note" aria-live="polite"></div>
+          </div>
+        </section>
+        </section>
+        <section class="code-injection-tab-panel" id="code-injection-panel-pwt-enhancements" role="tabpanel" aria-labelledby="code-injection-tab-pwt-enhancements" tabindex="0" ${activeTab === "pwt-enhancements" ? "" : "hidden"}>
+        ${pwtPatchKeys.map(key => {
+          const status = pwtPatchStatus(project, key);
+          return `<section class="code-injection-panel" ${patchVisibility(status !== "unsupported")}>
+          <div class="code-injection-panel__header">
+            <div>
+              <h2>${pwtPatches[key].name}</h2>
+              <p>${pwtPatches[key].description}</p>
+            </div>
+            ${renderInlineStatus(status === "installed" ? "Installed" : status === "ready" ? "Ready" : "Unsupported", { className: "code-injection-status" })}
+          </div>
+          ${renderSupportedRoms(US_BW2_REV0)}
+          <div class="code-injection-actions">
+            <button class="btn -primary" id="install-${key}-btn" type="button" ${status === "ready" ? "" : "disabled"}>Install ${pwtPatches[key].name}</button>
+            <div class="code-injection-note" id="${key}-note" aria-live="polite"></div>
+          </div>
+        </section>`;
+        }).join("")}
+        <section class="code-injection-panel" ${patchVisibility(pwtSixPokemonStatus !== "unsupported")}>
+          <div class="code-injection-panel__header">
+            <div>
+              <h2>Six-Pokémon PWT</h2>
+              <p>Repeatable built-in tournaments use six Pokémon per side in every battle format.</p>
+            </div>
+            ${renderInlineStatus(pwtSixPokemonStatus === "installed" ? "Installed" : pwtSixPokemonStatus === "ready" ? "Ready" : "Unsupported", { className: "code-injection-status" })}
+          </div>
+          ${renderSupportedRoms(US_BW2_REV0)}
+          <div class="code-injection-actions">
+            <button class="btn -primary" id="install-pwt-six-pokemon-btn" type="button" ${pwtSixPokemonStatus === "ready" ? "" : "disabled"}>Install Six-Pokémon PWT</button>
+            <div class="code-injection-note" id="pwt-six-pokemon-note" aria-live="polite"></div>
+          </div>
+        </section>
+        <section class="code-injection-panel" ${patchVisibility(pwtAbilityStatus !== "unsupported")}>
+          <div class="code-injection-panel__header">
+            <div><h2>PWT Ability Selection</h2><p>Choose an ability for each trainer and rental set in the PWT editor.</p></div>
+            ${renderInlineStatus(pwtAbilityStatus === "installed" ? "Installed" : pwtAbilityStatus === "ready" ? "Ready" : "Unsupported", { className: "code-injection-status" })}
+          </div>
+          ${renderSupportedRoms(US_BW2_REV0)}
+          <div class="code-injection-actions">
+            <button class="btn -primary" id="install-pwt-ability-btn" type="button" ${pwtAbilityStatus === "ready" ? "" : "disabled"}>Install PWT Ability Selection</button>
+            <div class="code-injection-note" id="pwt-ability-note" aria-live="polite"></div>
           </div>
         </section>
         </section>
@@ -1961,6 +1973,20 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       button.disabled = false;
       button.textContent = previousText;
       const note = root.querySelector("#move-expansion-note");
+      if (note) note.textContent = error instanceof Error ? error.message : String(error);
+    }
+  });
+
+  root.querySelector<HTMLButtonElement>("#install-vs-banners")?.addEventListener("click", async (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    try {
+      await installVsBanners(project);
+      onDirty();
+      renderCodeInjectionEditor(project, root, onDirty);
+    } catch (error) {
+      button.disabled = false;
+      const note = root.querySelector("#vs-banners-note");
       if (note) note.textContent = error instanceof Error ? error.message : String(error);
     }
   });

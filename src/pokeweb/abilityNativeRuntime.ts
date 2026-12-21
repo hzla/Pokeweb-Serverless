@@ -43,7 +43,7 @@ export type NativeAbilityProfile = {
 export const NATIVE_ABILITY_PROFILES = bindings.profiles as NativeAbilityProfile[];
 export function nativeAbilityProfile(kind: string): NativeAbilityProfile | undefined { return kind.startsWith("nativeAbility:") ? NATIVE_ABILITY_PROFILES.find(p => p.id === Number(kind.slice(14))) : undefined; }
 
-/** A copy of this ability's stock callbacks with their stock settings. */
+/** This ability's stock callbacks with their stock settings. */
 export function isVanillaAbilityRule(id: number, rule: AbilityRuleSet): boolean {
     const [effect] = rule.effects;
     if (rule.effects.length !== 1 || effect.kind !== `nativeAbility:${id}` || effect.bypassable === false)
@@ -69,12 +69,22 @@ export function isVanillaAbilityRule(id: number, rule: AbilityRuleSet): boolean 
 export function nativeAbilityEvents(profile: NativeAbilityProfile, effect: AbilityRuleEffect) {
     return profile.events.filter(e => (profile.eventGates ?? []).filter(g => g.handler === e.handler).every(g => g.anyOf.some(c => (effect.parameters?.[c.key] ?? c.original) === c.equals)));
 }
-export function linkNativeAbilities(rpm: RpmModule, rules: ReadonlyMap<number, AbilityRuleSet>, dataOffset: number, resolve: (name: string) => {
-    address: number;
-    code: Uint8Array;
-}, check: (name: string, address: number, size: number, copied?: boolean) => void, profiles: NativeAbilityProfile[] = NATIVE_ABILITY_PROFILES, signatures: Record<string, BattleRuntimeSignature> = BATTLE_RUNTIME_SIGNATURES, deduplicate = false): void {
+export function linkNativeAbilities(
+    rpm: RpmModule,
+    rules: ReadonlyMap<number, AbilityRuleSet>,
+    dataOffset: number,
+    resolve: (name: string) => { address: number; code: Uint8Array },
+    check: (name: string, address: number, size: number, copied?: boolean) => void,
+    profiles: NativeAbilityProfile[] = NATIVE_ABILITY_PROFILES,
+    signatures: Record<string, BattleRuntimeSignature> = BATTLE_RUNTIME_SIGNATURES,
+    { deduplicate = false, shareNativeHandlers = false }: { deduplicate?: boolean; shareNativeHandlers?: boolean } = {},
+): void {
     const append = (bytes: Uint8Array, type: "FUNCTION_THM" | "SECTION") => { const at = (rpm.code.length + 3) & ~3, next = new Uint8Array(at + bytes.length); next.set(rpm.code); next.set(bytes, at); rpm.code = next; rpm.symbols.push({ name: null, address: at, size: bytes.length, type, attributes: 0 }); return rpm.symbols.length - 1; };
-    const copies = new Map<string, number>();
+    const handlers = new Map<string, number>();
+    function nativeFunction(address: number, thumb: boolean): number {
+        const type = thumb ? "FUNCTION_THM" : "FUNCTION_ARM";
+        return rpm.symbols.push({ name: null, address, size: 0, type, attributes: 4 }) - 1;
+    }
     function editedSites(effect: AbilityRuleEffect, profile: NativeAbilityProfile) {
         const mapped=(profile.parameters??[]).some(p=>effect.parameters?.[p.key]!==undefined&&p.sites.some(s=>s.mode==="resultMap"));
         return (profile.parameters ?? []).flatMap(p => p.sites.filter(s=>effect.parameters?.[p.key]!==undefined||mapped&&s.mode==="resultMap").map(site=>({site,value:effect.parameters?.[p.key]??p.original})));
@@ -84,10 +94,10 @@ export function linkNativeAbilities(rpm: RpmModule, rules: ReadonlyMap<number, A
         seen.add(name);
         return editedSites(effect, profile).some(e => e.site.handler === name) || [...(signatures[name]?.calls ?? []), ...(signatures[name]?.tails ?? [])].some(c => needsCopy(c.target, effect, profile, seen));
     }
-    function copy(name: string, effect: AbilityRuleEffect, profile: NativeAbilityProfile): number {
+    function linkHandler(name: string, effect: AbilityRuleEffect, profile: NativeAbilityProfile): number {
         const key = JSON.stringify([name, effect.value, effect.weather ?? -1, effect.chance ?? -1, effect.stat ?? -1, effect.parameters ?? {}]);
-        if (copies.has(key))
-            return copies.get(key)!;
+        const existing = handlers.get(key);
+        if (existing !== undefined) return existing;
         const source = resolve(name);
         check(name, source.address, source.code.length, true);
         const code = source.code.slice(), s = signatures[name];
@@ -135,8 +145,12 @@ export function linkNativeAbilities(rpm: RpmModule, rules: ReadonlyMap<number, A
                 writeU16(code, control.shift, (readU16(code, control.shift) & ~0x7c0) | shift << 6);
             }
         for (const {site, value} of edits) if (["immediate", "smallImmediate", "shiftMultiplier"].includes(site.mode)) applyAbilityImmediate(code, site, value);
-        const symbol = append(code, "FUNCTION_THM");
-        copies.set(key, symbol);
+        // The dispatcher supplies the conditions and per-owner work. A stock callback
+        // can run in its battle overlay for the entire lifetime of the event table.
+        const direct = shareNativeHandlers && effect.value === -1 && effect.weather === undefined
+            && effect.chance === undefined && effect.stat === undefined && !effect.parameters;
+        const symbol = direct ? nativeFunction(source.address, s.thumb !== false) : append(code, "FUNCTION_THM");
+        handlers.set(key, symbol);
         for (const control of profile.stats ?? []) {
             if (control.handler !== name || effect.stat === undefined || effect.stat === control.original)
                 continue;
@@ -160,9 +174,11 @@ export function linkNativeAbilities(rpm: RpmModule, rules: ReadonlyMap<number, A
             if (target !== dependency.address)
                 throw new Error(`Changed native ability call: ${call.target}`);
             check(call.target, target, dependency.code.length, ownDependency);
-            let dependencySymbol: number;
-            if (ownDependency) dependencySymbol = copy(call.target, effect, profile);
-            else { rpm.symbols.push({ name: null, address: target, size: 0, type: signatures[call.target].thumb === false ? "FUNCTION_ARM" : "FUNCTION_THM", attributes: 4 }); dependencySymbol = rpm.symbols.length - 1; }
+            // Direct calls still undergo the same dependency and hook checks.
+            if (direct) continue;
+            let dependencySymbol = ownDependency
+                ? linkHandler(call.target, effect, profile)
+                : nativeFunction(target, signatures[call.target].thumb !== false);
             const percentage = callEdits.find(e => e.site.mode === "hpPercent");
             if (percentage) dependencySymbol = append(abilityHpPercentAdapter(percentage.value, percentage.site.minimum ?? 0), "FUNCTION_THM");
             else if(callEdits.some(e=>e.site.mode==="hpAtLeast"))dependencySymbol=append(abilityHpAtLeastAdapter(callEdits[0].value),"FUNCTION_THM");
@@ -182,7 +198,7 @@ export function linkNativeAbilities(rpm: RpmModule, rules: ReadonlyMap<number, A
             if (!profile)
                 return;
             const events = nativeAbilityEvents(profile, effect);
-            const callbacks = events.map(e => copy(e.handler, effect, profile)), table = new Uint8Array(events.length * 8);
+            const callbacks = events.map(e => linkHandler(e.handler, effect, profile)), table = new Uint8Array(events.length * 8);
             events.forEach((e, i) => writeU32(table, i * 8, e.event));
             const key=JSON.stringify(events.map((e,i)=>[e.event,callbacks[i]]));
             let symbol = deduplicate ? eventTables.get(key) : undefined;

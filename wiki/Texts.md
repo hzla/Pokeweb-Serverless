@@ -9,6 +9,12 @@ The Text editors expose story text and message/info text banks. These banks cont
 | Story Text | `story_texts` |
 | Info Text | `message_texts` |
 
+## Placeholder guide
+
+In a Black, White, Black 2 or White 2 project, select a message and open **Placeholder guide** beside **Preview**. The guide lists the selected message’s codes first. Search by number, name or script command. Examples use Black 2 and White 2 commands.
+
+A dialogue slot temporarily holds a word for a message. For example, `word_set_poke_species 0x00, 60` puts Poliwag’s species name in slot 0 in an unmodified game. In `VAR(257, 0)`, 257 marks a species name and 0 selects that slot. `VAR(256, 0)` typically displays a Trainer name and `VAR(258, 0)` an individual Pokémon’s name. The script must supply the appropriate word before printing. Keep unfamiliar controls and their arguments intact.
+
 ## List View Controls
 
 | Control | Meaning |

@@ -13,7 +13,7 @@ import { isVerifiedItemMoveParamFollower } from "./itemEffectsModel";
 import type { ProjectState } from "./projectStore";
 import { parseRpm, writeRpm } from "./rpm";
 
-export const CURRENT_ABILITY_RUNTIME_VERSION = 21;
+export const CURRENT_ABILITY_RUNTIME_VERSION = 22;
 
 const verified = new WeakMap<ProjectState, {
     overlay: Uint8Array;
@@ -65,6 +65,9 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
     if (rpm.metadata.PokewebAbilityAlignedRules !== undefined && rpm.metadata.PokewebAbilityAlignedRules !== 1)
         throw Error("Unrecognized ability record alignment.");
     const alignRuleRecords = rpm.metadata.PokewebAbilityAlignedRules === 1;
+    if (rpm.metadata.PokewebAbilitySharedHandlers !== undefined && rpm.metadata.PokewebAbilitySharedHandlers !== 1)
+        throw Error("Unrecognized native ability handler format.");
+    const shareNativeHandlers = rpm.metadata.PokewebAbilitySharedHandlers === 1;
     if(rpm.metadata.PokewebAbilityEnvironment!==undefined&&rpm.metadata.PokewebAbilityEnvironment!==1)throw Error("Unrecognized ability environment runtime.");
     const environment=rpm.metadata.PokewebAbilityEnvironment===1;
     if(!compactExecution&&rpm.metadata.PokewebAbilityWorkSlots!==undefined)throw Error("Invalid ability working-memory metadata.");
@@ -116,6 +119,7 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
         effectConditions,
         statStageConditions,
         alignRuleRecords,
+        shareNativeHandlers,
     };
     if (!equalBytes(bytes, writeRpm(buildAbilityDll(c, rules, installedOptions), { ident: "DLXF" })) &&
         !equalBytes(bytes, writeRpm(buildAbilityDll(c, rules, { ...installedOptions, previewHook: true }), { ident: "DLXF" })))
@@ -128,6 +132,7 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
     return rules;
 }
 const runtimeVersionMarkers = [
+    ["PokewebAbilitySharedHandlers", 1, 22],
     ["PokewebAbilityAlignedRules", 1, 21],
     ["PokewebAbilityStatStageConditions", 1, 20],
     ["PokewebAbilityEffectConditions", 1, 19],

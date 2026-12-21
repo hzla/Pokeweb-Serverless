@@ -35,9 +35,9 @@ reads the current battle moveset, including moves with no PP, by this ROM’s mo
 Protection bypass accepts holder and active-opponent checks because the native
 Protect/Detect bypass event supplies only the attacker.
 Recipes with these conditions use a newer version of the same shared DLL.
-Passive multipliers use the engine's fixed-point scale. Copied handlers preserve
-native triggers and intrinsic restrictions; copying a callback does not reproduce
-every ability-ID check elsewhere in the game. Imported recipes may implement
+Passive multipliers use the engine's fixed-point scale. Native effects preserve
+their original triggers and intrinsic restrictions. Ability-ID checks elsewhere
+in the game can still limit an imported effect. Imported recipes may implement
 only the scope named in the picker. Fairy selectors require a Fairy-enabled ROM.
 
 **Protect against conditions** uses checkboxes for a set of conditions with shared
@@ -80,7 +80,7 @@ sandstorm, move recoil/crash, Leech Seed, hazards, contact retaliation, other
 item damage, other ability damage and other indirect damage. The manual primitive
 defaults to burn and poison; the import selects all sources. Statuses and their
 stat penalties remain intact. Selected status-damage immunity also takes precedence
-over minimum-one modifiers such as a copied Heatproof effect. Confusion damage, direct attacks, forced Struggle
+over minimum-one modifiers such as an imported Heatproof effect. Confusion damage, direct attacks, forced Struggle
 recoil and explicit HP costs that bypass native Magic Guard are unchanged.
 Queued native damage is classified by its native message ID, independently of
 message text. Unclassified custom queued damage uses Other indirect damage.
@@ -168,11 +168,12 @@ relocations and hook conflicts before committing the change. Recognized BW2 batt
 counter and trainer-nature adapters are handled by the installer. Unknown patches
 and rewritten native dispatchers are rejected.
 
-Current DLLs compress the editor's recipe metadata and omit private symbol names.
-Binary battle recipes, executable instructions and private state layouts are
-unchanged by this packaging. Export/import names and relocation records remain
-available for PMC linking and shared hooks. Recognized older packages retain
-their original verification format and are repackaged by a runtime update or edit.
+The editor compresses recipe metadata and omits private symbol names.
+Version 22 reduces PMC heap use by calling verified native handlers in the battle
+overlay directly when an effect uses the original code. Effects with explicit
+parameter edits use private copies. The linker stores fixed native pointers in
+the DLL and shares symbols for repeated calls to the same game function.
+Each effect retains its own conditions.
 Current execution records deduplicate identical recipes and compatible native event
 tables. The compiler consolidates compatible adjacent guards, stat actions and
 disjoint type filters while preserving the saved editor recipe, stat order and
@@ -189,7 +190,7 @@ compatible native interfaces. BW uses overlay 93 and message banks 182/183/285; 
 overlay 167 and banks 374/375/487. Black also accepts the reviewed native code
 variants in Frost’s bundled `Black1Fairy.Vpatch` (SHA-256
 `9fd6d01269bada1d8f2195ca26cc33f347de623e18d15d0b90c3033842507f14`),
-including copied Color Change and adjustable Magnet Pull. Fairy is detected from
+including imported Color Change and adjustable Magnet Pull. Fairy is detected from
 the native type chart when loading Pokémon without Moves. White uses its own
 checked native bindings; the reviewed Frost Fairy variants apply to Black only.
 Other regions/revisions are not supported. Compatible moved layouts are resolved
@@ -227,7 +228,7 @@ Flags or custom tags. They work with filtered power/damage, priority, blocking,
 hit reactions, ally power, type conversion and triggered stat changes. Existing
 activation conditions still apply. The imported Triage template keeps its
 **Healing (expanded)** filter; select **Vanilla: Healing move** to change it.
-Copied native handlers retain their original intrinsic flag checks.
+Native handlers retain their original flag checks.
 
 Native flag filters use editor values 256–269; custom filter values 14–255 retain
 their existing meaning. Runtime records stay 16 bytes: flag byte bit 0 remains
@@ -239,8 +240,8 @@ readable. Native flag reads add no battle-event or weather queries.
 row, then choose **Custom: name** in an adjustable ability primitive's **Move filter**.
 The same tag can drive power/damage modifiers, move blocking, priority, reactions
 and type conversion wherever that primitive has a move filter. Existing AND/OR
-activation conditions still apply. Copied native callbacks keep their native flag
-checks; custom tags are consumed through the adjustable primitives.
+activation conditions still apply. Native callbacks keep their original flag
+checks. Adjustable primitives can use custom tags.
 
 Custom definitions and assignments are stored in versioned metadata in the same
 shared DLL and survive ROM export/reload and project saves. Renaming preserves the
@@ -315,9 +316,10 @@ rebuild retained bundles for verification of older exports;
 released bundles must remain byte-identical when making a new runtime. Consolidated
 execution records use shared immutable data. The
 `PokewebAbilityCompact: 1` and `PokewebAbilityWorkSlots` metadata identify the
-execution format and selected work capacity. Versions 1–19 remain readable through
-their retained bundles. **Update Ability Runtime** rebuilds them from their saved
-editor recipes.
+execution format and selected work capacity. `PokewebAbilitySharedHandlers: 1`
+identifies the compact native links. The editor verifies versions 1–21 using
+their original formats. **Update Ability Runtime** rebuilds them from their
+saved editor recipes.
 New modules retain `PokewebAbilityDispatchVersion: 2` and the 16-byte effect stride.
 `python3 runtime/ability-effects/test_compact.py --current` checks the consolidated
 ARM operations and each work variant with isolated native-service doubles.

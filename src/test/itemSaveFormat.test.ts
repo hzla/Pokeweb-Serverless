@@ -48,6 +48,28 @@ describe("item save format", () => {
     expect(EXPANDED_SAVE_LAYOUT.blocks[PAL_PAD_BLOCK].size).toBe(0x6fc);
   });
 
+  it("combines duplicate RageCandyBars across retail pockets without discarding excess counts", () => {
+    const source = retailSave();
+    const { payloads, counts, generation } = recoverSave(source, RETAIL_SAVE_LAYOUT);
+    const bag = new DataView(payloads[BAG_BLOCK].buffer, payloads[BAG_BLOCK].byteOffset);
+    bag.setUint16(0x4dc, 504, true);
+    bag.setUint16(0x4de, 1, true);
+    bag.setUint16(0x7dc, 504, true);
+    const convert = (count: number) => {
+      bag.setUint16(0x7de, count, true);
+      return convertSaveToExpanded(encodeSave(source, RETAIL_SAVE_LAYOUT, payloads, counts, generation),
+        { pocketOf: item => item === 504 ? 1 : rules.pocketOf(item) });
+    };
+    const { bytes, report } = convert(995);
+    expect(report.bagItems).toBe(6);
+    const out = recoverSave(bytes, EXPANDED_SAVE_LAYOUT).payloads[BAG_BLOCK];
+    const view = new DataView(out.buffer, out.byteOffset);
+    const entries = Array.from({ length: report.bagItems }, (_, i) => [view.getUint16(4 + i * 4, true), view.getUint16(6 + i * 4, true)]);
+    expect(entries.filter(([id]) => id === 504)).toEqual([[504, 996]]);
+    expect(validateExpandedBag(out, { pocketOf: item => item === 504 ? 1 : rules.pocketOf(item) })).toBeUndefined();
+    expect(() => convert(999)).toThrow(/504 totals 1000/);
+  });
+
   it("converts a retail save to the pool, ordered by pocket", () => {
     const source = retailSave();
     expect(detectSaveFormat(source)).toBe("retail");

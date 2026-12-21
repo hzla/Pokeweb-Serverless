@@ -9,6 +9,7 @@ The Pokemon Personal section edits species-level data: stats, typing, abilities,
 | `personal` | Base species records. |
 | `moves`, `items`, `message_texts` | Names and autocomplete data for related fields. |
 | `learnsets`, `evolutions` | Loaded by the combined Pokemon editor for adjacent tabs. |
+| `baby_species` | Base offspring lookup (BW and BW2). |
 
 ## Main Card Fields
 
@@ -64,7 +65,10 @@ For ROMs migrated with the earlier button, **Import Hidden Ability Chances** fil
 | 1% Held Item | Very rare wild held item. | `Lucky Egg` |
 | Egg Group 1 | First breeding group. | `Monster` |
 | Egg Group 2 | Second breeding group. | `Dragon` |
+| Baby species | Base offspring species from `a/0/2/0` (BW and BW2). Accepts a base species name or ID. | `Pichu #172` |
 | Growth Rate | EXP growth curve. | `Medium Slow` |
+
+The Baby species field is independent of evolutions. When replacing a family, update every member's baby species entry. This edits the base lookup only: incense checks, species-specific exceptions (including Manaphy, Nidoran and Volbeat/Illumise), form inheritance, and breeding eligibility remain unchanged. Alternate-form personal records and reserved species slots are not editable through this field.
 
 ## Gender Values
 

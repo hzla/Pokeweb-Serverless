@@ -82,6 +82,7 @@ export type OptionRowsState = {
   installed: boolean;
   rows: OptionRowId[];
   autorunBit?: number;
+  autorunUsesReservedText?: boolean;
   /** Following Pokemon's own Options module is active (not delegated to this module). */
   followingModuleActive: boolean;
 };
@@ -197,7 +198,7 @@ export function readTable(bytes: Uint8Array): OptionRowId[] {
   return readRowTable(bytes).rows;
 }
 
-function readRowTable(bytes: Uint8Array): Pick<OptionRowsState, "rows" | "autorunBit"> {
+function readRowTable(bytes: Uint8Array): Pick<OptionRowsState, "rows" | "autorunBit" | "autorunUsesReservedText"> {
   const rpm = readRpm(bytes);
   if (!rpm) return { rows: [] };
   let at: number;
@@ -206,17 +207,23 @@ function readRowTable(bytes: Uint8Array): Pick<OptionRowsState, "rows" | "autoru
   const count = Math.min(view.getUint32(at + 8, true), MAX_ROWS);
   const rows: OptionRowId[] = [];
   let autorunBit: number | undefined;
+  let autorunUsesReservedText: boolean | undefined;
   for (let i = 0; i < count; i++) {
-    const bit = view.getUint16(at + 12 + i * TABLE_ROW_BYTES, true);
+    const base = at + 12 + i * TABLE_ROW_BYTES;
+    const bit = view.getUint16(base, true);
     const id = bit === LEGACY_AUTORUN_CONFIG_BIT ? "autorun" : ROW_ORDER.find((row) => ROW_SETTINGS[row].bit === bit);
     if (id) rows.push(id);
-    if (id === "autorun") autorunBit = bit;
+    if (id === "autorun") {
+      autorunBit = bit;
+      autorunUsesReservedText = view.getUint16(base + 4, true) === AUTORUN_TEXT_IDS[0]
+        && view.getUint16(base + 10, true) === AUTORUN_TEXT_IDS[1];
+    }
   }
-  return { rows, autorunBit };
+  return { rows, autorunBit, autorunUsesReservedText };
 }
 
 /** Write Autorun's label and help text into the reserved Options entries (or restore them). */
-export function stageAutorunOptionsText(project: ProjectState, install: boolean): void {
+export function stageAutorunOptionsText(project: ProjectState, install: boolean, preserveInstalledText = false): void {
   const rom = openRom(project);
   if (!rom) throw new Error("Reload the ROM before changing the Options text.");
   const member = project.session.baseRom === "BW" ? 29 : 32;
@@ -226,16 +233,24 @@ export function stageAutorunOptionsText(project: ProjectState, install: boolean)
   if (archive.files.length <= member) throw new Error("Options text archive is incomplete.");
   const entries = decodeGen5TextBank(archive.files[member]);
   const blanks = RETAIL_BLANKS[project.session.baseRom === "BW" ? "BW" : "BW2"];
+  let changed = false;
   AUTORUN_TEXT_IDS.forEach((id, index) => {
     if (id >= entries.length) throw new Error("Reserved Options text entries are missing.");
-    const current = entries[id][1];
+    const [key, current, flags] = entries[id];
     if (install) {
-      if (current !== AUTORUN_TEXT[index] && current.trim()) throw new Error(`Reserved Options text entry ${id} is already in use.`);
-      entries[id] = [entries[id][0], AUTORUN_TEXT[index], entries[id][2]];
+      if (current === AUTORUN_TEXT[index]) return;
+      if (current.trim()) {
+        if (preserveInstalledText) return;
+        throw new Error(`Reserved Options text entry ${id} is already in use.`);
+      }
+      entries[id] = [key, AUTORUN_TEXT[index], flags];
+      changed = true;
     } else if (current === AUTORUN_TEXT[index]) {
-      entries[id] = [entries[id][0], blanks[id] ?? "", entries[id][2]];
+      entries[id] = [key, blanks[id] ?? "", flags];
+      changed = true;
     }
   });
+  if (!changed) return;
   archive.files[member] = encodeGen5TextBank(entries);
   const bytes = archive.save();
   stageFile(project, rom, OPTIONS_TEXT_PATH, bytes);
@@ -256,7 +271,7 @@ export function autorunOptionsTextInstalled(project: ProjectState): boolean {
   if (!source) return false;
   try {
     const entries = decodeGen5TextBank(new NARC(source).files[member]);
-    return AUTORUN_TEXT_IDS.every((id, index) => entries[id]?.[1] === AUTORUN_TEXT[index]);
+    return AUTORUN_TEXT_IDS.every((id) => Boolean(entries[id]?.[1].trim()));
   } catch {
     return false;
   }

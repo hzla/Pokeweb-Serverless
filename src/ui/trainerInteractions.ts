@@ -1,3 +1,5 @@
+import type { TrainerBattleStart } from "../pokeweb/testBattle";
+import { openVsBanners } from "./vsBanners";
 import { attachRosterHub, clearPoolRoll, ensureRosterLists, renderRosterHub } from "./trainerRosterHub";
 import { canUseAiFeatures } from "../pokeweb/aiFeatureAccess";
 import {
@@ -51,7 +53,7 @@ export type TrainerSelection = { trainerId: number; slot: number; roster?: Roste
 export type TrainerDetailOptions = {
   onDirty?: () => void;
   /** rosterSource: the roster to fight (a trainer ID, or a party or pool ID with bit 15 set); the game's own choice when omitted. */
-  onTestBattle?: (trainerId: number, showdownText: string, rosterSource?: number) => Promise<void>;
+  onTestBattle?: (trainerId: number, showdownText: string, rosterSource?: number, start?: TrainerBattleStart) => Promise<void>;
   onOpenTrainerSprite?: (trainerClassId: number) => void;
   /** Open another trainer in the editor. */
   onOpenTrainer?: (trainerId: number) => void;
@@ -584,22 +586,31 @@ export function attachTrainerDetail(
       } finally {
         button.disabled = false;
       }
+    } else if (button.matches("[data-vs-banner]")) {
+      void openVsBanners(project, Number(getTrainerRecord(project, id, { includeTexts: false }).raw.class), options.onDirty, id);
+    } else if (button.matches("[data-test-choices]")) {
+      button.closest(".td-test-launch")?.querySelector<HTMLButtonElement>("[data-trainer-test=overworld]")?.focus();
     } else if (button.matches("[data-trainer-test]") && options.onTestBattle) {
-      const label = button.textContent ?? "Test battle";
+      const group = button.closest(".td-test-launch") ?? button;
+      const buttons = group === button ? [button] : Array.from(group.querySelectorAll("button"));
+      const trigger = buttons[0];
+      const label = trigger.textContent;
+      const mode = button.dataset.trainerTest;
+      const start = mode === "battle" || mode === "overworld" ? mode : undefined;
       try {
-        button.disabled = true;
-        button.textContent = "Building…";
+        buttons.forEach(item => { item.disabled = true; });
+        trigger.textContent = "Building…";
         // With variations, fight the roster on screen unless "Game's pick" is chosen.
         const current = view();
         const gamePick = detail.querySelector<HTMLSelectElement>("[data-test-roster]")?.value !== "shown";
         const source = gamePick || !trainerHasRosterVariants(project, id) ? undefined
           : current.kind === "original" ? id : current.kind === "trainer" ? current.record.id : current.poolId === undefined ? undefined : trainerPoolSource(current.poolId);
-        await options.onTestBattle(id, options.getTestTeamText(), source);
+        await options.onTestBattle(id, options.getTestTeamText(), source, start);
       } catch (error) {
         window.alert(error instanceof Error ? error.message : String(error));
       } finally {
-        button.disabled = false;
-        button.textContent = label;
+        buttons.forEach(item => { item.disabled = false; });
+        trigger.textContent = label;
       }
     }
   }, { signal });

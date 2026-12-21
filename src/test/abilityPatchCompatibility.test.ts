@@ -99,15 +99,16 @@ describe("ability compatibility with battle counters and Fairy", () => {
     expect(project.overlays[167]).toEqual(overlay);
   }, 30000);
 
-  it.each(["B2", "W2"] as const)("preserves native and Fairy type guards in %s copies", version => {
+  it.each(["B2", "W2"] as const)("links Color Change to the checked native or Fairy guard in %s", version => {
     for (const fairy of [false, true]) {
       const { project, base, offsets } = fixture(version, fairy);
       const rule = ABILITY_RULE_PRESETS.find(p => p.id === 16)!.rule;
       const rpm = buildAbilityRuleModule(project, new Map([[165, rule]]));
-      const handler = BATTLE_RUNTIME_SIGNATURES.HandlerColorChange;
-      const copy = rpm.symbols.find(s => !(s.attributes & 4) && s.type === "FUNCTION_THM" && s.size === handler.hex.length / 2)!;
-      expect(readU16(rpm.code, copy.address + 0x36)).toBe(fairy ? 0x2e12 : 0x2e11);
-      expect(rpm.code[copy.address + 0x39]).toBe(fairy ? 0xda : 0xd0);
+      const handler = offsets.get("HandlerColorChange")!;
+      const callback = rpm.symbols.find(s => s.type === "SECTION" && s.size === 8 && readU32(rpm.code, s.address) === 0x83)!;
+      expect(readU32(rpm.code, callback.address + 4)).toBe((base + handler) | 1);
+      expect(readU16(project.overlays[167]!, handler + 0x36)).toBe(fairy ? 0x2e12 : 0x2e11);
+      expect(project.overlays[167]![handler + 0x39]).toBe(fairy ? 0xda : 0xd0);
       const resolver = battleRuntimeResolver(project.overlays[167]!, base, project.arm9, 0x02000000);
       expect(resolver.resolve("DoesMonHaveType").address).toBe(base + offsets.get("DoesMonHaveType")!);
       project.overlays[167]![offsets.get("HandlerColorChange")! + 0x36] = 19;

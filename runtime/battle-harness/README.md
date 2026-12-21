@@ -5,8 +5,12 @@ after loading game data. It uses the actual trainer ID, battle rules, AI, party
 generation and entry abilities while skipping field startup and introductions.
 Ordinary exports do not include this test launcher.
 
-Supports US revision-0 White 2 and compatible White2Upgrade layouts. Other ROM
-families use their existing launch paths. Native hook signatures are checked.
+The trainer editor offers From Overworld and From Battle Start on US revision-0
+Black 2 and White 2. Clicking Test Battle directly keeps Black 2 on overworld
+startup and White 2 on direct startup. Use the overworld route for VS banners.
+The browser retargets the bundled White 2 template for Black 2 in
+`src/pokeweb/battleHarness.ts`. Recheck the literal offsets when rebuilding.
+Native hook signatures are checked. The CLI below targets White 2.
 
 ```sh
 npm run battle:harness -- --rom /path/game.nds --save /path/game.sav --trainer 123 --out /path/new-test.nds

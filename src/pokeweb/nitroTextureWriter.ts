@@ -6,7 +6,7 @@ export type EncodedTexture = { name: string; paletteName?: string; width: number
 export type EncodedPalette = {name:string;bytes:Uint8Array};
 const rgb = (v: number) => [v & 31, (v >>> 5) & 31, (v >>> 10) & 31];
 /** Weighted median-cut in the DS's native RGB555 color space. */
-function paletteColors(histogram: Map<number, number>, limit: number): number[] {
+export function paletteColors(histogram: Map<number, number>, limit: number): number[] {
   const boxes = [[...histogram.keys()]];
   while (boxes.length < limit) {
     let chosen = -1, axis = 0, score = -1;

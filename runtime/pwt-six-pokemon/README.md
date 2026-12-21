@@ -1,6 +1,6 @@
 # Six-Pokémon PWT
 
-In **Code Injection → Minor Features/Add-ons**, install **Six-Pokémon PWT** and export the ROM. The patch supports US Black 2 (`IREO`) and White 2 (`IRDO`), revision 0.
+In **Code Injection → PWT Enhancements**, install **Six-Pokémon PWT** and export the ROM. The patch supports US Black 2 (`IREO`) and White 2 (`IRDO`), revision 0.
 
 Repeatable built-in cups require six eligible Pokémon per side in Singles, Doubles, Triple, and Rotation. Rental draws six per side from the selected rental pool. Mix uses the existing swap rules with the larger teams. The first Driftveil event uses its three-Pokémon story teams. Download Tournaments use their downloaded rules and teams.
 

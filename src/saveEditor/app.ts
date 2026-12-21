@@ -9,6 +9,8 @@ import { buildSaveContainer, editedSaveName, openSaveContainer, type SaveContain
 import { GAME_NAMES, SaveDocument } from "../pokeweb/save/document";
 import { detectProfile, type Profile } from "../pokeweb/save/profile";
 import { RomContext } from "../pokeweb/save/romContext";
+import { convertSaveLayout } from "../pokeweb/save/conversion";
+import { getItemExpansionStatus, itemSaveRules } from "../pokeweb/itemExpansionModel";
 import { Trainer } from "../pokeweb/save/trainer";
 import { readRomFileGameCode, rejectBoundlessBlackRom } from "../ui/romImportGuard";
 import { clearImageCache } from "./images";
@@ -138,8 +140,16 @@ export class SaveEditorApp {
     const isRom = /\.nds$/iu.test(file.name);
     if (isRom && rejectBoundlessBlackRom(await readRomFileGameCode(file))) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
-    if (isRom) this.pendingRom = { bytes, name: file.name };
-    else this.pendingSave = { bytes, name: file.name };
+    if (isRom) {
+      this.rom = undefined;
+      clearImageCache();
+      this.pendingRom = { bytes, name: file.name };
+    } else {
+      this.container = undefined;
+      this.doc = undefined;
+      this.pendingSave = { bytes, name: file.name };
+    }
+    this.profile = undefined;
     await this.tryOpen();
   }
 
@@ -160,14 +170,17 @@ export class SaveEditorApp {
         this.say(error instanceof Error ? error.message : String(error), "error");
       }
     }
-    if (this.pendingRom && !this.rom) {
+    if (this.pendingRom && !this.rom && !this.busy) {
       const rom = this.pendingRom;
       this.busy = `Reading ${rom.name}…`;
       this.render();
       try {
-        this.rom = await RomContext.load(rom.bytes, rom.name, (step) => { this.busy = `Reading ${rom.name}: ${step}`; this.render(); });
+        const context = await RomContext.load(rom.bytes, rom.name, (step) => { this.busy = `Reading ${rom.name}: ${step}`; this.render(); });
+        if (rom !== this.pendingRom) { this.busy = ""; return this.tryOpen(); }
+        this.rom = context;
         void rememberRom(rom.name, rom.bytes).catch(() => undefined);
       } catch (error) {
+        if (rom !== this.pendingRom) { this.busy = ""; return this.tryOpen(); }
         this.say(`${rom.name} couldn't be read: ${error instanceof Error ? error.message : String(error)}`, "error");
         this.pendingRom = undefined;
       }
@@ -201,7 +214,27 @@ export class SaveEditorApp {
 
   // ---------- Export ----------
 
-  private exportFile(): void {
+  private convertFile(): void {
+    const { doc, rom, profile, container } = this;
+    if (!doc || !rom || !profile || !container || this.readOnly || !profile.features.itemExpansion.conflict) return;
+    try {
+      const status = getItemExpansionStatus(rom.project);
+      if (status.installed !== status.complete) throw Error("The ROM has an incomplete Item Expansion installation.");
+      const target = status.installed ? "expanded" : "retail";
+      const converted = convertSaveLayout(doc, target, itemSaveRules(rom.project), profile.features.fiveBox.status === "owned", rom);
+      const next = detectProfile(converted, rom);
+      if (next.features.itemExpansion.conflict || next.readOnly || next.mismatches.length) throw Error("The converted layout does not match this ROM.");
+      this.doc = converted;
+      this.profile = next;
+      this.loaded = true;
+      this.exportFile(true);
+    } catch (error) {
+      this.say(error instanceof Error ? error.message : String(error), "error");
+      this.render();
+    }
+  }
+
+  private exportFile(converted = false): void {
     const doc = this.doc, container = this.container;
     if (!doc || !container) return;
     try {
@@ -210,7 +243,9 @@ export class SaveEditorApp {
       const url = URL.createObjectURL(new Blob([new Uint8Array(file)], { type: "application/octet-stream" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = editedSaveName(container.name);
+      link.download = converted
+        ? container.name.replace(/(\.[^.]+)?$/u, ` (converted).${container.kind}`)
+        : editedSaveName(container.name);
       document.body.append(link);
       link.click();
       link.remove();
@@ -247,7 +282,7 @@ export class SaveEditorApp {
     const actions = ready ? `<div class="se-top-actions">
         <button type="button" class="btn" data-act="undo"${this.changeCount ? "" : " disabled"}>Undo</button>
         <button type="button" class="btn" data-act="close">Open another save</button>
-        <button type="button" class="btn -primary" data-act="export"${this.readOnly ? " disabled" : ""}>${this.changeCount ? `Export .sav (${this.changeCount} ${this.changeCount === 1 ? "change" : "changes"})` : "Export .sav"}</button>
+        <button type="button" class="btn -primary" data-act="export"${this.readOnly ? " disabled" : ""}>${this.changeCount ? `Export .${this.container?.kind} (${this.changeCount} ${this.changeCount === 1 ? "change" : "changes"})` : `Export .${this.container?.kind}`}</button>
       </div>` : "";
     const header = `<header class="se-top">
       <a class="se-brand" href="./">Pokeweb</a><span class="se-title">Save editor</span>${nav}${facts}${actions}
@@ -265,9 +300,11 @@ export class SaveEditorApp {
     const romDone = this.rom;
     const remembered = this.state.rememberedRom as string | undefined;
     const pokeweb = this.state.pokewebRom as boolean | undefined;
+    const convert = this.profile?.features.itemExpansion.conflict && !this.readOnly;
+    const expanding = this.doc?.format === "retail";
     return `<section class="se-open">
       <h1>Open a save and its ROM</h1>
-      <p class="se-lede">The editor reads names, base stats and patches from the ROM, so it needs the ROM the save was made with. Both files stay on this computer.</p>
+      <p class="se-lede">Choose the ROM you want to play. Pokeweb checks its save layout locally.</p>
       ${this.busy ? `<p class="se-banner -info" role="status">${h(this.busy)}</p>` : ""}
       <div class="se-open-grid">
         <div class="se-drop${saveDone ? " -done" : ""}" data-drop="file">
@@ -279,7 +316,7 @@ export class SaveEditorApp {
         <div class="se-drop${romDone ? " -done" : ""}" data-drop="file">
           <h2>ROM</h2>
           ${romDone ? `<p><strong>${h(this.rom!.fileName)}</strong></p><p>${h(this.rom!.title)} (${h(this.rom!.idCode)})</p><button type="button" class="btn" data-act="change-rom">Use another ROM</button>`
-            : `<p>The .nds the save was made with: the same game, with the same Pokeweb patches.</p>
+            : `<p>Choose a Black or White ROM for a BW save, or Black 2 or White 2 for a BW2 save.</p>
               <label class="btn -primary"><input type="file" accept=".nds" data-act="file" hidden>Choose a ROM</label>
               ${remembered ? `<button type="button" class="btn" data-act="use-remembered">Use ${h(remembered)} again</button>` : ""}
               ${pokeweb ? `<button type="button" class="btn" data-act="use-pokeweb">Use the ROM last opened in Pokeweb</button>` : ""}`}
@@ -287,7 +324,10 @@ export class SaveEditorApp {
       </div>
       ${this.profile ? `<div class="se-load">
         ${[...this.profile.mismatches, ...(this.profile.readOnly ? [this.profile.readOnly] : [])].map((m) => `<p class="se-banner -warn">${h(m)}</p>`).join("")}
-        <button type="button" class="btn -primary se-load-btn" data-act="load">Load</button>
+        ${convert ? `<p class="se-banner -warn">This ROM needs the ${expanding ? "Item Expansion" : "retail"} layout.
+          ${expanding ? "Conversion clears Pal Pad trade history and keeps supported Battle Log records." : "Conversion stops if the retail Bag cannot hold your inventory."}</p>
+          <button type="button" class="btn -primary se-load-btn" data-act="convert">Convert and download .${this.container!.kind}</button>` : ""}
+        <button type="button" class="btn ${convert ? "" : "-primary"} se-load-btn" data-act="load">${convert ? "Edit original layout" : "Load"}</button>
       </div>` : ""}
     </section>`;
   }
@@ -310,7 +350,6 @@ export class SaveEditorApp {
         const file = input.files?.[0];
         if (file) {
           input.value = "";
-          if (!/\.nds$/iu.test(file.name)) { this.container = undefined; this.doc = undefined; this.profile = undefined; }
           void this.useFile(file);
         }
         return;
@@ -322,6 +361,7 @@ export class SaveEditorApp {
       case "undo": this.undo(); return;
       case "close": this.reset(); return;
       case "export": this.exportFile(); return;
+      case "convert": this.convertFile(); return;
       case "load": this.loaded = true; this.go("pokemon"); return;
       default:
         if (this.loaded && this.doc) VIEWS[this.section].handle(this, action, element, event);

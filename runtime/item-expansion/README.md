@@ -25,8 +25,11 @@ them with Item Expansion. The shared guard stays installed while either feature 
 
 Same 512 KiB file, same copies (0x0, 0x26000), same footer position (0x25fa4), same extra saves (0x4c000+). Blocks
 are 0x100-aligned and retail uses every page, so the bag's 7 extra pages come from block 31 (14 → 7 pages). Blocks
-26–31 move by 0x700; PC boxes and blocks 32+ do not move. The expansion has never shipped, so Pokeweb has
-no user-facing save converter. A ROM with the expansion stops with a message on a retail-format or unknown save
+26–31 move by 0x700; PC boxes and blocks 32+ do not move. In Save Editor, pair a 512 KiB .sav or DeSmuME .dsv
+with the target ROM. If the layouts differ, choose Convert and download to open a converted copy and save it
+in the same container. Conversion stays within BW or BW2. Expanding clears Pal Pad trade history and keeps
+supported Battle Log records. Returning to retail cannot recover deleted history and requires items and counts
+that fit the destination pockets. A ROM with the expansion stops with a message on a retail-format or unknown save
 before anything is written. Pokeweb's own test-battle, warp and quick-launch saves are converted automatically
 (`adaptSaveForProject`, retail to expanded only).
 

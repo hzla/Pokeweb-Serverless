@@ -1,3 +1,4 @@
+import { hydratePwtQuotas } from "./pwtMatchmaking";
 import { hydrateSpeciesExpansion } from "./speciesExpansionIds";
 import { hydrateMegaEvolutionFromRom } from "./megaEvolutionModel";
 import { hydrateItemExpansionFromRom } from "./itemExpansionModel";
@@ -120,6 +121,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   project.rigAtlas = detectRigAtlasSettings(rom, arm9);
   if (isGen5BaseRom(version.baseRom)) {
     project.codeInjection = readOptionalNativeData(() => detectPmcInstallFromRom(rom));
+    readOptionalNativeData(() => hydratePwtQuotas(project, rom));
     for (const hydrate of [hydrateMegaEvolutionFromRom, hydrateItemExpansionFromRom, hydrateSpeciesExpansion]) {
       readOptionalNativeData(() => hydrate(project, rom));
     }
@@ -148,7 +150,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   readOptionalNativeData(() => hydrateMastersheetFromRom(project, rom));
 
   const selectedNarcs = new Set<NarcName>(options.selectedNarcs ?? []);
-  const shouldExtract = (definition: NarcDefinition) => definition.required || selectedNarcs.size === 0 || selectedNarcs.has(definition.name);
+  const shouldExtract = (definition: NarcDefinition) => definition.required || selectedNarcs.size === 0 || selectedNarcs.has(definition.name) || (definition.name === "baby_species" && selectedNarcs.has("personal"));
 
   if (isGen4BaseRom(version.baseRom)) {
     await reportLoadProgress(onProgress, "Extracting Gen 4 NARCs");
@@ -275,6 +277,7 @@ export function readComparisonProject(rom: NintendoDSRom, selected: Set<NarcName
   }
   if (isGen5BaseRom(version.baseRom)) {
     project.codeInjection = readOptionalNativeData(() => detectPmcInstallFromRom(rom));
+    readOptionalNativeData(() => hydratePwtQuotas(project, rom));
     hydrateReadableOverlays(project, rom, [version.baseRom === "BW2" ? 36 : 21]);
     readOptionalNativeData(() => extractOverlays(rom, project, selected));
     readOptionalNativeData(() => hydrateCascadePersonalSources(project, rom));

@@ -68,7 +68,7 @@ export function downloadTextFile(filename: string, contents: string): void {
 
 function groupChangelogEntries(entries: RenderableChangelogEntry[]): Array<{ key: string; label: string; entries: RenderableChangelogEntry[] }> {
   const keyFor = (domain: string): string => {
-    if (domain === "learnsets" || domain === "evolutions" || domain === "egg_moves") return "personal";
+    if (domain === "learnsets" || domain === "evolutions" || domain === "egg_moves" || domain === "baby_species") return "personal";
     if (domain === "trdata" || domain === "trpok" || domain === "trainer_text") return "trainers";
     if (domain === "grotto_odds") return "grottos";
     if (domain === "tutor_moves") return "moves";

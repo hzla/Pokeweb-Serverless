@@ -3,10 +3,10 @@ import { readU16, writeU16 } from "../nds/binary";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { cascadeWhitePersonalName } from "./cascadeWhiteModel";
 import { CASCADE_AI_FIELDS, hasCascadePersonalData, preserveCascadePersonalMigration } from "./cascadeWhitePersonalModel";
-import { EGG_GROUPS, EVO_METHODS, GROWTHS, typeNamesForProject, type NarcName } from "./constants";
+import { EGG_GROUPS, EVO_METHODS, GROWTHS, isGen5Project, typeNamesForProject, type NarcName } from "./constants";
 import { usesExpandedBw2Data } from "./black2UpgradeModel";
 import { PERSONAL_ABILITY_MAX_ID } from "./personalAbilityPacking";
-import { pokemonSpeciesLabel, pokemonSpeciesLabelWithId } from "./pokemonLabels";
+import { findPokemonPersonalFormOwner, pokemonSpeciesLabel, pokemonSpeciesLabelWithId } from "./pokemonLabels";
 import { decodeRecord, markDirty, type ProjectState, type RawRecord, type ReadableRecord } from "./projectStore";
 import { getTmNames, machineCountsForProject } from "./tmModel";
 import { getTutorMoveCompatibilityGroups } from "./tutorMoveModel";
@@ -470,6 +470,50 @@ export function copyPokemonTutorCompatibility(project: ProjectState, speciesId: 
   return getPokemonTutorCompatibility(project, speciesId);
 }
 
+/** The Day Care lookup is indexed by species, not alternate-form personal ID. */
+function babySpeciesRecord(project: ProjectState, speciesId: number): Uint8Array | undefined {
+  if (!isGen5Project(project) || speciesId <= 0 || (speciesId >= 650 && speciesId <= 686) ||
+      !isPokemonPersonalRecord(project, speciesId) || findPokemonPersonalFormOwner(project, speciesId)) return undefined;
+  const store = project.narcs.baby_species;
+  const bytes = store && speciesId < store.fileCount ? store.rawFiles[speciesId] : undefined;
+  return bytes?.length === 2 ? bytes : undefined;
+}
+
+export function getPokemonBabySpecies(project: ProjectState, speciesId: number): number | undefined {
+  const bytes = babySpeciesRecord(project, speciesId);
+  return bytes && readU16(bytes, 0);
+}
+
+function babySpeciesIds(project: ProjectState): number[] {
+  return Array.from({ length: Math.min(project.narcs.baby_species?.fileCount ?? 0, 0x10000) }, (_, id) => id)
+    .filter((id) => babySpeciesRecord(project, id) !== undefined);
+}
+
+export function updatePokemonBabySpecies(project: ProjectState, speciesId: number, inputValue: string): PokemonUpdateResult {
+  const bytes = babySpeciesRecord(project, speciesId);
+  const store = project.narcs.baby_species;
+  if (!bytes || !store) throw new Error("Baby species data is unavailable for this Pokemon");
+  const input = inputValue.trim();
+  const explicitId = /^(?:.*\s)?#(\d+)$/u.exec(input)?.[1] ?? (/^\d+$/u.test(input) ? input : undefined);
+  const ids = babySpeciesIds(project);
+  const matches = explicitId !== undefined ? ids.filter((id) => id === Number(explicitId))
+    : ids.filter((id) => input && normalizeName(pokemonSpeciesLabel(project, id)) === normalizeName(input));
+  if (matches.length !== 1) throw new Error("Select a valid base Pokemon species by name or ID");
+  const targetId = matches[0];
+  const previous = readU16(bytes, 0);
+  const value = pokemonSpeciesLabelWithId(project, targetId);
+  if (previous !== targetId) {
+    const out = bytes.slice();
+    writeU16(out, 0, targetId);
+    store.rawFiles[speciesId] = out;
+    store.records.delete(speciesId);
+    markDirty(project, "baby_species", speciesId);
+    recordFieldChange(project, "baby_species", pokemonChangelogSubject(project, speciesId), "baby species",
+      pokemonSpeciesLabelWithId(project, previous), value, { key: `pokemon:${speciesId}:baby_species` });
+  }
+  return { value, rawValue: targetId };
+}
+
 export function getPokemonEggMoves(project: ProjectState, speciesId: number): EggMoveSlot[] {
   const store = project.narcs.egg_moves;
   if (!store || speciesId < 0 || speciesId >= store.fileCount || !store.rawFiles[speciesId]) return [];
@@ -614,10 +658,14 @@ export function getMovePreview(project: ProjectState, moveId: number): Pick<Lear
 export function updatePokemonField(
   project: ProjectState,
   speciesId: number,
-  narc: "personal" | "learnset" | "evolution" | "evolutions",
+  narc: "personal" | "learnset" | "evolution" | "evolutions" | "baby_species",
   field: string,
   inputValue: string,
 ): PokemonUpdateResult {
+  if (narc === "baby_species") {
+    if (field !== "baby_species") throw new Error("Unknown baby species field");
+    return updatePokemonBabySpecies(project, speciesId, inputValue);
+  }
   const storeName: NarcName = narc === "evolution" ? "evolutions" : narc === "learnset" ? "learnsets" : narc;
   const record = decodeRecord(project, storeName, speciesId);
   if (!record.raw || !record.readable) throw new Error(`Unable to update ${storeName} ${speciesId}`);
@@ -703,6 +751,7 @@ export function getPokemonAutofills(project: ProjectState): Record<string, strin
     evo_methods: EVO_METHODS,
     evolution_targets: pokemonEvolutionTargetIds(project).map((speciesId) => pokemonSpeciesLabelWithId(project, speciesId)),
     pokemon_names: pokemonNameAutofills(project),
+    baby_species_names: babySpeciesIds(project).map((id) => pokemonSpeciesLabelWithId(project, id)),
     move_names: project.texts.banks.moves ?? [],
   };
 }

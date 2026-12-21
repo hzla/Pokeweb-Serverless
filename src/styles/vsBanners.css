@@ -1,0 +1,24 @@
+.vs-editor { width:min(580px,94vw); max-height:92vh; padding:0; color:var(--text); background:var(--ink-1); border:2px solid var(--ink-3); }
+.vs-editor::backdrop { background:#020810bb; }
+.vs-editor header,.vs-editor .vs-assign,.vs-editor .vs-tools,.vs-editor .vs-buttons { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.vs-editor header { padding:10px 18px; justify-content:space-between; font-size:18px; background:var(--ink-2); }
+.vs-editor section { display:grid; gap:14px; padding:18px; }
+.vs-editor label,.vs-editor .vs-tools>div { display:grid; flex:1 1 175px; gap:7px; min-width:0; }
+.vs-editor select { width:100%; min-height:32px; background:var(--field); color:var(--text); border:1px solid var(--field-line); }
+.vs-editor summary { cursor:pointer; color:var(--amber-text); }
+.vs-editor details[open] summary { margin-bottom:8px; }
+.vs-editor canvas { image-rendering:pixelated; }
+.vs-editor .vs-preview { width:100%; background:#142039; }
+.vs-editor .vs-texture { width:180px; background:repeating-conic-gradient(#394359 0 25%, #273246 0 50%) 0/16px 16px; }
+.vs-editor .vs-palette { display:grid; grid-template-columns:repeat(8,1fr); gap:3px; }
+.vs-editor input[type=color] { width:100%; min-width:0; height:30px; padding:0; border:0; cursor:pointer; }
+.vs-editor .vs-buttons { gap:6px; }
+.vs-editor output,.vs-editor small,.vs-editor .vs-assign span { color:var(--text-muted); font-size:13px; }
+.vs-editor .vs-playback { display:flex; gap:12px; align-items:center; font-variant-numeric:tabular-nums; }
+.vs-editor .vs-playback input { flex:1; min-width:0; }
+.vs-editor .vs-buttons { display:flex; flex-wrap:wrap; }
+.vs-editor [data-tab] { flex:1; }
+.vs-editor [data-tab][aria-pressed=true] { background:var(--ink-3); color:var(--amber-text); }
+.vs-editor .vs-palette { max-height:132px; overflow:auto; }
+.vs-editor [data-speed] { background:var(--field); color:var(--text); border:1px solid var(--field-line); padding:6px; }
+.vs-editor .vs-preview { max-height:35vh; object-fit:contain; }

@@ -90,7 +90,7 @@ import { replaceActiveProject, activeRomMatchesProject, clearActiveProject, debo
 import { createNarcStore, getCachedRecordCount, type ProjectState } from "./pokeweb/projectStore";
 import { typeChartOverlayId } from "./pokeweb/typeChartModel";
 import { openTestBattleEmulator, openTitleScreenEmulator } from "./pokeweb/testBattleEmulatorLauncher";
-import { buildMoveTestBattleDownloads, buildQuickLaunchDownloads, buildTestBattleDownloads } from "./pokeweb/testBattle";
+import { type TrainerBattleStart, buildMoveTestBattleDownloads, buildQuickLaunchDownloads, buildTestBattleDownloads } from "./pokeweb/testBattle";
 import type { TestLocationOptions } from "./pokeweb/testLocation";
 import { buildOverworldTestWarpDownloads, type OverworldTestWarpSelection } from "./pokeweb/testOverworldWarp";
 import { renderDebugNarcs } from "./ui/debugNarcs";
@@ -1069,9 +1069,9 @@ function renderApp(): void {
         renderDirtyIndicator();
       }, openPokemonSprites, canOpenPwanFromPokemon() ? openPwanAnimations : undefined, ensurePokemonFormAssets);
     };
-    if (isGen5Project(currentProject) && hasExportBase && (!currentProject.narcs.pokemon_sprites || !currentProject.narcs.pokemon_icons)) {
+    if (isGen5Project(currentProject) && hasExportBase && (!currentProject.narcs.pokemon_sprites || !currentProject.narcs.pokemon_icons || !currentProject.narcs.baby_species)) {
       content.innerHTML = `<div class="file-system-empty" role="status">Loading Pokémon…</div>`;
-      void ensurePokemonSpriteNarcs(currentProject)
+      void ensurePokemonSpriteNarcs(currentProject, true)
         .catch((error) => console.warn("Could not load Pokémon graphics", error))
         .then(render);
     } else {
@@ -1136,7 +1136,7 @@ function renderApp(): void {
         scheduleSave(project!);
         renderDirtyIndicator();
       },
-      (trainerId, showdownText, rosterSource) => launchTestBattle(trainerId, showdownText, rosterSource),
+      (trainerId, showdownText, rosterSource, start) => launchTestBattle(trainerId, showdownText, rosterSource, start),
       openTrainerSprites,
       () => navigate("playerBackSprite"),
     );
@@ -2312,7 +2312,7 @@ async function launchBattleEnvironmentTest(selection: BattleEnvironmentTestSelec
   } catch (error) { emulator.close(); throw error; }
 }
 
-async function launchTestBattle(trainerId: number, showdownText = "", rosterSource?: number): Promise<void> {
+async function launchTestBattle(trainerId: number, showdownText = "", rosterSource?: number, start?: TrainerBattleStart): Promise<void> {
   if (!project) return;
   if (!hasExportBase) throw new Error("This saved project does not include the original ROM bytes. Please load the ROM again before exporting.");
 
@@ -2320,7 +2320,7 @@ async function launchTestBattle(trainerId: number, showdownText = "", rosterSour
   const baseName = project.session.romName || "pokeweb";
   try {
     await scheduleSave.flush(project);
-    const { romBytes, saveBytes } = await buildTestBattleDownloads(project, trainerId, { playerTeamText: showdownText, rosterSource, skipBwMenu: true });
+    const { romBytes, saveBytes } = await buildTestBattleDownloads(project, trainerId, { playerTeamText: showdownText, rosterSource, start, skipBwMenu: true });
     await emulator.launch({
       romName: `${baseName}-test-battle-trainer-${trainerId}.nds`,
       saveName: `${baseName}-test-battle-trainer-${trainerId}.sav`,
@@ -2550,8 +2550,8 @@ async function openVendorShopPage(current: ProjectState, content: HTMLElement, p
   }
 }
 
-async function ensurePokemonSpriteNarcs(currentProject: ProjectState): Promise<void> {
-  if (currentProject.narcs.pokemon_sprites && currentProject.narcs.pokemon_icons) return;
+async function ensurePokemonSpriteNarcs(currentProject: ProjectState, includeBabySpecies = false): Promise<void> {
+  if (currentProject.narcs.pokemon_sprites && currentProject.narcs.pokemon_icons && (!includeBabySpecies || currentProject.narcs.baby_species)) return;
 
   const bytes = currentProject.originalRomBytes ?? (await activeRomMatchesProject(currentProject) ? await loadActiveRomBytes() : undefined);
   if (project !== currentProject) return;
@@ -2563,6 +2563,7 @@ async function ensurePokemonSpriteNarcs(currentProject: ProjectState): Promise<v
   for (const definition of [
     { path: "a/0/0/4", name: "pokemon_sprites" as const },
     { path: "a/0/0/7", name: "pokemon_icons" as const },
+    ...(includeBabySpecies ? [{ path: "a/0/2/0", name: "baby_species" as const }] : []),
   ]) {
     const { name, path } = definition;
     if (currentProject.narcs[name]) continue;

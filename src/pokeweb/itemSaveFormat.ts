@@ -13,9 +13,8 @@
  * grows from 0x9c0 to 0x1000 (version word "PWB1" and 1,023 slots; Black / White have no Free Space) and block 31
  * (trade history) shrinks from 0xd54 to 0x6fc, so blocks 26-31 again move by 0x700.
  *
- * Retail -> expanded conversion is internal: the editor's test battles, test warps and quick launch build retail saves
- * and convert them when the ROM has the expansion. It is pure: it never mutates its input, and it validates the whole
- * source before producing output. (The expansion has never shipped, so there is no user-facing save converter.)
+ * The save editor converts between layouts using the paired ROM's pocket rules.
+ * Test battles and quick launch also use the retail-to-expanded path.
  */
 
 export const SAVE_FILE_SIZE = 0x80000;
@@ -271,7 +270,7 @@ function convertBag(payload: Uint8Array, rules: ItemSaveRules): { bag: Uint8Arra
   if (payload.length !== spec.blockSizes[BAG_BLOCK]) throw new Error("Wrong retail bag size.");
   if (spec.freeSpace && u32(payload, RETAIL_FREE_SPACE_OFFSET) & 1) throw new Error("The bag marks the empty item as Free Space.");
   const byPocket: Array<Array<[number, number]>> = [[], [], [], [], []];
-  const seen = new Set<number>();
+  const stacks = new Map<number, [number, number]>();
   let offset = 0;
   for (const [, slots] of RETAIL_POCKETS) {
     for (let i = 0; i < slots; i++, offset += 4) {
@@ -283,9 +282,19 @@ function convertBag(payload: Uint8Array, rules: ItemSaveRules): { bag: Uint8Arra
       const pocket = rules.pocketOf(item);
       if (pocket === undefined || pocket < 0 || pocket > 4) throw new Error(`The bag holds item ${item}, which this ROM does not have.`);
       if (count === 0 || count > maxCountFor(rules, item, pocket)) throw new Error(`The bag holds an invalid count of item ${item}.`);
-      if (seen.has(item)) throw new Error(`The bag holds item ${item} in two slots.`);
-      seen.add(item);
-      byPocket[pocket].push([item, count]);
+      // Retail saves can contain the same ID in different pockets. The expanded
+      // pool requires one stack per ID, placed according to the destination ROM.
+      const stack = stacks.get(item);
+      if (stack) {
+        const total = stack[1] + count;
+        const limit = maxCountFor(rules, item, pocket);
+        if (total > limit) throw Error(`Item ${item} totals ${total} across multiple slots. Reduce it to ${limit} or fewer before converting.`);
+        stack[1] = total;
+      } else {
+        const entry: [number, number] = [item, count];
+        stacks.set(item, entry);
+        byPocket[pocket].push(entry);
+      }
     }
   }
   const bag = new Uint8Array(spec.expandedBagSize);
@@ -388,4 +397,45 @@ export function addRetailBagItem(data: Uint8Array, family: SaveFamily, pocket: n
     offset += slots * 4;
   }
   throw new Error(`No bag pocket ${pocket}.`);
+}
+
+/** Rebuild fixed pockets only when every entry fits. Never truncate an expanded inventory. */
+export function convertSaveToRetail(data: Uint8Array, rules: ItemSaveRules): Uint8Array {
+  const family = rules.family ?? "BW2";
+  if (data.length !== SAVE_FILE_SIZE || detectSaveFormat(data, family) !== "expanded") {
+    throw Error("Expected an Item Expansion save from the same game family.");
+  }
+  const spec = FAMILIES[family];
+  const layout = LAYOUTS[family].retail;
+  const { payloads, counts, generation } = recoverSave(data, LAYOUTS[family].expanded);
+  checkGame(payloads, family);
+  const pool = payloads[BAG_BLOCK];
+  const error = validateExpandedBag(pool, rules);
+  if (error) throw Error(error);
+  const bag = new Uint8Array(layout.blocks[BAG_BLOCK].size);
+  const pockets = new Map<number, { next: number; end: number }>();
+  let offset = 0;
+  for (const [id, slots] of RETAIL_POCKETS) {
+    pockets.set(id, { next: offset, end: offset + 4 * slots });
+    offset += 4 * slots;
+  }
+  for (let i = 4; i < EXPANDED_FREE_SPACE_OFFSET; i += 4) {
+    const id = u16(pool, i);
+    if (!id) break;
+    const pocket = pockets.get(rules.pocketOf(id)!);
+    if (id > spec.nativeLast || !pocket) throw Error(`Item ${id} cannot be stored in the retail Bag.`);
+    if (pocket.next >= pocket.end) throw Error(`The retail pocket for item ${id} is full. Remove extra items before converting.`);
+    bag.set(pool.subarray(i, i + 4), pocket.next);
+    pocket.next += 4;
+  }
+  if (spec.freeSpace) {
+    const end = EXPANDED_FREE_SPACE_OFFSET + RETAIL_FREE_SPACE_WORDS * 4;
+    if (pool.subarray(end).some(Boolean)) throw Error("The retail Bag cannot store all Free Space flags.");
+    bag.set(pool.subarray(EXPANDED_FREE_SPACE_OFFSET, end), RETAIL_FREE_SPACE_OFFSET);
+  }
+  const pad = new Uint8Array(layout.blocks[PAL_PAD_BLOCK].size);
+  pad.set(payloads[PAL_PAD_BLOCK]);
+  payloads[PAL_PAD_BLOCK] = pad;
+  payloads[BAG_BLOCK] = bag;
+  return encodeSave(data, layout, payloads, counts, generation);
 }

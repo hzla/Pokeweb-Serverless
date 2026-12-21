@@ -1,3 +1,5 @@
+import { isGen5Project } from "../pokeweb/constants";
+import { openVsBanners } from "./vsBanners";
 import {
   TRAINER_SPRITE_FILE_FORMATS,
   applyTrainerSpriteGifBuild,
@@ -133,6 +135,7 @@ export async function renderTrainerSpriteEditor(
             </div>
             <p>Uses the same Nitro cell, animation, multi-cell, rig, and palette formats as the Pokémon sprite editor.</p>
           </div>
+          ${isGen5Project(project)?'<button class="btn -default" id="vs-banners" type="button">VS Banners</button>':""}
           <button class="btn -default trainer-sprite-back" id="trainer-sprite-back" type="button">Back to Trainers</button>
         </div>
       </aside>
@@ -179,6 +182,7 @@ export async function renderTrainerSpriteEditor(
 
     const frameCanvases = animation.frames.map(frameCanvas);
     const bounds = animationBounds(animation.frames);
+    root.querySelector("#vs-banners")?.addEventListener("click", () => void openVsBanners(project, trainerClassId, options.onDirty));
     attachTrainerSpriteEditor(project, root, trainerClassId, animation, frameCanvases, bounds, options);
     drawTrainerAnimationFrame(root, animation, frameCanvases, bounds);
     drawTrainerRigAtlas(root, rigAtlas);

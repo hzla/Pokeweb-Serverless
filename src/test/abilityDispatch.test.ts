@@ -8,7 +8,8 @@ import { getAbilityRuntimeContext } from "../pokeweb/abilityRuntimeContext";
 import { ABILITY_IMPORT_LIBRARY } from "../pokeweb/abilityLibrary";
 import { EMPTY_ABILITY_RULE, validateAbilityRule, type AbilityRuleEffect } from "../pokeweb/abilityRules";
 import { CURRENT_ABILITY_RUNTIME_VERSION, ABILITY_EFFECTS_DLL_PATH, buildAbilityRuleModule, inspectAbilityEffects, upgradeAbilityRuntime } from "../pokeweb/abilityEffectsModel";
-import { writeRpm } from "../pokeweb/rpm";
+import { updateRpmCodeImageForBase, writeRpm } from "../pokeweb/rpm";
+import { estimateRpmMemory } from "../pokeweb/rpmMemory";
 import { makeItemEffectsProject } from "./fixtures/itemEffectsProject";
 
 const rule = (...effects: AbilityRuleEffect[]) => validateAbilityRule({ effects, conditions: EMPTY_ABILITY_RULE.conditions });
@@ -45,7 +46,7 @@ describe("filtered ability dispatch", () => {
     expect(events({ kind: "nativeAbility:143", value: -1 })).toEqual([0x4b]);
     expect(events({ kind: "nativeAbility:42", value: -1 })).toEqual([0x0c, 0x55, 0x8a]);
   });
-  it("aligns copied callback pointers after local event lists and still verifies older DLLs", () => {
+  it("aligns callback table pointers after local event lists and still verifies older DLLs", () => {
     const { project } = makeItemEffectsProject(0, 0, true, true);
     const conditioned = rule({ kind: "attack", value: 1.5, conditions: { kind: "hp", comparison: "lte", percent: 50 } });
     const mixed = rule({ kind: "nativeAbility:22", value: -1 }, { kind: "abilityRecipe:statAction", value: 1 });
@@ -67,6 +68,47 @@ describe("filtered ability dispatch", () => {
       expect(callbackPointer % 4).toBe(version === 20 ? 3 : 0);
       project.fileSystem = { additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(dll, { ident: "DLXF" }) }, replacements: {} };
       expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules, runtimeVersion: version });
+    }
+  });
+  it("reduces both PMC allocations for a large v21 catalog and verifies the saved recipes", () => {
+    const { project } = makeItemEffectsProject(0x1800, 0x3000, true, true);
+    const entries = NATIVE_ABILITY_PROFILES.slice(0, 100).map(({ id }) =>
+      [id, rule({ kind: `nativeAbility:${id}`, value: -1 }, { kind: "speed", value: 1.25 })] as const);
+    const rules = new Map(entries);
+    const legacy = buildAbilityDll(getAbilityRuntimeContext(project), rules, { shareNativeHandlers: false });
+    const oldBytes = writeRpm(legacy, { ident: "DLXF" });
+    const additions = { [ABILITY_EFFECTS_DLL_PATH]: oldBytes };
+    project.fileSystem = { additions, replacements: {} };
+    const saved = inspectAbilityEffects(project);
+    expect(saved).toMatchObject({ editable: true, runtimeVersion: 21, rules });
+
+    const current = buildAbilityRuleModule(project, saved.rules);
+    const bytes = writeRpm(current, { ident: "DLXF" });
+    const before = estimateRpmMemory(oldBytes), after = estimateRpmMemory(bytes);
+    expect(after.loadAllocationBytes).toBeLessThan(before.loadAllocationBytes);
+    expect(after.residentAllocationBytes).toBeLessThan(before.residentAllocationBytes);
+    expect(after.exports).toEqual(before.exports);
+    expect(after.bssBytes).toBe(before.bssBytes);
+    additions[ABILITY_EFFECTS_DLL_PATH] = bytes;
+    expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, runtimeVersion: CURRENT_ABILITY_RUNTIME_VERSION, rules });
+    delete current.metadata.PokewebAbilitySharedHandlers;
+    additions[ABILITY_EFFECTS_DLL_PATH] = writeRpm(current, { ident: "DLXF" });
+    expect(inspectAbilityEffects(project).editable).toBe(false);
+  });
+  it("links customized callbacks identically at different PMC load addresses", () => {
+    const { project } = makeItemEffectsProject(0x1800, 0x3000, true, true);
+    const rules = new Map([
+      [165, rule({ kind: "nativeAbility:65", value: -1, parameters: { type: 17, hpThreshold: 50, power: 2.5 } })],
+      [166, rule({ kind: "nativeAbility:22", value: -1, stat: 3 })],
+      [167, rule({ kind: "nativeAbility:22", value: -1, stat: 7 })],
+    ]);
+    const legacy = buildAbilityDll(getAbilityRuntimeContext(project), rules, { shareNativeHandlers: false });
+    const current = buildAbilityRuleModule(project, rules);
+    expect(current.symbols.length).toBeLessThan(legacy.symbols.length);
+    expect(current.relocations.length).toBeLessThan(legacy.relocations.length);
+    for (const baseAddress of [0x02390000, 0x023b8000]) {
+      const expected = updateRpmCodeImageForBase({ ...legacy, baseAddress });
+      expect(updateRpmCodeImageForBase({ ...current, baseAddress })).toEqual(expected);
     }
   });
   it.each(["base", "priority", "library", "recipes", "client", "weather", "scoped", "actions"])("recognizes the old %s DLL and produces an optimized replacement", name => {

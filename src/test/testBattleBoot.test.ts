@@ -82,6 +82,35 @@ describe("Pokeweb automatic battle boot", () => {
     expect(raw.subarray(0x1e200, 0x1f600)).toEqual(saved.subarray(0x1e200, 0x1f600)); // Actor save slots.
     expect(raw.subarray(0x1ff00, 0x203e0)).toEqual(saved.subarray(0x1ff00, 0x203e0)); // Trainer flags.
   });
+  it("stages a Black 2 direct launch with both native hooks and the selected trainer", async () => {
+    const source = project();
+    source.session.baseVersion = "B2";
+    source.romInfo.idCode = "IREO";
+    await buildTestBattleDownloads(source, 123, { start: "battle" });
+    expect(configuration()).toEqual({ trainer: 123, rule: 2 });
+    const [, filename, bytes] = native.stage.mock.calls[0]!;
+    expect(filename).toBe("BattleHarnessB2.dll");
+    const rpm = parseRpm(bytes, { allowedMagics: ["DLXF"] });
+    expect(rpm.metadata.PMCGameID).toBe("B2");
+    expect(rpm.relocations.filter(r => r.target.module !== "base").map(r => r.target.address).sort()).toEqual([0x0215a750, 0x021ce9a4]);
+    expect(readU32(rpm.code, 488)).toBe(0x021d6ce0);
+    expect(source.fileSystem).toBeUndefined();
+  });
+
+  it("routes White 2 overworld and the Black 2 default through field startup", async () => {
+    for (const black of [false, true]) {
+      const source = project();
+      if (black) {
+        source.session.baseVersion = "B2";
+        source.romInfo.idCode = "IREO";
+      }
+      native.export.mockRejectedValueOnce(new Error("field export"));
+      await expect(buildTestBattleDownloads(source, 123, black ? {} : { start: "overworld" })).rejects.toThrow("field export");
+      expect(native.stage).not.toHaveBeenCalled();
+      expect(native.validate).not.toHaveBeenCalled();
+    }
+  });
+
   it("keeps the selected move and pending animation on the automatic battle path", async () => {
     const source = project();
     await buildMoveTestBattleDownloads(source, 53, { moveAnimationScriptText: "TerminateMoveScript" });

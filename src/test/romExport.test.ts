@@ -9,6 +9,7 @@ import { crc16, NintendoDSRom, romDeviceCapacityByte } from "../nds/rom";
 import { exportModifiedRom, materializeProjectEdits, prepareArm9Download } from "../pokeweb/exportRom";
 import { createExportDebugReport } from "../pokeweb/exportDebugReport";
 import { addRomFile, importArm9Bytes } from "../pokeweb/fileSystemModel";
+import { getPokemonBabySpecies, updatePokemonBabySpecies } from "../pokeweb/pokemonModel";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
 import { addEncounter, copyEncounterData, deleteEncounter, updateEncounterField } from "../pokeweb/encounterModel";
 import { getHeaderEncounterId, parseHeaders, updateHeaderField } from "../pokeweb/headerModel";
@@ -25,6 +26,24 @@ import { makeTwlRom, verifyAllDigests } from "./fixtures/dsiRom";
 import { applyMatrixCellEdit, createMatrix, duplicateMatrix, getMatrixSnapshot, linkHeaderToMatrix, resizeMatrix } from "../pokeweb/matrixModel";
 
 describe("ROM export", () => {
+  for (const file of ["cleanblack.nds", "cleanwhite.nds", "cleanblack2.nds", "cleanwhite2.nds"]) {
+    const source = new URL(`../../../${file}`, import.meta.url);
+    it.skipIf(!romFixtureExists(source))(`exports the edited baby-species lookup in ${file}`, async () => {
+      const load = (bytes: Uint8Array) => loadProjectFromRomBytes(bytes, file, { selectedNarcs: ["personal"] });
+      const project = await load(readFileSync(source));
+      const babies = project.narcs.baby_species!;
+      expect(babies.sourcePath).toBe("a/0/2/0");
+      expect(getPokemonBabySpecies(project, 25)).toBe(172);
+      const original = babies.rawFiles.slice();
+      updatePokemonBabySpecies(project, 25, "1");
+      const reopened = await load(await exportModifiedRom(project, { forDsi: false }));
+      expect(getPokemonBabySpecies(reopened, 25)).toBe(1);
+      const rows = reopened.narcs.baby_species!.rawFiles;
+      expect(rows.length).toBe(original.length);
+      expect(rows.every((row, id) => id === 25 || Buffer.compare(row, original[id]) === 0)).toBe(true);
+    });
+  }
+
   for (const file of ["cleanblack2.nds", "cleanwhite.nds"]) {
     const source = new URL(`../../../${file}`, import.meta.url);
     it.skipIf(!romFixtureExists(source))(`keeps added trainers removable after reimporting ${file}`, async () => {

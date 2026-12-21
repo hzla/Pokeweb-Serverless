@@ -1,3 +1,4 @@
+import type { TrainerBattleStart } from "../pokeweb/testBattle";
 import { getTrainerFieldConditionsStatus } from "../pokeweb/trainerFieldConditionsModel";
 import { attachTrainerFieldInstaller, renderTrainerFieldInstaller } from "./trainerFieldConditions";
 import { renderInlineStatus } from "./inlineStatus";
@@ -56,7 +57,7 @@ export function renderTrainerEditor(
   project: ProjectState,
   root: HTMLElement,
   onDirty?: () => void,
-  onTestBattle?: (trainerId: number, showdownText: string, rosterSource?: number) => Promise<void>,
+  onTestBattle?: (trainerId: number, showdownText: string, rosterSource?: number, start?: TrainerBattleStart) => Promise<void>,
   onOpenTrainerSprite?: (trainerClassId: number) => void,
   onOpenPlayerBackSprite?: () => void,
 ): void {
@@ -795,7 +796,7 @@ function installTrainerScriptArchiveControl(
   project: ProjectState,
   root: HTMLElement,
   onDirty: (() => void) | undefined,
-  onTestBattle: ((trainerId: number, showdownText: string, rosterSource?: number) => Promise<void>) | undefined,
+  onTestBattle: ((trainerId: number, showdownText: string, rosterSource?: number, start?: TrainerBattleStart) => Promise<void>) | undefined,
   onOpenTrainerSprite: ((trainerClassId: number) => void) | undefined,
   onOpenPlayerBackSprite?: () => void,
 ): void {
@@ -822,7 +823,7 @@ function installTrainerNaturePatchControl(
   project: ProjectState,
   root: HTMLElement,
   onDirty: (() => void) | undefined,
-  onTestBattle: ((trainerId: number, showdownText: string, rosterSource?: number) => Promise<void>) | undefined,
+  onTestBattle: ((trainerId: number, showdownText: string, rosterSource?: number, start?: TrainerBattleStart) => Promise<void>) | undefined,
   onOpenTrainerSprite: ((trainerClassId: number) => void) | undefined,
   onOpenPlayerBackSprite: (() => void) | undefined,
   status: ReturnType<typeof getTrainerCustomizationStatus>,

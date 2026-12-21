@@ -452,22 +452,23 @@ export function linkAbilityRuntimeHooks(rpm: RpmModule, context: AbilityRuntimeC
     }
 }
 
-/** Link copied ability handlers and build the tables that map battle events to callbacks. */
+/** Link ability handlers and build the tables that map battle events to callbacks. */
 export function linkAbilityRuleHandlers(
     rpm: RpmModule,
     context: AbilityRuntimeContext,
     entries: ReadonlyMap<number, AbilityRuleSet>,
     ruleDataAddress: number,
-    { compactExecution, optimizedDispatch, battleMessages, formConversion }: {
+    { compactExecution, optimizedDispatch, battleMessages, formConversion, shareNativeHandlers }: {
         compactExecution: boolean;
         optimizedDispatch: boolean;
         battleMessages: boolean;
         formConversion: boolean;
+        shareNativeHandlers: boolean;
     },
 ): void {
     linkNativeAbilities(rpm, entries, ruleDataAddress, context.resolver.resolve,
         (name, address, size, copied) => assertUnhooked(context, name, address, size, copied),
-        context.profiles, context.signatures, compactExecution);
+        context.profiles, context.signatures, { deduplicate: compactExecution, shareNativeHandlers });
     if (!optimizedDispatch) return;
 
     const tablePointers = requireAbilitySymbol(rpm, "AbilityRuleEventTables").address;

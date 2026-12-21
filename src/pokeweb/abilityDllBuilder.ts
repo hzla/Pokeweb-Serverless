@@ -23,7 +23,7 @@ import { SCOPED_ABILITY_EFFECTS } from "./abilityScopedEffects";
 import { chainAbilityMoveParam } from "./battleMoveParamChain";
 import { customMoveFlagId, encodeCustomMoveFlags, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
 import type { ProjectState } from "./projectStore";
-import { stripRpmPrivateSymbolNames, writeRpm, type RpmModule } from "./rpm";
+import { compactRpmLinks, stripRpmPrivateSymbolNames, writeRpm, type RpmModule } from "./rpm";
 import { estimateRpmMemory } from "./rpmMemory";
 
 export { ABILITY_RULE_API, assertNoCompetingMoveParamProviders, isVerifiedMegaItemCheckImport } from "./abilityDllLinker";
@@ -63,6 +63,7 @@ type AbilityModuleOptions = {
     effectConditions?: boolean;
     statStageConditions?: boolean;
     alignRuleRecords?: boolean;
+    shareNativeHandlers?: boolean;
 
     // The ability and item DLLs can share the move-parameter lookup.
     ownsMoveParamHook?: boolean;
@@ -117,7 +118,9 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     effectConditions = true,
     statStageConditions = effectConditions,
     alignRuleRecords = statStageConditions,
+    shareNativeHandlers = alignRuleRecords,
 }: AbilityModuleOptions = {}): RpmModule {
+    if (shareNativeHandlers && !alignRuleRecords) throw Error("Shared native handlers require aligned ability records.");
     actionResults = actionResults && battleMessages && customFlags;
     statSource = statSource && actionResults;
     if(compact && !statSource) throw Error("Compact ability packaging requires the current runtime.");
@@ -239,7 +242,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     }
 
     linkAbilityRuleHandlers(rpm, c, entries, ruleDataAddress, {
-        compactExecution, optimizedDispatch: optimized, battleMessages, formConversion,
+        compactExecution, optimizedDispatch: optimized, battleMessages, formConversion, shareNativeHandlers,
     });
     if (traps) linkAbilityClientTraps(rpm, c, entries);
 
@@ -264,6 +267,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if(effectConditions)rpm.metadata.PokewebAbilityEffectConditions=1;
     if (statStageConditions) rpm.metadata.PokewebAbilityStatStageConditions = 1;
     if (alignRuleRecords) rpm.metadata.PokewebAbilityAlignedRules = 1;
+    if (shareNativeHandlers) rpm.metadata.PokewebAbilitySharedHandlers = 1;
     if(nativeFlags)rpm.metadata.PokewebAbilityNativeMoveFlags=1;
     if (modern) {
         rpm.metadata.PokewebAbilityMoveClasses = 1;
@@ -293,6 +297,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if(chainOwner&&!recipes)throw Error("The ability runtime has no move-parameter adapter to share.");
     if(chainOwner)assertNoCompetingMoveParamProviders(c);
     const result=chainOwner?chainAbilityMoveParam(rpm,c.overlayModule).module:rpm;
+    if (shareNativeHandlers) compactRpmLinks(result);
     if(compact){result.metadata.PokewebAbilityPackaging=1;stripRpmPrivateSymbolNames(result);}
     const serialized = writeRpm(result, { ident: "DLXF" });
     if (result.code.length + result.bssSize > 65536 || estimateRpmMemory(serialized).loadAllocationBytes > 160 * 1024)

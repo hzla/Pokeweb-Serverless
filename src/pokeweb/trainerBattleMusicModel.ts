@@ -1,3 +1,4 @@
+import { BW_EFFECTS, BW2_EFFECTS, validVsTable } from "./vsTransitions";
 import { readU16, readU32, writeU16 } from "../nds/binary";
 import { NintendoDSRom } from "../nds/rom";
 import { recordFieldChange } from "./actionChangelog";
@@ -11,17 +12,6 @@ import {
   TRAINER_CLASS_MUSIC_DEFAULT, type TrainerClassBattleMusic,
 } from "./trainerClassBattleMusic";
 import { displayNameForTrainerMusicSymbol, standaloneTrainerThemes, trainerMusicSequenceLabel, type TrainerEyeTheme } from "./trainerMusicModel";
-
-const BW_BATTLE_EFFECT_SIGNATURE = [
-  0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16,
-  0x17, 0x18, 0x19, 0x1a, 0x1b, 0x05, 0x1c, 0x1c, 0x1d, 0x1e, 0x1e, 0x05,
-] as const;
-
-const BW2_BATTLE_EFFECT_SIGNATURE = [
-  0x0b, 0x0c, 0x0d, 0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x05,
-  0x0a, 0x05, 0x18, 0x19, 0x1a, 0x1a, 0x1a, 0x1a, 0x17, 0x1b, 0x1e, 0x1f, 0x05,
-  0x05, 0x09, 0x09,
-] as const;
 
 /** Thumb epilogue immediately before the table/effect/default-track literal pool. */
 const BATTLE_LITERAL_CODE_SIGNATURE = [
@@ -69,10 +59,10 @@ const BATTLE_LAYOUTS: Record<
     effectSignature: readonly number[];
   }
 > = {
-  B: { overlayId: 21, canonicalTableOffset: 0x538e0, groups: BW_TRAINER_BATTLE_GROUPS, effectSignature: BW_BATTLE_EFFECT_SIGNATURE },
-  W: { overlayId: 21, canonicalTableOffset: 0x538d8, groups: BW_TRAINER_BATTLE_GROUPS, effectSignature: BW_BATTLE_EFFECT_SIGNATURE },
-  B2: { overlayId: 36, canonicalTableOffset: 0x532e4, groups: BW2_TRAINER_BATTLE_GROUPS, effectSignature: BW2_BATTLE_EFFECT_SIGNATURE },
-  W2: { overlayId: 36, canonicalTableOffset: 0x532d8, groups: BW2_TRAINER_BATTLE_GROUPS, effectSignature: BW2_BATTLE_EFFECT_SIGNATURE },
+  B: { overlayId: 21, canonicalTableOffset: 0x538e0, groups: BW_TRAINER_BATTLE_GROUPS, effectSignature: BW_EFFECTS },
+  W: { overlayId: 21, canonicalTableOffset: 0x538d8, groups: BW_TRAINER_BATTLE_GROUPS, effectSignature: BW_EFFECTS },
+  B2: { overlayId: 36, canonicalTableOffset: 0x532e4, groups: BW2_TRAINER_BATTLE_GROUPS, effectSignature: BW2_EFFECTS },
+  W2: { overlayId: 36, canonicalTableOffset: 0x532d8, groups: BW2_TRAINER_BATTLE_GROUPS, effectSignature: BW2_EFFECTS },
 };
 
 const BW_BATTLE_SEQUENCE_SYMBOLS: Readonly<Record<number, string>> = {
@@ -261,7 +251,7 @@ export function locateTrainerBattleMusicTable(
   }
   const tableLength = layout.groups.length * 2;
   const candidates: Array<{ tableOffset: number; normalSequenceOffset: number }> = [];
-  const canonical = matchBattleTableAt(overlay, layout.canonicalTableOffset, tableLength, layout.effectSignature);
+  const canonical = matchBattleTableAt(overlay, layout.canonicalTableOffset, tableLength, layout.effectSignature, true);
   if (canonical !== undefined) candidates.push({ tableOffset: layout.canonicalTableOffset, normalSequenceOffset: canonical });
   for (let tableOffset = 0; tableOffset <= overlay.data.length - tableLength - layout.effectSignature.length; tableOffset += 2) {
     if (tableOffset === layout.canonicalTableOffset) continue;
@@ -426,9 +416,10 @@ function matchBattleTableAt(
   tableOffset: number,
   tableLength: number,
   effectSignature: readonly number[],
+  canonical = false,
 ): number | undefined {
   const effectOffset = tableOffset + tableLength;
-  if (!bytesMatch(overlay.data, effectOffset, effectSignature)) return undefined;
+  if (!(canonical ? validVsTable : bytesMatch)(overlay.data, effectOffset, effectSignature)) return undefined;
   const tableAddress = (overlay.ramAddress + tableOffset) >>> 0;
   const effectAddress = (overlay.ramAddress + effectOffset) >>> 0;
   const literalMatches: number[] = [];

@@ -1422,3 +1422,27 @@
 #page-actions [data-trainer-delete][hidden] {
   display: none;
 }
+
+.td-test-launch {
+  display: inline-flex;
+  position: relative;
+}
+.td-test-launch > [data-trainer-test] { border-radius: 5px 0 0 5px; }
+.td-test-launch > [data-test-choices] { border-radius: 0 5px 5px 0; padding-inline: 7px; }
+.td-test-choices {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 20;
+  min-width: 100%;
+  width: max-content;
+  padding: 5px;
+  gap: 4px;
+  background: var(--ink-2);
+  border: 1px solid var(--ink-3);
+  border-radius: 5px;
+  box-shadow: 0 6px 16px #0005;
+}
+.td-test-launch:is(:hover, :focus-within) .td-test-choices { display: grid; }
+.td-test-choices .btn { justify-content: flex-start; text-align: left; }

@@ -1,5 +1,5 @@
 import {describe,it,expect} from "vitest";
-import {readU16} from "../nds/binary";
+import {readU16,readU32} from "../nds/binary";
 import {ABILITY_IMPORT_LIBRARY} from "../pokeweb/abilityLibrary";
 import {validateAbilityRule,EMPTY_ABILITY_RULE} from "../pokeweb/abilityRules";
 import {buildAbilityRuleModule,inspectAbilityEffects,ABILITY_EFFECTS_DLL_PATH} from "../pokeweb/abilityEffectsModel";
@@ -11,12 +11,15 @@ describe("Frost Fairy Black 1 ability compatibility",()=>{
   const{project}=makeBlackAbilityProject(shift,move,true);
   for(const p of ABILITY_IMPORT_LIBRARY)expect(()=>buildAbilityRuleModule(project,new Map([[255,p.rule]])),p.label).not.toThrow();
  },120000);
- it("retains the Fairy range check in copied Color Change and a single shared client module",()=>{
-  const{project}=makeBlackAbilityProject(0,0,true);
+ it("uses the native Fairy range check for Color Change and a single shared client module",()=>{
+  const{project,locations,base}=makeBlackAbilityProject(0,0,true);
   const color=validateAbilityRule({effects:[{kind:"nativeAbility:16",value:-1}],conditions:EMPTY_ABILITY_RULE.conditions}),trap=validateAbilityRule({effects:[{kind:"nativeAbility:42",value:-1,parameters:{trapType:17}}],conditions:{kind:"type",value:17}}),rules=new Map([[165,refrigerate],[166,color],[255,trap]]);
   const rpm=buildAbilityRuleModule(project,rules);
   expect(rpm.metadata.PokewebAbilityClientTraps).toBe(1);
-  expect(rpm.symbols.some(s=>s.type==="FUNCTION_THM"&&s.size===122&&readU16(rpm.code,s.address+0x36)===0x2e12&&rpm.code[s.address+0x39]===0xda)).toBe(true);
+  const handler=locations.get("HandlerColorChange")!;
+  expect(rpm.symbols.some(s=>s.type==="SECTION"&&s.size===8&&readU32(rpm.code,s.address)===0x83&&readU32(rpm.code,s.address+4)===(handler|1))).toBe(true);
+  expect(readU16(project.overlays[93]!,handler-base+0x36)).toBe(0x2e12);
+  expect(project.overlays[93]![handler-base+0x39]).toBe(0xda);
   expect(rpm.code[rpm.symbols.find(s=>s.name==="AbilityClientTrapTypes")!.address+255]).toBe(18);
   project.fileSystem={replacements:{},additions:{[ABILITY_EFFECTS_DLL_PATH]:writeRpm(rpm,{ident:"DLXF"})}};
   expect(inspectAbilityEffects(project).rules).toEqual(rules);

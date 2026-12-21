@@ -1,3 +1,4 @@
+import { BW2_EFFECTS, validVsTable } from "./vsTransitions";
 import { readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { loadOverlayTable } from "../nds/code";
 import { NARC } from "../nds/narc";
@@ -37,7 +38,6 @@ const FEMALE_CLASSES = new Set([
   221, 224, 226, 229, 230,
 ]);
 const STOCK_GROUPS = [1132, 1135, 1145, 1262, 1130, 1258, 1137, 1257, 1260, 1259, 1267, 1261, 1258, 1133, 1130];
-const EFFECTS = [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 5, 10, 5, 24, 25, 26, 26, 26, 26, 23, 27, 30, 31, 5, 5, 9, 9];
 
 export type TrainerClassBattleMusic = {
   groups: number[];
@@ -89,7 +89,7 @@ function musicHelper(profile: Profile): Uint8Array {
 }
 
 function identify(profile: Profile, overlay: Uint8Array): "stock" | "legacy" | "fixed" | "manual" | undefined {
-  if (!matches(overlay, profile.helper + 28, EFFECTS) || readU32(overlay, profile.pool + 4) !== profile.base + profile.helper + 28) return undefined;
+  if (!validVsTable(overlay, profile.helper + 28, BW2_EFFECTS) || readU32(overlay, profile.pool + 4) !== profile.base + profile.helper + 28) return undefined;
   if (matches(overlay, profile.hook, bytes(profile.stock)) && readU16(overlay, profile.pool - 8) === 0x8020
     && readU32(overlay, profile.pool) === profile.base + profile.helper) return "stock";
   if (readU16(overlay, profile.pool - 8) !== 0x4804) return undefined;

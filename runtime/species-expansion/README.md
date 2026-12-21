@@ -45,6 +45,9 @@ later. Every species keeps its number whether it's installed or not, so nothing 
   weight orders with the added species, entries now `species | form << 11`); footprints (a/1/6/5) and area files
   (a/1/7/6, "not found") for the added species. Footprints and shapes are placeholders (the cry stand-in's).
 - **Overlay 302:** the search filter reads 11-bit species, and the national list's length is 649 + the added species.
+- **Overlay 255:** ROM export rebuilds the PC Box Name filter's A–Z ranges from the installed alphabetical list and
+  initials. The filter continues to show only caught species. Exporting an earlier Species Expansion project also
+  updates these ranges.
 - **Dependencies, installed first:** Fairy Type Support, Move Expansion and the animated sprite runtime.
 
 ## The runtime (`src/species.c`, `build.py`)

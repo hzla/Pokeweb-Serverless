@@ -37,6 +37,7 @@ export const NARC_LABELS: Partial<Record<NarcName, string>> = {
   learnsets: "Learnsets",
   evolutions: "Evolutions",
   egg_moves: "Egg Moves",
+  baby_species: "Baby Species",
   moves: "Moves",
   move_animations: "Move Animations",
   battle_animations: "Battle Animations",
@@ -87,7 +88,7 @@ const NARC_LOAD_SECTIONS: NarcLoadSection[] = [
   { title: "Required", names: [...MANDATORY_NARCS] },
   { title: "Sprites", names: ["pokemon_sprites", "pokemon_icons", "starter_sprites", "ow_sprites"], toggleable: true },
   { title: "Moves", names: ["moves", "tutor_moves", "move_animations", "battle_animations", "move_spas"], toggleable: true },
-  { title: "Pokemon", names: ["personal", "learnsets", "evolutions", "egg_moves", "habitats", "ingame_trades"], toggleable: true },
+  { title: "Pokemon", names: ["personal", "learnsets", "evolutions", "egg_moves", "baby_species", "habitats", "ingame_trades"], toggleable: true },
   { title: "Trainers", names: ["trdata", "trpok", "trtext_table", "trtext_offsets", "trainer_sprites", "trainer_back_sprites"], toggleable: true },
   {
     title: "Battle Facilities",

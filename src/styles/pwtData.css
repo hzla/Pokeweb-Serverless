@@ -86,6 +86,14 @@
   margin-bottom: 14px;
 }
 
+#facility-data.pwt-data .pwt-tournament-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 #facility-data.pwt-data .pwt-head h1 {
   margin: 2px 0 0;
   font-size: 24px;
@@ -736,3 +744,21 @@
 .pwt-dialogue summary { cursor: pointer; font-weight: 600; }
 .pwt-dialogue label { display: grid; grid-template-columns: 5em minmax(0, 1fr); align-items: center; margin-top: 6px; }
 .pwt-dialogue input { color: inherit; background: #0002; border: 1px solid #8886; padding: 6px; }
+
+.pwt-quotas { margin: 14px 0; }
+.pwt-quota-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 10px; margin: 10px 0; }
+.pwt-quota-grid label { display: grid; gap: 4px; }
+.pwt-quota-grid input { color: inherit; background: #0003; border: 1px solid #8886; padding: 6px; width: 100%; box-sizing: border-box; }
+.pwt-quota-grid input:invalid { border-color: #ef896f; }
+.pwt-quota-grid small { opacity: .75; }
+.pwt-quotas output { align-self: center; }
+
+#facility-data.pwt-data .pwt-validation > summary {
+  color: #ff8383;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 8px 0;
+}
+#facility-data.pwt-data .pwt-validation > summary:hover {
+  text-decoration: underline;
+}

@@ -65,9 +65,51 @@ export function parseHarnessConfig(input: unknown): HarnessConfig {
   return input as unknown as HarnessConfig;
 }
 
+// US revision 0. These deltas apply only to the audited entry points below.
+// Early ARM9 functions are identical. Later ARM9 functions move by 44 bytes,
+// and the field, battle and return overlays move by 64 bytes.
+function black2Address(address: number) {
+  return address - (address >= 0x02100000 ? 0x40 : address >= 0x02018d68 ? 0x2c : 0);
+}
+
+// Byte differences within the checked instructions (relative calls and pointers).
+const black2SignatureEdits: Record<number, Record<number, number>> = {
+  0x0215a790: { 10: 0x58 },
+  0x02169114: { 16: 0xa1 },
+  0x0215a190: { 6: 0xc0 },
+  0x021d12e0: { 96: 0x49, 112: 0xa7, 126: 0xa0, 320: 0x30, 336: 0x32, 352: 0x36 },
+  0x02018d68: { 4: 0x8f },
+  0x0202fe7c: { 8: 0x3f },
+  0x0202feb0: { 6: 0x26 },
+};
+
+// Literal pools in the shipped battle-harness-6 template. Check the original
+// words so a rebuilt template cannot silently patch unrelated instructions.
+function retargetBlack2(rpm: ReturnType<typeof parseRpm>) {
+  const literals = [
+    [392, 0x0215a191], [420, 0x0203050d], [424, 0x02018d69], [428, 0x02030829],
+    [432, 0x02044265], [448, 0x020307f1], [456, 0x02019371], [464, 0x02034ee9],
+    [468, 0x0202fe7d], [480, 0x02046e0d], [488, 0x021d6d20], [496, 0x0219d6e0],
+    [500, 0x02034f41], [504, 0x02169129], [508, 0x02169115], [516, 0x0202feb1],
+    [520, 0x0203ce39], [524, 0x0217c981], [560, 0x021d1415], [596, 0x021d10c5],
+    [700, 0x0203ce39], [704, 0x0217c981],
+  ];
+  for (const [offset, address] of literals) {
+    if (readU32(rpm.code, offset) !== address) throw new Error("Unexpected Black 2 harness literal layout");
+    writeU32(rpm.code, offset, black2Address(address));
+  }
+  for (const [module, address] of [["12", 0x0215a790], ["167", 0x021ce9e4]] as const) {
+    const hook = rpm.relocations.find(r => r.target.module === module && r.target.address === address);
+    if (!hook) throw new Error("Missing Black 2 battle harness hook");
+    hook.target.address = black2Address(address);
+  }
+  rpm.metadata.PMCGameID = "B2";
+}
+
 /** Reject altered executable sites individually; ordinary ROM data edits are allowed. */
-export function validateHarnessRom(rom: NintendoDSRom, edits?: Pick<ProjectState, "arm9" | "overlays"> & Partial<Pick<ProjectState, "patches">>): void {
-  if (rom.idCode !== "IRDO" || rom.data[0x1e] !== 0) throw new Error("Battle harness currently targets US White 2 revision 0 and compatible White2Upgrade ROMs");
+export function validateHarnessRom(rom: NintendoDSRom, edits?: Pick<ProjectState, "arm9" | "overlays"> & Partial<Pick<ProjectState, "patches">>, version: "W2" | "B2" = "W2"): void {
+  const black = version === "B2";
+  if (rom.idCode !== (black ? "IREO" : "IRDO") || rom.data[0x1e] !== 0) throw new Error("Direct battle start requires US Black 2 or White 2 revision 0.");
   const arm9 = edits?.arm9.length ? edits.arm9 : decompressCode(rom.arm9), overlays = rom.loadArm9Overlays([12, 167]);
   // A replaced overlay may also load at another address (Fairy Type Support prepends code to overlay 167 and moves
   // its start down, so the functions keep their addresses): take the base from the edited overlay table.
@@ -101,14 +143,18 @@ export function validateHarnessRom(rom: NintendoDSRom, edits?: Pick<ProjectState
     [arm9, rom.arm9RamAddress, 0x02034ee8, "38b5051c00214c22"],
     [arm9, rom.arm9RamAddress, 0x02034f40, "0168816000210160"],
   ] as const;
-  for (const [bytes, base, address, hex] of signatures) {
-    const actual = Array.from(bytes.subarray(address - base, address - base + hex.length / 2), n => n.toString(16).padStart(2, "0")).join("");
-    if (actual !== hex) throw new Error(`Battle harness native signature mismatch at 0x${address.toString(16)}; this executable is not compatible`);
+  for (const [bytes, base, original, hex] of signatures) {
+    const address = black ? black2Address(original) : original;
+    const edits = black ? black2SignatureEdits[original] : undefined;
+    for (let i = 0; i < hex.length / 2; i++) {
+      const expected = edits?.[i] ?? parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+      if (bytes[address - base + i] !== expected) throw new Error(`Battle harness native signature mismatch at 0x${address.toString(16)}; this executable is not compatible`);
+    }
   }
 }
 
 /** Configure the shipped template without a compiler or changes to its hooks. */
-export function configureHarnessRuntime(bytes: Uint8Array, trainerId: number, rule: number, music = 0): Uint8Array {
+export function configureHarnessRuntime(bytes: Uint8Array, trainerId: number, rule: number, music = 0, version: "B2" | "W2" = "W2"): Uint8Array {
   harnessInteger(trainerId, 0, 65535, "trainerId"); // Zero disables an imported test trigger for overworld launch.
   harnessInteger(rule, 0, 3, "battle type");
   harnessInteger(music, 0, 0xfffe, "battle music");
@@ -118,6 +164,7 @@ export function configureHarnessRuntime(bytes: Uint8Array, trainerId: number, ru
     || !config || config.size !== 16 || config.address + config.size > rpm.code.length) throw new Error("Incompatible battle harness template");
   const at = config.address;
   if (readU32(rpm.code, at) !== 0x32484250 || readU16(rpm.code, at + 4) !== 6 || readU32(rpm.code, at + 12) !== 0x57483242) throw new Error("Battle harness configuration integrity check failed");
+  if (version === "B2") retargetBlack2(rpm);
   writeU16(rpm.code, at + 6, trainerId);
   writeU16(rpm.code, at + 8, rule);
   writeU16(rpm.code, at + 10, music);

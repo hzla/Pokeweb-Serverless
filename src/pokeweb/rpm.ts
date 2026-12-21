@@ -177,6 +177,47 @@ export function stripRpmPrivateSymbolNames(rpm: RpmModule, keep: readonly string
     if (!(symbol.attributes & (SYMBOL_ATTR_EXPORT | SYMBOL_ATTR_IMPORT)) && symbol.name && !keep.includes(symbol.name)) symbol.name = null;
 }
 
+/** Native function addresses are fixed by the verified ROM layout. Relative
+ * calls to them still need PMC to know the DLL's load address. */
+export function compactRpmLinks(rpm: RpmModule, { prelinkLocalCalls = false, pruneUnusedLocals = false } = {}): void {
+  const native = (symbol: RpmSymbol) => symbol.attributes === SYMBOL_ATTR_GLOBAL && symbol.name === null && symbol.size === 0
+    && (symbol.type === "FUNCTION_THM" || symbol.type === "FUNCTION_ARM");
+  rpm.relocations = rpm.relocations.filter(link => {
+    const { target, sourceSymbolIndex } = link;
+    if (target.module !== "base" || target.address < 0 || target.address + 4 > rpm.code.length) return true;
+    const symbol = rpm.symbols[sourceSymbolIndex];
+    // Thumb BL between two locations in the same code image has a constant
+    // displacement. Leave calls to ROM services, imports and ARM code to PMC.
+    const localCall = prelinkLocalCalls && target.type === "THUMB_BRANCH_LINK" && target.address % 2 === 0
+      && symbol.type === "FUNCTION_THM" && !isGlobalSymbol(symbol) && !isImportSymbol(symbol)
+      && symbol.address >= 0 && symbol.address < rpm.code.length;
+    const fixedPointer = target.type === "OFFSET" && target.address % 4 === 0 && native(symbol);
+    if (!localCall && !fixedPointer) return true;
+    const base = rpmCodeSegmentBase(rpm);
+    writeRelocationDataByType(rpm, link, rpm.code, base + target.address, base);
+    return false;
+  });
+
+  // A copied routine may call the same game service many times. Keep one
+  // symbol per destination, including the instruction set in the pointer.
+  const used = new Set(rpm.relocations.map(link => link.sourceSymbolIndex));
+  const functions = new Map<number, number>();
+  const symbols: RpmSymbol[] = [];
+  const indices = rpm.symbols.map((symbol, index) => {
+    if (pruneUnusedLocals && !symbol.name && symbol.attributes === 0 && !used.has(index)) return -1;
+    if (native(symbol)) {
+      if (!used.has(index)) return -1;
+      const pointer = symbolWritableAddress(rpm, symbol);
+      const existing = functions.get(pointer);
+      if (existing !== undefined) return existing;
+      functions.set(pointer, symbols.length);
+    }
+    return symbols.push(symbol) - 1;
+  });
+  rpm.symbols = symbols;
+  for (const link of rpm.relocations) link.sourceSymbolIndex = indices[link.sourceSymbolIndex];
+}
+
 export function createCodeOnlyRpm(rpm: RpmModule): RpmModule {
   return {
     code: rpm.code,

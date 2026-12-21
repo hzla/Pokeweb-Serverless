@@ -1,3 +1,4 @@
+import { supportsTrainerBattleStart } from "../pokeweb/testBattle";
 import { frostbiteSnowLabel } from "../pokeweb/frostbiteSnowModel";
 import { canUseAiFeatures } from "../pokeweb/aiFeatureAccess";
 import { renderRosterHub } from "./trainerRosterHub";
@@ -216,7 +217,15 @@ export function renderTrainerDetail(project: ProjectState, trainerId: number, se
           ${safe(() => trainerHasRosterVariants(project, trainer.id), false) ? `<select class="td-test-roster" data-test-roster aria-label="Roster to fight in Test battle" title="Which roster Test battle fights">
             <option value="shown">Fight the roster shown</option><option value="game">Fight the game's pick</option>
           </select>` : ""}
-          <button class="btn -primary" type="button" data-trainer-test>Test battle</button>
+          ${isGen5Project(project)?'<button class="btn" type="button" data-vs-banner>VS Banner</button>':""}
+          ${supportsTrainerBattleStart(project) ? `<div class="td-test-launch" role="group" aria-label="Test Battle">
+            <button class="btn -primary" type="button" data-trainer-test>Test Battle</button>
+            <button class="btn -primary" type="button" data-test-choices aria-label="Choose where to start the test battle">▾</button>
+            <div class="td-test-choices">
+              <button class="btn" type="button" data-trainer-test="overworld">From Overworld</button>
+              <button class="btn" type="button" data-trainer-test="battle">From Battle Start</button>
+            </div>
+          </div>` : '<button class="btn -primary" type="button" data-trainer-test>Test battle</button>'}
           ${isGen5Project(project) && trainer.raw.battle_type_1 === 0 && trainer.party.length && canUseAiFeatures() ? '<button class="btn" type="button" data-balance-report>Balance report</button>' : ""}
           <button class="btn" type="button" data-team-copy ${trainer.party.length ? "" : "disabled"}>Copy team</button>
           <button class="btn" type="button" data-team-import>Import team</button>

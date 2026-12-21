@@ -238,7 +238,7 @@ describe("trainerMusicModel", () => {
   });
 
   for (const [fileName, version, expectedOffset] of [
-    ["white.nds", "W", 0xa35c8],
+    [romFixtureExists(new URL("../../../cleanwhite.nds", import.meta.url)) ? "cleanwhite.nds" : "white.nds", "W", 0xa35c8],
     ["cleanblack.nds", "B", 0xa35a8],
     ["cleanblack2.nds", "B2", 0x8e394],
     ["cleanwhite2.nds", "W2", 0x8e3c0],

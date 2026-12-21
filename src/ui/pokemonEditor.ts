@@ -9,6 +9,7 @@ import {
   PERSONAL_TEXT_FIELDS,
   learnsetMoveLimit,
   getPokemonAutofills,
+  getPokemonBabySpecies,
   getPokemonCount,
   getPokemonRecord,
   getPokemonSummaryRecord,
@@ -28,7 +29,7 @@ import {
   type AddPokemonFormResult,
   type DeletePokemonFormResult,
 } from "../pokeweb/pokemonFormModel";
-import { findPokemonPersonalFormOwner, pokemonPersonalDisplayIds, pokemonSpeciesLabel } from "../pokeweb/pokemonLabels";
+import { findPokemonPersonalFormOwner, pokemonPersonalDisplayIds, pokemonSpeciesLabel, pokemonSpeciesLabelWithId } from "../pokeweb/pokemonLabels";
 import {
   getPokemonTextInfo,
   hasPokemonTextBanks,
@@ -83,7 +84,7 @@ const STAT_LABELS: Record<string, string> = {
 const HEADER_FIELDS = /^personal:(type_|ability_|base_(hp|atk|def|spatk|spdef|speed)$)/u;
 
 const TAB_EDIT_PREFIXES: Record<PokemonTab, RegExp> = {
-  personal: /^personal:/u,
+  personal: /^(personal:|baby_species$)/u,
   learnset: /^(learnsets:|learnset-|ko)/u,
   tms: /^(compat:|tm-compat-copy)/u,
   tutors: /^tutor/u,
@@ -538,7 +539,7 @@ function renderExpanded(project: ProjectState, record: PokemonEditorRecord): str
   const tutorSlots = record.tutorCompatibility.flatMap((group) => group.slots);
   return `
     <div class="expanded-card-content expanded-personal">
-      ${renderPersonalPanel(record)}
+      ${renderPersonalPanel(project, record)}
       <section class="pd-forms">
         <div class="section-bar">Forms</div>
         <div class="pd-forms-body">
@@ -606,7 +607,8 @@ function personalRow(record: PokemonEditorRecord, field: string, label: string):
   return `<span class="md-label" data-mark-fields="personal:${field}">${label}</span><div class="md-value">${value}${hint}</div>`;
 }
 
-function renderPersonalPanel(record: PokemonEditorRecord): string {
+function renderPersonalPanel(project: ProjectState, record: PokemonEditorRecord): string {
+  const babySpecies = getPokemonBabySpecies(project, record.id);
   const evFields = EV_YIELD_FIELDS.filter(([, field]) => field in record.rawPersonal);
   return `
     <div class="md-grid">
@@ -627,6 +629,7 @@ function renderPersonalPanel(record: PokemonEditorRecord): string {
           ${personalRow(record, "hatch_cycle", "Egg cycles")}
           ${personalRow(record, "egg_group_1", "Egg group 1")}
           ${personalRow(record, "egg_group_2", "Egg group 2")}
+          ${babySpecies === undefined ? "" : `<span class="md-label" data-mark-fields="baby_species" title="Base offspring species before special breeding rules">Baby species</span><div class="md-value">${editable("baby_species", "baby_species", pokemonSpeciesLabelWithId(project, babySpecies), "pd-field", { autofill: "baby_species_names", label: "Baby species (before special breeding rules)" })}</div>`}
         </div>
       </section>
       <section>
@@ -906,7 +909,7 @@ function renderUnavailablePanel(message: string): string {
 }
 
 function editable(
-  narc: "personal" | "learnset" | "evolution" | "egg_moves" | "ko_learnset",
+  narc: "personal" | "learnset" | "evolution" | "egg_moves" | "ko_learnset" | "baby_species",
   field: string,
   value: unknown,
   className: string,

@@ -19,7 +19,7 @@ import { decodeGen5TextBank, encodeGen5TextBank, type Gen5TextEntry } from "./te
 
 const TEST_BATTLE_SAVE_URL = new URL("../assets/testbattle/test.sav", import.meta.url);
 const BATTLE_HARNESS_URL = new URL("../assets/testbattle/BattleHarnessW2.dll", import.meta.url);
-const BATTLE_HARNESS_FILENAME = "BattleHarnessW2.dll";
+const harnessFilename = (project: ProjectState) => `BattleHarness${project.session.baseVersion}.dll`;
 const BW_TEST_BATTLE_SAVE_URL = new URL("../assets/testbattle/white.dsv", import.meta.url);
 const WHITE2_UPGRADE_TEST_BATTLE_SAVE_URL = new URL("../assets/testbattle/White2Upgrade.dsv", import.meta.url);
 const BLACK2_UPGRADE_TEST_BATTLE_SAVE_URL = new URL("../assets/testbattle/Black2Upgrade.dsv", import.meta.url);
@@ -107,7 +107,9 @@ type TestBattleBootOptions = {
   skipBwMenu?: boolean;
 };
 
+export type TrainerBattleStart = "overworld" | "battle";
 export type TestBattleBuildOptions = TestBattleBootOptions & {
+  start?: TrainerBattleStart;
   playerTeamText?: string;
   /** Fight this roster (Trainer Customization: a trainer ID, or a party or pool ID with bit 15 set) instead of the game's own pick. */
   rosterSource?: number;
@@ -207,7 +209,9 @@ export function getTestBattleConfigForProject(project: ProjectState): TestBattle
 export async function buildTestBattleDownloads(project: ProjectState, trainerId: number, options: TestBattleBuildOptions = {}): Promise<TestBattleDownload> {
   const config = getTestBattleConfigForProject(project);
 
-  if (supportsAutomaticTestBattle(project)) {
+  const direct = options.start === "battle" || (options.start === undefined && supportsAutomaticTestBattle(project));
+  if (direct) {
+    if (!supportsTrainerBattleStart(project)) throw new Error("Direct battle start requires US Black 2 or White 2.");
     const [romBytes, save] = await Promise.all([exportAutomaticTestBattleRom(project, trainerId, options.rosterSource), loadTestBattleSave(config)]);
     const badges = patchTestBattleSaveBadges(save.rawSaveBytes, config);
     const animations = patchTestBattleSaveMoveAnimations(badges, config);
@@ -215,7 +219,8 @@ export async function buildTestBattleDownloads(project: ProjectState, trainerId:
     return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchHarnessSave(party, project, { trainerId }))) };
   }
 
-  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options), loadTestBattleSave(config)]);
+  const roster = options.rosterSource === undefined ? undefined : { trainerId, source: options.rosterSource };
+  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options, roster), loadTestBattleSave(config)]);
   const save = normalizeLoadedTestBattleSave(project, config, loadedSave);
   const trainerPatchedRom = patchTestBattleTrainerSlot(baseRomBytes, project, config, trainerId);
   const { romBytes, npc } = patchTestBattleOverworldNpc(trainerPatchedRom, project, config, save, trainerId);
@@ -271,7 +276,7 @@ export async function buildMoveTestBattleDownloads(project: ProjectState, moveId
   return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchedSaveBytes)) };
 }
 
-export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu }: TestBattleBootOptions = {}): Promise<Uint8Array> {
+export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu }: TestBattleBootOptions = {}, roster?: { trainerId: number; source: number }): Promise<Uint8Array> {
   if (project.session.baseRom === "BW" && skipBwMenu) {
     const source = project.originalRomBytes ?? await loadActiveRomBytes();
     if (!source) throw new Error("Reconnect the source ROM before testing.");
@@ -282,6 +287,7 @@ export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMen
   }
   if (project.session.baseRom !== "BW2") return exportModifiedRom(project, { preserveOriginalLength: true });
   const temporaryProject = structuredClone(project) as ProjectState;
+  if (roster) forceTestBattleRoster(project, temporaryProject, roster.trainerId, roster.source);
   if (supportsAutomaticTestBattle(temporaryProject) && detectBw2Upgrade(temporaryProject) === "white2-upgrade") {
     const bytes = project.originalRomBytes ?? await loadActiveRomBytes();
     if (!bytes) throw new Error("Reload the ROM before preparing White2Upgrade startup.");
@@ -289,20 +295,26 @@ export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMen
     patchHarnessExpandedPartyGuard(temporaryProject, new NintendoDSRom(bytes, { fileData: "view" }).loadArm9Overlays([36]).get(36)!);
   }
   await prepareBw2TestBattleCodeInjection(temporaryProject);
-  if (supportsAutomaticTestBattle(temporaryProject) && listCodeInjectionDlls(temporaryProject).some(module => module.fileName === BATTLE_HARNESS_FILENAME)) {
+  if (supportsTrainerBattleStart(temporaryProject) && listCodeInjectionDlls(temporaryProject).some(module => module.fileName === harnessFilename(temporaryProject))) {
     await stageBattleHarness(temporaryProject, 0, 0);
   }
   return exportModifiedRom(temporaryProject, { preserveOriginalLength: true });
 }
 
 export function supportsAutomaticTestBattle(project: ProjectState): boolean {
-  return project.session.baseRom === "BW2" && project.session.baseVersion === "W2" && project.romInfo.idCode === "IRDO";
+  return project.session.baseRom === "BW2" && project.session.baseVersion === "W2" && project.romInfo?.idCode === "IRDO";
+}
+
+// Keep W2-only automatic defaults for moves, battle environments and existing callers.
+export function supportsTrainerBattleStart(project: ProjectState): boolean {
+  return supportsAutomaticTestBattle(project) || (project.session.baseRom === "BW2" && project.session.baseVersion === "B2" && project.romInfo?.idCode === "IREO");
 }
 
 async function stageBattleHarness(project: ProjectState, trainerId: number, rule: number, music?: number): Promise<void> {
   const response = await fetch(BATTLE_HARNESS_URL);
   if (!response.ok) throw new Error(`Could not load bundled automatic battle runtime (${response.status})`);
-  stageCodeInjectionDll(project, BATTLE_HARNESS_FILENAME, configureHarnessRuntime(new Uint8Array(await response.arrayBuffer()), trainerId, rule, music));
+  const version = project.session.baseVersion === "B2" ? "B2" : "W2";
+  stageCodeInjectionDll(project, harnessFilename(project), configureHarnessRuntime(new Uint8Array(await response.arrayBuffer()), trainerId, rule, music, version));
 }
 
 async function exportAutomaticTestBattleRom(project: ProjectState, trainerId: number, rosterSource?: number): Promise<Uint8Array> {
@@ -312,7 +324,7 @@ async function exportAutomaticTestBattleRom(project: ProjectState, trainerId: nu
   if (!bytes) throw new Error("Reload the ROM before preparing an automatic Test Battle.");
   temporaryProject.originalRomBytes = bytes;
   const rom = new NintendoDSRom(bytes, { fileData: "view" });
-  validateHarnessRom(rom, temporaryProject);
+  validateHarnessRom(rom, temporaryProject, project.session.baseVersion === "B2" ? "B2" : "W2");
   const rule = patchHarnessTrainer(temporaryProject, { trainerId });
   const classMusic = loadTrainerClassBattleMusic(temporaryProject, rom);
   const trainerClass = classMusic ? decodeRecord(temporaryProject, "trdata", trainerId).raw?.class : undefined;

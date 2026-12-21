@@ -147,14 +147,16 @@ export function installMoveAnimationCodeEditor(host: HTMLElement, script: string
           color: "#75715e",
           borderRight: "1px solid #3e3d32",
         },
+        // Translucent, so a selection on the current line still shows through (it's drawn under the text).
         ".cm-activeLine": {
-          backgroundColor: "#3e3d32",
+          backgroundColor: "rgba(255, 255, 220, 0.07)",
         },
         ".cm-activeLineGutter": {
           backgroundColor: "#3e3d32",
         },
+        // CodeMirror's own rule for a focused editor's selection is more specific than any theme selector.
         ".cm-selectionBackground, &.cm-focused .cm-selectionBackground": {
-          backgroundColor: "rgba(73, 156, 216, 0.42)",
+          background: "rgba(73, 156, 216, 0.42) !important",
         },
         ".cm-content ::selection": {
           backgroundColor: "rgba(73, 156, 216, 0.42)",

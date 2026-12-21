@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { renderPokemonExpandedSections } from "../ui/pokemonEditor";
 import { writeU32 } from "../nds/binary";
 import type { NarcName } from "../pokeweb/constants";
 import { getNarcFormats, type FieldSpec } from "../pokeweb/formats";
@@ -16,6 +17,8 @@ import {
   deletePokemonLearnsetMove,
   evolutionSlotCount,
   getPokemonCount,
+  getPokemonBabySpecies,
+  updatePokemonBabySpecies,
   getPokemonExportRecord,
   getPokemonAutofills,
   getPokemonMachineCompatibilityRoster,
@@ -44,6 +47,62 @@ describe("pokemonModel", () => {
     expect(bulbasaur.learnset[0]).toMatchObject({ moveName: "Tackle", level: 1, type: "Normal", power: 40 });
     expect(bulbasaur.evolutions[0]).toMatchObject({ method: "Level Requirement", param: 16, targetId: 2, target: "Ivysaur" });
     expect(bulbasaur.evolutions).toHaveLength(7);
+  });
+
+  it.each(["BW", "BW2"] as const)("edits %s baby species by name or ID and supports undo", (baseRom) => {
+    const project = makeProject();
+    project.session.baseRom = baseRom;
+    project.formats = getNarcFormats(baseRom);
+    const personal = project.narcs.personal!;
+    personal.rawFiles = [0, 1, 2].map(() => packRows(project.formats.personal!, [{}]));
+    personal.fileCount = personal.rawFiles.length;
+    const babies = makeStore("baby_species", [Uint8Array.of(0, 0), Uint8Array.of(1, 0), Uint8Array.of(1, 0)], 3);
+    project.narcs.baby_species = babies;
+    expect(getPokemonBabySpecies(project, 2)).toBe(1);
+    expect(getPokemonAutofills(project).baby_species_names).toEqual(["Bulbasaur #1", "Ivysaur #2"]);
+    expect(updatePokemonField(project, 2, "baby_species", "baby_species", "Ivysaur")).toEqual({ value: "Ivysaur #2", rawValue: 2 });
+    materializeProjectEdits(project);
+    expect(babies.rawFiles[2]).toEqual(Uint8Array.of(2, 0));
+    expect(babies.rawFiles[1]).toEqual(Uint8Array.of(1, 0));
+    expect(babies.dirty).toEqual(new Set([2]));
+    const entry = project.actionChangelog!.entries.find((entry) => entry.domain === "baby_species")!;
+    undoActionChange(project, entry);
+    expect(getPokemonBabySpecies(project, 2)).toBe(1);
+    expect(updatePokemonBabySpecies(project, 2, "2").rawValue).toBe(2);
+  });
+
+  it("renders the baby species field in the Personal panel only when a lookup is available", () => {
+    const project = makeProject();
+    expect(renderPokemonExpandedSections(project, 1)).not.toContain('data-narc="baby_species"');
+    project.narcs.baby_species = makeStore("baby_species", [Uint8Array.of(0, 0), Uint8Array.of(1, 0)], 2);
+    const html = renderPokemonExpandedSections(project, 1);
+    expect(html).toContain('data-narc="baby_species" data-field-name="baby_species"');
+    expect(html).toContain('data-autofill="baby_species_names"');
+    expect(html).toContain("Bulbasaur #1");
+  });
+
+  it("rejects missing, malformed, reserved and alternate-form baby species", () => {
+    const project = makeProject();
+    const personal = project.narcs.personal!;
+    personal.rawFiles[1] = packRows(project.formats.personal!, [{ num_forms: 2, form_id: 710 }]);
+    personal.rawFiles[710] = packRows(project.formats.personal!, [{}]);
+    personal.rawFiles[650] = packRows(project.formats.personal!, [{}]);
+    personal.fileCount = personal.rawFiles.length;
+    const babies = makeStore("baby_species", [Uint8Array.of(0, 0), Uint8Array.of(1, 0)], 2);
+    expect(getPokemonBabySpecies(project, 1)).toBeUndefined();
+    project.narcs.baby_species = babies;
+    babies.rawFiles[650] = Uint8Array.of(1, 0);
+    babies.rawFiles[710] = Uint8Array.of(1, 0);
+    babies.fileCount = babies.rawFiles.length;
+    for (const input of ["", "0", "650", "710", "999", "Venusaur", "unknown"]) {
+      expect(() => updatePokemonBabySpecies(project, 1, input)).toThrow();
+    }
+    expect(() => updatePokemonBabySpecies(project, 710, "1")).toThrow();
+    expect(babies.dirty.size).toBe(0);
+    expect(babies.rawFiles[1]).toEqual(Uint8Array.of(1, 0));
+    babies.rawFiles[1] = Uint8Array.of(1);
+    expect(getPokemonBabySpecies(project, 1)).toBeUndefined();
+    expect(() => updatePokemonBabySpecies(project, 1, "1")).toThrow();
   });
 
   it("builds lean export data without editor-only tutor and egg-move collections", () => {

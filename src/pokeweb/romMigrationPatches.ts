@@ -117,7 +117,7 @@ export function inspectMigrationPatches(project: ProjectState, rows: MigrationRo
   }
   for (const key of pwtPatchKeys) {
     if (pwtPatchStatus(project, key) === "installed") {
-      add(pwtPatches[key].name, [`patches/${key}${version}.dll`], target => installPwtPatch(target, key));
+      add(pwtPatches[key].name, [`patches/${key}${version}.dll`], target => installPwtPatch(target, key, project.codeInjection?.pwtQuotas));
     }
   }
   if (getPwtSixPokemonStatus(project) === "installed") {

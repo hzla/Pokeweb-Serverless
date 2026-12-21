@@ -1,3 +1,4 @@
+import { updateBw2StarterEvents } from "./bw2StarterEvents";
 import { readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { recordGenericChange } from "./actionChangelog";
 import { TYPES, isGen5BaseRom, type BaseRom, type Gen5BaseRom } from "./constants";
@@ -122,6 +123,7 @@ export function applyStarters(project: ProjectState, speciesIds: number[]): Star
   assertStarterSpriteSources(project, nextSpeciesIds);
 
   updateStarterScripts(project, current.speciesIds, nextSpeciesIds);
+  const eventWarnings = updateBw2StarterEvents(project, current.speciesIds, nextSpeciesIds);
   const spriteUpdate = copyStarterSprites(project, current.speciesIds, nextSpeciesIds);
   updateStarterTypeText(project, current.speciesIds, nextSpeciesIds);
   updateStarterOverlays(project, current.speciesIds, nextSpeciesIds);
@@ -134,6 +136,7 @@ export function applyStarters(project: ProjectState, speciesIds: number[]): Star
     key: "starters:selection",
   });
   const state = getStarterEditorState(project);
+  state.warnings.push(...eventWarnings);
   if (spriteUpdate.repairedSlots.length > 0) state.warnings.push(`Repaired malformed starter-selection graphics in ${starterSlotList(spriteUpdate.repairedSlots)}.`);
   return state;
 }
@@ -145,6 +148,7 @@ export function applyRandomizedStarters(project: ProjectState, speciesIds: numbe
   const warnings: string[] = [];
 
   updateStarterScripts(project, current.speciesIds, nextSpeciesIds);
+  warnings.push(...updateBw2StarterEvents(project, current.speciesIds, nextSpeciesIds));
   if (project.narcs.pokemon_sprites && project.narcs.starter_sprites) {
     assertStarterSpriteSources(project, nextSpeciesIds);
     const spriteUpdate = copyStarterSprites(project, current.speciesIds, nextSpeciesIds);

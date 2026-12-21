@@ -1,3 +1,4 @@
+import { convertSaveLayout } from "../pokeweb/save/conversion";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { convertSaveToExpanded, encodeSave, recoverSave, saveLayout } from "../pokeweb/itemSaveFormat";
@@ -298,4 +299,34 @@ it("shows repeated Y button codes once and preserves them until the list is edit
   expect(readYButton(doc)).toEqual([0, 12]);
   writeYButton(doc, [...readYButton(doc), 18]);
   expect([...shortcuts]).toEqual([0, 12, 18, ...Array(length - 3).fill(empty)]);
+});
+
+describe("ROM-paired save conversion", () => {
+  it.each(["BW1", "BW2"] as const)("round-trips %s without changing party, boxes, progress or container", family => {
+    const file = family === "BW1" ? openSaveContainer(BW1_DSV, "white.dsv") : openSaveContainer(W2_SAVE, "white2.sav");
+    const source = SaveDocument.open(file.raw);
+    const pockets = pocketsOf(file.raw, family);
+    const rules = { family, pocketOf: (id: number) => pockets(id) ?? 0 };
+    const expanded = convertSaveLayout(source, "expanded", rules);
+    const back = convertSaveLayout(expanded, "retail", rules);
+    expect(readBag(back, rules.pocketOf)).toEqual(readBag(source, rules.pocketOf));
+    expect(back.payloads.every((block, i) => i === 25 || i === 31 || block.every((b,j) => b === source.block(i)[j]))).toBe(true);
+    const out = openSaveContainer(buildSaveContainer(file, expanded.encode()), file.name);
+    expect(out.trailer).toEqual(file.trailer);
+    expect(SaveDocument.open(out.raw).format).toBe("expanded");
+    expect(source.changedBlocks()).toEqual([]);
+  });
+  it("rejects a different game family and unrepresentable items without changing the source", () => {
+    const doc = SaveDocument.open(expandedW2());
+    const rules = { family: "BW2" as const, pocketOf: () => 0 };
+    expect(() => convertSaveLayout(doc, "retail", { ...rules, family: "BW1" })).toThrow(/cannot be converted/);
+    const bag = doc.block(BLOCKS.bag);
+    bag.fill(0, 4);
+    put16(bag, 4, 700);
+    put16(bag, 6, 1);
+    expect(() => convertSaveLayout(doc, "retail", rules)).toThrow(/700/);
+    expect(u16(bag, 4)).toBe(700);
+    for (let i = 1; i <= 311; i++) { put16(bag, i * 4, i); put16(bag, i * 4 + 2, 1); }
+    expect(() => convertSaveLayout(doc, "retail", rules)).toThrow(/full/);
+  });
 });

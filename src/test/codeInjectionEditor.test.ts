@@ -642,7 +642,7 @@ describe("code-injection patch categories", () => {
     });
     const html = renderFixture("W2");
     const headings = (section: string) => [...section.matchAll(/<h2>([^<]+)<\/h2>/g)].map(match => match[1]);
-    const panelIds = ["infrastructure", "graphics", "quality-of-life", "major-features", "add-ons", "debug-helpers", "updates"];
+    const panelIds = ["infrastructure", "graphics", "quality-of-life", "major-features", "add-ons", "pwt-enhancements", "debug-helpers", "updates"];
     const panels = panelIds.map((id, index) => {
       const start = html.indexOf(`id="code-injection-panel-${id}"`);
       const end = index + 1 < panelIds.length
@@ -658,7 +658,7 @@ describe("code-injection patch categories", () => {
       "Single-NPC Double Battle Fix", "Tag Battle Stabilization", "Rotation Battle AI", "Ability Storage Fix", "Added-Form Evolution Support", "Trainer Customization",
     ]);
     expect(headings(panels[1])).toEqual([
-      "Nature Palettes", "Summary IV/EV Viewer", "Enhanced Party Menu and Battle Log Integration", "Type Icons", "Party Menu Learnset/Dex Viewer", "Move Effectiveness Preview", "C-Gear Quick Actions", "Pokenav",
+      "Expanded VS Banners", "Nature Palettes", "Summary IV/EV Viewer", "Enhanced Party Menu and Battle Log Integration", "Type Icons", "Party Menu Learnset/Dex Viewer", "Move Effectiveness Preview", "C-Gear Quick Actions", "Pokenav",
     ]);
     expect(headings(panels[2])).toEqual([
       "Season", "Quick Poké Ball", "Instant Fast Text", "Background Music Toggle", "Shiny Odds", "Black 2 / White 2 AP Fix",
@@ -667,10 +667,14 @@ describe("code-injection patch categories", () => {
     ]);
     expect(headings(panels[3])).toEqual(["Frostbite", "Snow", "Modern Status Effects", "Fairy Type Support", "Move Expansion", "Mega Evolution", "Regional Forms", "Species Expansion"]);
     expect(headings(panels[4])).toEqual([
-      "Pokémon Overworld Sprites", "Critical Hits", "Expanded PWT Champions Roster", "PWT Trainer Dialogue", "Six-Pokémon PWT", "PWT Ability Selection", "Infinite Rare Candy", "Hard Level Caps", "Trainer Level Caps",
+      "Pokémon Overworld Sprites", "Critical Hits", "Infinite Rare Candy", "Hard Level Caps", "Trainer Level Caps",
       "Trainer Field Conditions", "Nuzlocke Style Encounters", "Porta PC",
     ]);
-    expect(headings(panels[5])).toEqual(["Debug Save Flag", "Walk Through Walls", "Instant Battle Victory"]);
+    expect(html).toContain(">PWT Enhancements</button>");
+    expect(headings(panels[5])).toEqual([
+      "Expanded PWT Champions Roster", "Custom PWT Matchmaking", "PWT Trainer Dialogue", "Six-Pokémon PWT", "PWT Ability Selection",
+    ]);
+    expect(headings(panels[6])).toEqual(["Debug Save Flag", "Walk Through Walls", "Instant Battle Victory"]);
     for (const card of html.matchAll(/<section class="code-injection-panel"[^>]*>[\s\S]*?<\/section>/gu)) {
       expect(card[0].match(/<span>Supported ROMs<\/span>/gu)).toHaveLength(1);
       expect(card[0]).not.toMatch(/(?:Black|White)\s*2\s*Upgrade/iu);
@@ -681,8 +685,8 @@ describe("code-injection patch categories", () => {
     expect(panels[3].replace(/<[^>]*>/g, " ").replace(/\s+/g, " ")).toContain("Blaze Black/Volt White 2 Redux (11) Cascade White (17) Log(n) (157) Hzla (100)");
     expect(html).toContain(">Debug Helpers</button>");
     expect(html).toContain(">Updates Available</button>");
-    expect(panels[6]).toContain('aria-labelledby="code-injection-tab-updates" tabindex="0" hidden');
-    expect(panels[6]).toContain("data-patch-update-content");
+    expect(panels[7]).toContain('aria-labelledby="code-injection-tab-updates" tabindex="0" hidden');
+    expect(panels[7]).toContain("data-patch-update-content");
     expect(html.slice(html.indexOf("<aside"), html.indexOf("</aside>"))).toContain("<h2>PMC Runtime</h2>");
     expect(html.slice(html.indexOf("<main"), html.indexOf("</main>"))).not.toContain("<h2>PMC Runtime</h2>");
     expect(html).toContain("<div><span>Version</span>");
