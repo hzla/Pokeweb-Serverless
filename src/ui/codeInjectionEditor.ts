@@ -1,3 +1,4 @@
+import { pwtPatchKeys, pwtPatches, pwtPatchStatus, installPwtPatch } from "../pokeweb/pwtExpansion";
 import { attachOverworldSpriteImport, overworldSpriteImportControls } from "./pokemonOverworldSpriteImport";
 import {renderPmcCapacity,formatPmcKiB} from "./pmcCapacity";
 import { attachNaturePaletteInstaller, renderNaturePaletteInstaller } from "./naturePaletteInstaller";
@@ -1389,6 +1390,23 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <div class="code-injection-note" role="status"></div>
             </form>` : `<p>${escapeHtml(criticalHits.message)}</p>`}
         </section>
+        ${pwtPatchKeys.map(key => {
+          const status = pwtPatchStatus(project, key);
+          return `<section class="code-injection-panel" ${patchVisibility(status !== "unsupported")}>
+          <div class="code-injection-panel__header">
+            <div>
+              <h2>${pwtPatches[key].name}</h2>
+              <p>${pwtPatches[key].description}</p>
+            </div>
+            ${renderInlineStatus(status === "installed" ? "Installed" : status === "ready" ? "Ready" : "Unsupported", { className: "code-injection-status" })}
+          </div>
+          ${renderSupportedRoms(US_BW2_REV0)}
+          <div class="code-injection-actions">
+            <button class="btn -primary" id="install-${key}-btn" type="button" ${status === "ready" ? "" : "disabled"}>Install ${pwtPatches[key].name}</button>
+            <div class="code-injection-note" id="${key}-note" aria-live="polite"></div>
+          </div>
+        </section>`;
+        }).join("")}
         <section class="code-injection-panel" ${patchVisibility(pwtSixPokemonStatus !== "unsupported")}>
           <div class="code-injection-panel__header">
             <div>
@@ -2089,6 +2107,24 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     });
   }
 
+  for (const key of pwtPatchKeys) {
+    const button = root.querySelector<HTMLButtonElement>(`#install-${key}-btn`);
+    button?.addEventListener("click", async () => {
+      const note = root.querySelector<HTMLDivElement>(`#${key}-note`);
+      button.disabled = true;
+      if (note) note.textContent = "Installing…";
+      try {
+        await installPwtPatch(project, key);
+        onDirty();
+        renderCodeInjectionEditor(project, root, onDirty);
+        const refreshedNote = root.querySelector<HTMLDivElement>(`#${key}-note`);
+        if (refreshedNote) refreshedNote.textContent = "Export the ROM to apply this patch.";
+      } catch (error) {
+        button.disabled = false;
+        if (note) note.textContent = error instanceof Error ? error.message : String(error);
+      }
+    });
+  }
   const pwtSixPokemonButton = root.querySelector<HTMLButtonElement>("#install-pwt-six-pokemon-btn");
   pwtSixPokemonButton?.addEventListener("click", async () => {
     const note = root.querySelector<HTMLDivElement>("#pwt-six-pokemon-note");

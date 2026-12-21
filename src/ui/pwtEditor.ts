@@ -1,3 +1,5 @@
+import { dialogueStart, pwtPatchStatus } from "../pokeweb/pwtExpansion";
+import { getTextBank, updateTextEntry } from "../pokeweb/textModel";
 import { publicAsset } from "../assetUrl";
 import { getPwtSixPokemonStatus } from "../pokeweb/pwtSixPokemonRuntime";
 import {
@@ -15,6 +17,10 @@ import { spriteSlugForOverworldSprite } from "../pokeweb/overworldModel";
 import { getMovePreview } from "../pokeweb/pokemonModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import {
+  addPwtTrainer,
+  pwtIssues,
+  pwtRankEligible,
+  usablePwtPicks,
   addPwtSet,
   battleClassForObjCode,
   copyPwtSetForTrainer,
@@ -41,7 +47,6 @@ import {
   updatePwtTrainerField,
   usesPlayerBattleClass,
   type PwtPoolId,
-  type PwtTeam,
   type PwtTournament,
   type PwtTrainer,
   type PwtTrainerField,
@@ -285,6 +290,15 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
     const pool = button.dataset.pool as PwtPoolId;
     const setId = Number(button.dataset.setId);
     switch (button.dataset.action) {
+      case "new-trainer":
+      case "duplicate":
+        act(() => {
+          const index = addPwtTrainer(project, button.dataset.action === "duplicate" ? trainerIndex : undefined);
+          state.search = search.value = "";
+          show(`tr${index}`, true);
+          detail.scrollTop = 0;
+        }, { list: true });
+        break;
       case "pool-tab":
         state.pool[trainerIndex] = pool;
         renderDetail();
@@ -324,6 +338,17 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
   });
   detail.addEventListener("change", (event) => {
     const target = event.target as HTMLElement;
+    if (target instanceof HTMLInputElement && target.dataset.bank) {
+      try {
+        updateTextEntry(project, "message_texts", Number(target.dataset.bank), Number(target.dataset.line), target.value);
+        target.setCustomValidity("");
+        changed();
+      } catch (error) {
+        target.setCustomValidity(String(error));
+        target.reportValidity();
+      }
+      return;
+    }
     if (target instanceof HTMLSelectElement && target.dataset.trainerSelect) {
       act(() => updatePwtTrainerField(project, Number(target.dataset.trainer), target.dataset.trainerSelect as PwtTrainerField, Number(target.value)), { list: true });
       return;
@@ -456,7 +481,7 @@ function renderTournamentList(project: ProjectState, view: string): string {
   const row = (tournament: PwtTournament) => {
     const viewId = `t${tournament.id}`;
     const download = tournament.membership === "download";
-    const members = download ? 0 : tournament.id === 1 ? Math.min(7, trainers.filter((trainer) => trainer.exclusive === 1).length) : trainers.filter((trainer) => trainer.tournaments.includes(tournament.id)).length;
+    const members = download ? 0 : tournament.id === 1 && pwtPatchStatus(project, "ExpandedChampions") !== "installed" ? Math.min(7, trainers.filter((trainer) => trainer.exclusive === 1).length) : trainers.filter((trainer) => trainer.tournaments.includes(tournament.id)).length;
     const selected = view === viewId || (tournament.id === 2 && view.startsWith("t2-"));
     return `<div class="md-row pwt-row${download ? " is-disabled" : ""}${selected ? " is-selected" : ""}" role="option" aria-selected="${selected}" data-view="${viewId}"${download ? ` title="${escapeHtml(tournament.note ?? "")}"` : ""}>
       <span class="md-row-name">${escapeHtml(tournament.name)}</span>
@@ -506,6 +531,8 @@ function searchTrainers(project: ProjectState, query: string): PwtTrainer[] {
 
 function renderTournament(project: ProjectState, tournament: PwtTournament, expertType?: number): string {
   const trainers = getTournamentTrainers(project, tournament.id, expertType);
+  const expanded = tournament.id === 1 && pwtPatchStatus(project, "ExpandedChampions") === "installed";
+  const note = expanded ? "Draws seven trainers at random." : tournament.note;
   const pool = PWT_POOLS[tournament.pool];
   const styles = PWT_STYLES.map((style, index) => ({ ...style, bp: tournament.battlePoints[index] ?? 0 }));
   const singlesOnly = tournament.id === 11;
@@ -532,9 +559,10 @@ function renderTournament(project: ProjectState, tournament: PwtTournament, expe
       <div><span>Opens</span><strong class="pwt-rule-text">${escapeHtml(tournament.unlock)}</strong></div>
       <div><span>Regulations</span><strong class="pwt-rule-text">${tournament.regulations.length ? tournament.regulations.map((id) => `#${id}`).join(", ") : "—"}</strong>${tournament.regulations.length ? `<small><a href="#facilities/raw" data-regulation="${tournament.regulations[0]}">Edit rules</a></small>` : ""}</div>
     </div>
-    ${tournament.note ? `<p class="pwt-note">${escapeHtml(tournament.note)}</p>` : ""}
+    ${validationNotes(project)}
+    ${note ? `<p class="pwt-note">${escapeHtml(note)}</p>` : ""}
     ${typePicker}
-    <div class="section-bar md-gap">Trainers<span class="td-bar-note">${tournament.id === 2 && expertType === undefined ? "" : `${trainers.length}${tournament.id === 1 ? " (first 7 of the table)" : ""}`}</span></div>
+    <div class="section-bar md-gap">Trainers<span class="td-bar-note">${tournament.id === 2 && expertType === undefined ? "" : `${trainers.length}${tournament.id === 1 && !expanded ? " (first 7 of the table)" : ""}`}</span></div>
     ${body}
   `;
 }
@@ -559,7 +587,10 @@ function trainerCard(project: ProjectState, trainer: PwtTrainer, pool: PwtPoolId
 
 function renderTrainerGroup(project: ProjectState, title: string, note: string, trainers: PwtTrainer[], _view: string): string {
   return `
-    <header class="pwt-head"><h1>${escapeHtml(title)}</h1></header>
+    <header class="pwt-head"><h1>${escapeHtml(title)}</h1>
+      <button type="button" class="btn sm -primary" data-action="new-trainer">New trainer</button></header>
+    <p class="fd-warning" data-pwt-status hidden></p>
+    ${validationNotes(project)}
     <p class="pwt-note">${escapeHtml(note)}</p>
     <div class="section-bar md-gap">Trainers<span class="td-bar-note">${trainers.length}</span></div>
     ${trainers.length ? `<div class="pwt-cards">${trainers.map((trainer) => trainerCard(project, trainer, poolsForTrainer(trainer)[0] ?? "regular", true)).join("")}</div>` : `<p class="td-empty">None.</p>`}
@@ -585,9 +616,14 @@ function renderTrainer(project: ProjectState, state: PageState, index: number): 
       </div>
     </header>
     <p class="fd-warning" data-pwt-status hidden></p>
+    <button type="button" class="btn sm" data-action="duplicate" data-trainer="${index}">Duplicate trainer</button>
+    ${validationNotes(project)}
     ${renderClassNotice(project, trainer)}
     ${renderMembership(trainer)}
+    ${trainer.tournaments.filter(id => !pwtRankEligible(id, trainer.rank)).map(id =>
+      `<p class="fd-warning">${escapeHtml(pwtTournament(id)!.name)} skips rank ${trainer.rank}. Eligible ranks: ${[1,2,3,4,5].filter(rank => pwtRankEligible(id, rank)).join(", ")}.</p>`).join("")}
     ${renderTrainerDetails(trainer)}
+    ${renderDialogue(project, index)}
     <div class="section-bar md-gap">Teams</div>
     <nav class="md-tabs pwt-team-tabs" role="tablist" aria-label="Teams">
       ${PWT_POOL_ORDER.map((id) => {
@@ -697,8 +733,8 @@ function renderTeam(project: ProjectState, trainer: PwtTrainer, pool: PwtPoolId)
       ? `<p class="fd-warning">This trainer brings a lead, but its ${definition.label} team has none.</p>`
       : `<p class="pwt-note">Always leads with ${escapeHtml(setName(project, pool, team.leadSetId))}; the rest are picked at random.</p>`
     : `<p class="pwt-note">Picks every Pokémon at random from these sets.</p>`;
-  const usable = usablePicks(project, pool, team);
-  const capacity = usable < 6 ? `<p class="fd-warning">Triple battles bring 6 Pokémon, but only ${usable} of these sets can be picked together (each pick needs a different species and item).</p>` : "";
+  const usable = usablePwtPicks(project, trainer, team);
+  const capacity = usable < 6 && usedBy.length && !(pool === "regular" && usedBy.every(name => name === "Driftveil (first visit)" || name === "Rental")) ? `<p class="fd-warning">Triple battles bring 6 Pokémon, but only ${usable} of these sets can be picked together.</p>` : "";
   const cards = team.setIds.map((id) => renderSetCard(project, definition.sets, id, { pool, trainer: trainer.index, isLead: trainer.hasLead && id === team.leadSetId })).join("");
   const separateLead = trainer.hasLead && team.leadSetId !== undefined && !leadInRoster
     ? `<div class="section-bar md-gap">Lead<span class="td-bar-note">not in the roster</span></div><div class="pwt-sets">${renderSetCard(project, definition.sets, team.leadSetId, { pool, trainer: trainer.index, isLead: true, leadOnly: true })}</div>`
@@ -715,25 +751,6 @@ function renderTeam(project: ProjectState, trainer: PwtTrainer, pool: PwtPoolId)
       <button class="btn sm" type="button" data-action="add-blank" data-trainer="${trainer.index}" data-pool="${pool}">New set</button>
     </div>
   `;
-}
-
-/** How many sets the game can pick together: each pick excludes the species and item already taken. */
-function usablePicks(project: ProjectState, pool: PwtPoolId, team: PwtTeam): number {
-  const species = new Set<number>();
-  const items = new Set<number>();
-  let count = 0;
-  for (const id of team.setIds) {
-    try {
-      const set = getFacilitySetRecord(project, PWT_POOLS[pool].sets, id);
-      if (species.has(set.speciesId) || (set.itemId !== 0 && items.has(set.itemId))) continue;
-      species.add(set.speciesId);
-      if (set.itemId !== 0) items.add(set.itemId);
-      count += 1;
-    } catch {
-      // Unreadable sets can't be picked.
-    }
-  }
-  return count;
 }
 
 // ---------- Sets ----------
@@ -909,4 +926,30 @@ function pokemonIcon(spriteSlug: string, className: string, title = ""): string 
 
 function hasValue(name: string): boolean {
   return Boolean(name) && !/^(none|-+|\?+|0)$/iu.test(name.trim());
+}
+
+function validationNotes(project: ProjectState) {
+  const trainers = getPwtTrainers(project);
+  const warnings = pwtIssues(project, trainers);
+  if (pwtPatchStatus(project, "ExpandedChampions") !== "installed") {
+    const extra = trainers.filter(t => t.exclusive === 1).slice(7);
+    if (extra.length) warnings.push(`Champions skips ${extra.map(t => "#" + t.index).join(", ")}. Install Expanded PWT Champions Roster in Code Injection to include them.`);
+  }
+  return warnings.map(w => `<p class="fd-warning">${escapeHtml(w)}</p>`).join("");
+}
+
+function renderDialogue(project: ProjectState, index: number) {
+  const field = (label: string, bank: number, line: number) => {
+    const entry = getTextBank(project, "message_texts", bank)[line];
+    return entry ? `<label><span>${label}</span><input type="text" data-bank="${bank}" data-line="${line}" value="${escapeHtml(entry[1])}"></label>` : "";
+  };
+  const block = (start: number) => Array.from({ length: 8 }, (_, i) => field(`Line ${i + 1}`, 407, start + i)).join("");
+  const rental = index < 14 ? 624 + 8 * index : index >= 20 && index <= 52 ? 736 + 8 * (index - 20) : undefined;
+  const enabled = index < 78 || pwtPatchStatus(project, "PwtDialogue") === "installed";
+  return `<details class="pwt-dialogue"><summary>Title and dialogue</summary>
+    ${field("Title", 410, index)}
+    ${index === 53 || index === 54 ? "<p>Trainers #53 and #54 share these lines.</p>" : ""}
+    ${enabled ? block(dialogueStart(index)) : "<p>Uses trainer #0’s lines. Install PWT Trainer Dialogue in Code Injection for individual lines.</p>"}
+    ${rental === undefined ? "" : `<h4>Rental and Rental Master</h4>${block(rental)}`}
+  </details>`;
 }

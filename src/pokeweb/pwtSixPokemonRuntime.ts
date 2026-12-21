@@ -110,8 +110,28 @@ function stagePwtSixPokemon(project: ProjectState) {
     { module: 55, address: profile.regulationReturn, bytes: halfwords([0x35ce, 0x1c28, 0xbdf8]) },
     { module: 56, address: profile.entryMessages, bytes: entryMessages(MESSAGE_IDS) },
   ];
+  const fileName = dllFileName(version);
+  const dll = buildPwtSixPokemonDll(version);
+  verifyPwtHooks(project, rom, signatures, fileName, dll);
+
+  loadCodeInjectionNarcs(project, rom, ["story_texts"]);
+  const help = getTextBank(project, "story_texts", PWT_LOBBY_BANK)[FORMAT_HELP]?.[1];
+  // Drop the stock count sentences from help shared with the first visit.
+  // The regulation-specific prompts still give the required team size.
+  if (help?.includes(STOCK_COUNTS)) {
+    updateTextEntry(project, "story_texts", PWT_LOBBY_BANK, FORMAT_HELP, help.replace(STOCK_COUNTS, ""));
+  }
+  const result = stageCodeInjectionDll(project, fileName, dll, "patches", bytes);
+  recordGenericChange(project, "code_injection", "Enabled six-Pokémon teams for repeatable built-in PWT cups.", "Six-Pokémon PWT", {
+    key: "code-injection:pwt-six-pokemon",
+  });
+  return result;
+}
+
+export function verifyPwtHooks(project: ProjectState, rom: NintendoDSRom,
+  signatures: { module: number; address: number; bytes: Uint8Array }[], fileName: string, dll: Uint8Array) {
   const overlays = loadOverlayTable(project.patches?.arm9OverlayTable ?? rom.arm9OverlayTable,
-    (_, fileId) => getRomFileBytes(project, rom, fileId), new Set([55, 56]));
+    (_, fileId) => getRomFileBytes(project, rom, fileId), new Set(signatures.map(s => s.module)));
   for (const signature of signatures) {
     const overlay = overlays.get(signature.module);
     const data = project.overlays[signature.module] ?? overlay?.data;
@@ -121,9 +141,7 @@ function stagePwtSixPokemon(project: ProjectState) {
     }
   }
 
-  const fileName = dllFileName(version);
   const path = `patches/${fileName}`;
-  const dll = buildPwtSixPokemonDll(version);
   for (const entry of listCodeInjectionDlls(project)) {
     const staged = Object.entries(project.fileSystem?.additions ?? {}).find(([name]) => name.toLowerCase() === entry.path.toLowerCase())?.[1];
     const fileId = rom.filenames.idOf(entry.path);
@@ -142,19 +160,6 @@ function stagePwtSixPokemon(project: ProjectState) {
       return signatures.some(signature => target.module === String(signature.module)
         && start < signature.address + signature.bytes.length && start + size > signature.address);
     });
-    if (overlaps) throw new Error(`Six-Pokémon PWT conflicts with ${entry.fileName}.`);
+    if (overlaps) throw new Error(`${fileName} conflicts with ${entry.fileName}.`);
   }
-
-  loadCodeInjectionNarcs(project, rom, ["story_texts"]);
-  const help = getTextBank(project, "story_texts", PWT_LOBBY_BANK)[FORMAT_HELP]?.[1];
-  // Drop the stock count sentences from help shared with the first visit.
-  // The regulation-specific prompts still give the required team size.
-  if (help?.includes(STOCK_COUNTS)) {
-    updateTextEntry(project, "story_texts", PWT_LOBBY_BANK, FORMAT_HELP, help.replace(STOCK_COUNTS, ""));
-  }
-  const result = stageCodeInjectionDll(project, fileName, dll, "patches", bytes);
-  recordGenericChange(project, "code_injection", "Enabled six-Pokémon teams for repeatable built-in PWT cups.", "Six-Pokémon PWT", {
-    key: "code-injection:pwt-six-pokemon",
-  });
-  return result;
 }
