@@ -1,3 +1,4 @@
+import { POKE_ADD_OPCODE, POKE_ADD_WIDTHS } from "../pokeAddContract";
 // Generated command encoding facts from FrostsGen5Editor ScriptNARC.cs with native US White 2 corrections.
 // Regenerate with scripts/generate-bw2-command-layouts.py; sizes are checked independently.
 import type { CommandDefinition } from "./commands";
@@ -171,11 +172,11 @@ export const BW2_BASE_LAYOUTS: Readonly<Record<number, Layout>> = {
   0x00ab: { name: "pv_play", widths: [2, 2] },
   0x00ac: { name: "pv_wait", widths: [] },
   0x00ad: { name: "list_menu_init_common", widths: [1, 1, 2, 1, 2] },
-  0x00ae: { name: "list_menu_init_tl", widths: [1, 1, 2, 1, 2] },
+  0x00ae: { name: "list_menu_init_top_left", widths: [1, 1, 2, 1, 2] },
   0x00af: { name: "list_menu_add", widths: [2, 2, 2] },
   0x00b0: { name: "list_menu_show", widths: [] },
   0x00b1: { name: "list_menu_show2", widths: [] },
-  0x00b2: { name: "list_menu_init_tr", widths: [1, 1, 2, 1, 2] },
+  0x00b2: { name: "list_menu_init_top_right", widths: [1, 1, 2, 1, 2] },
   0x00b3: { name: "fade_ex", widths: [2, 2, 2, 2] },
   0x00b4: { name: "fade_ex_wait", widths: [] },
   0x00b5: { name: "item_add", widths: [2, 2, 2] },
@@ -658,6 +659,7 @@ export const BW2_BASE_LAYOUTS: Readonly<Record<number, Layout>> = {
   0x02e8: { name: "cmd_2_e8", widths: [2, 2] },
   0x02e9: { name: "cmd_2_e9", widths: [2, 2] },
   0x02ea: { name: "poke_party_add_n_poke", widths: [2, 2, 2, 2, 2, 2] },
+  [POKE_ADD_OPCODE]: { name: "poke_add_raw", widths: POKE_ADD_WIDTHS },
   0x02ed: { name: "cmd_2_ed", widths: [2, 2] },
   0x02ee: { name: "musical_is_prop_owned", widths: [2, 2] },
   0x02ef: { name: "musical_get_owned_prop_count", widths: [2] },

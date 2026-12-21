@@ -1,43 +1,81 @@
 .bw2-script-page {
   display: grid;
-  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
-  height: calc(100vh - 88px);
+  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  /* Fills the window under the app header (#content-container leaves --chrome-h + 10px for it). */
+  height: calc(100vh - var(--chrome-h) - 10px);
   min-height: 540px;
-  margin-top: 44px;
   width: 100%;
   color: #f2f2f2;
   background: var(--ink-0);
 }
-.bw2-script-sidebar { padding: 20px; border-right: 1px solid var(--ink-3); overflow-y: auto; min-height: 0; }
-.bw2-script-sidebar h1 { margin: 0 0 8px; font-size: 24px; }
-.bw2-script-rom { overflow-wrap: anywhere; margin: 0 0 28px; color: #adb3c6; font-size: 13px; }
-.bw2-script-sidebar label { display: block; margin-bottom: 8px; font-weight: 600; }
-.bw2-script-sidebar select { width: 100%; padding: 8px; background: #181a23; color: #f2f2f2; border: 1px solid #54586e; border-radius: var(--radius); }
-#bw2-script-file { margin-bottom: 20px; }
-.bw2-script-source-actions { display: grid; gap: 8px; margin: 20px 0; }
-.bw2-script-source-actions .btn { width: 100%; }
-.bw2-script-structure { display: grid; gap: 8px; margin: 18px 0; padding-top: 14px; border-top: 1px solid var(--ink-3); }
-.bw2-script-structure label { margin: 4px 0 0; font-size: 12px; }
-.bw2-structure-buttons { display: flex; gap: 6px; }
-.bw2-script-structure .btn { padding: 7px 9px; font-size: 12px; flex: 1; }
+/* Inspector: what the cursor is on. Each block starts with a section bar; field labels stay small and muted so the
+   bars, the command name and the dialogue read first. */
+.bw2-script-sidebar { display: flex; flex-direction: column; gap: 20px; padding: 16px; border-right: 1px solid var(--ink-3); overflow-y: auto; min-height: 0; }
+.bw2-script-sidebar > section[hidden] { display: none; }
+.bw2-script-sidebar .section-bar { margin: 0 0 10px; font-size: 14px; }
+.bw2-script-sidebar label { display: block; margin-bottom: 4px; color: var(--g5-muted); font-size: 12px; font-weight: 500; }
+.bw2-script-sidebar select { width: 100%; }
 #bw2-entry-impact { color: #b5caff; }
 #bw2-entry-impact p { margin: 0; }
 #bw2-entry-impact summary { cursor: pointer; }
 #bw2-entry-impact ul { max-height: 9rem; overflow: auto; }
-.bw2-script-workspace { min-width: 0; min-height: 0; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
-.bw2-script-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-.bw2-script-toolbar h2 { margin: 0 0 4px; font-size: 18px; }
-#bw2-draft-state { color: #adb3c6; font-size: 12px; }
-#bw2-source-section { min-width: 0; max-width: 260px; padding: 7px; background: #181a23; color: #f2f2f2; border: 1px solid #54586e; border-radius: var(--radius); font-size: 12px; }
+.bw2-script-workspace { min-width: 0; min-height: 0; padding: 14px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
+
+/* Toolbar: the file, its entries, and what applies to the whole file. */
+.bw2-script-toolbar { grid-column: 1 / -1; position: relative; z-index: 20; display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 10px 20px; border-bottom: 1px solid var(--ink-3); background: var(--g5-panel); }
+.bw2-toolbar-file, .bw2-toolbar-entries { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* File menu and compile buttons stay together at the right, also when the toolbar wraps. */
+.bw2-toolbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+#bw2-draft-state { color: var(--g5-muted); font-size: 12px; white-space: nowrap; }
+#bw2-source-section { width: 240px; min-width: 0; font-size: 13px; }
 .bw2-script-compile-actions { display: flex; gap: 8px; }
-.bw2-script-compile-actions #bw2-apply { background: #8be9c1; color: #f1f1f1; border-color: #8be9c1; }
 .bw2-script-page .btn { cursor: pointer; }
+/* legacyLayout.css makes .btn inline-block, which leaves the theme's "+" after an "Add …" label instead of before it. */
+.bw2-script-page .btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+
+/* File picker: a field-like button that opens a searchable list under it. */
+.bw2-file-picker { display: flex; align-items: baseline; gap: 8px; width: 320px; max-width: 100%; height: 32px; padding: 0 28px 0 10px; border: 2px solid var(--g5-edge); background: var(--g5-black) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239aa5bb' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center; color: var(--g5-text); font: inherit; font-size: 14px; line-height: 28px; text-align: left; cursor: pointer; }
+.bw2-file-picker:hover { border-color: var(--g5-menu-edge); }
+.bw2-file-picker:focus-visible, .bw2-file-picker[aria-expanded="true"] { border-color: var(--g5-selected); outline: none; }
+.bw2-file-id { color: var(--g5-selected); font-weight: 600; }
+.bw2-file-place { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bw2-file-meta { color: var(--g5-muted); font-size: 12px; white-space: nowrap; }
+.bw2-file-panel { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; display: flex; flex-direction: column; width: min(460px, calc(100vw - 40px)); max-height: min(560px, calc(100vh - 160px)); border: 2px solid var(--g5-edge); background: var(--g5-panel); box-shadow: 0 18px 50px rgb(0 0 0 / 55%); }
+.bw2-file-tools { display: grid; gap: 6px; padding: 10px 10px 8px; border-bottom: 1px solid var(--ink-3); }
+.bw2-file-search { width: 100%; box-sizing: border-box; }
+.bw2-file-empty { display: flex; align-items: center; gap: 6px; color: var(--g5-muted); font-size: 12px; cursor: pointer; }
+.bw2-file-summary { margin: 0; color: var(--g5-muted); font-size: 12px; }
+.bw2-file-list { overflow-y: auto; min-height: 0; padding: 4px 0; }
+.bw2-file-row { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: baseline; gap: 10px; width: 100%; padding: 6px 12px; border: 0; background: transparent; color: var(--g5-text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.bw2-file-row b { color: var(--g5-muted); font-weight: 600; text-align: right; }
+.bw2-file-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bw2-file-row small { margin-left: 6px; color: var(--g5-muted); font-size: 12px; }
+.bw2-file-row em { color: var(--g5-muted); font-size: 12px; font-style: normal; white-space: nowrap; }
+.bw2-file-row:hover, .bw2-file-row:focus-visible { background: var(--g5-menu); outline: none; }
+.bw2-file-row.is-current { background: var(--g5-menu-on); }
+.bw2-file-row.is-current b { color: var(--g5-selected); }
+.bw2-file-none { margin: 0; padding: 12px; color: var(--g5-muted); font-size: 13px; }
+
+/* File menu: decompile, its command overlay and the saved-source download. */
+.bw2-file-menu-wrap { position: relative; }
+.bw2-file-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; display: grid; gap: 6px; width: 290px; padding: 12px; border: 2px solid var(--g5-edge); background: var(--g5-panel); box-shadow: 0 18px 50px rgb(0 0 0 / 55%); }
+.bw2-file-menu[hidden] { display: none; }
+.bw2-file-menu label { margin-top: 8px; color: var(--g5-muted); font-size: 12px; }
+.bw2-file-menu select { width: 100%; }
+.bw2-file-menu #bw2-saved-source { margin-top: 10px; }
+.bw2-menu-note { margin: 0; color: var(--g5-muted); font-size: 12px; line-height: 1.4; }
 .bw2-script-page .btn:disabled { cursor: not-allowed; opacity: 0.45; }
 .bw2-script-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; flex: 1; min-height: 0; }
 .bw2-script-code { min-width: 0; height: 100%; min-height: 0; border: 1px solid var(--ink-3); border-radius: var(--radius); overflow: hidden; }
 .bw2-script-source-pane { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .bw2-script-source-pane .bw2-script-code { flex: 1; height: auto; }
 .bw2-script-code[hidden] { display: none; }
+html #content-container .cm-editor.bw2-code-editor > .cm-scroller > .cm-content[contenteditable="true"] {
+  border: 0;
+  color: inherit;
+  cursor: text;
+}
 .bw2-script-tabs {
   display: flex;
   gap: 6px;
@@ -72,9 +110,9 @@
 .bw2-text-entry:hover, .bw2-text-entry:focus-visible { border-color: var(--amber); }
 .bw2-text-entry strong { display: block; color: #8be9c1; font-size: 12px; margin-bottom: 6px; }
 .bw2-text-entry span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-.bw2-script-message { border-top: 1px solid var(--ink-3); margin-top: 18px; padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
-.bw2-script-message h2 { margin: 0; font-size: 16px; }
-.bw2-script-message label { margin: 2px 0 0; font-size: 12px; }
+.bw2-script-message { display: flex; flex-direction: column; gap: 8px; }
+.bw2-script-message h2 { margin: 0 0 2px; }
+.bw2-script-message label { margin: 2px 0 0; }
 .bw2-script-message textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 150px; border: 1px solid #54586e; border-radius: var(--radius); padding: 8px; color: #f2f2f2; background: #181a23; font: inherit; font-size: 13px; line-height: 1.5; }
 .bw2-text-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .bw2-text-actions .btn { padding: 7px 10px; font-size: 12px; }
@@ -95,14 +133,19 @@
 .bw2-script-diagnostics .-success { color: #8be9c1; }
 .bw2-script-error-link { background: none; color: #b5caff; border: none; padding: 0; margin-bottom: 8px; text-decoration: underline; cursor: pointer; font: inherit; }
 .bw2-script-empty { margin-top: 44px; padding: 32px; color: #f2f2f2; }
-.bw2-command-help { border-top: 1px solid var(--ink-3); padding-top: 16px; margin: 18px 0; font-size: 13px; line-height: 1.5; }
-.bw2-command-help h2 { font-size: 16px; margin: 0 0 10px; }
-.bw2-command-name { color: #8be9c1; display: block; overflow-wrap: anywhere; font-size: 14px; }
+.bw2-command-help { font-size: 13px; line-height: 1.5; }
+#bw2-command-help { color: var(--g5-muted); }
+#bw2-command-help:has(.bw2-command-name) { color: var(--g5-text); }
+.bw2-command-name { color: #8be9c1; display: block; overflow-wrap: anywhere; font-size: 15px; }
+#bw2-command-help > p { margin: 8px 0; }
 .bw2-command-opcode, .bw2-command-width { color: #adb3c6; font-size: 11px; }
-.bw2-command-help ol { padding-left: 20px; margin: 12px 0; }
-.bw2-command-help li { margin-bottom: 12px; }
-.bw2-command-help li p { margin: 3px 0; color: #c6cbdc; }
+.bw2-command-help ol { padding-left: 20px; margin: 10px 0; }
+.bw2-command-help li { margin-bottom: 8px; }
+.bw2-command-help li p { margin: 2px 0 0; color: #c6cbdc; line-height: 1.4; }
 .bw2-command-note { border-left: 2px solid #82aaff; padding-left: 10px; }
+.bw2-command-more summary { color: var(--g5-muted); cursor: pointer; }
+.bw2-command-more summary:hover { color: var(--g5-text); }
+.bw2-command-more .bw2-command-note { margin: 6px 0 0; }
 .bw2-script-map { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--ink-3); border-radius: var(--radius); background: #21232e; }
 .bw2-map-heading h3 { font-size: 15px; margin: 0 0 8px; }
 .bw2-map-heading select { width: 100%; padding: 7px; background: #181a23; color: #f2f2f2; border: 1px solid #54586e; border-radius: var(--radius); font-size: 12px; }
@@ -127,13 +170,22 @@
 .bw2-map-loading { position: absolute; bottom: 0; left: 0; right: 0; background: #181a23dc; pointer-events: none; }
 .bw2-map-loading[hidden] { display: none; }
 .bw2-map-legend { font-size: 11px; line-height: 1.4; color: #adb3c6; margin: 0; }
+/* Narrower fields keep the toolbar on one row down to about 1180 px. */
+@media (max-width: 1320px) {
+  .bw2-file-picker { width: 260px; }
+  #bw2-source-section { width: 190px; }
+}
+/* Below 1180 px a legacy rule takes away #content-container's room for the fixed header, which would hide the
+   toolbar under it, and body turns flex, which shrinks #app to the page. Keep both for this page (as Learn Scripting
+   does). */
+@media (max-width: 1180px) {
+  #app:has(> #content-container > .bw2-script-page) { flex: 1 1 auto; min-width: 0; }
+  #content-container:has(> .bw2-script-page) { padding-top: calc(var(--chrome-h) + 10px); }
+}
 @media (max-width: 850px) {
-  .bw2-script-page { grid-template-columns: minmax(0, 1fr); height: auto; }
-  .bw2-script-sidebar { border-right: none; border-bottom: 1px solid var(--ink-3); }
-  .bw2-script-rom { margin-bottom: 16px; }
-  .bw2-script-source-actions { display: flex; }
-  .bw2-script-source-actions .btn { width: auto; }
-  .bw2-script-sidebar { max-height: 300px; }
+  .bw2-script-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; height: auto; }
+  /* One column: the inspector follows the editor instead of squeezing it into a strip above. */
+  .bw2-script-sidebar { order: 2; border-right: none; border-top: 1px solid var(--ink-3); }
   .bw2-script-workspace { padding: 18px; height: 680px; }
 }
 @media (max-width: 600px) {
@@ -141,21 +193,43 @@
   .bw2-script-workspace { height: 1100px; }
 }
 
-#bw2-portraits {
-  display: grid;
-  gap: .5rem;
-}
+/* Portrait: one line under the dialogue, only on actor dialogue. The picker opens in a dialog. */
+.bw2-portrait-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: -8px; font-size: 13px; }
+.bw2-portrait-label { color: var(--g5-muted); }
+.bw2-portrait-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bw2-portrait-status { flex-basis: 100%; margin: 0; color: var(--g5-muted); font-size: 12px; }
+.bw2-portrait-status:empty { display: none; }
 
 .bw2-portrait-preview {
+  display: block;
+  width: 320px;
   max-width: 100%;
   image-rendering: pixelated;
-  border: 1px solid currentColor;
+  border: 1px solid var(--ink-3);
   background: rgb(127 127 127 / 14%);
 }
 
-#bw2-portraits p:empty {
-  display: none;
-}
+/* Entry tools: the entry or movement the cursor is in. Quiet until hovered, since they remove code. */
+.bw2-entry-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.bw2-entry-actions .btn[hidden] { display: none; }
+.bw2-entry-note { margin: 6px 0 0; color: var(--g5-muted); font-size: 12px; }
+.bw2-entry-note:empty { display: none; }
+
+/* Dialogs: remove an entry, choose a portrait. */
+.bw2-dialog { box-sizing: border-box; width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 48px); padding: 0; overflow: hidden; border: 2px solid var(--g5-edge); border-radius: 0; background: var(--g5-panel); color: var(--g5-text); box-shadow: 0 24px 80px rgb(0 0 0 / 45%); }
+.bw2-dialog::backdrop { background: rgb(10 12 18 / 72%); }
+.bw2-dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 52px); }
+.bw2-dialog-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--ink-3); }
+.bw2-dialog-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.bw2-dialog-body { display: grid; gap: 12px; padding: 14px 16px; overflow-y: auto; font-size: 14px; }
+.bw2-dialog-note { margin: 0; line-height: 1.5; }
+.bw2-dialog-field { display: grid; gap: 4px; }
+.bw2-dialog-field > span { color: var(--g5-muted); font-size: 12px; }
+.bw2-dialog-impact p { margin: 0; color: #b5caff; }
+.bw2-dialog-impact ul { max-height: 9rem; overflow: auto; margin: 6px 0 0; padding-left: 20px; color: var(--g5-muted); font-size: 13px; }
+.bw2-dialog-impact.-error { color: #ff9a9a; }
+.bw2-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 16px; }
+.bw2-dialog-spacer { flex: 1; }
 
 .bw2-portrait-import {
   width: min(820px, calc(100vw - 32px));
@@ -209,3 +283,31 @@
 @media (max-width: 620px) {
   .bw2-portrait-import-panes { grid-template-columns: minmax(0, 1fr); }
 }
+
+.bw2-script-tabs { overflow-x: auto; flex-shrink: 0; white-space: nowrap; }
+.bw2-script-split:has(#bw2-reference:not([hidden])) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.bw2-script-split:has(#bw2-reference:not([hidden])) .bw2-script-map { display: none; }
+#bw2-reference:not([hidden]) { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.scr-ref-tabs { align-items: baseline; flex-wrap: wrap; overflow: visible; }
+.scr-ref-tabs .scr-ref-credits { margin-inline-start: auto; font-size: 13px; white-space: normal; }
+.scr-ref-panel:not([hidden]) { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.scr-ref-body [title] { cursor: help; }
+.scr-ref-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 0 12px; font-size: 13px; }
+.scr-ref-bar input, .scr-ref-bar select { min-width: 0; border: 1px solid #54586e; border-radius: var(--radius); padding: 9px; color: #fff; background: #181a23; }
+.scr-ref-bar input { flex: 1 1 270px; }
+.scr-ref-bar output, .scr-ref-row code, .scr-ref-row small { color: #adb3c6; }
+.scr-ref-credits[open] { flex-basis: 100%; }
+.scr-ref-credits a, .scr-ref-credits summary { color: #8bd5ff; }
+.scr-ref-list { overflow: auto; min-height: 0; flex: 1; font-size: 14px; }
+#bw2-reference summary { cursor: pointer; }
+.scr-ref-row { background: #21232e; border: 1px solid var(--ink-3); border-radius: var(--radius); margin-bottom: 6px; overflow-wrap: anywhere; }
+.scr-ref-row summary { padding: 12px 16px; }
+.scr-ref-row strong, .scr-ref-row dt { font-family: monospace; color: #8be9c1; }
+.scr-ref-row summary span { margin: 0 12px; font-size: 12px; color: #ebbf85; }
+.scr-ref-row p { line-height: 1.5; margin: 6px 0 0; color: #d6d7e2; }
+.scr-ref-body { padding: 0 16px 14px; }
+.scr-ref-body pre { padding: 12px; background: #161821; border-radius: var(--radius); color: #b5caff; white-space: pre-wrap; margin: 4px 0; }
+.scr-ref-body h4 { margin: 14px 0 6px; font-size: 13px; }
+.scr-ref-body dl > div { display: grid; grid-template-columns: minmax(100px, 20%) 1fr; border-bottom: 1px solid #393d50; padding: 6px 0; }
+.scr-ref-body dd { margin: 0; }
+.scr-ref-body small { display: inline-block; min-width: 52px; }

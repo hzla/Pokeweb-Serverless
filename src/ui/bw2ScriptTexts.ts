@@ -79,7 +79,7 @@ export function installBw2ScriptTexts(project: ProjectState, sidebar: HTMLElemen
       const draft = drafts.get(key) ?? { before: entry.value[1], value: entry.value[1] };
       drafts.set(key, draft);
       sidebar.hidden = false;
-      sidebar.innerHTML = `<h2>Dialogue text</h2><p class="bw2-text-context">Story bank ${selectedBank} · Entry ${entry.entry}${new Set(entries.map((entry) => entry.block)).size > 1 ? ` · Block ${entry.block}` : ""}</p>
+      sidebar.innerHTML = `<h2 class="section-bar">Dialogue text</h2><p class="bw2-text-context">Story bank ${selectedBank} · Entry ${entry.entry}${new Set(entries.map((entry) => entry.block)).size > 1 ? ` · Block ${entry.block}` : ""}</p>
         ${reference?.defaultBank && mapBanks.length > 1 ? `<label for="bw2-message-bank">Map-specific bank</label><select id="bw2-message-bank">${mapBanks.map((bank) => `<option value="${bank.bankId}" ${bank.bankId === selectedBank ? "selected" : ""}>${escapeHtml(bankLabel(bank))}</option>`).join("")}</select>` : ""}
         ${new Set(entries.map((entry) => entry.block)).size > 1 ? `<label for="bw2-message-block">Text block</label><select id="bw2-message-block">${[...new Set(entries.map((entry) => entry.block))].map((id) => `<option value="${id}" ${id === entry.block ? "selected" : ""}>Block ${id}</option>`).join("")}</select>` : ""}
         <div class="bw2-script-tabs bw2-message-tabs" role="tablist" aria-label="Dialogue editor views"><button type="button" role="tab" id="bw2-message-text-tab" aria-controls="bw2-message-edit-pane" aria-selected="true">Text</button><button type="button" role="tab" id="bw2-message-preview-tab" aria-controls="bw2-message-preview-pane" aria-selected="false" tabindex="-1">Preview</button></div>
@@ -150,12 +150,12 @@ export function installBw2ScriptTexts(project: ProjectState, sidebar: HTMLElemen
     const selectedBank = reference.defaultBank ? defaultBankId : reference.bankId;
     let reason = reference.reason;
     if (!reason && selectedBank === undefined) reason = contextError || "No assigned header supplies the default bank. A global script may use its caller's bank.";
-    if (reason) { sidebar.hidden = false; sidebar.innerHTML = `<h2>Dialogue text</h2><p>${escapeHtml(reason)}</p>`; return; }
+    if (reason) { sidebar.hidden = false; sidebar.innerHTML = `<h2 class="section-bar">Dialogue text</h2><p>${escapeHtml(reason)}</p>`; return; }
     try {
       const entry = bw2ScriptTextEntries(project, selectedBank!).find((entry) => entry.entry === reference!.entryId && entry.block === block);
       if (!entry) throw new Error(`Entry ${reference.entryId} is missing from story bank ${selectedBank}, block ${block}.`);
       openEntry(selectedBank!, entry.value[0]);
-    } catch (error) { sidebar.hidden = false; sidebar.innerHTML = `<h2>Dialogue text</h2><p>${escapeHtml(error instanceof Error ? error.message : String(error))}</p>`; }
+    } catch (error) { sidebar.hidden = false; sidebar.innerHTML = `<h2 class="section-bar">Dialogue text</h2><p>${escapeHtml(error instanceof Error ? error.message : String(error))}</p>`; }
   }
   function selectBank(selected: number): void {
     if (!banks.some((bank) => bank.bankId === selected)) banks.push({ bankId: selected, maps: [] });

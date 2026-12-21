@@ -1,3 +1,4 @@
+import { POKE_ADD_OPCODE, POKE_ADD_WIDTHS } from "../pokeAddContract";
 /** BW2 work-slot names. Aliases describe storage, not Boolean event flags. */
 export type Bw2WorkAlias = { id: number; name: string; scope: "saved" | "map-local" | "temporary" | "unknown"; description: string };
 
@@ -431,6 +432,19 @@ export function bw2WorkAlias(id: number): Bw2WorkAlias {
   return byId.get(id) ?? { id, name: `work_${id.toString(16)}`, scope: "unknown", description: "Unidentified work ID. Its runtime storage and event meaning have not been documented; no event name is inferred." };
 }
 
+/** A single destination work operand that command assignment can fill. */
+export const BW2_COMMAND_RESULT_OPERANDS: Readonly<Record<number, number>> = {
+  0x47: 0, // Yes/no choice
+  0xb2: 4, // Custom menu choice
+  [POKE_ADD_OPCODE]: 0,
+  0x8d: 0, 0x97: 1, // Trainer battle result and defeat flag
+  0xb7: 2, 0xb8: 2, // Bag space and item checks
+  0xcb: 0, 0xcf: 0, 0xd5: 0, // Random roll, weekday, badge check
+  0xe1: 0, // Player gender
+  0x103: 0, 0x10c: 0, 0x10f: 0, // Party count and gift results
+  0x177: 0, 0x178: 0, 0x2af: 0, // Wild battle results and difficulty
+};
+
 /** Only known work/literal or work-ID operands accept named work bindings. */
 export const BW2_WORK_OPERANDS: Readonly<Record<number, readonly number[]>> = {
   0x09: [0], 0x0a: [0], 0x10: [0], 0x19: [0], 0x1a: [0, 1],
@@ -438,5 +452,15 @@ export const BW2_WORK_OPERANDS: Readonly<Record<number, readonly number[]>> = {
   0x23: [0], 0x24: [0], 0x26: [0, 1], 0x27: [0, 1], 0x28: [0], 0x29: [0, 1], 0x2a: [0, 1],
   0x2b: [0, 1], 0x2c: [0, 1], 0x2d: [0, 1],
   0x3c: [0, 1, 2, 3, 4], 0x3d: [0, 1, 2, 3], 0x43: [0],
+  ...Object.fromEntries(Object.entries(BW2_COMMAND_RESULT_OPERANDS).map(([opcode, index]) => [opcode, [index]])),
+  0x4d: [1], 0x54: [1], 0x56: [1], 0x57: [1], 0x5c: [1], // Word values, never the slot number
+  0xb5: [0, 1, 2], 0xb6: [0, 1, 2], 0xb7: [0, 1, 2], 0xb8: [0, 1, 2],
+  0xd3: [0], 0xff: [0, 1], 0x102: [0, 1], 0x107: [1, 2],
+  0x111: [0], 0x116: [0], 0x117: [0], 0x118: [1, 2], 0x11b: [0, 1, 2],
+  0x122: [0, 1], 0x1b4: [0, 1], 0x1b5: [0, 1, 2], 0x223: [0, 1],
+  0x86: [0, 1, 2, 3], // Multi battle trainer IDs and flags
+  0xae: [4], 0xaf: [0], // List menu choice slot and row text
+  [POKE_ADD_OPCODE]: POKE_ADD_WIDTHS.map((_, index) => index),
+  0x10c: [0, 1], // Gift result slot and species from a literal or work slot
   0x64: [0], 0x67: [0, 1, 2], 0x68: [0, 1], 0x6b: [0], 0x6c: [0], 0x6d: [0, 1, 2, 3, 4], 0x6e: [0], 0xa6: [0],
 };

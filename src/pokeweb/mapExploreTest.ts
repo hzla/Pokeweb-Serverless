@@ -35,10 +35,12 @@ export function bottomLeftMapTestTile(project: ProjectState, data: Map3dSceneDat
 export type MapExploreTestOptions = TestLocationOptions & {
   /** Always-on collision bypass in the test ROM (default on). Off keeps the game's collisions, including any toggle patch the project has. */
   walkThroughWalls?: boolean;
+  /** Adjust a disposable retail save before placing the player and adapting the Bag. */
+  prepareSave?: (raw: Uint8Array) => Uint8Array;
 };
 
 /** Keep menu skipping, collisions and any fallback trigger confined to the test export. */
-export async function buildMapExploreTestDownloads(project: ProjectState, destination: MapCameraTestPosition, { walkThroughWalls = true, ...options }: MapExploreTestOptions = {}) {
+export async function buildMapExploreTestDownloads(project: ProjectState, destination: MapCameraTestPosition, { walkThroughWalls = true, prepareSave, ...options }: MapExploreTestOptions = {}) {
   mapTestProfile(project);
   validatePosition(destination);
   const source = project.originalRomBytes ?? await loadActiveRomBytes(); if (!source) throw new Error("Reconnect the source ROM before testing.");
@@ -46,6 +48,7 @@ export async function buildMapExploreTestDownloads(project: ProjectState, destin
   const baseRom = project.session.baseRom === "BW" ? "BW" : "BW2";
   const config = getTestBattleConfigForProject(temporary);
   const save = await loadTestBattleSave(config);
+  if (prepareSave) save.rawSaveBytes = prepareSave(save.rawSaveBytes);
   const direct = directTestSave(save.rawSaveBytes, baseRom, destination, options);
   if (walkThroughWalls) await installMapTestWalkRuntime(temporary, source, { warp: !direct });
   else if (!direct) validateMapTestNativeCode(temporary, source, { collisions: false });

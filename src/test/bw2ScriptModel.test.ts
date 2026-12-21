@@ -1,14 +1,147 @@
 import { describe, expect, it } from "vitest";
 import { compileBw2Script } from "../pokeweb/bw2ScriptCompiler";
+import { bw2ScriptMacroEditFinder } from "../pokeweb/bw2ScriptCompiler/macroEditing";
 import { compileBw2ProjectScript, decompileBw2ProjectScript, replaceBw2ProjectScript, saveBw2ScriptDraft } from "../pokeweb/bw2ScriptModel";
 import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { NARC } from "../nds/narc";
+import { decodeGen5TextBank, encodeGen5TextBank } from "../pokeweb/text";
+import type { HeaderRow } from "../pokeweb/headerModel";
 
 const SOURCE = "script :main, entry: 1 do\n  nop\nend\n";
 const REPLACEMENT = "script :main, entry: 1 do\n  face_player\nend\n";
 
 describe("BW2 authored project scripts", () => {
+  it("previews inline say and announce without writing text and appends them once when applied", () => {
+    const project = makeProject();
+    project.headers = { count: 1, rows: { 1: { index: 0, location_name: "Test map", script_id: 0, text_bank_id: 0 } as HeaderRow } };
+    const bytes = encodeGen5TextBank([["0_0", "Existing", 0], ["1_0", "Alternate", 0]]);
+    project.narcs.story_texts = { name: "story_texts", fileId: 2, sourcePath: "test", container: "narc", fileCount: 1, rawFiles: [bytes], records: new Map(), dirty: new Set() };
+    const source = 'script :main, entry: 1 do\n  say "Hello # world!", actor: 3; announce("A \\"quote\\"\\nNext")\nend\n';
+    const normalized = "script :main, entry: 1 do\n  say 1, actor: 3; announce(2)\nend\n";
+    const preview = compileBw2ProjectScript(project, 0, source);
+    expect(preview.bytes).toEqual(compileBw2Script(normalized).bytes);
+    expect(project.narcs.story_texts.rawFiles[0]).toBe(bytes);
+    expect(project.narcs.story_texts.dirty.size).toBe(0);
+    expect(() => replaceBw2ProjectScript(project, 0, source.replace("end", "unknown_command\nend"))).toThrow();
+    expect(project.narcs.story_texts.rawFiles[0]).toBe(bytes);
+    const result = replaceBw2ProjectScript(project, 0, source);
+    expect(result.inlineDialogue).toEqual([{ bankId: 0, firstId: 1, count: 2 }]);
+    expect(project.bw2ScriptEditor?.drafts[0].appliedSource).toBe(normalized);
+    expect(decodeGen5TextBank(project.narcs.story_texts.rawFiles[0]).map(entry => entry.slice(0, 2))).toEqual([
+      ["0_0", "Existing"], ["0_1", "Hello # world!"], ["0_2", 'A "quote"\\nNext'],
+      ["1_0", "Alternate"], ["1_1", "Hello # world!"], ["1_2", 'A "quote"\\nNext'],
+    ]);
+    replaceBw2ProjectScript(project, 0, normalized);
+    expect(decodeGen5TextBank(project.narcs.story_texts.rawFiles[0])).toHaveLength(6);
+    expect(decompileBw2ProjectScript(project, 0).source).toBe(normalized);
+
+    project.headers.rows[2] = { index: 1, location_name: "Second map", script_id: 0, text_bank_id: 1 } as HeaderRow;
+    expect(() => replaceBw2ProjectScript(project, 0, source)).toThrow(/exactly one connected story text bank/);
+  });
+  it("routes inline menu and dialogue text, reusing matches within each bank", () => {
+    const project = makeProject();
+    project.headers = { count: 1, rows: { 1: { index: 0, location_name: "Test map", script_id: 0, text_bank_id: 0 } as HeaderRow } };
+    const map = encodeGen5TextBank([["0_0", "Snivy", 0], ["0_1", "Cancel", 0]]);
+    const other = encodeGen5TextBank([["0_0", "Grass type", 0]]);
+    const store = project.narcs.story_texts = {
+      name: "story_texts", fileId: 2, sourcePath: "test", container: "narc", fileCount: 2,
+      rawFiles: [map, other], records: new Map(), dirty: new Set(),
+    };
+    decompileBw2ProjectScript(project, 0);
+    const source = [
+      "preserve_layout",
+      "work :choice, 0x8020",
+      "script :main, entry: 1 do",
+      'say message: "Snivy"',
+      'message_actor 1, "Grass type", 0, 0',
+      'message_actor 1, "Other bank", 0, 0',
+      'list_menu_init_top_right 31, 5, 0, 1, choice',
+      'list_menu_add "Snivy", "Grass type", 495',
+      'list_menu_add "Cancel", 65535, CANCEL',
+      'list_menu_show',
+      'choice = choose options: ["Snivy", "Grass type"], cancel: "Cancel", message: "Pick one!"',
+      'choice = ask "Pick one!"',
+      'read_sign "Pick one!", :info',
+      "halt",
+      "end",
+    ].join("\n");
+    const preview = compileBw2ProjectScript(project, 0, source);
+    expect(preview.inlineDialogue).toEqual([{ bankId: 0, firstId: 2, count: 2 }, { bankId: 1, firstId: 1, count: 1 }]);
+    expect(store.rawFiles).toEqual([map, other]);
+    expect(store.dirty.size).toBe(0);
+    expect(() => replaceBw2ProjectScript(project, 0, source.replace("halt", "unknown_command"))).toThrow(/Unknown command/);
+    expect(store.rawFiles).toEqual([map, other]);
+    const result = replaceBw2ProjectScript(project, 0, source);
+    expect(result.bytes).toEqual(preview.bytes);
+    const normalized = project.bw2ScriptEditor?.drafts[0].appliedSource;
+    expect(normalized).toContain("say message: 0");
+    expect(normalized).toContain("message_actor 1, 0, 0, 0");
+    expect(normalized).toContain("list_menu_add 0, 2, 495");
+    expect(normalized).toContain("list_menu_add 1, 65535, CANCEL");
+    expect(normalized).toContain("choose options: [0, 2], cancel: 1, message: 3");
+    expect(normalized).toContain("ask 3");
+    expect(store.rawFiles.map(bytes => decodeGen5TextBank(bytes).map(entry => entry[1]))).toEqual([
+      ["Snivy", "Cancel", "Grass type", "Pick one!"], ["Grass type", "Other bank"],
+    ]);
+    const committed = store.rawFiles.slice();
+    expect(replaceBw2ProjectScript(project, 0, source).inlineDialogue).toBeUndefined();
+    expect(store.rawFiles[0]).toBe(committed[0]);
+    expect(store.rawFiles[1]).toBe(committed[1]);
+    expect(decompileBw2ProjectScript(project, 0).source).toBe(normalized);
+  });
+
+  it("rejects literals in non-text arguments and menu rows without a known initializer", () => {
+    const project = makeProject();
+    const withBody = (body: string) => `script :main, entry: 1 do\n${body}\nend\n`;
+    expect(() => compileBw2ProjectScript(project, 0, withBody('list_menu_add "Snivy", 65535, 495')))
+      .toThrow(/statically known story text bank/);
+    expect(() => compileBw2ProjectScript(project, 0, withBody('list_menu_add 3, 65535, "Snivy"')))
+      .toThrow(/argument 3 does not accept a text literal/);
+  });
+
+  it("assigns the same story bank IDs to inline choose text after expansion", () => {
+    const project = makeProject();
+    project.headers = { count: 1, rows: { 1: { index: 0, location_name: "Test map", script_id: 0, text_bank_id: 0 } as HeaderRow } };
+    project.narcs.story_texts = { name: "story_texts", fileId: 2, sourcePath: "test", container: "narc", fileCount: 1,
+      rawFiles: [encodeGen5TextBank([["0_0", "Existing", 0]])], records: new Map(), dirty: new Set() };
+    const source = 'script :main, entry: 1 do\n  choice = choose cancel: "Leave", options: ["One", "Two"], message: "Pick"\nend\n';
+    const edit = bw2ScriptMacroEditFinder(source)(2)!;
+    const lines = source.split("\n");
+    lines.splice(1, 1, edit.replacement);
+    expect(compileBw2ProjectScript(project, 0, lines.join("\n")).bytes).toEqual(compileBw2ProjectScript(project, 0, source).bytes);
+  });
+
+  it("resolves custom ROM names without declarations and pins their applied IDs", () => {
+    const project = makeProject();
+    const pokedex: string[] = [], items: string[] = [], moves: string[] = [];
+    pokedex[798] = "Slither Wing";
+    items[701] = "Paradox Charm";
+    moves[624] = "Dune Dash";
+    project.texts.banks = { pokedex, items, moves };
+    decompileBw2ProjectScript(project, 0);
+    const source = [
+      "preserve_layout",
+      "script :main, entry: 1 do",
+      "  word_set_poke_species 0, SPECIES_SLITHER_WING",
+      "  word_set_move_name 1, MOVE_DUNE_DASH",
+      "  give_item ITEM_PARADOX_CHARM, 1",
+      "  halt",
+      "end", "",
+    ].join("\n");
+    const preview = compileBw2ProjectScript(project, 0, source);
+    expect(preview.instructions.slice(0, 2).map(instruction => instruction.operands)).toEqual([[0, 798], [1, 624]]);
+    expect(preview.instructions.some(instruction => instruction.opcode === 0x2a && instruction.operands[1] === 701)).toBe(true);
+    const explicit = compileBw2ProjectScript(project, 0, "ITEM_PARADOX_CHARM = 19\n" + source);
+    expect(explicit.romConstants).toEqual({ SPECIES_SLITHER_WING: 798, MOVE_DUNE_DASH: 624 });
+    expect(explicit.instructions.some(instruction => instruction.opcode === 0x2a && instruction.operands[1] === 19)).toBe(true);
+    expect(replaceBw2ProjectScript(project, 0, source).bytes).toEqual(preview.bytes);
+    project.texts.banks = {};
+    const reopened = decompileBw2ProjectScript(project, 0);
+    expect(reopened.source).toContain("SPECIES_SLITHER_WING = 798");
+    expect(compileBw2Script(reopened.source).bytes).toEqual(preview.bytes);
+  });
+
   it("imports verified source without changing ROM bytes, records, dirty state, or changelog", () => {
     const project = makeProject();
     const original = structuredClone(project.narcs);

@@ -1,12 +1,69 @@
 import { describe, expect, it } from "vitest";
 import { readU16, readU32 } from "../nds/binary";
-import { Bw2ScriptCompileError, compileBw2Script, type CompiledBw2Script } from "../pokeweb/bw2ScriptCompiler";
+import { Bw2ScriptCompileError, compileBw2Script, decompileBw2Script, type CompiledBw2Script } from "../pokeweb/bw2ScriptCompiler";
 import { gen5ScriptCommandOffsets, gen5ScriptEntries } from "../pokeweb/gen5ScriptCommands";
 
 const script = (body: string): string => `script :main, entry: 1 do\n${body}\nend\n`;
 const withWork = (body: string): string => `work :count, 0x8000\nwork :result, 0x8001\n${script(body)}`;
 
 describe("Ruby-like BW2 script compiler", () => {
+  it.each(["compare", "stack"])("tests bare work predicates for exactly 1 with %s encoding", (encoding) => {
+    const compile = (body: string) => compileBw2Script(`condition_encoding :${encoding}\n` + withWork(body));
+    const shorthand = compile("if count && !result\n  nop\nend");
+    expect(shorthand.bytes).toEqual(compile("if count == 1 && !(result == 1)\n  nop\nend").bytes);
+    const badge = compile("result = trainer_card_has_badge 0\nif result\n  nop\nend");
+    expect(badge.bytes).toEqual(compile("trainer_card_has_badge result, 0\nif result == 1\n  nop\nend").bytes);
+  });
+
+  it("round-trips CANCEL in a menu row and uses it in comparisons", () => {
+    const body = "list_menu_init_top_right 31, 5, 0, 1, result\nlist_menu_add 6, NO_HINT, CANCEL\nlist_menu_show\nif result != CANCEL\n  nop\nend";
+    const compiled = compileBw2Script(withWork(body));
+    expect(compiled.bytes).toEqual(compileBw2Script(withWork(body.replaceAll("CANCEL", "65534").replaceAll("NO_HINT", "65535"))).bytes);
+    const recovered = decompileBw2Script(compiled.bytes);
+    expect(recovered.source).toMatch(/list_menu_add (?:0x0006|6), NO_HINT, CANCEL/);
+    expect(compileBw2Script(recovered.source).bytes).toEqual(compiled.bytes);
+    expect(compileBw2Script("CANCEL = 64507\n" + withWork(body)).bytes)
+      .toEqual(compileBw2Script(withWork(body.replaceAll("CANCEL", "64507"))).bytes);
+  });
+
+  it("accepts named items in both item count spellings", () => {
+    const prefix = "ITEM_POTION = 17\n";
+    const compile = (body: string) => compileBw2Script(prefix + withWork(body)).bytes;
+    const numeric = compile("item_check_count 17, 1, result");
+    expect(compile("item_check_count ITEM_POTION, 1, result")).toEqual(numeric);
+    expect(compile("result = item_check_count ITEM_POTION, 1")).toEqual(numeric);
+  });
+
+  it("uses named items across Bag commands and item-name formatting", () => {
+    const compile = (body: string) => compileBw2Script("preserve_layout\nITEM_POTION = 17\n" + withWork(body)).bytes;
+    const explicit = "item_check_space 17, 1, result\nitem_add 17, 1, 0x8001\nitem_sub 17, 1, 0x8001\nword_set_item_name 0, 17\ngive_item item: 17, quantity: 1\nhalt";
+    const named = "result = item_check_space ITEM_POTION, 1\nitem_add ITEM_POTION, 1, 0x8001\nitem_sub ITEM_POTION, 1, 0x8001\nword_set_item_name 0, ITEM_POTION\ngive_item item: ITEM_POTION, quantity: 1\nhalt";
+    expect(compile(named)).toEqual(compile(explicit));
+  });
+
+  it("compiles named species in gifts, Eggs, encounters and text", () => {
+    const compile = (body: string) => compileBw2Script("preserve_layout\nSPECIES_TEPIG = 498\n" + withWork(body)).bytes;
+    const numeric = "poke_party_add result, 498, 0, 10\npoke_party_add_egg result, 498, 0\npv_play 498, 0\ncall_wild_battle_ex 498, 10, 0, 257\nword_set_poke_species 0, 498\nhalt";
+    const named = "result = poke_party_add SPECIES_TEPIG, 0, 10\nresult = poke_party_add_egg SPECIES_TEPIG, 0\npv_play SPECIES_TEPIG, 0\ncall_wild_battle_ex SPECIES_TEPIG, 10, 0, 257\nword_set_poke_species 0, SPECIES_TEPIG\nhalt";
+    expect(compile(named)).toEqual(compile(numeric));
+  });
+
+  it("writes command results directly into named work slots", () => {
+    const short = withWork("result = item_check_space 17, 1\ncount = poke_party_get_count(2)\nresult = trainer_battle_is_victory");
+    const explicit = withWork("item_check_space 17, 1, result\npoke_party_get_count count, 2\ntrainer_battle_is_victory result");
+    expect(compileBw2Script(short).bytes).toEqual(compileBw2Script(explicit).bytes);
+  });
+
+  it("can allocate a local for a command result", () => {
+    const result = compileBw2Script(script("has_space = item_check_space 17, 1\nif has_space == 1\n  nop\nend"));
+    const check = result.instructions.find((instruction) => instruction.opcode === 0xb7);
+    expect(check?.operands).toEqual([17, 1, 0x8020]);
+  });
+
+  it("rejects an explicit output argument or a constant result target", () => {
+    expect(() => compileBw2Script(withWork("result = item_check_space 17, 1, count"))).toThrow(/expects 2 input arguments/);
+    expect(() => compileBw2Script("FIXED = 1\n" + script("FIXED = item_check_space 17, 1"))).toThrow(/requires a work variable/);
+  });
   it("matches a hand-encoded file with a forward helper call", () => {
     const result = compileBw2Script(`${script("tick()")}\ndef tick\n  nop\nend\n`);
     expect([...result.bytes]).toEqual([
@@ -132,14 +189,14 @@ describe("Ruby-like BW2 script compiler", () => {
     [`work :a, 0x8000\nwork :b, 0x8000\n${script("nop")}`, /already bound/],
     [`work :count, 0x8000\nwork :count, 0x8001\n${script("nop")}`, /Duplicate/],
     [withWork("count += 0x4000"), /Arithmetic literals/],
-    [withWork("if count\nnop\nend"), /Conditions require/],
+    [withWork("if 2\nnop\nend"), /Conditions require/],
     [withWork("if count < 2 < 3\nnop\nend"), /Comparison operands/],
     [withWork("case count\nwhen 1, 1\nnop\nend"), /Duplicate when/],
     [withWork("case count\nwhen result\nnop\nend"), /integer constants/],
     [script("break"), /only valid inside a loop/],
     [script("next"), /only valid inside a loop/],
     [script("main"), /only helpers can be called/],
-    [script('say "Hello"'), /Text literals are not supported/],
+    [script('say "Hello"'), /Text literals require a ROM project/],
     ["script :main, entry: 1 do\nif true\nnop\nend", /Expected 'end'/],
     [`${script("tick")}\ndef tick(value)\nend`, /expects 1 arguments/],
     [`${script("tick 1")}\ndef tick\nend`, /expects 0 arguments/],
@@ -212,8 +269,8 @@ describe("Ruby-like BW2 script compiler", () => {
     expect(compileBw2Script(prefix + script("stack_push bianca_intro_progress\nwork_set_const bianca_intro_progress, 0\nplayer_get_g_pos bianca_intro_progress, bianca_intro_progress\nhalt")).instructions.slice(0, 3).map((i) => i.operands)).toEqual([[0x40a1], [0x40a1, 0], [0x40a1, 0x40a1]]);
     expect(() => compileBw2Script(prefix + script("stack_push_const bianca_intro_progress"))).toThrow(/literal\/constant/);
     expect(() => compileBw2Script(prefix + script("work_cmp_const bianca_intro_progress, bianca_intro_progress"))).toThrow(/literal\/constant/);
-    expect(() => compileBw2Script(`condition_encoding :stack\n${withWork("if count && true\nnop\nend")}`)).toThrow(/Boolean comparisons/);
-    expect(() => compileBw2Script(`condition_encoding :stack\n${withWork("if count\nnop\nend")}`)).toThrow(/explicit comparison/);
+    expect(() => compileBw2Script(`condition_encoding :stack\n${withWork("if 2 && true\nnop\nend")}`)).toThrow(/Boolean comparisons/);
+    expect(() => compileBw2Script(`condition_encoding :stack\n${withWork("if 2\nnop\nend")}`)).toThrow(/explicit comparison/);
   });
 });
 

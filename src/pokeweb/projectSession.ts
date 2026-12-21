@@ -1,3 +1,4 @@
+import { migrateAppliedScripts } from "./scriptSources";
 import { isGen5BaseRom, type NarcName } from "./constants";
 import { getNarcFormats } from "./formats";
 import type { NarcFormatMap } from "./formats";
@@ -80,6 +81,7 @@ export type ProjectSession = {
   patches?: PatchState;
   flyDestinations?: import("./flyDestinationModel").FlyDestinationState;
   actionChangelog?: ActionChangelogState;
+  scriptSources?: import("./scriptSources").ScriptSources;
   romHistory?: import("./romHistory").RomHistory;
 };
 
@@ -121,6 +123,7 @@ export function openProjectSession(document: ProjectDocument): ProjectSession {
     tms: document.tms ? { ...document.tms, readable: {} } : undefined,
     docs: document.docs ? { ...document.docs, trainerLocations: {}, trainerDiffs: {},
       itemLocations: {}, groundItemScriptMap: {} } : undefined,
+    scriptSources: document.scriptSources,
     bw2ScriptEditor: document.scriptDrafts ? { drafts: document.scriptDrafts } : undefined,
     cgearButtons: document.cgearButtons, systemShops: document.systemShops, customUi: document.customUi, uiScreens: document.uiScreens,
     cutsceneAuthoring: document.cutsceneAuthoring,
@@ -136,6 +139,7 @@ export function openProjectSession(document: ProjectDocument): ProjectSession {
     trainerLocationTables: document.recovery?.trainerLocationTables,
     cascadePersonalSources: document.recovery?.cascadePersonalSources,
   };
+  migrateAppliedScripts(project);
   refreshProjectSessionIndexes(project);
   return project;
 }

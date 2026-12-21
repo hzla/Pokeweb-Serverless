@@ -57,9 +57,9 @@ type SidebarTab = OverworldEntityKind | "permissions";
 /** What each overworld had open, so leaving for another tab and coming back lands on the same entity and tab. */
 type OverworldViewMemory = { kind: OverworldEntityKind; tab: SidebarTab; selection?: OverworldEntitySelection };
 const viewMemory = new WeakMap<ProjectState, Map<number, OverworldViewMemory>>();
-type SidebarFieldOption = { value: number; label: string };
-type FieldGroup = "identity" | "behaviour" | "destination" | "event" | "position" | "advanced";
-type SidebarField = {
+export type SidebarFieldOption = { value: number; label: string };
+export type FieldGroup = "identity" | "behaviour" | "destination" | "event" | "position" | "advanced";
+export type SidebarField = {
   key: string;
   label: string;
   group: FieldGroup;
@@ -67,6 +67,7 @@ type SidebarField = {
   showWhenRail?: boolean;
   showWhenGrid?: boolean;
   options?: readonly SidebarFieldOption[];
+  customValueLabel?: string;
   title?: string;
 };
 type ActiveCellViewport = { key: string; x: number; y: number; width: number; height: number; map?: OverworldMapScene };
@@ -89,7 +90,7 @@ const layerPrefs: Record<OverworldLayer, boolean> & { opacity: number; matrix: b
   matrix: false,
 };
 
-const FIELD_GROUP_LABELS: Record<FieldGroup, string> = {
+export const FIELD_GROUP_LABELS: Record<FieldGroup, string> = {
   identity: "Identity",
   behaviour: "Behaviour",
   destination: "Destination",
@@ -123,11 +124,75 @@ const MOVEMENT_MODIFIER_OPTIONS: readonly SidebarFieldOption[] = [
 ];
 
 /* Field model directions (MMDL_DIR_*): 0 up, 1 down, 2 left, 3 right. */
-const FACING_OPTIONS: readonly SidebarFieldOption[] = [
+export const FACING_OPTIONS: readonly SidebarFieldOption[] = [
   { value: 0, label: "Up" },
   { value: 1, label: "Down" },
   { value: 2, label: "Left" },
   { value: 3, label: "Right" },
+];
+
+// Idle movement codes stored on NPC records. These are separate from script movement actions.
+const COMMON_NPC_MOVEMENT_OPTIONS: readonly SidebarFieldOption[] = [
+  { value: 0, label: "Stand still" },
+  { value: 2, label: "Look around in place" },
+  { value: 3, label: "Wander in all directions" },
+  { value: 4, label: "Wander up and down" },
+  { value: 5, label: "Wander left and right" },
+  { value: 6, label: "Look up or left" },
+  { value: 7, label: "Look up or right" },
+  { value: 8, label: "Look down or left" },
+  { value: 9, label: "Look down or right" },
+  { value: 10, label: "Look up, down, or left" },
+  { value: 11, label: "Look up, down, or right" },
+  { value: 12, label: "Look up, left, or right" },
+  { value: 13, label: "Look down, left, or right" },
+  { value: 14, label: "Stand facing up" },
+  { value: 15, label: "Stand facing down" },
+  { value: 16, label: "Stand facing left" },
+  { value: 17, label: "Stand facing right" },
+  { value: 18, label: "Turn counterclockwise in place" },
+  { value: 19, label: "Turn clockwise in place" },
+  { value: 20, label: "Pace back and forth" },
+];
+
+const NPC_LOOK_AXIS_OPTIONS: readonly SidebarFieldOption[] = [
+  { value: 45, label: "Look up or down" },
+  { value: 46, label: "Look left or right" },
+];
+
+const GEN4_NPC_MOVEMENT_OPTIONS = [...COMMON_NPC_MOVEMENT_OPTIONS, ...NPC_LOOK_AXIS_OPTIONS];
+
+const GEN5_NPC_PATROL_ROUTES = [
+  "Up, right, left, down",
+  "Right, left, down, up",
+  "Down, up, right, left",
+  "Left, down, up, right",
+  "Left, right, down, up",
+  "Left, right, down, up",
+  "Down, up, left, right",
+  "Right, down, up, left",
+  "Left, up, down, right",
+  "Up, down, right, left",
+  "Right, left, up, down",
+  "Down, right, left, up",
+  "Right, up, down, left",
+  "Up, down, left, right",
+  "Left, right, up, down",
+  "Down, left, right, up",
+  "Up, left, down, right",
+  "Down, right, up, left",
+  "Left, down, right, up",
+  "Right, up, left, down",
+  "Up, right, down, left",
+  "Down, left, up, right",
+  "Left, up, right, down",
+  "Right, down, left, up",
+];
+
+const GEN5_NPC_MOVEMENT_OPTIONS = [
+  ...COMMON_NPC_MOVEMENT_OPTIONS,
+  ...GEN5_NPC_PATROL_ROUTES.map((route, index) => ({ value: 21 + index, label: `Patrol · ${route}` })),
+  ...NPC_LOOK_AXIS_OPTIONS,
 ];
 
 /* BgEventData.dir, matched against the player's facing in EVENTDATA_SYSTEM_SearchBgEventScriptId. */
@@ -170,14 +235,14 @@ const POSITION_TYPE_OPTIONS: readonly SidebarFieldOption[] = [
   { value: 1, label: "Rail" },
 ];
 
-/* MmdlHeader layout (fldmmdl_types.h). */
-const NPC_FIELD_DEFS: Record<string, Omit<SidebarField, "key">> = {
+/* MmdlHeader layout (fldmmdl_types.h). Learn Scripting labels its NPC fields from here too. */
+export const NPC_FIELD_DEFS: Record<string, Omit<SidebarField, "key">> = {
   overworld_id: { label: "Object ID", group: "identity", editable: false },
   overworld_sprite: { label: "Sprite", group: "identity" },
   script_id: { label: "Script", group: "identity" },
   overworld_flag: { label: "Event flag", group: "identity" },
   movement_permissions_2: { label: "Event type", group: "behaviour" },
-  movement_permissions: { label: "Movement", group: "behaviour" },
+  movement_permissions: { label: "Movement", group: "behaviour", options: GEN5_NPC_MOVEMENT_OPTIONS },
   direction: { label: "Facing", group: "behaviour" },
   sight: { label: "Sight range", group: "behaviour", title: "Param 0" },
   unknown_1: { label: "Param 1", group: "behaviour", title: "Modifier step count" },
@@ -336,6 +401,7 @@ export function renderOverworldEditor(
       </aside>
       <section class="ow-main">
         <div class="ow-toolbar">
+          ${onOpenScript ? '<a class="btn sm -default" href="#academy">Learn Scripting</a>' : ""}
           ${
             isGen4
               ? `<div class="ow-view-toggle" role="group" aria-label="View">
@@ -1304,9 +1370,21 @@ export function renderOverworldEditor(
     });
     host.querySelectorAll<HTMLInputElement>("input.sidebar-val:not([readonly])").forEach((field) => {
       let initial = field.value;
+      let previewed = false;
       field.addEventListener("focus", () => {
         initial = field.value.trim();
         field.select();
+      });
+      // Width and height redraw the map as they're typed; the value is still saved on change (Enter or leaving the field).
+      field.addEventListener("input", () => {
+        const key = field.dataset.fieldKey;
+        const next = field.value.trim();
+        if ((key !== "width" && key !== "height") || !/^\d+$/u.test(next) || Number(next) < 1 || !selectedEntity) return;
+        const entity = entityBySelection(scene, selectedEntity);
+        if (entity?.kind !== "warp" && entity?.kind !== "trigger") return;
+        entity[key] = Number(next);
+        previewed = true;
+        renderEntityOverlay();
       });
       field.addEventListener("keydown", (event) => {
         if (event.key === "Enter") {
@@ -1315,6 +1393,10 @@ export function renderOverworldEditor(
         } else if (event.key === "Escape") {
           field.value = initial;
           field.blur();
+          if (previewed) {
+            previewed = false;
+            reloadScene();
+          }
         }
       });
       field.addEventListener("change", async () => {
@@ -1335,12 +1417,17 @@ export function renderOverworldEditor(
           } else value = updateOverworldEntityField(project, overworldId, selection, key, next);
           field.value = String(value);
           initial = field.value;
+          previewed = false;
           reloadScene();
           onDirty?.();
         } catch {
           field.value = initial;
           field.classList.add("invalid");
           window.setTimeout(() => field.classList.remove("invalid"), 800);
+          if (previewed) {
+            previewed = false;
+            reloadScene();
+          }
         }
       });
     });
@@ -1893,7 +1980,8 @@ export function renderOverworldEditor(
   window.requestAnimationFrame(resize);
 }
 
-function renderFieldControl(field: SidebarField, value: number, edited: boolean): string {
+/** One inspector row: label and field. Learn Scripting builds its Overworld tab from these rows too. */
+export function renderFieldControl(field: SidebarField, value: number, edited: boolean): string {
   const title = field.title ? ` title="${escapeHtml(field.title)}"` : "";
   const mark = edited ? " is-edited" : "";
   if (field.options) {
@@ -1906,6 +1994,10 @@ function renderFieldControl(field: SidebarField, value: number, edited: boolean)
           ${options.map((option) => `<option value="${option.value}" ${value === option.value ? "selected" : ""}>${escapeHtml(option.label)} (${option.value})</option>`).join("")}
         </select>
       </label>
+      ${field.customValueLabel ? `<details class="ow-custom-id">
+        <summary class="ow-muted">${escapeHtml(field.customValueLabel)}</summary>
+        ${renderFieldControl({ ...field, label: "Movement ID", options: undefined, customValueLabel: undefined }, value, false)}
+      </details>` : ""}
     `;
   }
   const readOnly = field.editable === false ? "readonly tabindex=\"-1\"" : "";
@@ -1957,12 +2049,17 @@ function renderEntityFields(
           return control;
         })
         .join("");
-      if (group === "advanced") {
-        return `<details class="ow-group -advanced"><summary>${FIELD_GROUP_LABELS[group]}</summary><div class="ow-grid">${rows}</div></details>`;
-      }
-      return `<section class="ow-group"><div class="ow-group-title">${FIELD_GROUP_LABELS[group]}</div><div class="ow-grid ${group === "position" ? "-pos" : ""}">${rows}</div></section>`;
+      return renderFieldGroup(FIELD_GROUP_LABELS[group], rows, group);
     })
     .join("");
+}
+
+/** A titled group of inspector rows; Position lays its rows out three to a line, Advanced is a closed disclosure. */
+export function renderFieldGroup(title: string, rows: string, group?: FieldGroup): string {
+  if (group === "advanced") {
+    return `<details class="ow-group -advanced"><summary>${escapeHtml(title)}</summary><div class="ow-grid">${rows}</div></details>`;
+  }
+  return `<section class="ow-group"><div class="ow-group-title">${escapeHtml(title)}</div><div class="ow-grid ${group === "position" ? "-pos" : ""}">${rows}</div></section>`;
 }
 
 function renderNpcScriptShortcut(project: ProjectState, scriptId: number): string {
@@ -1991,7 +2088,8 @@ function renderPickupShortcut(label: string, hidden = false): string {
   </div>`;
 }
 
-function renderSpritePreview(project: ProjectState, npc: OverworldNpc): string {
+/** The sprite beside the Sprite field; in BW2 it's a button that opens the sprite picker ([data-sprite-picker]). */
+export function renderSpritePreview(project: ProjectState, npc: Pick<OverworldNpc, "spriteId" | "direction" | "spriteSlug">): string {
   const isGen4 = isGen4Project(project);
   const romSprite = isGen4 ? getGen4OverworldSpriteDataUrl(project, npc.spriteId, npc.direction)
     : pokemonOverworldSpritePreview(project, npc.spriteId, npc.direction);
@@ -2182,8 +2280,15 @@ function sidebarFields(entity: OverworldEntity, isGen4: boolean): SidebarField[]
   if (entity.kind === "npc") {
     return NPC_FIELD_ORDER.filter((key) => (NPC_FIELDS as readonly string[]).includes(key)).map((key) => {
       const def = NPC_FIELD_DEFS[key]!;
-      const options = key === "direction" ? FACING_OPTIONS : !isGen4 && key === "movement_permissions_2" ? MOVEMENT_MODIFIER_OPTIONS : undefined;
-      return { key, ...def, options };
+      if (key === "direction") return { key, ...def, options: FACING_OPTIONS };
+      if (key === "movement_permissions") return {
+        key,
+        ...def,
+        options: isGen4 ? GEN4_NPC_MOVEMENT_OPTIONS : def.options,
+        customValueLabel: "Custom movement ID",
+      };
+      if (key === "movement_permissions_2" && !isGen4) return { key, ...def, options: MOVEMENT_MODIFIER_OPTIONS };
+      return { key, ...def };
     });
   }
   const gen5 = (options: readonly SidebarFieldOption[]) => (isGen4 ? undefined : options);
@@ -2224,7 +2329,7 @@ function sidebarFields(entity: OverworldEntity, isGen4: boolean): SidebarField[]
   }
   return ([
     { key: "script", label: "Script", group: "event" },
-    { key: "type", label: "Fires when", group: "event", options: gen5(TRIGGER_TYPE_OPTIONS) },
+    { key: "type", label: "Fires when", group: "event", title: "Movement condition. The Variable and Value check also has to pass.", options: gen5(TRIGGER_TYPE_OPTIONS) },
     { key: "variable", label: "Variable", group: "event", title: "0 fires without checking a variable" },
     { key: "value", label: "Value", group: "event", title: "Fires when the variable equals this" },
     { key: "gridX", label: "X", group: "position", showWhenGrid: true },

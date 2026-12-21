@@ -128,7 +128,7 @@ ${repeat ? "work :reopen, 0x802c" : ""}
 script :main, entry: 1 do
   lock
   ${repeat ? "reopen = 1\n  label :picker" : ""}
-  list_menu_init_tr 31, 1, 0, 1, 0x802a
+  list_menu_init_top_right 31, 1, 0, 1, 0x802a
   ${Array.from({ length: count + 1 }, (_, i) => `list_menu_add ${i}, 65535, ${i}`).join("\n  ")}
   list_menu_add ${count + 1}, 65535, 65534
   list_menu_show

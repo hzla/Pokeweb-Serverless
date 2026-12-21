@@ -116,6 +116,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   await reportLoadProgress(onProgress, "Decompressing ARM9");
   const { project, version, arm9 } = createRomProject(rom, fileName, options.fairy, sourceSha256);
   project.romHistory = development?.history;
+  if (development?.detachedSources) project.scriptSources = development.detachedSources;
   project.rigAtlas = detectRigAtlasSettings(rom, arm9);
   if (isGen5BaseRom(version.baseRom)) {
     project.codeInjection = readOptionalNativeData(() => detectPmcInstallFromRom(rom));

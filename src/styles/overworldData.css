@@ -1,4 +1,5 @@
-/* Overworld editor: sidebar inspector, map toolbar, scrolling map, docked permissions matrix. */
+/* Overworld editor: sidebar inspector, map toolbar, scrolling map, docked permissions matrix.
+   The inspector and its dialogs are also used by Learn Scripting's Overworld tab, which carries .ow-scope. */
 
 #overworld-editor {
   display: grid;
@@ -56,109 +57,109 @@
   font-size: 13px;
 }
 
-#overworld-editor .ow-block,
-#overworld-editor .ow-group {
+:is(#overworld-editor, .ow-scope) .ow-block,
+:is(#overworld-editor, .ow-scope) .ow-group {
   display: grid;
   gap: 8px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--ink-3);
 }
 
-#overworld-editor .ow-group-title,
-#overworld-editor .ow-group.-advanced > summary {
+:is(#overworld-editor, .ow-scope) .ow-group-title,
+:is(#overworld-editor, .ow-scope) .ow-group.-advanced > summary {
   color: var(--text-muted);
   font: 600 12px/1 var(--font-cond);
   letter-spacing: 0.02em;
 }
 
-#overworld-editor .ow-group.-advanced > summary {
+:is(#overworld-editor, .ow-scope) .ow-group.-advanced > summary {
   cursor: pointer;
 }
 
-#overworld-editor .ow-group.-advanced[open] > summary {
+:is(#overworld-editor, .ow-scope) .ow-group.-advanced[open] > summary {
   margin-bottom: 8px;
 }
 
-#overworld-editor .ow-group.-advanced.-flags {
+:is(#overworld-editor, .ow-scope) .ow-group.-advanced.-flags {
   padding: 0;
   border: 0;
 }
 
-#overworld-editor .ow-pick-row {
+:is(#overworld-editor, .ow-scope) .ow-pick-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 4px;
   align-items: center;
 }
 
-#overworld-editor .ow-pick-actions {
+:is(#overworld-editor, .ow-scope) .ow-pick-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 6px;
 }
 
-#overworld-editor .ow-pick-actions [hidden] {
+:is(#overworld-editor, .ow-scope) .ow-pick-actions [hidden] {
   display: none;
 }
 
 /* Plain grey unless the theme gives the button a role colour (the Gen 5 theme paints "+" buttons green). */
-#overworld-editor :is(#add-entity, #del-entity, #add-trainer, #add-item):not(.-g5-add) {
+:is(#overworld-editor, .ow-scope) :is(#add-entity, #del-entity, #add-trainer, #add-item):not(.-g5-add) {
   background: var(--ink-2);
   color: var(--text);
 }
 
-#overworld-editor :is(#add-entity, #del-entity, #add-trainer, #add-item):not(.-g5-add):hover:not(:disabled) {
+:is(#overworld-editor, .ow-scope) :is(#add-entity, #del-entity, #add-trainer, #add-item):not(.-g5-add):hover:not(:disabled) {
   background: var(--ink-3);
 }
 
-#overworld-editor .ow-select,
-#overworld-editor .ow-input {
+:is(#overworld-editor, .ow-scope) .ow-select,
+:is(#overworld-editor, .ow-scope) .ow-input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: none;
   text-align: left;
-  height: 30px;
+  height: 32px;
   padding: 0 8px;
   border: 1px solid var(--field-line);
   border-radius: var(--radius);
   background: var(--field);
   color: var(--text);
-  font: 14px/1 var(--font);
+  font: 15px/1 var(--font);
 }
 
-#overworld-editor input.ow-input {
+:is(#overworld-editor, .ow-scope) input.ow-input {
   color: var(--value);
   font-variant-numeric: tabular-nums;
 }
 
-#overworld-editor .ow-input:hover,
-#overworld-editor .ow-select:hover {
+:is(#overworld-editor, .ow-scope) .ow-input:hover,
+:is(#overworld-editor, .ow-scope) .ow-select:hover {
   border-color: var(--field-line-hover);
 }
 
-#overworld-editor .ow-input:focus,
-#overworld-editor .ow-select:focus {
+:is(#overworld-editor, .ow-scope) .ow-input:focus,
+:is(#overworld-editor, .ow-scope) .ow-select:focus {
   border-color: var(--amber);
   outline: none;
 }
 
-#overworld-editor .ow-input[readonly] {
+:is(#overworld-editor, .ow-scope) .ow-input[readonly] {
   border-color: transparent;
   background: none;
   color: var(--text-muted);
 }
 
-#overworld-editor .ow-input.invalid {
+:is(#overworld-editor, .ow-scope) .ow-input.invalid {
   border-color: var(--danger);
 }
 
-#overworld-editor .ow-grid {
+:is(#overworld-editor, .ow-scope) .ow-grid {
   display: grid;
   gap: 6px;
 }
 
-#overworld-editor .ow-row {
+:is(#overworld-editor, .ow-scope) .ow-row {
   position: relative;
   display: grid;
   grid-template-columns: 112px minmax(0, 1fr);
@@ -166,40 +167,46 @@
   align-items: center;
 }
 
-#overworld-editor .ow-row.-sprite {
+#overworld-editor .ow-custom-id > summary {
+  cursor: pointer;
+  font-size: 12px;
+  margin-block: 3px;
+}
+
+:is(#overworld-editor, .ow-scope) .ow-row.-sprite {
   grid-template-columns: 112px minmax(0, 1fr) 32px;
 }
 
 /* Script fields carry a link to the script in the script editor. */
-#overworld-editor .ow-row.-script {
+:is(#overworld-editor, .ow-scope) .ow-row.-script {
   grid-template-columns: 112px minmax(0, 1fr) auto;
 }
 
-#overworld-editor .ow-pickup-name {
+:is(#overworld-editor, .ow-scope) .ow-pickup-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#overworld-editor .ow-reference-error {
+:is(#overworld-editor, .ow-scope) .ow-reference-error {
   margin: 0;
   color: var(--danger);
   font-size: 13px;
 }
 
-#overworld-editor .ow-label {
+:is(#overworld-editor, .ow-scope) .ow-label {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: 14px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#overworld-editor .ow-row.is-edited .ow-label {
+:is(#overworld-editor, .ow-scope) .ow-row.is-edited .ow-label {
   color: var(--amber);
 }
 
-#overworld-editor .ow-row.is-edited::before {
+:is(#overworld-editor, .ow-scope) .ow-row.is-edited::before {
   content: "";
   position: absolute;
   top: 50%;
@@ -211,17 +218,17 @@
   background: var(--amber);
 }
 
-#overworld-editor .ow-grid.-pos {
+:is(#overworld-editor, .ow-scope) .ow-grid.-pos {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px 10px;
 }
 
-#overworld-editor .ow-grid.-pos .ow-row {
+:is(#overworld-editor, .ow-scope) .ow-grid.-pos .ow-row {
   grid-template-columns: auto minmax(0, 1fr);
   gap: 6px;
 }
 
-#overworld-editor .ow-sprite-preview {
+:is(#overworld-editor, .ow-scope) .ow-sprite-preview {
   position: relative;
   display: block;
   width: 32px;
@@ -231,23 +238,23 @@
   background: var(--ink-0);
 }
 
-#overworld-editor .ow-sprite-preview.-missing {
+:is(#overworld-editor, .ow-scope) .ow-sprite-preview.-missing {
   background: repeating-linear-gradient(45deg, var(--ink-0) 0 4px, var(--ink-2) 4px 8px);
 }
 
-#overworld-editor .ow-entity-actions:empty {
+:is(#overworld-editor, .ow-scope) .ow-entity-actions:empty {
   display: none;
 }
 
-#overworld-editor .ow-entity-actions {
+:is(#overworld-editor, .ow-scope) .ow-entity-actions {
   padding: 12px 16px;
 }
 
-#overworld-editor .ow-entity-actions .sidebar-btns {
+:is(#overworld-editor, .ow-scope) .ow-entity-actions .sidebar-btns {
   margin: 0;
 }
 
-#overworld-editor .ow-entity-actions .ow-btn {
+:is(#overworld-editor, .ow-scope) .ow-entity-actions .ow-btn {
   width: 100%;
   padding: 7px 10px;
   border: 1px solid var(--field-line);
@@ -256,7 +263,7 @@
   font-size: 13px;
 }
 
-#overworld-editor .ow-entity-actions .ow-btn:disabled {
+:is(#overworld-editor, .ow-scope) .ow-entity-actions .ow-btn:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -300,7 +307,7 @@
   gap: 8px;
 }
 
-#overworld-editor .ow-row.-stack {
+:is(#overworld-editor, .ow-scope) .ow-row.-stack {
   grid-template-columns: 1fr;
   gap: 4px;
 }
@@ -722,19 +729,19 @@
 
 /* ---------- Shortcut dialogs: + Trainer and the sprite grid ---------- */
 
-#overworld-editor .ow-sprite-preview.-pick {
+:is(#overworld-editor, .ow-scope) .ow-sprite-preview.-pick {
   padding: 0;
   border: 1px solid var(--field-line);
   cursor: pointer;
 }
 
-#overworld-editor .ow-sprite-preview.-pick:hover,
-#overworld-editor .ow-sprite-preview.-pick:focus-visible {
+:is(#overworld-editor, .ow-scope) .ow-sprite-preview.-pick:hover,
+:is(#overworld-editor, .ow-scope) .ow-sprite-preview.-pick:focus-visible {
   border-color: var(--amber);
   outline: none;
 }
 
-#overworld-editor .ow-dialog {
+:is(#overworld-editor, .ow-scope) .ow-dialog {
   box-sizing: border-box;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
@@ -747,21 +754,21 @@
   box-shadow: 0 24px 80px rgb(0 0 0 / 45%);
 }
 
-#overworld-editor .ow-dialog[open] {
+:is(#overworld-editor, .ow-scope) .ow-dialog[open] {
   display: flex;
   flex-direction: column;
 }
 
-#overworld-editor .ow-dialog.-sprites {
+:is(#overworld-editor, .ow-scope) .ow-dialog.-sprites {
   width: min(900px, calc(100vw - 32px));
   height: min(720px, calc(100vh - 48px));
 }
 
-#overworld-editor .ow-dialog::backdrop {
+:is(#overworld-editor, .ow-scope) .ow-dialog::backdrop {
   background: rgb(10 12 18 / 72%);
 }
 
-#overworld-editor .ow-dialog-head {
+:is(#overworld-editor, .ow-scope) .ow-dialog-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -769,50 +776,50 @@
   border-bottom: 1px solid var(--ink-3);
 }
 
-#overworld-editor .ow-dialog-head h2 {
+:is(#overworld-editor, .ow-scope) .ow-dialog-head h2 {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
 }
 
-#overworld-editor .ow-dialog-body {
+:is(#overworld-editor, .ow-scope) .ow-dialog-body {
   display: grid;
   gap: 12px;
   padding: 14px 16px 16px;
   overflow-y: auto;
 }
 
-#overworld-editor .ow-dialog-grid {
+:is(#overworld-editor, .ow-scope) .ow-dialog-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 
-#overworld-editor .ow-dialog-grid .ow-row {
+:is(#overworld-editor, .ow-scope) .ow-dialog-grid .ow-row {
   grid-template-columns: auto minmax(0, 1fr);
 }
 
-#overworld-editor .ow-dialog .ow-row {
+:is(#overworld-editor, .ow-scope) .ow-dialog .ow-row {
   grid-template-columns: 72px minmax(0, 1fr);
 }
 
-#overworld-editor .ow-dialog .ow-file-picker .suggestions {
+:is(#overworld-editor, .ow-scope) .ow-dialog .ow-file-picker .suggestions {
   max-height: 300px;
 }
 
-#overworld-editor .ow-dialog-note {
+:is(#overworld-editor, .ow-scope) .ow-dialog-note {
   margin: 0;
   line-height: 1.4;
 }
 
-#overworld-editor .ow-dialog-actions {
+:is(#overworld-editor, .ow-scope) .ow-dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
 }
 
 /* Sprite frames: one square frame of a sheet, drawn at twice the DS size. */
-#overworld-editor .ow-sprite-frame {
+:is(#overworld-editor, .ow-scope) .ow-sprite-frame {
   position: relative;
   display: block;
   width: 64px;
@@ -820,7 +827,7 @@
   overflow: hidden;
 }
 
-#overworld-editor .ow-sprite-frame img {
+:is(#overworld-editor, .ow-scope) .ow-sprite-frame img {
   position: absolute;
   top: 0;
   left: 0;
@@ -828,11 +835,11 @@
   image-rendering: pixelated;
 }
 
-#overworld-editor .ow-sprite-frame.-missing {
+:is(#overworld-editor, .ow-scope) .ow-sprite-frame.-missing {
   background: repeating-linear-gradient(45deg, var(--ink-0) 0 4px, var(--ink-2) 4px 8px);
 }
 
-#overworld-editor .ow-sprite-button {
+:is(#overworld-editor, .ow-scope) .ow-sprite-button {
   display: inline-grid;
   place-items: center;
   padding: 0;
@@ -842,24 +849,24 @@
   cursor: pointer;
 }
 
-#overworld-editor .ow-sprite-button .ow-sprite-frame {
+:is(#overworld-editor, .ow-scope) .ow-sprite-button .ow-sprite-frame {
   width: 32px;
   height: 32px;
 }
 
-#overworld-editor .ow-sprite-button.-large .ow-sprite-frame {
+:is(#overworld-editor, .ow-scope) .ow-sprite-button.-large .ow-sprite-frame {
   width: 64px;
   height: 64px;
 }
 
-#overworld-editor .ow-sprite-button:hover,
-#overworld-editor .ow-sprite-button:focus-visible {
+:is(#overworld-editor, .ow-scope) .ow-sprite-button:hover,
+:is(#overworld-editor, .ow-scope) .ow-sprite-button:focus-visible {
   border-color: var(--amber);
   outline: none;
 }
 
 /* The trainer card: sprite, name and party. */
-#overworld-editor .ow-trainer-card {
+:is(#overworld-editor, .ow-scope) .ow-trainer-card {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: 12px;
@@ -869,28 +876,28 @@
   background: var(--ink-0);
 }
 
-#overworld-editor .ow-trainer-card[hidden] {
+:is(#overworld-editor, .ow-scope) .ow-trainer-card[hidden] {
   display: none;
 }
 
-#overworld-editor .ow-trainer-main {
+:is(#overworld-editor, .ow-scope) .ow-trainer-main {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
 
-#overworld-editor .ow-trainer-name {
+:is(#overworld-editor, .ow-scope) .ow-trainer-name {
   font-weight: 600;
 }
 
-#overworld-editor .ow-trainer-party {
+:is(#overworld-editor, .ow-scope) .ow-trainer-party {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   margin-top: 4px;
 }
 
-#overworld-editor .ow-trainer-mon {
+:is(#overworld-editor, .ow-scope) .ow-trainer-mon {
   display: grid;
   justify-items: center;
   width: 44px;
@@ -899,25 +906,25 @@
   font-variant-numeric: tabular-nums;
 }
 
-#overworld-editor .ow-trainer-mon .wild {
+:is(#overworld-editor, .ow-scope) .ow-trainer-mon .wild {
   display: grid;
   place-items: center;
   width: 40px;
   height: 32px;
 }
 
-#overworld-editor .ow-trainer-mon :is(canvas, img) {
+:is(#overworld-editor, .ow-scope) .ow-trainer-mon :is(canvas, img) {
   max-width: 40px;
   max-height: 32px;
   image-rendering: pixelated;
 }
 
-#overworld-editor .ow-trainer-placed {
+:is(#overworld-editor, .ow-scope) .ow-trainer-placed {
   color: var(--amber);
   font-size: 13px;
 }
 
-#overworld-editor .ow-trainer-pair {
+:is(#overworld-editor, .ow-scope) .ow-trainer-pair {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -928,33 +935,33 @@
   border-radius: var(--radius);
 }
 
-#overworld-editor .ow-trainer-pair[hidden] {
+:is(#overworld-editor, .ow-scope) .ow-trainer-pair[hidden] {
   display: none;
 }
 
-#overworld-editor .ow-trainer-pair legend {
+:is(#overworld-editor, .ow-scope) .ow-trainer-pair legend {
   padding: 0 4px;
 }
 
-#overworld-editor .ow-trainer-pair label {
+:is(#overworld-editor, .ow-scope) .ow-trainer-pair label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 
-#overworld-editor .ow-trainer-partner {
+:is(#overworld-editor, .ow-scope) .ow-trainer-partner {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   margin-left: auto;
 }
 
-#overworld-editor .ow-trainer-partner[hidden] {
+:is(#overworld-editor, .ow-scope) .ow-trainer-partner[hidden] {
   display: none;
 }
 
 /* The sprite grid. */
-#overworld-editor .ow-dialog-tools {
+:is(#overworld-editor, .ow-scope) .ow-dialog-tools {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -962,11 +969,11 @@
   border-bottom: 1px solid var(--ink-3);
 }
 
-#overworld-editor .ow-dialog-tools .ow-input {
+:is(#overworld-editor, .ow-scope) .ow-dialog-tools .ow-input {
   flex: 0 1 320px;
 }
 
-#overworld-editor .ow-sprite-grid {
+:is(#overworld-editor, .ow-scope) .ow-sprite-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   gap: 6px;
@@ -976,7 +983,7 @@
   overflow-y: auto;
 }
 
-#overworld-editor .ow-sprite-cell {
+:is(#overworld-editor, .ow-scope) .ow-sprite-cell {
   display: grid;
   justify-items: center;
   gap: 2px;
@@ -990,11 +997,11 @@
   cursor: pointer;
 }
 
-#overworld-editor .ow-sprite-cell[hidden] {
+:is(#overworld-editor, .ow-scope) .ow-sprite-cell[hidden] {
   display: none;
 }
 
-#overworld-editor .ow-sprite-id {
+:is(#overworld-editor, .ow-scope) .ow-sprite-id {
   width: 100%;
   min-width: 0;
   overflow: hidden;
@@ -1002,14 +1009,14 @@
   white-space: nowrap;
 }
 
-#overworld-editor .ow-sprite-cell:hover,
-#overworld-editor .ow-sprite-cell:focus-visible {
+:is(#overworld-editor, .ow-scope) .ow-sprite-cell:hover,
+:is(#overworld-editor, .ow-scope) .ow-sprite-cell:focus-visible {
   border-color: var(--field-line-hover);
   color: var(--text);
   outline: none;
 }
 
-#overworld-editor .ow-sprite-cell.is-current {
+:is(#overworld-editor, .ow-scope) .ow-sprite-cell.is-current {
   border-color: var(--amber);
   color: var(--text);
 }

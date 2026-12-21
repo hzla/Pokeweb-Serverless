@@ -1,10 +1,11 @@
 import { writeU16, writeU32 } from "../../nds/binary";
 import { gen5ScriptCommandSize } from "../gen5ScriptCommands";
-import { BW2_COMPARISON_IDS, BW2_SCRIPT_COMMANDS, bw2CommandByName } from "./commands";
+import { BW2_COMPARISON_IDS, BW2_SCRIPT_COMMANDS, bw2ResultCommand, bw2CommandByName } from "./commands";
+import { BW2_SCRIPT_CONSTANTS } from "./scriptConstants";
 import { parseBw2Script } from "./parser";
 import { BW2_WORK_OPERANDS } from "./workAliases";
 import { bw2MovementByName } from "./movementCommands";
-import { bw2ScriptMacroByName } from "./macros";
+import { bw2ScriptMacroByName, bw2ScriptMacroSequence } from "./macros";
 import { planBw2HelperFrames, type HelperFrames } from "./helperFrames";
 import { verifyBw2HelperStack, type ScratchStackAction } from "./helperStack";
 import { Bw2ScriptCompileError, type Comparison, type CompiledBw2Script, type Definition, type Expression, type Program, type SourcePosition, type Statement, type Value, type DataBlock, type RelocationKind, type MovementBlock } from "./types";
@@ -20,6 +21,8 @@ const FIRST_POSITION = { line: 1, column: 1 };
 
 class Compiler {
   private bindings = new Map<string, Scalar>();
+  private sourceNames = new Set<string>();
+  private usedRomConstants = new Map<string, number>();
   private definitions = new Map<string, Definition>();
   private items: Item[] = [];
   private labelCounter = 0;
@@ -27,7 +30,7 @@ class Compiler {
   private helperFrames?: HelperFrames;
   private activeDefinition?: Definition;
   private stackActions = new Map<Instruction, ScratchStackAction>();
-  constructor(private program: Program) {}
+  constructor(private program: Program, private romConstants?: ReadonlyMap<string, number>) {}
   private fail(message: string, position: SourcePosition): never { throw new Bw2ScriptCompileError(message, position); }
   private unsigned(value: number, width: number, position: SourcePosition): number {
     if (!Number.isInteger(value) || value < 0 || value > 2 ** (width * 8) - 1) this.fail(`Value ${value} does not fit in an unsigned ${width * 8}-bit operand`, position);
@@ -35,10 +38,19 @@ class Compiler {
   }
   private scalar(value: Value): Scalar {
     if (value.kind === "number") return { kind: "constant", value: this.unsigned(value.value, 2, value) };
+    if (value.kind === "text") this.fail("Text literals require a ROM project with a resolvable text bank", value);
     const id = this.helperFrames?.frames.get(this.activeDefinition?.name ?? "")?.bindings.get(value.name);
     const binding = id === undefined ? this.bindings.get(value.name) : { kind: "work" as const, value: id };
-    if (!binding) this.fail(`Unknown binding '${value.name}'`, value);
-    return binding;
+    if (binding) return binding;
+    const constant = BW2_SCRIPT_CONSTANTS.get(value.name);
+    if (constant !== undefined) return { kind: "constant", value: constant };
+    const romConstant = this.romConstants?.get(value.name);
+    if (romConstant !== undefined) {
+      if (this.sourceNames.has(value.name)) this.fail(`ROM constant '${value.name}' conflicts with a script or label name`, value);
+      this.usedRomConstants.set(value.name, romConstant);
+      return { kind: "constant", value: romConstant };
+    }
+    this.fail(`Unknown binding '${value.name}'`, value);
   }
   private scalarExpression(expression: Expression): Scalar {
     if (expression.kind !== "value") this.fail("Comparison operands must be integers, constants, or bound work variables", expression);
@@ -121,10 +133,19 @@ class Compiler {
     if (!finished) record(0xfe, 0);
     flush();
   }
+  private expandWorkPredicate(expression: Expression): Expression {
+    if (expression.kind !== "value" || expression.value.kind !== "name") return expression;
+    if (this.scalar(expression.value).kind !== "work") return expression;
+    return {
+      ...expression, kind: "binary", operator: "==",
+      left: expression,
+      right: { ...expression, kind: "value", value: { ...expression.value, kind: "number", value: 1 } },
+    };
+  }
   /** Stack expressions evaluate left then right; AND/OR consume normalized booleans. */
   private stackExpression(expression: Expression, negate = false, depth = 0): boolean {
     if (depth > 128) this.fail("Condition nesting exceeds 128 levels", expression);
-    if (expression.kind === "not") return this.stackExpression(expression.expression, !negate, depth + 1);
+    if (expression.kind === "not") return this.stackExpression(this.expandWorkPredicate(expression.expression), !negate, depth + 1);
     if (expression.kind === "encoded") this.fail("Encoding wrappers must surround a complete condition", expression);
     if (expression.kind === "value") {
       if (negate) this.fail("Conditions require an explicit comparison; write count != 0", expression);
@@ -143,8 +164,10 @@ class Compiler {
       return true;
     }
     const logical = expression.operator === "&&" || expression.operator === "||";
-    const leftBoolean = this.stackExpression(expression.left, logical && negate, depth + 1);
-    const rightBoolean = this.stackExpression(expression.right, logical && negate, depth + 1);
+    const left = logical ? this.expandWorkPredicate(expression.left) : expression.left;
+    const right = logical ? this.expandWorkPredicate(expression.right) : expression.right;
+    const leftBoolean = this.stackExpression(left, logical && negate, depth + 1);
+    const rightBoolean = this.stackExpression(right, logical && negate, depth + 1);
     if (logical && (!leftBoolean || !rightBoolean)) this.fail("Stack AND/OR require Boolean comparisons or flag predicates, not integer truthiness", expression);
     const operator = logical ? (negate ? (expression.operator === "&&" ? "||" : "&&") : expression.operator) : (negate ? INVERT[expression.operator as Comparison] : expression.operator);
     this.words(0x11, [operator === "||" ? 6 : operator === "&&" ? 7 : BW2_COMPARISON_IDS[operator as Comparison]], expression);
@@ -154,6 +177,7 @@ class Compiler {
     if (depth > 128) this.fail("Condition nesting exceeds 128 levels", expression);
     if (expression.kind === "encoded") { this.branch(expression.expression, target, whenTrue, depth + 1, expression.encoding); return; }
     if (expression.kind === "not") { this.branch(expression.expression, target, !whenTrue, depth + 1, encoding); return; }
+    expression = this.expandWorkPredicate(expression);
     if (encoding === "stack" || expression.kind === "flag") {
       if (expression.kind === "value") this.fail("Conditions require an explicit comparison; write count != 0", expression);
       this.stackExpression(expression, whenTrue);
@@ -164,7 +188,7 @@ class Compiler {
       if (expression.value === whenTrue) this.jump(target, expression);
       return;
     }
-    if (expression.kind !== "binary") this.fail("Conditions require a comparison or boolean; write count != 0 rather than if count", expression);
+    if (expression.kind !== "binary") this.fail("Conditions require a comparison, work variable, or boolean", expression);
     if (expression.operator === "&&" || expression.operator === "||") {
       const either = expression.operator === "||";
       if (whenTrue === either) {
@@ -200,20 +224,63 @@ class Compiler {
       switch (statement.kind) {
         case "macro": {
           const macro = bw2ScriptMacroByName(statement.name)!;
-          const values: Record<string, number> = {};
+          const values = new Map<string, number>();
+          const movementTargets = new Map<string, string>();
+          if (macro.result) {
+            if (statement.result === undefined) this.fail(`Assign the result of '${statement.name}' to a work variable`, statement);
+            const destination = this.scalar({ ...statement, kind: "name", name: statement.result });
+            if (destination.kind !== "work") this.fail("Command result requires a work variable", statement);
+            values.set(macro.result, destination.value);
+          }
           for (const parameter of macro.parameters) {
             const arg = statement.keywords[parameter.name];
+            if (parameter.optional && !arg) {
+              if (parameter.defaultValue !== undefined) values.set(parameter.name, parameter.defaultValue);
+              continue;
+            }
+            if (parameter.movementTarget) {
+              if (arg.kind !== "symbol") this.fail("Movement operands require a symbolic target", arg);
+              if (this.helperFrames?.owners.has(arg.name)) this.fail("Expected a movement label, not executable code", arg);
+              movementTargets.set(parameter.name, arg.name);
+              continue;
+            }
             if (arg.kind === "symbol") {
               if (!Object.hasOwn(parameter.aliases ?? {}, arg.name)) this.fail(`Unknown '${statement.name}' ${parameter.name} alias ':${arg.name}'`, arg);
-              values[parameter.name] = parameter.aliases![arg.name];
+              values.set(parameter.name, parameter.aliases![arg.name]);
             } else {
               const scalar = this.scalar(arg);
               if (parameter.literalOnly && scalar.kind === "work") this.fail(`'${statement.name}' ${parameter.name} requires a literal or constant, not a work variable`, arg);
               if (!parameter.literalOnly && scalar.kind === "constant" && scalar.value >= 0x4000) this.fail(`'${statement.name}' ${parameter.name} literals must be below 0x4000; use a work binding for runtime values`, arg);
-              values[parameter.name] = scalar.value;
+              if (scalar.kind === "constant" && parameter.literalRange
+                  && (scalar.value < parameter.literalRange[0] || scalar.value > parameter.literalRange[1])) {
+                this.fail(`'${statement.name}' ${parameter.name} must be between ${parameter.literalRange.join(" and ")}`, arg);
+              }
+              values.set(parameter.name, scalar.value);
             }
           }
-          for (const command of macro.sequence) this.command(command.opcode, command.args.map((arg) => ({ width: 2, value: typeof arg === "number" ? arg : values[arg] })), statement);
+          for (const command of bw2ScriptMacroSequence(macro, statement.keywords)) {
+            if (macro.menu && command.opcode === 0xb0) {
+              const options = statement.menuOptions ?? [];
+              const cancelResult = 0xfbfb;
+              if (options.length >= cancelResult) this.fail("Too many menu options", statement);
+              for (const [index, option] of options.entries()) {
+                const message = this.scalar(option);
+                if (message.kind === "constant" && message.value >= 0x4000) this.fail("Menu message IDs must be below 0x4000", option);
+                this.words(0xaf, [this.unsigned(message.value, 2, option), 0xffff, index + 1], statement);
+              }
+              const cancel = values.get("cancel");
+              if (cancel !== undefined) this.words(0xaf, [cancel, 0xffff, cancelResult], statement);
+            }
+            const operands = command.args.map((arg, index): Operand => {
+              const target = typeof arg === "string" ? movementTargets.get(arg) : undefined;
+              if (target !== undefined) return { width: 4, target, kind: "movement" };
+              const width = command.widths?.[index] ?? 2;
+              const value = typeof arg === "number" ? arg : values.get(arg);
+              if (value === undefined) this.fail(`Missing macro operand '${arg}'`, statement);
+              return { width, value: this.unsigned(value, width, statement) };
+            });
+            this.command(command.opcode, operands, statement);
+          }
           break;
         }
         case "label":
@@ -224,7 +291,7 @@ class Compiler {
           break;
         }
         case "call": {
-          const helper = this.definitions.get(statement.name);
+          const helper = statement.result === undefined ? this.definitions.get(statement.name) : undefined;
           if (helper) {
             if (helper.kind !== "helper" && !this.program.preserveLayout) this.fail(`'${statement.name}' is a public script; only helpers can be called`, statement);
             const frame = this.helperFrames!.frames.get(helper.name)!;
@@ -252,8 +319,18 @@ class Compiler {
             }
             const command = bw2CommandByName(statement.name, this.program.preserveLayout, this.program.overlayId);
             if (!command) this.fail(`Unknown command or helper '${statement.name}'`, statement);
-            if (statement.args.length !== command.widths.length) this.fail(`'${statement.name}' expects ${command.widths.length} arguments, received ${statement.args.length}`, statement);
-            const operands: Operand[] = statement.args.map((arg, index) => {
+            const args = [...statement.args];
+            if (statement.result !== undefined) {
+              const result = bw2ResultCommand(statement.name);
+              if (!result || command.opcode !== result.command.opcode) this.fail("Expected a command with one output slot", statement);
+              const target = { ...statement, kind: "name", name: statement.result } as const;
+              if (this.scalar(target).kind !== "work") this.fail("Command result requires a work variable", statement);
+              const count = command.widths.length - 1;
+              if (args.length !== count) this.fail(`'${statement.name}' expects ${count} input arguments, received ${args.length}`, statement);
+              args.splice(result.resultIndex, 0, target);
+            }
+            if (args.length !== command.widths.length) this.fail(`'${statement.name}' expects ${command.widths.length} arguments, received ${statement.args.length}`, statement);
+            const operands: Operand[] = args.map((arg, index) => {
               const reference = command.relative?.[index];
               if (reference) {
                 if (arg.kind !== "symbol" || command.widths[index] !== 4) this.fail("Relative pointers require a symbolic target", arg);
@@ -348,7 +425,7 @@ class Compiler {
     }
   }
   private collect(): Definition[] {
-    const names = new Set<string>();
+    const names = this.sourceNames;
     const workIds = new Set<number>();
     for (const binding of this.program.bindings) {
       if (names.has(binding.name) || bw2CommandByName(binding.name, this.program.preserveLayout, this.program.overlayId)) this.fail(`Duplicate or reserved name '${binding.name}'`, binding);
@@ -515,11 +592,12 @@ class Compiler {
       result.instructions.push({ offset, opcode: item.opcode, operands, line: item.line, column: item.column, ...(item.dispatchId !== undefined ? { dispatchId: item.dispatchId } : {}) });
     }
     if (this.helperFrames.managed) verifyBw2HelperStack(result, stackActions);
+    if (this.usedRomConstants.size) result.romConstants = Object.fromEntries(this.usedRomConstants);
     return result;
   }
 }
 
 /** Compile a restricted Ruby-syntax program into one BW2 field-script NARC member. */
-export function compileBw2Script(source: string): CompiledBw2Script {
-  return new Compiler(parseBw2Script(source)).compile();
+export function compileBw2Script(source: string, romConstants?: ReadonlyMap<string, number>): CompiledBw2Script {
+  return new Compiler(parseBw2Script(source), romConstants).compile();
 }

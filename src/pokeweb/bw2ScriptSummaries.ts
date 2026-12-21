@@ -43,6 +43,38 @@ const commentLines = (text: string, indent: string): string[] => {
   if (line) lines.push(`${indent}# ${line}`); return lines;
 };
 
+function summaryPreamble(member: Bw2ScriptSummaryFile, wholeMember: boolean) {
+  return [wholeMember ? "# Vanilla White 2 notes: this file matched the original script bytes." : "# Vanilla White 2 notes: only matching routines and their local dependencies are annotated.",
+    "# Notes infer purposes from original code/map data; revise them after edits.",
+    "# Listed effects can depend on branches, and original map/text/helper context may change.",
+    ...commentLines((wholeMember ? "" : "Original vanilla file: ") + member.description, ""), ""];
+}
+
+// Re-evaluate generated explanations against current bytes. Never carry the
+// previous file's provenance claim into the unmatched author comments.
+export function withoutVanillaNotes(source: string, member: Bw2ScriptSummaryFile): string {
+  if (member.kind !== "field" || !source.includes("# Vanilla White 2 notes:")) return source;
+  const blocks = new Map<string, string[][]>();
+  const add = (lines: string[]) => {
+    if (!lines.length) return;
+    const candidates = blocks.get(lines[0]) ?? [];
+    candidates.push(lines);
+    blocks.set(lines[0], candidates);
+  };
+  add(summaryPreamble(member, true));
+  add(summaryPreamble(member, false));
+  for (const variant of member.variants) {
+    for (const routine of variant.routines) add(commentLines(routine.summary, routine.kind === "undecoded" ? "" : "  "));
+  }
+  const lines = source.split("\n"), kept: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const group = blocks.get(lines[i])?.find(block => block.every((text, index) => text === lines[i + index]));
+    if (group) i += group.length - 1;
+    else kept.push(lines[i]);
+  }
+  return kept.join("\n");
+}
+
 /** Insert summaries at physical block offsets, independent of generated symbol names.
  * Recompile the comments as an additional byte-identical check before returning them. */
 export function annotateBw2VanillaScript(source: string, original: Uint8Array, member: Bw2ScriptSummaryFile, overlayId?: number): string {
@@ -72,10 +104,7 @@ export function annotateBw2VanillaScript(source: string, original: Uint8Array, m
     if (summary && definition) insertions.set(definition.line - 1, commentLines(summary.summary, ""));
   }
   if (!insertions.size && !wholeMember) return source;
-  const preamble = [wholeMember ? "# Vanilla White 2 notes: this file matched the original script bytes." : "# Vanilla White 2 notes: only matching routines and their local dependencies are annotated.",
-    "# Notes infer purposes from original code/map data; revise them after edits.",
-    "# Listed effects can depend on branches, and original map/text/helper context may change.",
-    ...commentLines((wholeMember ? "" : "Original vanilla file: ") + member.description, ""), ""];
+  const preamble = summaryPreamble(member, wholeMember);
   const lines = source.split("\n"), annotated = [...preamble];
   for (let i = 0; i <= lines.length; i++) { annotated.push(...insertions.get(i) ?? []); if (i < lines.length) annotated.push(lines[i]); }
   const result = annotated.join("\n");

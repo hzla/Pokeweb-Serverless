@@ -1,3 +1,4 @@
+import { packScriptSource, projectScriptSources, storeScriptSource } from "./scriptSources";
 import { readU16 } from "../nds/binary";
 import { recordGenericChange } from "./actionChangelog";
 import { bw2ScriptBytesEqual, compileBw2Script, decompileBw2Script, type CompiledBw2Script } from "./bw2ScriptCompiler";
@@ -110,6 +111,7 @@ export function applyEarlyNationalDex(project: ProjectState): Promise<RomPatchAp
       if (!bw2ScriptBytesEqual(compileBw2Script(source).bytes, patched.bytes)) {
         throw new Error("Could not add the grant to the saved source for Field Script 854.");
       }
+      if (projectScriptSources(project)?.[ASPERTIA_SCRIPT]) storeScriptSource(project, ASPERTIA_SCRIPT, packScriptSource(source));
       draft.source = source;
       draft.appliedSource = source;
       if (draft.imported) draft.imported.expectedCurrentBytes = patched.bytes.slice();

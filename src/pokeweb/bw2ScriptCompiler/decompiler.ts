@@ -1,3 +1,4 @@
+import { scriptConstants, type ScriptNameBanks } from "./scriptConstants";
 import { readU16, readU32 } from "../../nds/binary";
 import { gen5ScriptCommandSize, gen5ScriptEntries } from "../gen5ScriptCommands";
 import { bw2CommandByOpcode } from "./commands";
@@ -24,6 +25,9 @@ export type DecompiledBw2Script = {
   stats: { entries: number; instructions: number; structuredBlocks: number; helpers: number; movements: number };
 };
 type Instruction = { offset: number; next: number; opcode: number; args: number[]; targets: Map<number, number>; dispatchId?: number };
+const macroForms = Object.entries(BW2_SCRIPT_MACROS).flatMap(([name, macro]) =>
+  [macro.sequence, ...(macro.alternate ? [macro.alternate.sequence] : [])].map(sequence => ({ name, macro, sequence })),
+);
 const OPS = ["<", "==", ">", "<=", ">=", "!="];
 const INVERSE = [">=", "!=", "<=", ">", "<", "=="];
 const hex = (n: number, width = 4): string => `0x${n.toString(16).padStart(width, "0")}`;
@@ -31,7 +35,8 @@ export const bw2ScriptBytesEqual = (a: Uint8Array, b: Uint8Array): boolean => a.
 
 /** Decode live control flow and complete detached code/movement records.
  * Unrecognized bytes remain explicit, read-only data. */
-export function decompileBw2Script(bytes: Uint8Array, options: { overlayId?: number; recoverMacros?: boolean; codeOffsets?: readonly number[]; movementOffsets?: readonly number[]; codeRanges?: readonly { offset: number; endOffset: number }[]; dispatchHints?: readonly { offset: number; dispatchId: number }[] } = {}): DecompiledBw2Script {
+export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: ScriptNameBanks; overlayId?: number; recoverMacros?: boolean; codeOffsets?: readonly number[]; movementOffsets?: readonly number[]; codeRanges?: readonly { offset: number; endOffset: number }[]; dispatchHints?: readonly { offset: number; dispatchId: number }[] } = {}): DecompiledBw2Script {
+  const { literal, declarations } = scriptConstants(options.nameBanks);
   const overlayId = options.overlayId;
   if (overlayId !== undefined && !Object.hasOwn(BW2_OVERLAY_LAYOUTS, overlayId)) throw new Bw2ScriptDecompileError("Unsupported BW2 command overlay", 0);
   if (bytes.length > 4_000_000) throw new Bw2ScriptDecompileError("Script exceeds the four-million-byte limit", 0);
@@ -304,25 +309,58 @@ export function decompileBw2Script(bytes: Uint8Array, options: { overlayId?: num
     return { subject: first.args[0], clauses, otherwise: cursor, end: commonEnd };
   }
   function recoverMacro(start: number, end: number): { text: string; next: number } | undefined {
-    for (const [macroName, macro] of Object.entries(BW2_SCRIPT_MACROS)) {
+    for (const { name: macroName, macro, sequence } of macroForms) {
+      if (macroName === "move_actor") {
+        const previous = instructions.get(start - gen5ScriptCommandSize(0x64, "BW2"));
+        if (previous?.opcode === 0x64 && previous.next === start) continue;
+      }
       let cursor = start, matches = true;
       const values = new Map<string, number>();
-      for (const template of macro.sequence) {
+      const options: number[] = [];
+      for (const template of sequence) {
+        if (macro.menu && template.opcode === 0xb0) {
+          for (let row = instructions.get(cursor); row?.opcode === 0xaf; row = instructions.get(cursor)) {
+            const [message, description, result] = row.args;
+            if (row.next > end || targets.has(cursor) || description !== 0xffff || message >= 0x4000 || values.has("cancel")) {
+              matches = false;
+              break;
+            }
+            if (result === 0xfbfb) values.set("cancel", message);
+            else if (result === options.length + 1) options.push(message);
+            else { matches = false; break; }
+            cursor = row.next;
+          }
+          if (!matches || !options.length) { matches = false; break; }
+        }
         const command = instructions.get(cursor);
         if (!command || command.next > end || command.opcode !== template.opcode || command.args.length !== template.args.length || (cursor !== start && targets.has(cursor))) { matches = false; break; }
         for (const [index, operand] of template.args.entries()) {
-          const value = command.args[index];
+          const target = command.targets.get(index);
+          const isMovement = macro.parameters.some(parameter => parameter.name === operand && parameter.movementTarget);
+          if (isMovement !== (target !== undefined)) { matches = false; break; }
+          const value = target ?? command.args[index];
           if (typeof operand === "number") { if (value !== operand) matches = false; }
           else { if (values.has(operand) && values.get(operand) !== value) matches = false; values.set(operand, value); }
         }
         if (!matches) break;
         cursor = command.next;
       }
-      if (matches) return { next: cursor, text: macroName + (macro.parameters.length ? " " : "") + macro.parameters.map((parameter) => {
+      if (!matches) continue;
+      const result = macro.result ? values.get(macro.result) : undefined;
+      if (macro.result && (result === undefined || result < 0x4000 || !works.has(result))) continue;
+      if (macro.parameters.some(({ name, literalRange, defaultValue, literalOnly }) => {
+        const value = values.get(name);
+        return literalRange && value !== undefined && value !== defaultValue && (value < 0x4000 || literalOnly)
+          && (value < literalRange[0] || value > literalRange[1]);
+      })) continue;
+      const assignment = result === undefined ? "" : `${work(result)} = `;
+      return { next: cursor, text: assignment + macroName + (macro.parameters.length ? " " : "") + macro.parameters.flatMap((parameter, index) => {
+        if (parameter.optional && values.get(parameter.name) === parameter.defaultValue) return [];
         const value = values.get(parameter.name)!;
+        if (parameter.movementTarget) return `${parameter.name}: :${name(value)}`;
         const alias = Object.entries(parameter.aliases ?? {}).find(([, id]) => id === value)?.[0];
-        return `${parameter.name}: ${!parameter.literalOnly && value >= 0x4000 ? work(value) : alias ? `:${alias}` : value}`;
-      }).join(", ") };
+        return `${parameter.name}: ${!parameter.literalOnly && value >= 0x4000 ? work(value) : alias ? `:${alias}` : literal(macroName, index, value) ?? value}`;
+      }).concat(macro.menu ? [`options: [${options.join(", ")}]`] : []).join(", ") };
     }
   }
   let readableMacros = options.recoverMacros !== false;
@@ -390,19 +428,21 @@ export function decompileBw2Script(bytes: Uint8Array, options: { overlayId?: num
       } else if (i.opcode === 4 || i.opcode === 0x1e) lines.push(`${indent}${i.opcode === 4 ? "call" : "jump"} :${name(i.targets.get(0)!)}`);
       else {
         const command = bw2CommandByOpcode(i.opcode, i.dispatchId)!;
-        lines.push(`${indent}${command.name}${i.args.length ? " " : ""}${i.args.map((arg, index) => i.targets.has(index) ? `:${name(i.targets.get(index)!)}` : (command.definition.workOperands ?? BW2_WORK_OPERANDS[i.opcode])?.includes(index) && works.has(arg) ? work(arg) : hex(arg, command.definition.widths[index] * 2)).join(", ")}`);
+        lines.push(`${indent}${command.name}${i.args.length ? " " : ""}${i.args.map((arg, index) => i.targets.has(index) ? `:${name(i.targets.get(index)!)}` : (command.definition.workOperands ?? BW2_WORK_OPERANDS[i.opcode])?.includes(index) && works.has(arg) ? work(arg) : literal(command.name, index, arg) ?? hex(arg, command.definition.widths[index] * 2)).join(", ")}`);
       }
       p = i.next;
     }
     return lines;
   }
   function source(structured: boolean, readableMovements = true, useMacros = options.recoverMacros !== false): string {
+    declarations.clear();
     readableMacros = useMacros;
     structuredBlocks = 0;
     const lines = ["# Imported BW2 script. Exact layout and explicit terminators are preserved.", "preserve_layout", ""];
     if (readableMovements && movements.size && [...movements.keys()].every((offset) => offset % 2 === 0)) lines.push("movement_alignment 2", "");
     if (stackEncoding) lines.push("condition_encoding :stack", "");
     if (overlayId !== undefined) lines.push(`overlay ${overlayId}`, "");
+    const declarationIndex = lines.length;
     for (const id of [...works].sort((a, b) => a - b)) {
       const alias = bw2WorkAlias(id);
       lines.push(`# ${alias.description}`, `work :${work(id)}, ${hex(id)}`);
@@ -449,6 +489,7 @@ export function decompileBw2Script(bytes: Uint8Array, options: { overlayId?: num
         lines.push(`data :${names.get(start) ?? `bytes_${start.toString(16)}`}, ${Array.from(bytes.subarray(start, p), (byte) => hex(byte, 2)).join(", ")}`);
       }
     }
+    if (declarations.size) lines.splice(declarationIndex, 0, ...Array.from(declarations, ([name, value]) => `${name} = ${hex(value)}`), "");
     lines.push(...movementLines);
     return `${lines.join("\n")}\n`;
   }

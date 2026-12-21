@@ -46,7 +46,7 @@ describe("BW2 extendable entries and movement definitions", () => {
     const applied = replaceBw2ProjectScript(p, 0, edit.source);
     expect(applied.movementBlocks).toHaveLength(1); expect(splitBw2ScriptSource(edit.source).definitions).toContain("movement :greeting");
     const reimport = decompileBw2ProjectScript(structuredClone(p), 0, { overlayId: undefined });
-    expect(reimport.editable).toBe(true); expect(reimport.source).toContain("movement :movement_");
+    expect(reimport.editable).toBe(true); expect(reimport.source).toBe(edit.source);
     expect(compileBw2Script(reimport.source).bytes).toEqual(applied.bytes);
     const removed = removeBw2ScriptMovement(edit.source, "greeting");
     expect(replaceBw2ProjectScript(p, 0, removed.source).bytes).toEqual(compileBw2Script(SOURCE).bytes);

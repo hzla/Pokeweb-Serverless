@@ -101,7 +101,9 @@ describe("BW2 stop_companion_following macro", () => {
     ["stop_companion_following movement: :none", "requires 'script:'"],
     ["stop_companion_following script: 1, movement: :none, script: 2", "Duplicate"],
     ["stop_companion_following script: 1, move: :none", "Unknown"],
-    ["stop_companion_following 1, 0", "keyword arguments"],
+    ["stop_companion_following 1, movement: :none", "either positional or keyword"],
+    ["stop_companion_following script: 1, :none", "either positional or keyword"],
+    ["stop_companion_following 1, 0, 0", "Too many arguments"],
     ["stop_companion_following script: :one, movement: :none", "alias"],
     ["stop_companion_following script: 1, movement: :walk", "alias"],
     ["stop_companion_following script: -1, movement: :none", "unsigned"],
@@ -119,7 +121,7 @@ describe("BW2 stop_companion_following macro", () => {
 });
 
 const interactionMacros = [
-  { name: "talk", call: "talk message: 1", raw: ["play_sound 0x0547", "face_player", "message_actor 0x0400, 1, 0, 0", "wait_last", "close_message"] },
+  { name: "say", call: "say message: 1", raw: ["play_sound 0x0547", "face_player", "message_actor 0x0400, 1, 0, 0", "wait_last", "close_message"] },
   { name: "read_sign", call: "read_sign message: 26, style: :town", raw: ["funfest_mission_broadcast 17, 0", "play_sound 0x0547", "msg_place_sign 26, 1", "msg_place_sign_close"] },
   { name: "give_item", call: "give_item item: 465, quantity: 1", raw: ["stack_push 0x8000", "stack_push 0x8001", "work_set 0x8000, 465", "work_set 0x8001, 1", "rt_call_global 2805", "stack_pop 0x8001", "stack_pop 0x8000"] },
   { name: "finish_interaction", call: "finish_interaction", raw: ["wait_moment", "unlock", "halt"] },
@@ -127,6 +129,74 @@ const interactionMacros = [
 const terminated = (steps: readonly string[]) => steps.at(-1) === "halt" ? steps.join("\n") : `${steps.join("\n")}\nhalt`;
 
 describe("BW2 interaction macros", () => {
+  it("targets an explicit speaker with either mixed or keyword syntax and recovers it losslessly", () => {
+    const expanded = compileBw2Script(source("msg_actor_ex 1024, 2, 3, 0, 0\nwait_last\nmsg_win_close_all\nhalt", "preserve_layout")).bytes;
+    for (const spelling of ["say 2, actor: 3", "say(2, actor: 3)", "say actor: 3, message: 2", "talk 2, actor: 3"]) {
+      expect(compileBw2Script(source(spelling)).bytes).toEqual(expanded);
+    }
+    expect(roundTrip(expanded).source).toContain("say message: 2, actor: 3");
+    const work = compileBw2Script(source("say 2, actor: speaker", "work :speaker, 0x8020"));
+    expect(work.instructions[0].operands).toEqual([1024, 2, 0x8020, 0, 0]);
+    expect(roundTrip(work.bytes).source).toContain("say message: 2, actor: event_temp_0");
+  });
+
+  it.each([
+    ["say 2", "say message: 2"],
+    ["pick = ask(2)", "pick = ask message: 2"],
+    ["pick = choose 2, [3, 4], 5", "pick = choose message: 2, options: [3, 4], cancel: 5"],
+    ["pick = choose(2, [\n3,\n4,\n])", "pick = choose message: 2, options: [3, 4]"],
+    ["read_sign 2, :road", "read_sign message: 2, style: :road"],
+    ["give_item ITEM_POTION, 1", "give_item item: ITEM_POTION, quantity: 1"],
+    ["finish_interaction()", "finish_interaction"],
+    ["stop_companion_following 1, :none", "stop_companion_following script: 1, movement: :none"],
+  ])("compiles positional %s like keyword syntax", (positional, keyword) => {
+    expect(compileBw2Script(source(positional, "ITEM_POTION = 17")).bytes)
+      .toEqual(compileBw2Script(source(keyword, "ITEM_POTION = 17")).bytes);
+  });
+  it.each([["tr", "top_right"], ["tl", "top_left"]])("preserves the %s menu initializer alias", (oldName, newName) => {
+    const compile = (name: string) => compileBw2Script(source("list_menu_init_" + name + " 20, 5, 0, 1, 0x8020\nhalt", "preserve_layout"));
+    const result = compile(newName);
+    expect(result.bytes).toEqual(compile(oldName).bytes);
+    expect(roundTrip(result.bytes).source).toContain("list_menu_init_" + newName);
+  });
+
+  it("compiles custom menu labels in display order and an optional cancel row", () => {
+    const binding = "preserve_layout\nwork :choice, 0x8020";
+    const explicit = [
+      "message_actor 1024, 2, 0, 0",
+      "list_menu_init_top_right 31, 5, 0, 1, 0x8020",
+      "list_menu_add 3, 65535, 1",
+      "list_menu_add 4, 65535, 2",
+      "list_menu_add 5, 65535, 64507",
+      "list_menu_show",
+      "msg_win_close_all",
+      "halt",
+    ].join("\n");
+    const menu = compileBw2Script(source("choice = choose message: 2, options: [3, 4], cancel: 5\nhalt", binding));
+    expect(menu.bytes).toEqual(compileBw2Script(source(explicit, binding)).bytes);
+    expect(roundTrip(menu.bytes).source).toContain("= choose message: 2, cancel: 5, options: [3, 4]");
+    const automatic = compileBw2Script(source("pick = choose message: 2, options: [3]"));
+    expect(automatic.instructions.find(instruction => instruction.opcode === 0xb2)?.operands).toEqual([31, 5, 0, 1, 0x8020]);
+    expect(automatic.instructions.filter(instruction => instruction.opcode === 0xaf).map(instruction => instruction.operands)).toEqual([[3, 65535, 1]]);
+    expect(() => compileBw2Script(source("pick = choose message: 2, options: []"))).toThrow(/nonempty options/);
+  });
+
+  it("recovers a Yes/No question and writes the choice to an explicit or automatic work slot", () => {
+    const binding = "preserve_layout\nwork :player_choice, 0x8012";
+    const expanded = "face_player\nmessage_actor 1024, 2, 0, 0\nyes_no_win 0x8012\nmsg_win_close_all\nhalt";
+    const compact = "player_choice = ask message: 2\nhalt";
+    const bytes = compileBw2Script(source(compact, binding)).bytes;
+    expect(bytes).toEqual(compileBw2Script(source(expanded, binding)).bytes);
+    expect(roundTrip(bytes).source).toMatch(/\w+ = ask message: 2/);
+    const automatic = compileBw2Script(source("player_choice = ask message: 2\nif player_choice == 0\n  nop\nend"));
+    expect(automatic.instructions.find(instruction => instruction.opcode === 0x47)?.operands).toEqual([0x8020]);
+    expect(() => compileBw2Script(source("ask message: 2"))).toThrow(/Assign the result/);
+  });
+
+  it("keeps talk as a byte-identical alias of say", () => {
+    expect(compileBw2Script(source("talk message: 1")).bytes).toEqual(compileBw2Script(source("say message: 1")).bytes);
+  });
+
   it("matches independently encoded stock Striaton NPC and sign sequences", () => {
     const npc = Uint8Array.from([
       2, 0, 0, 0, 0x13, 0xfd,
@@ -135,7 +205,7 @@ describe("BW2 interaction macros", () => {
     ]);
     expect(compileBw2Script(source("lock\ntalk message: 1\nfinish_interaction", "preserve_layout")).bytes).toEqual(npc);
     const imported = roundTrip(npc);
-    expect(imported.source).toContain("talk message: 1");
+    expect(imported.source).toContain("say message: 1");
     expect(imported.source).toContain("finish_interaction\n");
     expect(imported.source).not.toContain("message_actor");
     const sign = Uint8Array.from([
@@ -174,7 +244,7 @@ describe("BW2 interaction macros", () => {
     roundTrip(conditional.bytes);
     const helper = compileBw2Script(source("speak", "", "def speak\ntalk message: 1\nend"));
     expect(helper.instructions.at(-1)?.opcode).toBe(5);
-    expect(roundTrip(helper.bytes).source).toContain("talk message: 1");
+    expect(roundTrip(helper.bytes).source).toContain("say message: 1");
   });
   it.each([
     ["info", 0], ["town", 1], ["post", 2], ["road", 3],
@@ -193,7 +263,7 @@ describe("BW2 interaction macros", () => {
     expect(roundTrip(compiled.bytes).source).toContain("finish_interaction");
   });
   it("keeps runtime message works separate from literal sign styles", () => {
-    for (const call of ["talk message: message", "read_sign message: message, style: :town"]) {
+    for (const call of ["say message: message", "read_sign message: message, style: :town"]) {
       const imported = roundTrip(compileBw2Script(source(call, "work :message, 0x8020")).bytes);
       expect(imported.source).toContain("message: event_temp_0");
       expect(imported.source).toContain("work :event_temp_0, 0x8020");
@@ -218,8 +288,8 @@ describe("BW2 interaction macros", () => {
     expect(roundTrip(compiled.bytes).source).toContain("give_item item: common_script_param_1, quantity: common_script_param_0");
   });
   it.each([
-    ["talk", 0, "play_sound 0x0548"], ["talk", 2, "message_actor 169, 1, 0, 0"],
-    ["talk", 2, "message_actor 0x0400, 1, 1, 0"], ["talk", 4, "msg_win_close_all"],
+    ["say", 0, "play_sound 0x0548"], ["say", 2, "message_actor 169, 1, 0, 0"],
+    ["say", 2, "message_actor 0x0400, 1, 1, 0"], ["say", 4, "msg_win_close_all"],
     ["read_sign", 0, "funfest_mission_broadcast 16, 0"], ["read_sign", 0, "funfest_mission_broadcast 17, 1"],
     ["give_item", 2, "work_set_const 0x8000, 465"], ["give_item", 4, "rt_call_global 2801"],
     ["give_item", 5, "stack_pop 0x8000"], ["finish_interaction", 0, "sleep 1"],
@@ -244,24 +314,76 @@ describe("BW2 interaction macros", () => {
   it("relocates branch, helper, and movement pointers after inserting macros and editing arguments", () => {
     const base = `work :choice, 0x8000\nscript :main, entry: 1 do\nif choice == 1\nspeak\nend\napply_movement 0, :walk\nwait_movement\nfinish_interaction\nend\ndef speak\ntalk message: 1\nend\nmovement :walk do\nwalk_left 2\nend`;
     const imported = roundTrip(compileBw2Script(base).bytes);
-    const edited = compileBw2Script(imported.source.replace("talk message: 1", "give_item item: 465, quantity: 1\ntalk message: 2"));
+    const edited = compileBw2Script(imported.source.replace("say message: 1", "give_item item: 465, quantity: 1\ntalk message: 2"));
     for (const reference of edited.relocations) expect(reference.operandOffset + 4 + (readU32(edited.bytes, reference.operandOffset) | 0)).toBe(reference.targetOffset);
     const recovered = roundTrip(edited.bytes);
     expect(recovered.source).toContain("give_item item: 465, quantity: 1");
-    expect(recovered.source).toContain("talk message: 2");
+    expect(recovered.source).toContain("say message: 2");
   });
   it.each([
-    "talk", "talk message: 1, message: 2", "talk message: 0x8000",
+    "say", "say message: 1, message: 2", "say message: 0x8000", "say 1, message: 2", "say actor: 3, 2",
     "read_sign message: 26", "read_sign message: 26, style: :unknown",
     "give_item item: 465", "give_item item: 465, quantity: -1", "finish_interaction message: 1",
   ])("rejects incomplete or ambiguous macro source: %s", (call) => {
     expect(() => compileBw2Script(source(call))).toThrow(Bw2ScriptCompileError);
   });
-  it("reports each macro's actual command count, byte size, and semantic arguments", () => {
-    for (const [name, count, bytes] of [["talk", 5, 20], ["read_sign", 4, 18], ["give_item", 7, 32], ["finish_interaction", 3, 6]] as const) {
+  it("reports macro sizes for fixed expansions and describes both say forms", () => {
+    const say = bw2ScriptCommandHelp("say")!;
+    expect(say.parameters.map(parameter => parameter.name)).toEqual(["message", "actor"]);
+    expect(say.note).toContain("say 2, actor: 3");
+    expect(bw2ScriptCommandHelp("say", undefined, 2)).toMatchObject({ commandCount: 3, opcode: 0x3c });
+    for (const [name, count, bytes] of [["say", 5, 20], ["read_sign", 4, 18], ["give_item", 7, 32], ["finish_interaction", 3, 6]] as const) {
       const help = bw2ScriptCommandHelp(name)!;
       expect(help).toMatchObject({ macro: true, commandCount: count });
       expect(help.note).toContain(`${bytes} bytes`);
     }
+  });
+});
+
+describe("Academy field macros", () => {
+  it.each([
+    ["announce 7", "msg_system 7, 0\nwait_last\nmsg_system_close", "announce message: 7"],
+    ["warp_to 128, 11, 9", "fade_out_black_q\nfade_wait\nmap_change_core 128, 11, 0, 9, 1\nfade_in_black_q\nfade_wait",
+      "warp_to zone: 128, x: 11, z: 9"],
+    ["warp_to 128, 11, 9, height: 2, facing: DIR_LEFT",
+      "fade_out_black_q\nfade_wait\nmap_change_core 128, 11, 2, 9, 2\nfade_in_black_q\nfade_wait",
+      "warp_to zone: 128, x: 11, z: 9, height: 2, facing: DIR_LEFT"],
+  ])("compiles %s to the original commands and recovers it", (macro, raw, recovered) => {
+    const compiled = compileBw2Script(source(macro + "\nhalt", "preserve_layout"));
+    expect(compiled.bytes).toEqual(compileBw2Script(source(raw + "\nhalt", "preserve_layout")).bytes);
+    expect(roundTrip(compiled.bytes).source).toContain(recovered);
+  });
+
+  it("relocates move_actor and leaves parallel movement explicit", () => {
+    const movement = "movement :path do\nwalk_up 1\nend";
+    const raw = "apply_movement 255, :path\nwait_movement";
+    const compiled = compileBw2Script(source("move_actor ACTOR_PLAYER, :path", "", movement));
+    expect(compiled.bytes).toEqual(compileBw2Script(source(raw, "", movement)).bytes);
+    expect(compiled.relocations).toContainEqual(expect.objectContaining({ kind: "movement", target: "path" }));
+    expect(roundTrip(compiled.bytes).source).toContain("move_actor actor: ACTOR_PLAYER, movement: :");
+    expect(() => compileBw2Script(source("move_actor 255, 42"))).toThrow(/symbolic target/);
+    expect(() => compileBw2Script(source("move_actor 255, :missing"))).toThrow(/missing/);
+    const parallel = compileBw2Script(source("apply_movement 255, :path\napply_movement 3, :path\nwait_movement", "", movement));
+    const imported = roundTrip(parallel.bytes).source;
+    expect(imported).toMatch(/apply_movement ACTOR_PLAYER, :\w+/);
+    expect(imported).toMatch(/apply_movement 0x0003, :\w+\n  wait_movement/);
+    expect(() => compileBw2Script(source("move_actor 255, :main"))).toThrow(/Expected a movement label/);
+  });
+
+  it("selects constants only for operands with the right meaning and still uses raw numeric inputs", () => {
+    const raw = [
+      "actor_set_g_pos 255, 1, 0, 257, 1",
+      "call_wild_battle_ex 145, 45, 0, 257",
+      "poke_party_set_iv 0, 71, 31",
+      "call_trainer_battle 5, 0, 1",
+      "message_actor 1024, 255, 0, 0",
+    ].join("\n");
+    const compiled = compileBw2Script(source(raw + "\nhalt", "preserve_layout"));
+    const imported = roundTrip(compiled.bytes).source;
+    expect(imported).toContain("actor_set_g_pos ACTOR_PLAYER, 0x0001, 0x0000, 0x0101, DIR_DOWN");
+    expect(imported).toContain("WILD_BATTLE_LEGENDARY_RETRY");
+    expect(imported).toContain("IV_ATTACK");
+    expect(imported).toContain("TRAINER_BATTLE_CONTINUE_ON_LOSS");
+    expect(imported).toContain("message_actor CURRENT_TEXT_BANK, 0x00ff, 0x0000, 0x0000");
   });
 });

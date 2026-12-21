@@ -48,7 +48,7 @@ Pokeweb unlocks editors based on the ROM data groups loaded at project creation.
 
 Each commit or development export offers an optional name, description, change preview and TXT download. **Changelog → Version history → View changes** shows the differences from the preceding version. Supported data edits include before and after values. Recognized patches show installation, update, removal or status changes. Other resources can appear as file changes. Clearing the session changelog leaves saved reports intact.
 
-**Restore** replaces the current project and adds a new version. Commit first to keep current ROM changes. Only data written to the ROM is recoverable. Browser-only drafts are excluded.
+**Restore** replaces the current project and adds a new version. Commit first to keep current ROM changes. The restored version includes its applied BW2 script source and comments, even if only comments changed between commits. Browser-only drafts are excluded. **Download ROM only** and **Export for Release** omit the history file and all saved script source. Anyone with a development ROM can read its saved source.
 
 When editing in another tool such as CTRMap, keep an untouched development export and edit a copy. Use **Import external edits** in the original project's history to bring the copy back, even if the tool removed its history. Choose only a copy of the same project. Pokeweb records one version named **External edits**. Later exports compare against that imported version. Export with history again before moving to another browser.
 
@@ -68,6 +68,7 @@ The default 64 MiB limit can be changed to 128 or 256 MiB. It covers rollbacks, 
 | --- | --- |
 | [Headers](Headers) | Connect locations to maps, scripts, text, encounters, overworlds, music, weather, and behavior flags. |
 | [Overworlds](Overworlds) | Edit NPCs, furniture, warps, triggers, and 2D map permission tiles for a selected header. |
+| [BW2 Script Editor](Script-Editor) | Edit field scripts and dialogue with Ruby-like syntax, macros, and map context. |
 | [Maps](Maps) | Inspect and edit 3D map metadata, area resources, collision/permission tiles, and map overlays. |
 | [Pokemon Personal](Pokemon-Personal) | Edit species stats, typing, abilities, held item slots, egg groups, growth, EV yield, form metadata, height, and weight. |
 | [Pokemon Learnsets](Pokemon-Learnsets) | Edit level-up moves and their learned levels. |

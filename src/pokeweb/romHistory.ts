@@ -1,4 +1,5 @@
-import { readAscii, readU16, readU32, writeU32 } from "../nds/binary";
+import { validPackedSource, type ScriptSources } from "./scriptSources";
+import { equalBytes, readAscii, readU16, readU32, writeU32 } from "../nds/binary";
 import { NintendoDSRom } from "../nds/rom";
 import { embedHistoryFile, HISTORY_PATH, SAVED_HEADER, refreshEditedHeader, stripRepackedHistory, unwrapHistoryFile, verifyHistoryTables } from "../nds/romHistoryFile";
 import { applyRomDeltas, makeRomDelta, mergeRomDeltas, type RomDeltaStep } from "./romHistoryDelta";
@@ -13,6 +14,7 @@ export type Revision = {
   description?: string;
   summary?: RevisionSummary;
   changes?: Blob;
+  scriptSources?: ScriptSources;
   time: number;
   pinned: boolean;
   hash: string;
@@ -30,7 +32,7 @@ export type RomHistory = {
 };
 export const newRomHistory = (): RomHistory => ({ enabled: true, budget: 64, revisions: [] });
 
-const MAGIC = "PWH2";
+const MAGIC = "PWH3";
 export const DESCRIPTION_LIMIT = 2000;
 const PREFIX = 40;
 const MIB = 1024 * 1024;
@@ -50,8 +52,11 @@ function storedBytes(r: Revision): number {
   return (r.delta?.size ?? 0) + (r.changes?.size ?? 0);
 }
 
-function revisionMetadata({ delta, changes, ...r }: Revision) {
-  return { ...r, length: delta?.size ?? 0, reportLength: changes?.size ?? 0 };
+// PWH3 stores a complete index per revision but only writes a compressed file
+// the first time it occurs. Rebuild the indices after pruning, including pins.
+function revisionMetadata({ delta, changes, scriptSources, ...r }: Revision) {
+  const sourceCount = scriptSources && Object.keys(scriptSources).length || undefined;
+  return { ...r, sourceCount, length: delta?.size ?? 0, reportLength: changes?.size ?? 0 };
 }
 
 function metadata(history: RomHistory): Uint8Array {
@@ -63,11 +68,20 @@ function metadata(history: RomHistory): Uint8Array {
 
 export function historySize(history: RomHistory): number {
   if (!history.revisions.length) return 0;
-  return metadata(history).length + payloadSize(history.revisions);
+  return metadata(history).length + payloadSize(history.revisions, new Map());
 }
 
-function payloadSize(revisions: Revision[]): number {
-  return PREFIX + SAVED_HEADER + recoverySize(revisions.at(-1)?.size ?? 0) + revisions.reduce((n, r) => n + storedBytes(r), 0);
+function payloadSize(revisions: Revision[], refs: Map<Uint8Array, number>): number {
+  let size = PREFIX + SAVED_HEADER + recoverySize(revisions.at(-1)?.size ?? 0);
+  for (const revision of revisions) {
+    size += storedBytes(revision);
+    for (const packed of Object.values(revision.scriptSources ?? {})) {
+      const count = refs.get(packed) ?? 0;
+      size += 8 + (count ? 0 : 4 + packed.length);
+      refs.set(packed, count + 1);
+    }
+  }
+  return size;
 }
 
 function step(r: Revision): RomDeltaStep {
@@ -81,7 +95,8 @@ export async function fitHistory(history: RomHistory, limit = history.budget * M
   const revisions = history.revisions.slice();
   const result = { ...history, revisions };
   let metadataSize = metadata(result).length;
-  let dataSize = payloadSize(revisions);
+  const refs = new Map<Uint8Array, number>();
+  let dataSize = payloadSize(revisions, refs);
   let index = 0;
   while (dataSize + metadataSize > limit || revisions.length > MAX_REVISIONS || metadataSize > MAX_METADATA) {
     while (revisions[index]?.pinned) index++;
@@ -89,6 +104,11 @@ export async function fitHistory(history: RomHistory, limit = history.budget * M
     const removed = revisions[index];
     metadataSize -= encoder.encode(JSON.stringify(revisionMetadata(removed))).length + 1; // including the comma
     dataSize -= storedBytes(removed);
+    for (const packed of Object.values(removed.scriptSources ?? {})) {
+      const count = refs.get(packed)! - 1;
+      dataSize -= 8 + (count ? 0 : 4 + packed.length);
+      refs.set(packed, count);
+    }
     if (index > 0) {
       const older = revisions[index - 1];
       const previous = step(older);
@@ -154,18 +174,39 @@ export async function readVersionChanges(source: Uint8Array | undefined, history
   return compareRevisionImages(before, after);
 }
 
-export async function prepareRevision(source: Uint8Array, current: RomHistory, bytes: Uint8Array, origin: "editor" | "external" = "editor") {
+export async function prepareRevision(source: Uint8Array, current: RomHistory, bytes: Uint8Array, origin: "editor" | "external" = "editor",
+  sources: ScriptSources = current.revisions.at(-1)?.scriptSources ?? {}) {
   if (readAscii(source, 12, 4) !== readAscii(bytes, 12, 4)) throw new Error("Cannot mix games in version history.");
   const prior = current.revisions.at(-1);
   const previous = prior ? await readRevision(source, current, prior.id) : source;
   const base = prior ?? await record(source, 1, "Original ROM");
   const next = await record(bytes, base.id + 1, "");
   const entries = base.hash === next.hash ? [] : await compareRevisionImages(previous, bytes, origin);
+  const registry: Record<number, Uint8Array> = {};
+  const priorSources = base.scriptSources ?? {};
+  for (const file of new Set([...Object.keys(priorSources), ...Object.keys(sources)])) {
+    const id = Number(file), packed = sources[id], old = priorSources[id];
+    if (packed && old && (packed === old || equalBytes(packed, old))) {
+      registry[id] = old;
+      continue;
+    }
+    if (packed) {
+      // A user can return to an older source without restoring the whole ROM.
+      // Reuse the retained buffer even across intervening edits.
+      const match = current.revisions.find(r => {
+        const candidate = r.scriptSources?.[id];
+        return candidate && (packed === candidate || equalBytes(packed, candidate));
+      });
+      registry[id] = match?.scriptSources?.[id] ?? packed;
+    }
+    entries.push({ domain: "scripts", subject: "Script file " + file, text: packed ? `Script file ${id} · saved source and comments.` : `Script file ${id} · removed saved source.` });
+  }
+  if (Object.keys(registry).length) next.scriptSources = registry;
   return { base, previous, next, entries, warning: origin === "external" ? undefined : animationLoss(previous, bytes) };
 }
 
-export async function stageRevision(source: Uint8Array, current: RomHistory, bytes: Uint8Array, name = "", restoring = false) {
-  const draft = await prepareRevision(source, current, bytes);
+export async function stageRevision(source: Uint8Array, current: RomHistory, bytes: Uint8Array, name = "", restoring = false, sources?: ScriptSources) {
+  const draft = await prepareRevision(source, current, bytes, "editor", sources);
   return finishRevision(source, current, bytes, draft, name, "", restoring);
 }
 
@@ -199,16 +240,29 @@ export async function exportWithHistory(clean: Uint8Array, history: RomHistory):
   await verify(clean, head);
   const meta = metadata(history);
   const file = new Uint8Array(historySize(history));
-  file.set(encoder.encode(MAGIC));
+  file.set(encoder.encode(history.revisions.some(r => r.scriptSources) ? MAGIC : "PWH2"));
   writeU32(file, 4, meta.length);
   file.set(clean.subarray(0, SAVED_HEADER), PREFIX);
   file.set(meta, PREFIX + SAVED_HEADER);
   let pos = PREFIX + SAVED_HEADER + meta.length;
+  const pool = new Map<Uint8Array, number>();
   for (const r of history.revisions) {
     for (const part of [r.delta, r.changes]) {
       if (!part) continue;
       file.set(new Uint8Array(await part.arrayBuffer()), pos);
       pos += part.size;
+    }
+    for (const [id, packed] of Object.entries(r.scriptSources ?? {})) {
+      const index = pool.get(packed);
+      writeU32(file, pos, Number(id));
+      writeU32(file, pos + 4, index ?? pool.size);
+      pos += 8;
+      if (index === undefined) {
+        pool.set(packed, pool.size);
+        writeU32(file, pos, packed.length);
+        file.set(packed, pos + 4);
+        pos += 4 + packed.length;
+      }
     }
   }
   file.set(recoveryData(clean), pos);
@@ -219,7 +273,7 @@ export async function exportWithHistory(clean: Uint8Array, history: RomHistory):
 function bad(): never { throw new Error("Damaged or unsupported ROM version history. Open an intact development ROM or a release copy."); }
 
 export type ExternalEditResolver = (head: Revision, recovered?: Uint8Array) => Promise<Uint8Array | "fresh">;
-export type ImportedHistory = { bytes: Uint8Array; history: RomHistory; external?: boolean };
+export type ImportedHistory = { bytes: Uint8Array; history: RomHistory; external?: boolean; detachedSources?: ScriptSources };
 
 export async function importHistory(rom: NintendoDSRom, resolveExternal?: ExternalEditResolver, activeHistory?: RomHistory): Promise<ImportedHistory | undefined> {
   const id = rom.filenames.idOf(HISTORY_PATH);
@@ -227,7 +281,7 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
   const file = rom.files[id];
   if (!file || file.length < PREFIX + SAVED_HEADER || file.length > 256 * MIB) bad();
   const magic = readAscii(file, 0, 4);
-  if (magic !== MAGIC && magic !== "PWH1") bad();
+  if (magic !== MAGIC && magic !== "PWH2" && magic !== "PWH1") bad();
   const length = readU32(file, 4), start = PREFIX + SAVED_HEADER;
   if (!length || length > MAX_METADATA || start + length > file.length ||
       !(await digest(file.subarray(PREFIX))).every((v, i) => file[i + 8] === v)) bad();
@@ -236,6 +290,7 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
   if (!meta || !HISTORY_BUDGETS.includes(meta.budget) || file.length > meta.budget * MIB ||
       !Array.isArray(meta.revisions) || !meta.revisions.length || meta.revisions.length > MAX_REVISIONS) bad();
   const revisions: Revision[] = [];
+  const pool: Uint8Array[] = [];
   let at = start + length;
   for (const row of meta.revisions) {
     if (!row || !Number.isSafeInteger(row.id) || row.id <= (revisions.at(-1)?.id ?? 0) ||
@@ -249,7 +304,7 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
     const delta = row.length ? new Blob([new Uint8Array(file.subarray(at, at + row.length))]) : undefined;
     at += row.length;
     const revision: Revision = { id, name, time, pinned, hash, size, delta };
-    if (magic === MAGIC) {
+    if (magic !== "PWH1") {
       const { description, summary, reportLength } = row;
       if (description !== undefined && (typeof description !== "string" || description.length > DESCRIPTION_LIMIT)) bad();
       if (!Number.isInteger(reportLength) || reportLength < 0 || at + reportLength > file.length ||
@@ -261,10 +316,30 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
         at += reportLength;
       }
     }
+    if (magic === MAGIC && row.sourceCount !== undefined) {
+      if (!Number.isInteger(row.sourceCount) || row.sourceCount < 1 || row.sourceCount > 65536) bad();
+      const sources: Record<number, Uint8Array> = {};
+      for (let i = 0; i < row.sourceCount; i++) {
+        if (at + 8 > file.length) bad();
+        const member = readU32(file, at), index = readU32(file, at + 4);
+        at += 8;
+        if (member >= 65536 || sources[member] || index > pool.length) bad();
+        if (index === pool.length) {
+          if (at + 4 > file.length) bad();
+          const size = readU32(file, at);
+          at += 4;
+          if (at + size > file.length || !validPackedSource(file.subarray(at, at + size))) bad();
+          pool.push(new Uint8Array(file.subarray(at, at + size)));
+          at += size;
+        }
+        sources[member] = pool[index];
+      }
+      revision.scriptSources = sources;
+    }
     revisions.push(revision);
   }
   const latest = revisions.at(-1)!;
-  if (at + (magic === MAGIC ? recoverySize(latest.size) : 0) !== file.length) bad();
+  if (at + (magic !== "PWH1" ? recoverySize(latest.size) : 0) !== file.length) bad();
   const history: RomHistory = { enabled: true, budget: meta.budget, revisions };
   const header = file.subarray(PREFIX, start);
   if (readAscii(header, 12, 4) !== rom.idCode) bad();
@@ -281,7 +356,7 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
   if (!resolveExternal) throw new Error(`Version ${latest.id} failed its integrity check. Open the edited ROM through Import external edits.`);
 
   let recovered = intact ? candidate : undefined;
-  if (!recovered && candidate && magic === MAGIC) {
+  if (!recovered && candidate && magic !== "PWH1") {
     const repaired = recoverPreviousImage(candidate, file.subarray(at));
     if (repaired && await hash(repaired) === latest.hash) recovered = repaired;
   }
@@ -289,7 +364,7 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
   if (prior !== "fresh" && prior !== recovered) await verify(prior, latest);
   if (!edited) edited = stripRepackedHistory(rom);
   else refreshEditedHeader(edited);
-  if (prior === "fresh") return { bytes: edited, history: { ...newRomHistory(), budget: history.budget }, external: true };
+  if (prior === "fresh") return { bytes: edited, detachedSources: latest.scriptSources, history: { ...newRomHistory(), budget: history.budget }, external: true };
   if (activeHistory && activeHistory.revisions.at(-1)?.hash !== latest.hash)
     throw new Error("The edited file belongs to a different version.");
   return appendExternalRevision(prior, activeHistory ? { ...activeHistory, headPatch: undefined } : history, edited);

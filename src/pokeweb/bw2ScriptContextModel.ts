@@ -1,3 +1,4 @@
+import { BW2_SCRIPT_CONSTANTS } from "./bw2ScriptCompiler/scriptConstants";
 import { bw2CommandByName } from "./bw2ScriptCompiler/commands";
 import { parseBw2Script } from "./bw2ScriptCompiler/parser";
 import { bw2ScriptMacroByName } from "./bw2ScriptCompiler/macros";
@@ -32,10 +33,16 @@ export function bw2ScriptAssignedEntities(scene: OverworldScene, entries: readon
 export function bw2ScriptNpcCommandTarget(project: ProjectState, sourceLine: string, scene: OverworldScene, overlayId?: number, constants?: ReadonlyMap<string, number>): OverworldEntitySelection | undefined {
   const match = /^\s*([a-zA-Z_]\w*)\s*\(?\s*([^,\s)]+)/.exec(sourceLine);
   if (!match) return;
-  const command = bw2CommandByName(match[1], true, overlayId);
-  // Commands whose first operand is a local actor ID, never a script/work destination.
-  if (!command || ![0x64, 0x6b, 0x6c, 0x6d].includes(command.opcode)) return;
-  const id = /^(0x[\da-f]+|\d+)$/i.test(match[2]) ? Number(match[2]) : constants?.get(match[2]);
+  let actor = match[2];
+  if (match[1] === "move_actor") {
+    const named = /(?:^|[,(\s])actor:\s*([^,\s)]+)/.exec(sourceLine);
+    if (named) actor = named[1];
+  } else {
+    // Commands whose first operand is a local actor ID.
+    const command = bw2CommandByName(match[1], true, overlayId);
+    if (!command || ![0x64, 0x6b, 0x6c, 0x6d].includes(command.opcode)) return;
+  }
+  const id = /^(0x[\da-f]+|\d+)$/i.test(actor) ? Number(actor) : constants?.get(actor);
   // Work/literal operands at 0x4000+ read runtime storage, not an actor ID.
   if (id === undefined || !Number.isInteger(id) || id < 0 || id >= 0x4000) return;
   const npc = scene.npcs.find((npc) => npc.overworldId === id);
@@ -46,6 +53,13 @@ export function bw2ScriptNpcCommandTarget(project: ProjectState, sourceLine: str
  * or another symbol elsewhere on the line. Works during incomplete edits. */
 export function bw2ScriptMovementReferenceAt(sourceLine: string, column: number, overlayId?: number): string | undefined {
   const text = sourceLine.replace(/#.*$/, "");
+  if (/^\s*move_actor\b/.test(text)) {
+    const match = /\bmovement:\s*(:([A-Za-z_]\w*))/.exec(text)
+      ?? /^\s*move_actor\s*\(?\s*[^,\s)]+\s*,\s*(:([A-Za-z_]\w*))/.exec(text);
+    if (!match) return;
+    const from = match.index + match[0].length - match[1].length;
+    return column - 1 >= from && column - 1 <= from + match[1].length ? match[2] : undefined;
+  }
   const match = /^\s*([A-Za-z_]\w*)\s*\(?\s*[^,\s)]+\s*,\s*(:([A-Za-z_]\w*))/.exec(text);
   if (!match || bw2CommandByName(match[1], true, overlayId)?.opcode !== 0x64) return;
   const from = match[0].length - match[2].length;
@@ -53,7 +67,7 @@ export function bw2ScriptMovementReferenceAt(sourceLine: string, column: number,
 }
 
 /** Parse once per edit; selection changes query a small immutable call graph. */
-export function buildBw2ScriptSourceContext(source: string): { definitions: Bw2ScriptFocus[]; workBindings: ReadonlyMap<string, number>; constantBindings: ReadonlyMap<string, number>; callAt: (line: number) => Bw2ScriptCall | undefined; callsBefore: (line: number) => Bw2ScriptCall[]; movementDefinition: (name: string) => SourcePosition | undefined; focusAt: (line: number) => Bw2ScriptFocus | undefined } {
+export function buildBw2ScriptSourceContext(source: string, romConstants?: ReadonlyMap<string, number>): { definitions: Bw2ScriptFocus[]; workBindings: ReadonlyMap<string, number>; constantBindings: ReadonlyMap<string, number>; callAt: (line: number) => Bw2ScriptCall | undefined; callsBefore: (line: number) => Bw2ScriptCall[]; movementDefinition: (name: string) => SourcePosition | undefined; focusAt: (line: number) => Bw2ScriptFocus | undefined } {
   let sections: Section[] = [];
   let aliases: { entry: number; target: string }[] = [];
   const workBindings = new Map<string, number>();
@@ -66,7 +80,10 @@ export function buildBw2ScriptSourceContext(source: string): { definitions: Bw2S
     // order rather than source keyword order. Text lookup can inspect its
     // verified message expansion without adding local call-graph edges.
     calls.push({ kind: "call", name: statement.name, line: statement.line + lineOffset, column: statement.column,
-      args: macro.parameters.map((parameter) => ({ ...statement.keywords[parameter.name], line: statement.keywords[parameter.name].line + lineOffset })) });
+      args: macro.parameters.flatMap(({ name }) => {
+        const value = statement.keywords[name];
+        return value ? [{ ...value, line: value.line + lineOffset }] : [];
+      }) });
   };
   try {
     const program = parseBw2Script(source);
@@ -79,6 +96,9 @@ export function buildBw2ScriptSourceContext(source: string): { definitions: Bw2S
         else if (statement.kind === "jump") section.targets.push(statement.target);
         else if (statement.kind === "macro") {
           indexMacro(statement);
+          if (statement.name === "move_actor" && statement.keywords.movement.kind === "symbol") {
+            section.targets.push(statement.keywords.movement.name);
+          }
         }
         else if (statement.kind === "call") {
           calls.push({ ...statement, helperOnly: statement.helperOnly || names.has(statement.name) });
@@ -176,6 +196,9 @@ export function buildBw2ScriptSourceContext(source: string): { definitions: Bw2S
     }
   }
   const focusFor = (section: Section): Bw2ScriptFocus => ({ name: section.name, kind: section.kind, line: section.line, endLine: section.endLine, entries: [...(entryOwners.get(section) ?? [])].sort((a, b) => a - b) });
+  for (const [name, value] of [...BW2_SCRIPT_CONSTANTS, ...(romConstants ?? [])]) {
+    if (!constantBindings.has(name) && !workBindings.has(name)) constantBindings.set(name, value);
+  }
   return { definitions: sections.map(focusFor), workBindings, constantBindings, callAt: (line) => calls.find((call) => call.line <= line && line <= Math.max(call.line, ...call.args.map((arg) => arg.line))), callsBefore: (line) => { const section = sections.find((section) => section.line <= line && line <= section.endLine); return section ? calls.filter((call) => section.line <= call.line && call.line < line) : []; }, movementDefinition: (name) => movements.get(name), focusAt: (line) => {
     const section = sections.find((section) => section.line <= line && line <= section.endLine);
     return section ? focusFor(section) : undefined;
