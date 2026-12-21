@@ -1,4 +1,4 @@
-export const HOME_TABS = ["upload", "repair", "translation", "migration", "changelog", "about", "ai-use-disclaimer"] as const;
+export const HOME_TABS = ["upload", "repair", "translation", "changelog", "migration", "about", "ai-use-disclaimer"] as const;
 export type HomeTab = typeof HOME_TABS[number];
 
 export function homeTabOrDefault(value: unknown): HomeTab {

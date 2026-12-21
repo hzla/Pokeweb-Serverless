@@ -304,20 +304,18 @@ export class SaveEditorApp {
     const expanding = this.doc?.format === "retail";
     return `<section class="se-open">
       <h1>Open a save and its ROM</h1>
-      <p class="se-lede">Choose the ROM you want to play. Pokeweb checks its save layout locally.</p>
       ${this.busy ? `<p class="se-banner -info" role="status">${h(this.busy)}</p>` : ""}
       <div class="se-open-grid">
         <div class="se-drop${saveDone ? " -done" : ""}" data-drop="file">
           <h2>Save</h2>
           ${saveDone ? `<p><strong>${h(this.container!.name)}</strong></p><p>${GAME_NAMES[this.doc!.game]}, ${this.doc!.format === "expanded" ? "Item Expansion layout" : "retail layout"}</p>`
-            : `<p>A .sav file (512 KiB), or a DeSmuME .dsv. Drop it here or choose it.</p>`}
+            : ""}
           <label class="btn${saveDone ? "" : " -primary"}"><input type="file" accept=".sav,.dsv,.bin" data-act="file" hidden>${saveDone ? "Choose another save" : "Choose a save"}</label>
         </div>
         <div class="se-drop${romDone ? " -done" : ""}" data-drop="file">
           <h2>ROM</h2>
           ${romDone ? `<p><strong>${h(this.rom!.fileName)}</strong></p><p>${h(this.rom!.title)} (${h(this.rom!.idCode)})</p><button type="button" class="btn" data-act="change-rom">Use another ROM</button>`
-            : `<p>Choose a Black or White ROM for a BW save, or Black 2 or White 2 for a BW2 save.</p>
-              <label class="btn -primary"><input type="file" accept=".nds" data-act="file" hidden>Choose a ROM</label>
+            : `<label class="btn -primary"><input type="file" accept=".nds" data-act="file" hidden>Choose a ROM</label>
               ${remembered ? `<button type="button" class="btn" data-act="use-remembered">Use ${h(remembered)} again</button>` : ""}
               ${pokeweb ? `<button type="button" class="btn" data-act="use-pokeweb">Use the ROM last opened in Pokeweb</button>` : ""}`}
         </div>

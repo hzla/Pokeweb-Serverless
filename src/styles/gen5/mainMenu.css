@@ -69,11 +69,13 @@ html .upload-page #home-tab-translation { order: 6; }
 html .upload-page #home-panel-translation { order: 7; }
 html .upload-page #home-tab-changelog { order: 8; }
 html .upload-page #home-panel-changelog { order: 9; }
-html .upload-page #home-tab-about { order: 10; }
-html .upload-page #home-panel-about { order: 11; }
-html .upload-page #home-tab-ai-use-disclaimer { order: 12; }
-html .upload-page #home-panel-ai-use-disclaimer { order: 13; }
-html .upload-page .home-footer { order: 14; }
+html .upload-page #home-tab-migration { order: 10; }
+html .upload-page #home-panel-migration { order: 11; }
+html .upload-page #home-tab-about { order: 12; }
+html .upload-page #home-panel-about { order: 13; }
+html .upload-page #home-tab-ai-use-disclaimer { order: 14; }
+html .upload-page #home-panel-ai-use-disclaimer { order: 15; }
+html .upload-page .home-footer { order: 16; }
 
 /* ---------- Menu options ---------- */
 

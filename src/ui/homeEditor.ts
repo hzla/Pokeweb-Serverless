@@ -128,8 +128,8 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
           <a href="${homeTabUrl("upload")}" id="home-tab-upload" class="home-tab" role="tab" aria-selected="true" aria-controls="home-panel-upload" data-home-tab="upload">ROM Upload</a>
           <a href="${homeTabUrl("repair")}" id="home-tab-repair" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-repair" tabindex="-1" data-home-tab="repair">Repair</a>
           <a href="${homeTabUrl("translation")}" id="home-tab-translation" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-translation" tabindex="-1" data-home-tab="translation">Translation</a>
-          <a href="${homeTabUrl("migration")}" id="home-tab-migration" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-migration" tabindex="-1" data-home-tab="migration">Game Migration</a>
           <a href="${homeTabUrl("changelog")}" id="home-tab-changelog" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-changelog" tabindex="-1" data-home-tab="changelog">Changelog Generator</a>
+          <a href="${homeTabUrl("migration")}" id="home-tab-migration" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-migration" tabindex="-1" data-home-tab="migration">Game Migration</a>
           <a href="${homeTabUrl("about")}" id="home-tab-about" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-about" tabindex="-1" data-home-tab="about">About</a>
           <a href="${homeTabUrl("ai-use-disclaimer")}" id="home-tab-ai-use-disclaimer" class="home-tab" role="tab" aria-selected="false" aria-controls="home-panel-ai-use-disclaimer" tabindex="-1" data-home-tab="ai-use-disclaimer">AI Use Disclaimer</a>
         </nav>
@@ -174,10 +174,10 @@ export function renderHome(root: HTMLElement, options: HomeOptions): ReturnType<
         <section id="home-panel-translation" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-translation" data-home-panel="translation" hidden>
           
         </section>
-        <section id="home-panel-migration" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-migration" data-home-panel="migration" hidden></section>
         <section id="home-panel-changelog" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-changelog" data-home-panel="changelog" hidden>
           
         </section>
+        <section id="home-panel-migration" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-migration" data-home-panel="migration" hidden></section>
         ${options.aboutPanelMarkup}
         <section id="home-panel-ai-use-disclaimer" class="home-tab-panel" role="tabpanel" aria-labelledby="home-tab-ai-use-disclaimer" data-home-panel="ai-use-disclaimer" hidden>
           <div class="upload-panel ai-use-disclaimer">

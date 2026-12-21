@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { attachHomeTabs, HOME_TABS, homeTabFromHash, homeTabUrl, type HomeTab } from "../ui/homeTabs";
 
@@ -51,6 +52,15 @@ describe("homepage tab URLs", () => {
 });
 
 describe("homepage tab navigation", () => {
+  it("places every menu option and its panel in visual navigation order", () => {
+    const selectors = HOME_TABS.flatMap(tab => [`#home-tab-${tab}`, `#home-panel-${tab}`]);
+    selectors.splice(2, 0, "#home-link-save-editor");
+    selectors.push(".home-footer");
+    const mainMenuCss = readFileSync(new URL("../styles/gen5/mainMenu.css", import.meta.url), "utf8");
+    const rules = new Map(Array.from(mainMenuCss.matchAll(/html \.upload-page (\S+) \{ order: (\d+); \}/g), match => [match[1], Number(match[2])]));
+    expect(selectors.map(selector => rules.get(selector))).toEqual(selectors.map((_, index) => index + 1));
+  });
+
   it("gives each tab a copyable link and reports a new selection only once", () => {
     const f = fixture();
     expect(f.tabs.map(tab => tab.href)).toEqual(HOME_TABS.map(homeTabUrl));
@@ -102,7 +112,11 @@ describe("homepage tab navigation", () => {
     expect(f.onSelect).toHaveBeenLastCalledWith("translation");
     // The Gen 5 main menu stacks the options, so up and down step through them too.
     f.tabs[2].events.keydown(event({ key: "ArrowDown" }));
+    expect(f.active()).toEqual(["changelog"]);
+    f.tabs[3].events.keydown(event({ key: "ArrowDown" }));
     expect(f.active()).toEqual(["migration"]);
+    f.tabs[4].events.keydown(event({ key: "ArrowUp" }));
+    expect(f.active()).toEqual(["changelog"]);
     f.tabs[3].events.keydown(event({ key: "ArrowUp" }));
     expect(f.active()).toEqual(["translation"]);
     const otherKey = event({ key: "PageDown" });
