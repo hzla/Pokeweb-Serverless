@@ -3,7 +3,7 @@ import { writeU16, writeU32 } from "../nds/binary";
 import { needsAbilityActionRuntime } from "./abilityActionEffects";
 import {
     appendAbilitySection, assertNoCompetingMoveParamProviders, requireAbilitySymbol, linkAbilityClientTraps,
-    linkAbilityRuleHandlers, linkAbilityRuntimeHooks,
+    editsShadowTag, linkAbilityRuleHandlers, linkAbilityRuntimeHooks,
 } from "./abilityDllLinker";
 import { libraryAbilityEffect } from "./abilityLibraryEffects";
 import { encodeMoveClassOverrides, mergedMoveClassData, validateMoveClassOverrides } from "./abilityMoveClasses";
@@ -64,6 +64,7 @@ type AbilityModuleOptions = {
     statStageConditions?: boolean;
     alignRuleRecords?: boolean;
     shareNativeHandlers?: boolean;
+    trapConditions?: boolean;
 
     // The ability and item DLLs can share the move-parameter lookup.
     ownsMoveParamHook?: boolean;
@@ -119,6 +120,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     statStageConditions = effectConditions,
     alignRuleRecords = statStageConditions,
     shareNativeHandlers = alignRuleRecords,
+    trapConditions = shareNativeHandlers,
 }: AbilityModuleOptions = {}): RpmModule {
     if (shareNativeHandlers && !alignRuleRecords) throw Error("Shared native handlers require aligned ability records.");
     actionResults = actionResults && battleMessages && customFlags;
@@ -194,14 +196,15 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     const convertType = effects.some(e => e.kind === "abilityRecipe:convertType");
     const useFormConversion = zenMode || convertType;
     const useZenModeMessages = zenModeMessages && zenMode;
-    const traps = clientHooks && [...entries.values()].some(r => r.effects.some(e => e.kind === "nativeAbility:42"));
+    const shadowTag = clientHooks && trapConditions && [...entries].some(([id, rule]) => editsShadowTag(id, rule));
+    const traps = clientHooks && (shadowTag || [...entries.values()].some(r => r.effects.some(e => e.kind === "nativeAbility:42")));
     const weatherGuard = [...entries.values()].some(r => r.effects.some(e => e.kind === "abilityRecipe:weatherGuard"));
     const actions = [...entries.values()].some(r=>r.effects.some(needsAbilityActionRuntime));
     const scoped = actions || [...entries.values()].some(r=>r.effects.some(e=>SCOPED_ABILITY_EFFECTS.some(s=>s.kind===e.kind)));
     const setterIds = [...entries.values()].flatMap(rule => rule.effects.filter(e => e.kind === "abilityRecipe:fieldEntry").map(e => e.parameters?.condition ?? 1)).filter(isCustomField);
     const rpm = createAbilityRuntimeModule({
         setsCustomFields: setterIds.length > 0,
-        actions, scoped, weatherGuard, traps, recipes, library, priority,
+        actions, scoped, weatherGuard, traps, shadowTag, recipes, library, priority,
         needsFormConversion: useFormConversion, needsZenModeMessages: useZenModeMessages,
         needsFieldConditions: usesFieldConditions, needsEffectConditions: usesEffectConditions,
         needsStatStageConditions: usesStatStageConditions,
@@ -242,9 +245,9 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     }
 
     linkAbilityRuleHandlers(rpm, c, entries, ruleDataAddress, {
-        compactExecution, optimizedDispatch: optimized, battleMessages, formConversion, shareNativeHandlers,
+        compactExecution, optimizedDispatch: optimized, battleMessages, formConversion, shareNativeHandlers, shadowTag,
     });
-    if (traps) linkAbilityClientTraps(rpm, c, entries);
+    if (traps) linkAbilityClientTraps(rpm, c, entries, shadowTag);
 
     const shift = ((rpm.code.length + 3) & ~3) - bssBase;
     bss.forEach(s => s.address += shift);
@@ -268,6 +271,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if (statStageConditions) rpm.metadata.PokewebAbilityStatStageConditions = 1;
     if (alignRuleRecords) rpm.metadata.PokewebAbilityAlignedRules = 1;
     if (shareNativeHandlers) rpm.metadata.PokewebAbilitySharedHandlers = 1;
+    if (trapConditions) rpm.metadata.PokewebAbilityTrapConditions = 1;
     if(nativeFlags)rpm.metadata.PokewebAbilityNativeMoveFlags=1;
     if (modern) {
         rpm.metadata.PokewebAbilityMoveClasses = 1;

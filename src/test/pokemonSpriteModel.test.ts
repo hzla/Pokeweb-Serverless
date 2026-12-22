@@ -337,6 +337,25 @@ describe("pokemonSpriteModel", () => {
     expect(() => setPokemonIconImage(project, 1, "male", 0, { width: 31, height: 64, pixels: new Uint8ClampedArray(31 * 64 * 4) })).toThrow(/32 x 64/u);
   });
 
+  it("matches icon colors in BGR555 and optionally fits unmatched colors without making them transparent", () => {
+    const project = makeProject();
+    const icon = getPokemonIconImage(project, 1, "male", 0);
+    const colors = project.narcs.pokemon_icons!.rawFiles[0]!;
+    writeU16(colors, 40, rgb555(31, 0, 0)); // The transparent entry must never match an opaque pixel.
+    writeU16(colors, 40 + 2, rgb555(1, 1, 1));
+    writeU16(colors, 40 + 4, rgb555(30, 0, 0));
+    icon.pixels.set([9, 9, 9, 255, 255, 0, 0, 0], 0);
+    setPokemonIconImage(project, 1, "male", 0, icon);
+    expect([...getPokemonIconImage(project, 1, "male", 0).pixels.slice(0, 8)]).toEqual([8, 8, 8, 255, 255, 0, 0, 0]);
+
+    icon.pixels.set([255, 0, 0, 255], 4);
+    const previous = project.narcs.pokemon_icons!.rawFiles[10];
+    expect(() => setPokemonIconImage(project, 1, "male", 0, icon)).toThrow(/outside the selected icon palette/u);
+    expect(project.narcs.pokemon_icons!.rawFiles[10]).toBe(previous);
+    setPokemonIconImage(project, 1, "male", 0, icon, true);
+    expect([...getPokemonIconImage(project, 1, "male", 0).pixels.slice(4, 8)]).toEqual([247, 0, 0, 255]);
+  });
+
   it("previews shared icon artwork with the female palette assignment", () => {
     const project = makeProject();
     const icons = project.narcs.pokemon_icons!.rawFiles;

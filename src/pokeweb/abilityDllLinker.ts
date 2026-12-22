@@ -452,18 +452,23 @@ export function linkAbilityRuntimeHooks(rpm: RpmModule, context: AbilityRuntimeC
     }
 }
 
+export function editsShadowTag(id: number, rule: AbilityRuleSet): boolean {
+    return id === 23 || rule.effects.some(effect => effect.kind === "nativeAbility:23");
+}
+
 /** Link ability handlers and build the tables that map battle events to callbacks. */
 export function linkAbilityRuleHandlers(
     rpm: RpmModule,
     context: AbilityRuntimeContext,
     entries: ReadonlyMap<number, AbilityRuleSet>,
     ruleDataAddress: number,
-    { compactExecution, optimizedDispatch, battleMessages, formConversion, shareNativeHandlers }: {
+    { compactExecution, optimizedDispatch, battleMessages, formConversion, shareNativeHandlers, shadowTag }: {
         compactExecution: boolean;
         optimizedDispatch: boolean;
         battleMessages: boolean;
         formConversion: boolean;
         shareNativeHandlers: boolean;
+        shadowTag: boolean;
     },
 ): void {
     linkNativeAbilities(rpm, entries, ruleDataAddress, context.resolver.resolve,
@@ -475,7 +480,7 @@ export function linkAbilityRuleHandlers(
     const eventCounts = requireAbilitySymbol(rpm, "AbilityRuleEventCounts").address;
     const sharedTables = new Map<string, number>();
     for (const [id, rule] of [...entries].sort(([a], [b]) => a - b)) {
-        const events = abilityRuleEvents(rule, context.profiles, battleMessages, formConversion);
+        const events = abilityRuleEvents(rule, context.profiles, battleMessages, formConversion, shadowTag && editsShadowTag(id, rule));
         const key = events.join(",");
         rpm.code[eventCounts + id] = events.length;
         if (!events.length) continue;
@@ -503,7 +508,7 @@ export function linkAbilityRuleHandlers(
     }
 }
 
-export function linkAbilityClientTraps(rpm: RpmModule, context: AbilityRuntimeContext, entries: ReadonlyMap<number, AbilityRuleSet>): void {
+export function linkAbilityClientTraps(rpm: RpmModule, context: AbilityRuntimeContext, entries: ReadonlyMap<number, AbilityRuleSet>, shadowTag: boolean): void {
     const named = (name: string) => requireAbilitySymbol(rpm, name);
     const original = context.resolver.resolve("IsMonTrapped");
     assertUnhooked(context, "IsMonTrapped", original.address, original.code.length, true);
@@ -532,8 +537,11 @@ export function linkAbilityClientTraps(rpm: RpmModule, context: AbilityRuntimeCo
         writeU32(rpm.code, clientApi + (index + 1) * 4, service.address | 1);
     }
     const table = named("AbilityClientTrapTypes").address;
+    const shadowSlots = shadowTag ? named("AbilityClientShadowTagSlots").address : undefined;
     for (const [id, rule] of entries) {
         const effect = rule.effects.find(e => e.kind === "nativeAbility:42");
         if (effect) rpm.code[table + id] = (effect.parameters?.trapType ?? 8) + 1;
+        if (shadowSlots !== undefined && editsShadowTag(id, rule))
+            rpm.code[shadowSlots + id] = rule.effects.some(e => e.kind === "nativeAbility:23") ? 2 : 1;
     }
 }

@@ -43,6 +43,7 @@ type RuntimeTemplateOptions = {
     scoped: boolean;
     weatherGuard: boolean;
     traps: boolean;
+    shadowTag: boolean;
     recipes: boolean;
     library: boolean;
     priority: boolean;
@@ -118,6 +119,11 @@ function pickCompactTemplate(name: TemplateName, options: RuntimeTemplateOptions
     // The compact builds are variants of the templates in the stat-source pack.
     if (!loadTemplate<LegacyPack>("abilityRuleRuntimeStatSource.json")[name]) return undefined;
     const { workSlots, needsEffectConditions, needsFieldConditions, needsFormConversion, needsStatStageConditions } = options;
+    if (options.shadowTag) {
+        const key = needsFormConversion ? `${name}-form` as const : name;
+        const packed = loadTemplate<CompactPack<string>>("abilityRuleRuntimeShadowTag.json")[key]?.[workSlots];
+        return packed ? unpackTemplate(packed) as TemplateJson : undefined;
+    }
     if (options.setsCustomFields || needsEffectConditions || needsFieldConditions || needsStatStageConditions) {
         const pack = options.setsCustomFields ? "abilityRuleRuntimeCustomFieldSetters.json" : needsStatStageConditions ? "abilityRuleRuntimeStatStageConditions.json"
             : needsEffectConditions ? "abilityRuleRuntimeEffectConditions.json"

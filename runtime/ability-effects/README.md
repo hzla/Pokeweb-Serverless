@@ -34,6 +34,11 @@ tests its opponent-scoped conditions against one foe at a time. **Knows move**
 reads the current battle moveset, including moves with no PP, by this ROM’s move ID.
 Protection bypass accepts holder and active-opponent checks because the native
 Protect/Detect bypass event supplies only the attacker.
+For **Shadow Tag**, **Opponent involved** checks the Pokémon trying to switch
+in both the party menu and the battle engine. To exempt Normal and Ghost types,
+use an AND group with **Is not Normal** and **Is not Ghost**. Use **Update Ability
+Runtime** on a ROM exported with an older runtime to apply this behavior to its
+saved recipes.
 Recipes with these conditions use a newer version of the same shared DLL.
 Passive multipliers use the engine's fixed-point scale. Native effects preserve
 their original triggers and intrinsic restrictions. Ability-ID checks elsewhere
@@ -307,9 +312,9 @@ renamed types, without relying on Gen 5's native type-name formatter.
 Build from the repository root with `python3 runtime/ability-effects/build.py`
 (the default builds the `--stat-stage-conditions-only` bundle,
 `src/assets/data/abilityRuleRuntimeStatStageConditions.json`).
-The original templates remain available for strict verification of older exports;
-the default build updates only the current bundle, including its 4-, 8- and
-16-slot work variants. `--effect-conditions-only`, `--zen-mode-messages-only`, `--form-conversion-only`, `--status-extensions-only`, `--weather-moves-only`,
+Use `python3 runtime/ability-effects/build.py --shadow-tag` to rebuild the
+Shadow Tag client variants. Each bundle contains 4-, 8- and 16-slot work
+variants. `--effect-conditions-only`, `--zen-mode-messages-only`, `--form-conversion-only`, `--status-extensions-only`, `--weather-moves-only`,
 `--protect-only`, `--native-flags-only`, `--compact-only`, `--stat-source-only`,
 `--action-results-only`, `--custom-flags-only`, `--messages-only`, `--move-classes-only` and `--optimized-only`
 rebuild retained bundles for verification of older exports;
@@ -317,9 +322,9 @@ released bundles must remain byte-identical when making a new runtime. Consolida
 execution records use shared immutable data. The
 `PokewebAbilityCompact: 1` and `PokewebAbilityWorkSlots` metadata identify the
 execution format and selected work capacity. `PokewebAbilitySharedHandlers: 1`
-identifies the compact native links. The editor verifies versions 1–21 using
-their original formats. **Update Ability Runtime** rebuilds them from their
-saved editor recipes.
+identifies the compact native links. `PokewebAbilityTrapConditions: 1` identifies
+support for Shadow Tag conditions. The editor verifies versions 1–22 using their
+original formats. **Update Ability Runtime** rebuilds them from their saved editor recipes.
 New modules retain `PokewebAbilityDispatchVersion: 2` and the 16-byte effect stride.
 `python3 runtime/ability-effects/test_compact.py --current` checks the consolidated
 ARM operations and each work variant with isolated native-service doubles.

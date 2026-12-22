@@ -36,7 +36,8 @@ source_path=ROOT/'src/assets/data/abilityRuleRuntimeStatSource.json'
 source={}
 compact_path=ROOT/'src/assets/data/abilityRuleRuntimeCompact.json'
 compact={}
-custom_setters='--custom-field-setters' in sys.argv
+shadow_tag='--shadow-tag' in sys.argv
+custom_setters='--custom-field-setters' in sys.argv or shadow_tag
 stat_stage_conditions='--stat-stage-conditions-only' in sys.argv or custom_setters
 effect_conditions='--effect-conditions-only' in sys.argv or stat_stage_conditions
 field_conditions='--field-conditions-only' in sys.argv or effect_conditions
@@ -53,6 +54,8 @@ if stat_stage_conditions:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeStatStageConditions.json'
 if custom_setters:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeCustomFieldSetters.json'
+if shadow_tag:
+    native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeShadowTag.json'
 if effect_conditions and os.environ.get('ABILITY_EFFECT_CONDITION_OUTPUT'):
     native_flags_path=Path(os.environ['ABILITY_EFFECT_CONDITION_OUTPUT']).resolve()
 compact_mode='--compact-only' in sys.argv or native_flags
@@ -61,6 +64,9 @@ variants=[(suffix,defines,asset,fast,slots) for suffix,defines,asset,fast in var
 if field_conditions:
     variants += [(suffix,defines,asset+'-form',fast,slots) for suffix,defines,asset,fast,slots in variants if '-DABILITY_RECIPES' in defines]
 for suffix,defines,asset,fast,slots in variants:
+    if shadow_tag:
+        if '-DABILITY_CLIENT_TRAPS' not in defines: continue
+        defines=defines+['-DABILITY_SHADOW_TAG']
     if custom_setters:
         if '-DABILITY_RECIPES' not in defines: continue
         defines=defines+['-DCUSTOM_FIELD_SETTERS']

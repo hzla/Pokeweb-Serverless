@@ -441,7 +441,7 @@ export function getPokemonIconThumbnail(project: ProjectState, speciesId: number
   return undefined;
 }
 
-export function setPokemonIconImage(project: ProjectState, spriteId: number, variant: PokemonIconVariant, paletteId: number, image: RgbaImageData): void {
+export function setPokemonIconImage(project: ProjectState, spriteId: number, variant: PokemonIconVariant, paletteId: number, image: RgbaImageData, fitColors = false): void {
   if (image.width !== 32 || image.height !== 64) throw new Error("Icon image must be 32 x 64");
   const store = project.narcs.pokemon_icons;
   if (!store) throw new Error("Pokemon icon NARC is not loaded");
@@ -451,7 +451,7 @@ export function setPokemonIconImage(project: ProjectState, spriteId: number, var
   const palette = getPokemonIconPalettes(project)[paletteId];
   if (!palette) throw new Error(`Icon palette ${paletteId} does not exist`);
   const out = file.slice();
-  encodeIconImage(out, image, palette);
+  encodeIconImage(out, image, palette, fitColors);
   store.rawFiles[fileIndex] = out;
   store.dirty.add(fileIndex);
   recordPokemonSpriteAsset(project, "pokemon_icons", spriteId, `Icon ${variant} image changed.`);
@@ -1231,8 +1231,26 @@ function decodeIconImage(data: Uint8Array, palette: RgbColor[]): RgbaImageData {
   return decodeTiled4bpp(data, 32, 64, palette);
 }
 
-function encodeIconImage(data: Uint8Array, image: RgbaImageData, palette: RgbColor[]): void {
-  encodeTiled4bpp(data, image, palette);
+function encodeIconImage(data: Uint8Array, image: RgbaImageData, palette: RgbColor[], fitColors: boolean): void {
+  const opaqueColors = palette.slice(1).map(writeBgr555);
+  const { width, height, pixels } = image;
+  const indices = new Uint8Array(width * height);
+  for (let i = 0; i < indices.length; i++) {
+    const offset = i * 4;
+    if (pixels[offset + 3] < TRANSPARENT_ALPHA_THRESHOLD) continue;
+    const color = writeBgr555({ r: pixels[offset], g: pixels[offset + 1], b: pixels[offset + 2] });
+    let match = opaqueColors.indexOf(color);
+    if (match < 0 && fitColors) {
+      let best = Infinity;
+      for (const [index, candidate] of opaqueColors.entries()) {
+        const distance = [0, 5, 10].reduce((sum, shift) => sum + (((color >>> shift) & 31) - ((candidate >>> shift) & 31)) ** 2, 0);
+        if (distance < best) { best = distance; match = index; }
+      }
+    }
+    if (match < 0) throw new Error(`Pixel ${i % width},${Math.floor(i / width)} is outside the selected icon palette. Choose another palette or enable Fit colors to palette.`);
+    indices[i] = match + 1;
+  }
+  encodeTiled4bppIndices(data, { width, height, indices });
 }
 
 function decodeTiled4bpp(data: Uint8Array, width: number, height: number, palette: RgbColor[]): RgbaImageData {

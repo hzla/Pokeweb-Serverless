@@ -4,9 +4,12 @@ import { recipeAbilityEffect, recipeAbilityParameter } from "./abilityRecipeEffe
 import { libraryAbilityEffect } from "./abilityLibraryEffects";
 
 /** Native event subscriptions, including state observers that run before conditions. */
-export function abilityRuleEvents(rule: AbilityRuleSet, profiles: NativeAbilityProfile[], battleMessages = true, formConversion = false): number[] {
+export function abilityRuleEvents(rule: AbilityRuleSet, profiles: NativeAbilityProfile[], battleMessages = true, formConversion = false, clientShadowTag = false): number[] {
   const events = new Set<number>();
   const add = (...ids: number[]) => ids.forEach(id => events.add(id));
+  // The party menu needs the live battle flow even if the recipe replaces
+  // Shadow Tag entirely or only traps some opponents.
+  if (clientShadowTag) add(0x55, 0x8a);
   for (const effect of rule.effects) {
     if (effect.kind.startsWith("nativeAbility:")) {
       const profile = profiles.find(p => p.id === Number(effect.kind.slice(14)));

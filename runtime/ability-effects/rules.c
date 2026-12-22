@@ -110,6 +110,10 @@ static u32 conditionOpponents(void*context,u32 from){
 #define CONDITION_NO_FOE 24
 static u32 eventFoe(u8 owner,u32 event){
  s32 actor,target;
+#ifdef ABILITY_SHADOW_TAG
+ /* The escape event supplies the switching Pokémon as its current battler. */
+ if(event==0x0c)return variable(2,&target)&&(u32)target<24?(u32)target:CONDITION_NO_FOE;
+#endif
  if(!variable(3,&actor)||!variable(event==0x5b||event==0x5c||event==0x5d?2:4,&target))return CONDITION_NO_FOE;
  if(actor==owner&&(u32)target<24&&!COND_API(1,u32(*)(u8,u8))(owner,target))return target;
  if(target==owner&&(u32)actor<24&&!COND_API(1,u32(*)(u8,u8))(owner,actor))return actor;

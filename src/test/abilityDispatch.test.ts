@@ -10,6 +10,7 @@ import { EMPTY_ABILITY_RULE, validateAbilityRule, type AbilityRuleEffect } from 
 import { CURRENT_ABILITY_RUNTIME_VERSION, ABILITY_EFFECTS_DLL_PATH, buildAbilityRuleModule, inspectAbilityEffects, upgradeAbilityRuntime } from "../pokeweb/abilityEffectsModel";
 import { updateRpmCodeImageForBase, writeRpm } from "../pokeweb/rpm";
 import { estimateRpmMemory } from "../pokeweb/rpmMemory";
+import { makeBw1AbilityProject } from "./fixtures/blackAbilityProject";
 import { makeItemEffectsProject } from "./fixtures/itemEffectsProject";
 
 const rule = (...effects: AbilityRuleEffect[]) => validateAbilityRule({ effects, conditions: EMPTY_ABILITY_RULE.conditions });
@@ -45,6 +46,29 @@ describe("filtered ability dispatch", () => {
     expect(events({ kind: "nativeAbility:22", value: -1 })).toEqual([0x55, 0x8a]);
     expect(events({ kind: "nativeAbility:143", value: -1 })).toEqual([0x4b]);
     expect(events({ kind: "nativeAbility:42", value: -1 })).toEqual([0x0c, 0x55, 0x8a]);
+  });
+  it.each(["BW1", "BW2"])("links one party-menu adapter for Shadow Tag in %s and still verifies v22", (game) => {
+    const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
+    const context = getAbilityRuntimeContext(project);
+    const shadowTag = rule({ kind: "nativeAbility:23", value: -1, conditions: { kind: "group", mode: "all", children: [
+      { kind: "type", subject: "opponent", value: 0, negate: true },
+      { kind: "type", subject: "opponent", value: 7, negate: true },
+    ] } });
+    const entries = new Map([[23, shadowTag], [165, shadowTag]]);
+    const partyMenu = context.resolver.resolve("IsMonTrapped").address;
+    const current = buildAbilityDll(context, entries);
+    const previous = buildAbilityDll(context, entries, { trapConditions: false });
+    const menuLinks = (dll: typeof current) => dll.relocations.filter(r => r.target.module === context.overlayModule && r.target.address === partyMenu);
+    expect(menuLinks(current)).toHaveLength(1);
+    expect(menuLinks(previous)).toHaveLength(0);
+    const counts = (dll: typeof current) => dll.symbols.find(s => s.name === "AbilityRuleEventCounts")!.address;
+    expect([23, 165].map(id => current.code[counts(current) + id])).toEqual([3, 3]);
+    expect([23, 165].map(id => previous.code[counts(previous) + id])).toEqual([1, 1]);
+
+    for (const [dll, version] of [[current, CURRENT_ABILITY_RUNTIME_VERSION], [previous, 22]] as const) {
+      project.fileSystem = { additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(dll, { ident: "DLXF" }) }, replacements: {} };
+      expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules: entries, runtimeVersion: version });
+    }
   });
   it("aligns callback table pointers after local event lists and still verifies older DLLs", () => {
     const { project } = makeItemEffectsProject(0, 0, true, true);

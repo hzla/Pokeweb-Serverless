@@ -656,6 +656,7 @@ function renderSpriteTab(
       <div class="icon-controls">
         <label class="sprite-field"><span>${separateIcons ? "Icon" : "Preview"}</span><select id="icon-variant"><option value="male" ${state.iconVariant === "male" ? "selected" : ""}>${separateIcons ? "Male icon" : "Male"}</option><option value="female" ${state.iconVariant === "female" ? "selected" : ""}>${separateIcons ? "Female icon" : "Female / genderless"}</option></select></label>
         <label class="sprite-field"><span>Palette</span><select id="icon-palette-id">${[0, 1, 2].map(id => `<option value="${id}" ${state.iconPaletteId === id ? "selected" : ""}>${id}</option>`).join("")}</select></label>
+        ${separateIcons || state.iconVariant === "male" ? '<label class="sprite-field -checkbox"><span>Fit colors to palette on import</span><input id="icon-fit-colors" type="checkbox"></label>' : ""}
         ${!separateIcons && iconEditable ? `<label class="sprite-field -checkbox"><span>Set both palette assignments</span><input id="icon-set-both" type="checkbox" ${state.setBothIconPalettes ? "checked" : ""}></label>` : ""}
         <div class="sp-icon-actions">
           <button class="btn sm -default" id="icon-set-palette" type="button" ${iconEditable ? "" : "disabled"}>Set palette</button>
@@ -863,15 +864,22 @@ function attachSpriteEditor(
     }
   });
   root.querySelector<HTMLInputElement>("#icon-import-png")?.addEventListener("change", async (event) => {
+    const input = event.currentTarget as HTMLInputElement;
     try {
-      const file = (event.currentTarget as HTMLInputElement).files?.[0];
+      const file = input.files?.[0];
       if (!file) return;
-      setPokemonIconImage(project, iconAddress.archiveSpriteId, state.iconVariant, state.iconPaletteId, await imageFileToRgba(file));
+      const paletteId = state.iconPaletteId, variant = state.iconVariant;
+      const fitColors = root.querySelector<HTMLInputElement>("#icon-fit-colors")?.checked ?? false;
+      const image = await imageFileToRgba(file);
+      if (!input.isConnected) return;
+      setPokemonIconImage(project, iconAddress.archiveSpriteId, variant, paletteId, image, fitColors);
       options.onDirty?.();
+      drawIconPreview(project, iconAddress.archiveSpriteId);
       setStatus("Imported icon PNG");
-      rerender();
     } catch (error) {
       setStatus(errorMessage(error));
+    } finally {
+      input.value = "";
     }
   });
   root.querySelectorAll<HTMLButtonElement>("[data-export-icon-palette]").forEach((button) => {
