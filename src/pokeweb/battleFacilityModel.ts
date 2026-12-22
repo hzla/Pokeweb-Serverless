@@ -1,3 +1,4 @@
+import { driftveilCupForRegulation, requestDriftveilRegulationLevel } from "./pwtDriftveilLevels";
 import { readU16, writeU16 } from "../nds/binary";
 import { recordFieldChange } from "./actionChangelog";
 import { NATURES, type NarcName } from "./constants";
@@ -591,6 +592,8 @@ export function updateFacilityRegulationField(project: ProjectState, id: number,
     throw new Error(`Unsupported regulation field: ${field}`);
   }
 
+  const cup = driftveilCupForRegulation(id);
+  if (cup && beforeRecord.level !== bytes[4] && (cup !== "firstVisit" || bytes[4] !== 25)) requestDriftveilRegulationLevel(project, cup);
   setRawFile(project, "regulations", id, bytes);
   const afterRecord = getFacilityRegulationRecord(project, id);
   recordFieldChange(

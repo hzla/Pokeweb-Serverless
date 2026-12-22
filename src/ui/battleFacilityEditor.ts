@@ -682,6 +682,8 @@ function renderRegulationDetail(record: BattleFacilityRegulationRecord): string 
         ${formRow("Battle", "battleType", select("battleType", options(REGULATION_BATTLE_TYPES, record.battleType, record.battleTypeName), String(record.battleType)))}
         ${formRow("Battle count", "battleCount", editable("regulation", "battleCount", record.battleCount, { type: "int-255" }))}
       </div>
+      ${record.id === 37 ? '<p class="pwt-note">Changing the level from 25 makes the first Driftveil visit respect this regulation on export (US Black 2 / White 2 revision 0).</p>' : ""}
+      ${record.id >= 29 && record.id <= 32 ? '<p class="pwt-note">These regulations are shared by several PWT cups. Changing a level makes repeatable Driftveil use the regulation levels for all four styles on export (US Black 2 / White 2 revision 0).</p>' : ""}
       <p class="fd-warning">Changing the Pokémon count needs matching code changes to the battle mode's team size and opponent generation.</p>
     </article>
   `;

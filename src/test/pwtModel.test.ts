@@ -21,9 +21,27 @@ import {
   updatePwtTrainerField,
   usesPlayerBattleClass,
   TYPE_ANY,
+  PWT_TYPE_NAMES,
+  pwtSpecialtyOptions,
 } from "../pokeweb/pwtModel";
 
 describe("pwtModel", () => {
+  it("offers Mixed specialty to all trainers without adding a Type Expert type", () => {
+    const project = makeProject();
+    const before = getPwtTrainer(project, 0);
+    expect(before.type).not.toBe(17);
+    for (const current of [0, 16, 17, 255]) {
+      const options = pwtSpecialtyOptions(current);
+      expect(options.filter(([id]) => id === 17)).toEqual([[17, "Mixed (17)"]]);
+      expect(options.some(([id]) => id === current)).toBe(true);
+    }
+    expect(PWT_TYPE_NAMES).toHaveLength(17);
+    updatePwtTrainerField(project, 0, "type", 17);
+    expect(getPwtTrainer(project, 0)).toMatchObject({ type: 17, expertType: before.expertType });
+    updatePwtTrainerField(project, 0, "type", 16);
+    expect(getPwtTrainer(project, 0).type).toBe(16);
+  });
+
   it("offers named Rotom forms and stores the selected form in the unpatched set", () => {
     const project = makeProject();
     expect(missingPwtArchives(project)).toContain("personal");

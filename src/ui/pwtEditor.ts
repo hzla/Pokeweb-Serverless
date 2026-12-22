@@ -1,3 +1,4 @@
+import { readsDriftveilRegulation, requestDriftveilRegulationLevel, supportsDriftveilLevelEditing } from "../pokeweb/pwtDriftveilLevels";
 import { rankQuotas, quotaIndex } from "../pokeweb/pwtMatchmaking";
 import { dialogueStart, pwtPatchStatus } from "../pokeweb/pwtExpansion";
 import { getTextBank, updateTextEntry } from "../pokeweb/textModel";
@@ -7,6 +8,8 @@ import {
   evStatLabels,
   getFacilityAutofills,
   getFacilitySetRecord,
+  getFacilityRegulationRecord,
+  updateFacilityRegulationField,
   getPwtSetAbilityOptions,
   getPwtSetFormOptions,
   updateFacilitySetField,
@@ -44,6 +47,7 @@ import {
   PWT_STYLES,
   PWT_TOURNAMENTS,
   PWT_TYPE_NAMES,
+  pwtSpecialtyOptions,
   setPwtTeamLead,
   setPwtTeamSets,
   TYPE_ANY,
@@ -372,6 +376,22 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
   });
   detail.addEventListener("change", (event) => {
     const target = event.target as HTMLElement;
+    if ((target instanceof HTMLInputElement || target instanceof HTMLSelectElement) && target.dataset.pwtRegField) {
+      const cup = pwtTournament(Number(target.dataset.pwtRegCup));
+      if (!cup) return;
+      if (!target.value || !target.checkValidity()) { target.reportValidity(); return; }
+      const field = target.dataset.pwtRegField;
+      const value = Number(target.value);
+      act(() => {
+        if (!Number.isInteger(value) || value < 0 || value > (field === "level" ? 100 : 5)) throw Error("Invalid level or level rule.");
+        // A repeatable Driftveil level of 50 can equal the stored value even
+        // when the effective game level is still 25.
+        if (field === "level" && cup.id === 4) requestDriftveilRegulationLevel(project, "repeatable");
+        if (field === "level" && cup.id === 11 && value !== 25) requestDriftveilRegulationLevel(project, "firstVisit");
+        for (const id of cup.regulations) updateFacilityRegulationField(project, id, field, value);
+      });
+      return;
+    }
     if (target instanceof HTMLInputElement && target.dataset.bank) {
       try {
         updateTextEntry(project, "message_texts", Number(target.dataset.bank), Number(target.dataset.line), target.value);
@@ -596,7 +616,7 @@ function renderTournament(project: ProjectState, tournament: PwtTournament, expe
     </header>
     <p class="fd-warning" data-pwt-status hidden></p>
     <div class="pwt-rules">
-      <div><span>Level</span><strong>${tournament.level}</strong></div>
+      ${renderTournamentLevel(project, tournament)}
       <div><span>Pokémon brought</span><strong>${brought}</strong>${singlesOnly || tournament.membership === "download" ? "" : `<small>Single / Double / Triple / Rotation</small>`}</div>
       <div><span>Battle Points</span><strong>${styles.some((style) => style.bp) ? styles.map((style) => style.bp).join(" / ") : "—"}</strong></div>
       <div><span>Opens</span><strong class="pwt-rule-text">${escapeHtml(tournament.unlock)}</strong></div>
@@ -611,6 +631,32 @@ function renderTournament(project: ProjectState, tournament: PwtTournament, expe
     <div class="section-bar md-gap">Trainers<span class="td-bar-note">${tournament.id === 2 && expertType === undefined ? "" : `${trainers.length}${tournament.id === 1 && !expanded && !custom ? " (first 7 of the table)" : ""}`}</span></div>
     ${body}
   `;
+}
+
+function renderTournamentLevel(project: ProjectState, tournament: PwtTournament): string {
+  if (!tournament.regulations.length) return '<div><span>Level</span><strong>Varies</strong></div>';
+  const records = tournament.regulations.map(id => getFacilityRegulationRecord(project, id));
+  const driftveil = tournament.id === 11 ? "firstVisit" : tournament.id === 4 ? "repeatable" : undefined;
+  const forced = driftveil && !readsDriftveilRegulation(project, driftveil);
+  const levels = new Set(records.map(record => forced ? 25 : record.level));
+  const modes = new Set(records.map(record => record.levelRange));
+  const level = levels.size === 1 ? [...levels][0] : "";
+  const mode = modes.size === 1 ? [...modes][0] : "";
+  const shared = tournament.regulations.length > 1;
+  const disabled = driftveil && !supportsDriftveilLevelEditing(project);
+  const choices = ["Normal", "Minimum", "Maximum", "Scale Down", "Set Level", "Scale Up"];
+  const attributes = `data-pwt-reg-cup="${tournament.id}"`;
+  return `<div class="pwt-level-settings">
+    <label><span>Level</span><input type="number" min="0" max="100" step="1" required value="${level}" placeholder="Varies" aria-label="Tournament level" ${attributes} data-pwt-reg-field="level" ${disabled ? "disabled" : ""}></label>
+    <label><span>Level rule</span><select aria-label="Tournament level rule" ${attributes} data-pwt-reg-field="levelRange">
+      ${mode === "" ? '<option selected disabled value="">Varies</option>' : ""}
+      ${typeof mode === "number" && !choices[mode] ? `<option selected value="${mode}">Mode ${mode}</option>` : ""}
+      ${choices.map((name, i) => `<option value="${i}" ${mode === i ? "selected" : ""}>${name}</option>`).join("")}
+    </select></label>
+    ${disabled ? '<small>Direct level editing requires US Black 2 or White 2 revision 0.</small>' : ""}
+    ${shared ? '<small>Edits all four styles and other cups sharing these regulations.</small>' : ""}
+    ${forced && !disabled ? '<small>Changing level automatically enables regulation levels on export.</small>' : ""}
+  </div>`;
 }
 
 function trainerCard(project: ProjectState, trainer: PwtTrainer, pool: PwtPoolId, showTournaments = false): string {
@@ -746,7 +792,7 @@ function renderTrainerDetails(trainer: PwtTrainer): string {
         <span class="md-label">Lead Pokémon</span>
         <span class="md-value"><label class="md-check"><input type="checkbox" data-trainer-check="hasLead" data-trainer="${trainer.index}" ${trainer.hasLead ? "checked" : ""}> Always brings its lead first</label></span>
         <span class="md-label">Specialty type</span>
-        <span class="md-value"><select data-trainer-select="type" data-trainer="${trainer.index}">${PWT_TYPE_NAMES.map((name, type) => `<option value="${type}"${type === trainer.type ? " selected" : ""}>${name}</option>`).join("")}${trainer.type >= PWT_TYPE_NAMES.length ? `<option value="${trainer.type}" selected>${trainer.type}</option>` : ""}</select></span>
+        <span class="md-value"><select data-trainer-select="type" data-trainer="${trainer.index}">${pwtSpecialtyOptions(trainer.type).map(([type, name]) => `<option value="${type}"${type === trainer.type ? " selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></span>
         ${number("rank", trainer.rank, "Rank (0–7)")}
         ${number("trainerClass", trainer.trainerClass, "Trainer class")}
         ${number("objCode", trainer.objCode, "Overworld sprite")}

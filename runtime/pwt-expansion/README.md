@@ -16,3 +16,10 @@ If the Regular team is too short, copy a complete team from another pool or edit
 The editor checks rank quotas and team availability on export. By default, World Leaders, regional Leaders, Rental Master and Mix Master select rank 3. Type Expert takes all rank 2 and 3 trainers for the chosen type, including any-type entries, then fills remaining seats with rank 1.
 
 To regenerate the embedded hooks after editing hooks.s, run `python3 runtime/pwt-expansion/build.py` with GNU Arm binutils on PATH.
+
+
+## Tournament levels
+
+The tournament page edits the underlying regulation level and level rule for all styles in that cup. Records #29–32 and #33–36 are each shared by multiple cups. Edit individual styles in the Regulations editor.
+
+In US Black 2 and White 2 revision 0, changing the level of regulation #37 or the repeatable Driftveil regulations #29–32 automatically edits Overlay 55 on ROM export to use those records' level values. The two overrides are independent. If just one repeatable Driftveil regulation is changed, the remaining styles use their existing regulation levels as well. The first visit retains its separate rules. No PMC or DLL is needed.

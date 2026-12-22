@@ -1,3 +1,4 @@
+import { loadDriftveilLevelOverlay, supportsDriftveilLevelEditing } from "./pwtDriftveilLevels";
 import { checkRanks, defaultRanks, quotaIndex, rankQuotas } from "./pwtMatchmaking";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
@@ -45,6 +46,7 @@ export const PWT_RENTAL_SETS: FacilitySetNarcName = "pwt_sets_7";
 
 const PWT_ARCHIVE_PATHS: Partial<Record<NarcName, string>> = {
   personal: "a/0/1/6",
+  regulations: "a/1/0/6",
   pwt_trainer_table: "a/2/4/7",
   pwt_regular_leads: "a/2/4/8",
   pwt_regular_rosters: "a/2/4/9",
@@ -63,6 +65,15 @@ const TRAINER_ROW_LENGTH = 16;
 export const TYPE_ANY = 17;
 export const TYPE_NONE = 0xff;
 export const PWT_TYPE_NAMES = ["Normal", "Fighting", "Flying", "Poison", "Ground", "Rock", "Bug", "Ghost", "Steel", "Fire", "Water", "Grass", "Electric", "Psychic", "Ice", "Dragon", "Dark"];
+
+// The specialty field also accepts 17 (Mixed). Keep this separate from
+// the 17 elemental types used for Type Expert tournament selection.
+export function pwtSpecialtyOptions(current: number): Array<[number, string]> {
+  const options: Array<[number, string]> = PWT_TYPE_NAMES.map((name, index) => [index, name]);
+  options.push([17, "Mixed (17)"]);
+  if (!options.some(([id]) => id === current)) options.push([current, String(current)]);
+  return options;
+}
 
 /** Membership flags in byte 5 of a trainer row, by tournament number. */
 const FLAG_BITS: Record<number, number> = { 11: 0, 4: 1, 10: 2, 12: 3, 14: 4, 13: 5, 15: 6 };
@@ -154,7 +165,7 @@ export type PwtTeam = {
   header: number;
 };
 
-const ARCHIVES_TO_LOAD: NarcName[] = ["pwt_trainer_table", "pwt_regular_leads", "pwt_regular_rosters", "pwt_sets_0", "pwt_map_1", "pwt_map_2", "pwt_sets_3", "pwt_tr1", "pwt_tr6", "pwt_sets_6", "pwt_sets_7", "personal"];
+const ARCHIVES_TO_LOAD: NarcName[] = ["pwt_trainer_table", "pwt_regular_leads", "pwt_regular_rosters", "pwt_sets_0", "pwt_map_1", "pwt_map_2", "pwt_sets_3", "pwt_tr1", "pwt_tr6", "pwt_sets_6", "pwt_sets_7", "personal", "regulations"];
 
 export function hasPwtData(project: ProjectState): boolean {
   return project.session.baseRom === "BW2";
@@ -167,10 +178,12 @@ export function missingPwtArchives(project: ProjectState): NarcName[] {
 /** Projects opened before these archives were part of the editor get them from the ROM on first use. */
 export async function ensurePwtArchives(project: ProjectState): Promise<void> {
   const missing = missingPwtArchives(project);
-  if (!missing.length) return;
+  const needsOverlay = supportsDriftveilLevelEditing(project) && !project.overlays[55]?.length;
+  if (!missing.length && !needsOverlay) return;
   const bytes = project.originalRomBytes ?? (await loadActiveRomBytes());
   if (!bytes) throw new Error("Reload the ROM to open the World Tournament editor.");
   const rom = new NintendoDSRom(bytes, { fileData: "view" });
+  if (needsOverlay) loadDriftveilLevelOverlay(project, rom);
   for (const name of missing) {
     const path = PWT_ARCHIVE_PATHS[name];
     if (!path) continue;
@@ -747,7 +760,7 @@ export async function validatePwtExport(project: ProjectState) {
   const expanded = pwtPatchStatus(project, "ExpandedChampions") === "installed";
   const custom = pwtPatchStatus(project, "PwtMatchmaking") === "installed";
   if (custom && !project.codeInjection?.pwtQuotas) throw Error("Unrecognized PWT matchmaking module.");
-  if (!custom && !dialogue && !expanded && !ARCHIVES_TO_LOAD.some(name => name !== "personal" && project.narcs[name]?.dirty.size)) return;
+  if (!custom && !dialogue && !expanded && !ARCHIVES_TO_LOAD.some(name => name !== "personal" && name !== "regulations" && project.narcs[name]?.dirty.size)) return;
   await ensurePwtArchives(project);
   const count = getPwtTrainerCount(project);
   if (count > 255 || tableBytes(project).length % 16) throw Error("Invalid PWT trainer table size.");

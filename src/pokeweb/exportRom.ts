@@ -84,6 +84,8 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   if (project.session.baseRom === "BW2") {
     const { validatePwtExport } = await import("./pwtModel");
     await validatePwtExport(project);
+    const { materializeDriftveilLevels } = await import("./pwtDriftveilLevels");
+    materializeDriftveilLevels(project, rom);
     const { assertCGearRepelConfigCompatible } = await import("./cgearQuickActionsModel");
     assertCGearRepelConfigCompatible(project, rom);
   }
