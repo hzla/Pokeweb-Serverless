@@ -27,55 +27,58 @@ const verified = new WeakMap<ProjectState, {
 /** Rebuild the DLL with its saved options before returning the editable recipes. */
 export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemPeer: verifyPeer = true }: { verifyItemPeer?: boolean } = {}): Map<number, AbilityRuleSet> {
     const bytes = c.files.get(ABILITY_EFFECTS_DLL_PATH);
-    if (!bytes || equalBytes(bytes, RETIRED_ABILITY_DLL))
+    if (!bytes || equalBytes(bytes, RETIRED_ABILITY_DLL)) {
+        // Still verify the native dispatcher before offering a first edit.
+        void c.dispatcher;
         return new Map();
+    }
     const cached = verified.get(c.project);
     if (cached && (!verifyPeer||cached.peerVerified) && cached.base === c.source.base && equalBytes(cached.overlay, c.overlay) && equalBytes(cached.arm9, c.project.arm9) && equalBytes(cached.bytes, bytes) && cached.files.size === c.files.size && [...c.files].every(([p, b]) => cached.files.has(p) && equalBytes(cached.files.get(p)!, b)))
         return structuredClone(cached.rules);
-    const rpm = parseRpm(bytes, { allowedMagics: ["DLXF"] });
-    if (rpm.metadata.PokewebAbilityEffects !== "rules" || rpm.metadata.PMCVersion !== "1.0.0" || typeof rpm.metadata.PokewebAbilityRules !== "string")
+    const metadata = c.metadata!;
+    if (metadata.PokewebAbilityEffects !== "rules" || metadata.PMCVersion !== "1.0.0" || typeof metadata.PokewebAbilityRules !== "string")
         throw new Error("Unrecognized shared ability effects DLL.");
-    if(rpm.metadata.PokewebAbilityPackaging!==undefined && rpm.metadata.PokewebAbilityPackaging!==1) throw Error("Unrecognized ability packaging version.");
-    const compact=rpm.metadata.PokewebAbilityPackaging===1;
-    if(rpm.metadata.PokewebAbilityCompact!==undefined&&rpm.metadata.PokewebAbilityCompact!==1)throw Error("Unrecognized ability execution format.");
-    const compactExecution=rpm.metadata.PokewebAbilityCompact===1;
-    if(rpm.metadata.PokewebAbilityNativeMoveFlags!==undefined&&rpm.metadata.PokewebAbilityNativeMoveFlags!==1)throw Error("Unrecognized native move flag runtime.");
-    const nativeFlags=rpm.metadata.PokewebAbilityNativeMoveFlags===1;
-    if(rpm.metadata.PokewebAbilityStrikes!==undefined&&rpm.metadata.PokewebAbilityStrikes!==1)throw Error("Unrecognized ability strike runtime.");
-    const strikes=rpm.metadata.PokewebAbilityStrikes===1;
-    if(rpm.metadata.PokewebAbilityProtect!==undefined&&rpm.metadata.PokewebAbilityProtect!==1)throw Error("Unrecognized ability protection runtime.");
-    const protect=rpm.metadata.PokewebAbilityProtect===1;
-    if(rpm.metadata.PokewebAbilityWeatherMoves!==undefined&&rpm.metadata.PokewebAbilityWeatherMoves!==1)throw Error("Unrecognized ability move-weather runtime.");
-    const weatherMoves=rpm.metadata.PokewebAbilityWeatherMoves===1;
-    if(rpm.metadata.PokewebAbilityStatusExtensions!==undefined&&rpm.metadata.PokewebAbilityStatusExtensions!==1)throw Error("Unrecognized ability status-extension runtime.");
-    const statusExtensions=rpm.metadata.PokewebAbilityStatusExtensions===1;
-    if(rpm.metadata.PokewebAbilityFormConversion!==undefined&&rpm.metadata.PokewebAbilityFormConversion!==1)throw Error("Unrecognized ability form and conversion runtime.");
-    const formConversion=rpm.metadata.PokewebAbilityFormConversion===1;
-    if(rpm.metadata.PokewebAbilityZenModeMessages!==undefined&&rpm.metadata.PokewebAbilityZenModeMessages!==1)throw Error("Unrecognized Zen Mode message runtime.");
-    const zenModeMessages=rpm.metadata.PokewebAbilityZenModeMessages===1;
-    if (rpm.metadata.PokewebAbilityFieldConditions !== undefined && rpm.metadata.PokewebAbilityFieldConditions !== 1)
+    if(metadata.PokewebAbilityPackaging!==undefined && metadata.PokewebAbilityPackaging!==1) throw Error("Unrecognized ability packaging version.");
+    const compact=metadata.PokewebAbilityPackaging===1;
+    if(metadata.PokewebAbilityCompact!==undefined&&metadata.PokewebAbilityCompact!==1)throw Error("Unrecognized ability execution format.");
+    const compactExecution=metadata.PokewebAbilityCompact===1;
+    if(metadata.PokewebAbilityNativeMoveFlags!==undefined&&metadata.PokewebAbilityNativeMoveFlags!==1)throw Error("Unrecognized native move flag runtime.");
+    const nativeFlags=metadata.PokewebAbilityNativeMoveFlags===1;
+    if(metadata.PokewebAbilityStrikes!==undefined&&metadata.PokewebAbilityStrikes!==1)throw Error("Unrecognized ability strike runtime.");
+    const strikes=metadata.PokewebAbilityStrikes===1;
+    if(metadata.PokewebAbilityProtect!==undefined&&metadata.PokewebAbilityProtect!==1)throw Error("Unrecognized ability protection runtime.");
+    const protect=metadata.PokewebAbilityProtect===1;
+    if(metadata.PokewebAbilityWeatherMoves!==undefined&&metadata.PokewebAbilityWeatherMoves!==1)throw Error("Unrecognized ability move-weather runtime.");
+    const weatherMoves=metadata.PokewebAbilityWeatherMoves===1;
+    if(metadata.PokewebAbilityStatusExtensions!==undefined&&metadata.PokewebAbilityStatusExtensions!==1)throw Error("Unrecognized ability status-extension runtime.");
+    const statusExtensions=metadata.PokewebAbilityStatusExtensions===1;
+    if(metadata.PokewebAbilityFormConversion!==undefined&&metadata.PokewebAbilityFormConversion!==1)throw Error("Unrecognized ability form and conversion runtime.");
+    const formConversion=metadata.PokewebAbilityFormConversion===1;
+    if(metadata.PokewebAbilityZenModeMessages!==undefined&&metadata.PokewebAbilityZenModeMessages!==1)throw Error("Unrecognized Zen Mode message runtime.");
+    const zenModeMessages=metadata.PokewebAbilityZenModeMessages===1;
+    if (metadata.PokewebAbilityFieldConditions !== undefined && metadata.PokewebAbilityFieldConditions !== 1)
         throw Error("Unrecognized ability field condition runtime.");
-    const fieldConditions = rpm.metadata.PokewebAbilityFieldConditions === 1;
-    if (rpm.metadata.PokewebAbilityEffectConditions !== undefined && rpm.metadata.PokewebAbilityEffectConditions !== 1)
+    const fieldConditions = metadata.PokewebAbilityFieldConditions === 1;
+    if (metadata.PokewebAbilityEffectConditions !== undefined && metadata.PokewebAbilityEffectConditions !== 1)
         throw Error("Unrecognized ability effect-condition runtime.");
-    const effectConditions = rpm.metadata.PokewebAbilityEffectConditions === 1;
-    if (rpm.metadata.PokewebAbilityStatStageConditions !== undefined && rpm.metadata.PokewebAbilityStatStageConditions !== 1)
+    const effectConditions = metadata.PokewebAbilityEffectConditions === 1;
+    if (metadata.PokewebAbilityStatStageConditions !== undefined && metadata.PokewebAbilityStatStageConditions !== 1)
         throw Error("Unrecognized ability stat-stage condition runtime.");
-    const statStageConditions = rpm.metadata.PokewebAbilityStatStageConditions === 1;
-    if (rpm.metadata.PokewebAbilityAlignedRules !== undefined && rpm.metadata.PokewebAbilityAlignedRules !== 1)
+    const statStageConditions = metadata.PokewebAbilityStatStageConditions === 1;
+    if (metadata.PokewebAbilityAlignedRules !== undefined && metadata.PokewebAbilityAlignedRules !== 1)
         throw Error("Unrecognized ability record alignment.");
-    const alignRuleRecords = rpm.metadata.PokewebAbilityAlignedRules === 1;
-    if (rpm.metadata.PokewebAbilitySharedHandlers !== undefined && rpm.metadata.PokewebAbilitySharedHandlers !== 1)
+    const alignRuleRecords = metadata.PokewebAbilityAlignedRules === 1;
+    if (metadata.PokewebAbilitySharedHandlers !== undefined && metadata.PokewebAbilitySharedHandlers !== 1)
         throw Error("Unrecognized native ability handler format.");
-    const shareNativeHandlers = rpm.metadata.PokewebAbilitySharedHandlers === 1;
-    if (rpm.metadata.PokewebAbilityTrapConditions !== undefined && rpm.metadata.PokewebAbilityTrapConditions !== 1)
+    const shareNativeHandlers = metadata.PokewebAbilitySharedHandlers === 1;
+    if (metadata.PokewebAbilityTrapConditions !== undefined && metadata.PokewebAbilityTrapConditions !== 1)
         throw Error("Unrecognized ability trapping runtime.");
-    const trapConditions = rpm.metadata.PokewebAbilityTrapConditions === 1;
-    if(rpm.metadata.PokewebAbilityEnvironment!==undefined&&rpm.metadata.PokewebAbilityEnvironment!==1)throw Error("Unrecognized ability environment runtime.");
-    const environment=rpm.metadata.PokewebAbilityEnvironment===1;
-    if(!compactExecution&&rpm.metadata.PokewebAbilityWorkSlots!==undefined)throw Error("Invalid ability working-memory metadata.");
-    if(compact!==rpm.metadata.PokewebAbilityRules.startsWith("z1:"))throw Error("Invalid ability recipe metadata format.");
-    const entries: unknown = decodeAbilityRecipeBook(rpm.metadata.PokewebAbilityRules), rules = new Map<number, AbilityRuleSet>();
+    const trapConditions = metadata.PokewebAbilityTrapConditions === 1;
+    if(metadata.PokewebAbilityEnvironment!==undefined&&metadata.PokewebAbilityEnvironment!==1)throw Error("Unrecognized ability environment runtime.");
+    const environment=metadata.PokewebAbilityEnvironment===1;
+    if(!compactExecution&&metadata.PokewebAbilityWorkSlots!==undefined)throw Error("Invalid ability working-memory metadata.");
+    if(compact!==metadata.PokewebAbilityRules.startsWith("z1:"))throw Error("Invalid ability recipe metadata format.");
+    const entries: unknown = decodeAbilityRecipeBook(metadata.PokewebAbilityRules), rules = new Map<number, AbilityRuleSet>();
     if (!Array.isArray(entries) || !entries.length && !readMoveClassOverrides(c).size && !readAutomaticMoveClasses(c).size && readCustomMoveFlagRegistry(c).nextId===1 || entries.length > 255)
         throw new Error("Invalid ability registry.");
     for (const entry of entries) {
@@ -83,13 +86,13 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
             throw new Error("Invalid ability registry entry.");
         rules.set(entry[0], validateAbilityRule(entry[1]));
     }
-    const clientHooks = rpm.metadata.PokewebAbilityClientTraps === 1;
-    const popupGroups = rpm.metadata.PokewebAbilityPopupGroups === 1;
-    const optimized = rpm.metadata.PokewebAbilityDispatchVersion === 2;
-    const modern = rpm.metadata.PokewebAbilityPowerRatio === 1;
-    const battleMessages = rpm.metadata.PokewebAbilityBattleMessages === 1;
-    const owner=rpm.metadata.PokewebMoveParamChain==="owner";
-    if(rpm.metadata.PokewebMoveParamChain!==undefined&&!owner)throw Error("Unrecognized shared move-parameter owner.");
+    const clientHooks = metadata.PokewebAbilityClientTraps === 1;
+    const popupGroups = metadata.PokewebAbilityPopupGroups === 1;
+    const optimized = metadata.PokewebAbilityDispatchVersion === 2;
+    const modern = metadata.PokewebAbilityPowerRatio === 1;
+    const battleMessages = metadata.PokewebAbilityBattleMessages === 1;
+    const owner=metadata.PokewebMoveParamChain==="owner";
+    if(metadata.PokewebMoveParamChain!==undefined&&!owner)throw Error("Unrecognized shared move-parameter owner.");
     if(owner)assertNoCompetingMoveParamProviders(c);
     const installedOptions = {
         clientHooks,
@@ -104,10 +107,10 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
         // Compare the DLL with its saved classifications. Current builds also
         // look for any newly recognized moves in the project.
         automaticMoveClassDefaults: readAutomaticMoveClasses(c),
-        customMoveFlags: rpm.metadata.PokewebAbilityCustomMoveFlags === 1,
+        customMoveFlags: metadata.PokewebAbilityCustomMoveFlags === 1,
         customMoveFlagRegistry: readCustomMoveFlagRegistry(c),
-        actionResults: rpm.metadata.PokewebAbilityActionResults === 1,
-        statSource: rpm.metadata.PokewebAbilityStatSource === 1,
+        actionResults: metadata.PokewebAbilityActionResults === 1,
+        statSource: metadata.PokewebAbilityStatSource === 1,
         compactPackaging: compact,
         compactExecution,
         nativeMoveFlags: nativeFlags,
@@ -130,11 +133,29 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
         throw new Error("The shared ability effects DLL has been modified.");
     if(owner&&verifyPeer){
         const peer=c.files.get("patches/ItemEffects.dll");
-        if(!peer||parseRpm(peer,{allowedMagics:["DLXF"]}).metadata.PokewebMoveParamAddress!==rpm.metadata.PokewebMoveParamAddress||!isVerifiedItemMoveParamFollower(c.project))throw Error("The shared item move-parameter provider is missing or modified.");
+        if(!peer||parseRpm(peer,{allowedMagics:["DLXF"]}).metadata.PokewebMoveParamAddress!==metadata.PokewebMoveParamAddress||!isVerifiedItemMoveParamFollower(c.project))throw Error("The shared item move-parameter provider is missing or modified.");
     }
-    verified.set(c.project, { overlay: c.overlay.slice(), arm9: c.project.arm9.slice(), base: c.source.base, bytes: bytes.slice(), files: new Map([...c.files].map(([p, b]) => [p, b.slice()])), rules: structuredClone(rules), peerVerified:verifyPeer||!owner });
+    cacheAbilityVerification(c, c.files, bytes, rules, verifyPeer || !owner);
     return rules;
 }
+function cacheAbilityVerification(c: AbilityRuntimeContext, files: ReadonlyMap<string, Uint8Array>, bytes: Uint8Array,
+    rules: ReadonlyMap<number, AbilityRuleSet>, peerVerified: boolean): void {
+    verified.set(c.project, {
+        overlay: c.overlay.slice(), arm9: c.project.arm9.slice(), base: c.source.base, bytes: bytes.slice(),
+        files: new Map([...files].map(([path, file]) => [path, file.slice()])),
+        rules: structuredClone(new Map(rules)), peerVerified,
+    });
+}
+
+/** Reuse verification for output just built and installed together on the same ROM layout. */
+export function rememberBuiltAbilityFlagUpdate(c: AbilityRuntimeContext, rules: ReadonlyMap<number, AbilityRuleSet>,
+    ability: Uint8Array, item?: Uint8Array): void {
+    const files = new Map(c.files);
+    files.set(ABILITY_EFFECTS_DLL_PATH, ability);
+    if (item) files.set("patches/ItemEffects.dll", item);
+    cacheAbilityVerification(c, files, ability, rules, true);
+}
+
 const runtimeVersionMarkers = [
     ["PokewebAbilityTrapConditions", 1, 23],
     ["PokewebAbilitySharedHandlers", 1, 22],
@@ -160,6 +181,11 @@ const runtimeVersionMarkers = [
     ["PokewebAbilityDispatchVersion", 2, 2],
 ] as const;
 
+export function installedAbilityRuntimeVersion(c: AbilityRuntimeContext) {
+    const metadata = c.metadata;
+    return metadata ? runtimeVersionMarkers.find(([key, value]) => metadata[key] === value)?.[2] ?? 1 : undefined;
+}
+
 export function inspectAbilityEffects(project: ProjectState, { verifyFreshInstall = true } = {}): {
     editable: boolean;
     message: string;
@@ -172,10 +198,7 @@ export function inspectAbilityEffects(project: ProjectState, { verifyFreshInstal
         const installed = bytes && !equalBytes(bytes, RETIRED_ABILITY_DLL);
         if (!rules.size && (installed || verifyFreshInstall))
             buildAbilityDll(c, new Map([[1, validateAbilityRule(EMPTY_ABILITY_RULE)]]));
-        const metadata = installed ? parseRpm(bytes, { allowedMagics: ["DLXF"] }).metadata : undefined;
-        const runtimeVersion = metadata
-            ? runtimeVersionMarkers.find(([key, value]) => metadata[key] === value)?.[2] ?? 1
-            : undefined;
+        const runtimeVersion = installedAbilityRuntimeVersion(c);
         return { editable: true, message: rules.size ? "Shared DLL verified" : "Native ability runtime verified", rules, runtimeVersion };
     }
     catch (error) {
@@ -232,7 +255,9 @@ export function isVerifiedAbilityMoveParamOwner(project:ProjectState):boolean {
 }
 
 export function readCalcAbilityEffects(project: ProjectState, includeRules: boolean) {
-    const c = getAbilityRuntimeContext(project), rules = includeRules ? readVerifiedAbilityRules(c) : new Map<number, AbilityRuleSet>();
+    const c = getAbilityRuntimeContext(project);
+    if (!includeRules) void c.dispatcher;
+    const rules = includeRules ? readVerifiedAbilityRules(c) : new Map<number, AbilityRuleSet>();
     const overrides = readMoveClassOverrides(c), automatic = readAutomaticMoveClasses(c, true);
     const flags = Array.from({ length: project.narcs.moves?.fileCount ?? 0 }, (_, id) => moveDllFlags(overrides, id, automatic));
     return { rules, flags, customFlags: readCustomMoveFlagRegistry(c).flags };

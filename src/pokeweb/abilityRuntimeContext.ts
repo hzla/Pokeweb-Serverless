@@ -85,31 +85,37 @@ export function getAbilityRuntimeContext(project: ProjectState) {
                 source.base = readU32(table, at + 4);
     if (!(isBw1 ? [project.session.baseVersion === "W" ? "IRAO" : "IRBO"] : ["IRDO", "IREO"]).includes(source.game) || source.revision !== 0)
         throw new Error("Ability effects currently require a recognized US revision-0 Black, White, Black 2 or White 2 ROM.");
-    const overlay = project.overlays[overlayId];
-    if (!overlay?.length)
+    const battleOverlay = project.overlays[overlayId];
+    if (!battleOverlay?.length)
         throw new Error("Reload the ROM with Pokémon selected to load the battle overlay.");
-    const resolver = battleRuntimeResolver(overlay, source.base, project.arm9, source.armBase, signatures);
-    const dispatcher = resolver.resolve("AbilityEvent_AddItem");
-    const factories = readNativeAbilityRegistry(overlay, source.base, dispatcher.code, catalog.tableRefs);
-    const availableNative = new Set<number>();
-    const fromHex = (s: string) => Uint8Array.from(s.match(/../gu) ?? [], v => Number.parseInt(v, 16));
-    for (const profile of profiles) {
-        const factory = ((factories.get(profile.id) ?? 0) & ~1) - source.base;
-        const expected = fromHex(profile.factoryHex), mask = fromHex(profile.factoryMask);
-        if (factory < 0 || factory + expected.length > overlay.length || !expected.every((v, i) => (overlay[factory + i] & mask[i]) === (v & mask[i])))
-            continue;
-        if (!(profile.factoryCalls ?? []).every(call => {
-            const target = optionalBattleBranchTarget(overlay, factory + call.offset, source.base);
-            return target !== undefined && resolver.matches(call.target, target);
-        })) continue;
-        const table = readU32(overlay, factory + profile.tableRefOffset) - source.base;
-        if (table < 0 || table + profile.events.length * 8 > overlay.length)
-            continue;
-        if (!profile.events.every((e, i) => readU32(overlay, table + i * 8) === e.event && resolver.matches(e.handler, readU32(overlay, table + i * 8 + 4) & ~1)))
-            continue;
-        availableNative.add(profile.id);
-        profile.events.forEach((e, i) => resolver.seed(e.handler, readU32(overlay, table + i * 8 + 4) & ~1));
+    const overlay = battleOverlay;
+    function resolveNativeBindings() {
+        const resolver = battleRuntimeResolver(overlay, source.base, project.arm9, source.armBase, signatures);
+        const dispatcher = resolver.resolve("AbilityEvent_AddItem");
+        const factories = readNativeAbilityRegistry(overlay, source.base, dispatcher.code, catalog.tableRefs);
+        const availableNative = new Set<number>();
+        const fromHex = (s: string) => Uint8Array.from(s.match(/../gu) ?? [], v => Number.parseInt(v, 16));
+        for (const profile of profiles) {
+            const factory = ((factories.get(profile.id) ?? 0) & ~1) - source.base;
+            const expected = fromHex(profile.factoryHex), mask = fromHex(profile.factoryMask);
+            if (factory < 0 || factory + expected.length > overlay.length || !expected.every((v, i) => (overlay[factory + i] & mask[i]) === (v & mask[i])))
+                continue;
+            if (!(profile.factoryCalls ?? []).every(call => {
+                const target = optionalBattleBranchTarget(overlay, factory + call.offset, source.base);
+                return target !== undefined && resolver.matches(call.target, target);
+            })) continue;
+            const table = readU32(overlay, factory + profile.tableRefOffset) - source.base;
+            if (table < 0 || table + profile.events.length * 8 > overlay.length)
+                continue;
+            if (!profile.events.every((e, i) => readU32(overlay, table + i * 8) === e.event && resolver.matches(e.handler, readU32(overlay, table + i * 8 + 4) & ~1)))
+                continue;
+            availableNative.add(profile.id);
+            profile.events.forEach((e, i) => resolver.seed(e.handler, readU32(overlay, table + i * 8 + 4) & ~1));
+        }
+        return { resolver, dispatcher, availableNative };
     }
+    let native: ReturnType<typeof resolveNativeBindings> | undefined;
+    const bindingsForContext = () => native ??= resolveNativeBindings();
     const files = new Map(source.files);
     for (const [path, id] of source.ids)
         if (project.fileSystem?.replacements?.[id])
@@ -117,7 +123,22 @@ export function getAbilityRuntimeContext(project: ProjectState) {
     for (const [path, bytes] of Object.entries(project.fileSystem?.additions ?? {}))
         if (path.toLowerCase().endsWith(".dll"))
             files.set(path, bytes);
-    return { project, source, overlay, resolver, dispatcher, files, availableNative, signatures, profiles, overlayModule: String(overlayId) };
+    let metadata: ReturnType<typeof parseRpm>["metadata"] | undefined;
+    let metadataBytes: Uint8Array | undefined;
+    return {
+        project, source, overlay, files, signatures, profiles, overlayModule: String(overlayId),
+        get resolver() { return bindingsForContext().resolver; },
+        get dispatcher() { return bindingsForContext().dispatcher; },
+        get availableNative() { return bindingsForContext().availableNative; },
+        get metadata() {
+            const bytes = files.get(ABILITY_EFFECTS_DLL_PATH);
+            if (bytes !== metadataBytes) {
+                metadata = bytes && !equalBytes(bytes, RETIRED_ABILITY_DLL) ? parseRpm(bytes, { allowedMagics: ["DLXF"] }).metadata : undefined;
+                metadataBytes = bytes;
+            }
+            return metadata;
+        },
+    };
 }
 export type AbilityRuntimeContext = ReturnType<typeof getAbilityRuntimeContext>;
 
@@ -128,9 +149,8 @@ export function hasOriginalAbilityDll(project: ProjectState): boolean {
 
 
 export function readMoveClassOverrides(c: AbilityRuntimeContext): Map<number, number> {
-    const bytes = c.files.get(ABILITY_EFFECTS_DLL_PATH);
-    if (!bytes || equalBytes(bytes, RETIRED_ABILITY_DLL)) return new Map();
-    const metadata = parseRpm(bytes, { allowedMagics: ["DLXF"] }).metadata;
+    const metadata = c.metadata;
+    if (!metadata) return new Map();
     if (metadata.PokewebAbilityMoveClasses === undefined && metadata.PokewebMoveClassOverrides === undefined && metadata.PokewebAbilityPowerRatio === undefined) return new Map();
     if (metadata.PokewebAbilityMoveClasses !== 1 || metadata.PokewebAbilityPowerRatio !== 1 || typeof metadata.PokewebMoveClassOverrides !== "string") throw Error("Unrecognized expanded move flag data.");
     return validateMoveClassOverrides(JSON.parse(metadata.PokewebMoveClassOverrides), new Map(), metadata.PokewebMoveClassDefaults !== undefined);
@@ -138,31 +158,29 @@ export function readMoveClassOverrides(c: AbilityRuntimeContext): Map<number, nu
 /** Snapshot defaults separately from user overrides. Verification must not depend
  * on mutable move names; refreshing keeps classifications after a user renames a move. */
 export function readAutomaticMoveClasses(c: AbilityRuntimeContext, refresh = false): Map<number, number> {
-    const bytes = c.files.get(ABILITY_EFFECTS_DLL_PATH);
-    const value = bytes && !equalBytes(bytes, RETIRED_ABILITY_DLL) ? parseRpm(bytes, {allowedMagics:["DLXF"]}).metadata.PokewebMoveClassDefaults : undefined;
+    const value = c.metadata?.PokewebMoveClassDefaults;
     if (value !== undefined && typeof value !== "string") throw Error("Invalid expanded move flag defaults.");
     const result = value === undefined ? new Map<number,number>() : validateMoveClassOverrides(JSON.parse(value as string));
     if (refresh) for (const [id,mask] of expandedMoveDllDefaults(c.project)) result.set(id,mask);
     return result;
 }
 export function readCustomMoveFlagRegistry(c: AbilityRuntimeContext): CustomMoveFlagRegistry {
-    const bytes=c.files.get(ABILITY_EFFECTS_DLL_PATH);if(!bytes||equalBytes(bytes,RETIRED_ABILITY_DLL))return emptyCustomMoveFlags();
-    const metadata=parseRpm(bytes,{allowedMagics:["DLXF"]}).metadata;
+    const metadata = c.metadata;
+    if (!metadata) return emptyCustomMoveFlags();
     if(metadata.PokewebAbilityCustomMoveFlags===undefined&&metadata.PokewebCustomMoveFlags===undefined)return emptyCustomMoveFlags();
     if(metadata.PokewebAbilityCustomMoveFlags!==1||typeof metadata.PokewebCustomMoveFlags!=="string")throw Error("Unrecognized custom move flag data.");
     return validateCustomMoveFlags(JSON.parse(metadata.PokewebCustomMoveFlags));
 }
 
 export function readAbilityBlockMessage(c: AbilityRuntimeContext): number | undefined {
-    const bytes=c.files.get(ABILITY_EFFECTS_DLL_PATH);if(!bytes||equalBytes(bytes,RETIRED_ABILITY_DLL))return;
-    const value=parseRpm(bytes,{allowedMagics:["DLXF"]}).metadata.PokewebAbilityBlockMessage;
+    const value = c.metadata?.PokewebAbilityBlockMessage;
     if(value===undefined)return;
     if(typeof value!=="number"||!Number.isInteger(value)||value<0||value>65532)throw Error("Invalid ability block message.");
     return value;
 }
 export function readAbilityPresentationMessages(c:AbilityRuntimeContext): number[] | undefined {
-    const bytes=c.files.get(ABILITY_EFFECTS_DLL_PATH);if(!bytes||equalBytes(bytes,RETIRED_ABILITY_DLL))return;
-    const { metadata } = parseRpm(bytes,{allowedMagics:["DLXF"]});
+    const metadata = c.metadata;
+    if (!metadata) return;
     const value=metadata.PokewebAbilityPresentationMessages;
     if(value===undefined)return;
     if(typeof value!=="string")throw Error("Invalid ability presentation messages.");

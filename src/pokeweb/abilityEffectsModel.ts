@@ -4,7 +4,7 @@ import { ensureAbilityBlockMessages, ensureAbilityPresentationMessages } from ".
 import { buildAbilityDll, validateCustomFlagReferences } from "./abilityDllBuilder";
 import {
     CURRENT_ABILITY_RUNTIME_VERSION, inspectAbilityEffects, inspectCustomMoveFlags, inspectMoveDllFlags,
-    invalidateAbilityVerification, readVerifiedAbilityRules,
+    installedAbilityRuntimeVersion, invalidateAbilityVerification, readVerifiedAbilityRules, rememberBuiltAbilityFlagUpdate,
 } from "./abilityRecipeReader";
 import { recipeAbilityEffect } from "./abilityRecipeEffects";
 import { abilityExecutionSignature } from "./abilityRecipeOptimization";
@@ -15,13 +15,13 @@ import {
     readAbilityBlockMessage, readAbilityPresentationMessages, readAutomaticMoveClasses, readCustomMoveFlagRegistry,
     readMoveClassOverrides, type AbilityRuntimeContext,
 } from "./abilityRuntimeContext";
-import { defaultMoveDllFlags } from "./abilityMoveClasses";
+import { defaultMoveDllFlags, moveDllFlags } from "./abilityMoveClasses";
 import { normalizeAbilityDescription, updateAbilityDescription } from "./abilityTextModel";
-import { installCodeInjectionPatch, withProjectMutationLock } from "./codeInjectionInstall";
+import { installCodeInjectionPatch, stageInstalledCodeInjectionDlls, withProjectMutationLock } from "./codeInjectionInstall";
 import { customMoveFlagName, emptyCustomMoveFlags, MAX_CUSTOM_MOVE_FLAGS, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
 import { ensureFileSystemState, setRomFileReplacement } from "./fileSystemModel";
 import { prepareItemMoveParamForAbility } from "./itemEffectsModel";
-import { listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
+import { getPmcInstallStatus, listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
 import type { ProjectState } from "./projectStore";
 import { detectSpecifyTrainerNaturesPatch, specifyTrainerNatures } from "./romPatchModel";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
@@ -42,8 +42,7 @@ function stageAbilityDll(project: ProjectState, module: RpmModule): void {
     stageCodeInjectionDll(project, "AbilityEffects.dll", writeRpm(module, { ident: "DLXF" }));
 }
 
-function retireAbilityDll(c: AbilityRuntimeContext): void {
-    const { project } = c;
+function retireAbilityDll(c: AbilityRuntimeContext, project = c.project): void {
     const files = ensureFileSystemState(project);
     delete files.additions![ABILITY_EFFECTS_DLL_PATH];
     const fileId = c.source.ids.get(ABILITY_EFFECTS_DLL_PATH);
@@ -252,48 +251,84 @@ export function clearAbilityRules(project: ProjectState, id: number): void {
     invalidateAbilityVerification(project);
 }
 
+type ExpandedMoveFlagEdit = (registry: CustomMoveFlagRegistry, overrides: Map<number, number>, automatic: ReadonlyMap<number, number>) => void | false;
+
 /** Persist flags and their shared runtime as one checked transaction. */
-async function editExpandedMoveFlags(project: ProjectState, edit: (registry: CustomMoveFlagRegistry, overrides: Map<number,number>, c: AbilityRuntimeContext) => void, log: (target: ProjectState) => void): Promise<void> {
+async function editExpandedMoveFlags(project: ProjectState, edit: ExpandedMoveFlagEdit, log: (target: ProjectState) => void): Promise<void> {
     await prepareAbilityRuntimeTemplates();
-    const prepare=(target:ProjectState,installMessages=false)=>{
-        const c=getAbilityRuntimeContext(target),rules=readVerifiedAbilityRules(c),registry=readCustomMoveFlagRegistry(c),overrides=readMoveClassOverrides(c);
-        edit(registry,overrides,c);
-        const checked=validateCustomMoveFlags(registry);validateCustomFlagReferences(rules,checked);
-        const needsProvider=[...rules.values()].some(rule=>rule.effects.some(effect=>recipeAbilityEffect(effect.kind)));
-        const item=c.files.has("patches/ItemEffects.dll")?prepareItemMoveParamForAbility(target,needsProvider,{overrides,customFlags:checked}):{present:false};
-        const chain=needsProvider&&item.present;
-        const blockMessage=(installMessages?ensureAbilityBlockMessages(target,rules):undefined)??readAbilityBlockMessage(c);
-        const presentationMessages=(installMessages?ensureAbilityPresentationMessages(target,rules):undefined)??readAbilityPresentationMessages(c);
-        const hasRuntimeData = rules.size || overrides.size || readAutomaticMoveClasses(c, true).size || checked.nextId > 1;
-        const module = hasRuntimeData ? buildAbilityDll(c, rules, {
+    const c = getAbilityRuntimeContext(project);
+    const version = installedAbilityRuntimeVersion(c);
+    const canUpdateDlls = getPmcInstallStatus(project).installed && (version === undefined || version === CURRENT_ABILITY_RUNTIME_VERSION)
+        && detectSpecifyTrainerNaturesPatch(project) !== "legacy";
+    function buildUpdate(context: AbilityRuntimeContext, installMessages: boolean) {
+        const target = context.project, rules = readVerifiedAbilityRules(context);
+        const registry = readCustomMoveFlagRegistry(context), overrides = readMoveClassOverrides(context);
+        const automatic = readAutomaticMoveClasses(context, true);
+        if (edit(registry, overrides, automatic) === false) return;
+        const checked = validateCustomMoveFlags(registry);
+        validateCustomFlagReferences(rules, checked);
+        const needsProvider = [...rules.values()].some(rule => rule.effects.some(effect => recipeAbilityEffect(effect.kind)));
+        const item = context.files.has("patches/ItemEffects.dll")
+            ? prepareItemMoveParamForAbility(target, needsProvider, { overrides, customFlags: checked }) : { present: false };
+        const chain = needsProvider && item.present;
+        const blockMessage = (installMessages ? ensureAbilityBlockMessages(target, rules) : undefined) ?? readAbilityBlockMessage(context);
+        const presentationMessages = (installMessages ? ensureAbilityPresentationMessages(target, rules) : undefined) ?? readAbilityPresentationMessages(context);
+        const hasRuntimeData = rules.size || overrides.size || automatic.size || checked.nextId > 1;
+        const module = hasRuntimeData ? buildAbilityDll(context, rules, {
             ownsMoveParamHook: chain,
             allowItemMoveParamHook: chain,
             moveClassOverrides: overrides,
+            automaticMoveClassDefaults: automatic,
             blockMessage,
             presentationMessages,
             customMoveFlagRegistry: checked,
         }) : undefined;
-        if(chain&&module?.metadata.PokewebMoveParamAddress!==item.address)throw Error("The shared ability and item hooks resolve to different native services.");
-        return{c,module,item};
-    };
-    prepare(project);
-    await installCodeInjectionPatch(project,async staged=>{
-        if(detectSpecifyTrainerNaturesPatch(staged)==="legacy")await specifyTrainerNatures(staged);
-        const{c,module,item}=prepare(staged,true);
-        if(item.module)stageCodeInjectionDll(staged,"ItemEffects.dll",writeRpm(item.module,{ident:"DLXF"}));
-        if (module) stageAbilityDll(staged, module);
-        else retireAbilityDll(c);
-        log(staged);
+        if (chain && module?.metadata.PokewebMoveParamAddress !== item.address)
+            throw Error("The shared ability and item hooks resolve to different native services.");
+        return {
+            rules,
+            ability: module && writeRpm(module, { ident: "DLXF" }),
+            item: item.module && writeRpm(item.module, { ident: "DLXF" }),
+        };
+    }
+    function stageUpdate(target: ProjectState, context: AbilityRuntimeContext, update: NonNullable<ReturnType<typeof buildUpdate>>) {
+        if (update.item) stageCodeInjectionDll(target, "ItemEffects.dll", update.item, "patches", target.originalRomBytes,
+            { id: context.source.ids.get("patches/ItemEffects.dll") });
+        if (update.ability) stageCodeInjectionDll(target, "AbilityEffects.dll", update.ability, "patches", target.originalRomBytes,
+            { id: context.source.ids.get(ABILITY_EFFECTS_DLL_PATH) });
+        else retireAbilityDll(context, target);
+        log(target);
+    }
+    if (canUpdateDlls) {
+        await stageInstalledCodeInjectionDlls(project, staged => {
+            const update = buildUpdate(c, false);
+            if (!update) return;
+            stageUpdate(staged, c, update);
+            if (update.ability) rememberBuiltAbilityFlagUpdate(c, update.rules, update.ability, update.item);
+            else invalidateAbilityVerification(project);
+        });
+        return;
+    }
+    await installCodeInjectionPatch(project, async staged => {
+        if (detectSpecifyTrainerNaturesPatch(staged) === "legacy") await specifyTrainerNatures(staged);
+        const context = getAbilityRuntimeContext(staged);
+        const update = buildUpdate(context, true);
+        if (update) stageUpdate(staged, context, update);
     });
     invalidateAbilityVerification(project);
 }
 export async function configureMoveDllFlags(project: ProjectState, moveId: number, flags: number): Promise<void> {
-    const state=inspectMoveDllFlags(project,moveId);if(!state.editable)throw Error(state.message);
-    if(!Number.isInteger(flags)||flags<0||flags>127)throw Error("Invalid expanded move flags.");
-    if(flags===state.flags)return;
-    await editExpandedMoveFlags(project,(_registry,overrides,c)=>{
-        if(flags===(readAutomaticMoveClasses(c,true).get(moveId)??defaultMoveDllFlags(moveId)))overrides.delete(moveId);else overrides.set(moveId,flags);
-    },target=>recordFieldChange(target,"moves",target.texts.banks.moves?.[moveId]??`Move ${moveId}`,"Expanded Flags",state.flags,flags,{key:`move-dll-flags:${moveId}`}));
+    const state = inspectMoveDllFlags(project, moveId);
+    if (!state.editable) throw Error(state.message);
+    if (!Number.isInteger(flags) || flags < 0 || flags > 127) throw Error("Invalid expanded move flags.");
+    if (flags === state.flags) return;
+    let previous = state.flags;
+    await editExpandedMoveFlags(project, (_registry, overrides, automatic) => {
+        previous = moveDllFlags(overrides, moveId, automatic);
+        if (flags === previous) return false;
+        if (flags === (automatic.get(moveId) ?? defaultMoveDllFlags(moveId))) overrides.delete(moveId);
+        else overrides.set(moveId, flags);
+    }, target => recordFieldChange(target, "moves", target.texts.banks.moves?.[moveId] ?? `Move ${moveId}`, "Expanded Flags", previous, flags, { key: `move-dll-flags:${moveId}` }));
 }
 
 export async function createCustomMoveFlag(project:ProjectState,input:string):Promise<number>{
@@ -320,6 +355,7 @@ export async function configureCustomMoveFlag(project:ProjectState,moveId:number
     if(typeof enabled!=="boolean")throw Error("Invalid custom flag assignment.");
     await editExpandedMoveFlags(project,registry=>{
         const flag=registry.flags.find(flag=>flag.id===flagId);if(!flag)throw Error("Custom flag no longer exists.");
+        if (flag.moves.includes(moveId) === enabled) return false;
         flag.moves=flag.moves.filter(id=>id!==moveId);if(enabled)flag.moves.push(moveId);
     },target=>recordFieldChange(target,"moves",target.texts.banks.moves?.[moveId]??`Move ${moveId}`,`Custom flag ${flagId}`,!enabled,enabled,{key:`move-custom-flag:${flagId}:${moveId}`}));
 }

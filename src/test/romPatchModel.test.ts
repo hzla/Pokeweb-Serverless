@@ -12,7 +12,7 @@ import {
   detectSpecifyTrainerNaturesPatch,
   makeHmsForgettable,
 } from "../pokeweb/romPatchModel";
-import { applyTrainerNaturePatchToArm9, detectTrainerNaturePatchState, restoreLegacyTrainerNaturePatchToArm9 } from "../pokeweb/trainerNaturePatch";
+import { applyTrainerNaturePatchToArm9, detectTrainerNaturePatchState, restoreLegacyTrainerNaturePatchToArm9, trimUnusedTrainerNatureHelper } from "../pokeweb/trainerNaturePatch";
 
 describe("ROM patches", () => {
   it("parses bundled general patch sections", () => {
@@ -213,6 +213,21 @@ describe("ROM patches", () => {
       expect([...result!.arm9.slice(offset, offset + site.patchPrefix.length)]).toEqual([...site.patchPrefix]);
       expect(decodeThumbBlTarget(result!.arm9, offset + site.patchPrefix.length, site.address + site.patchPrefix.length)).toBe(result!.hookAddress);
     }
+  });
+
+  it.each(["B2", "W2"] as const)("only trims an unused, intact %s nature helper overlapping PMC", version => {
+    const original = makeTrainerNatureArm9(version);
+    const { arm9, hookAddress, offset } = applyTrainerNaturePatchToArm9(original, version)!;
+    const trim = (data: Uint8Array) => trimUnusedTrainerNatureHelper(data, version, ARM9_RAM_BASE, hookAddress + 8);
+    expect(trim(arm9)).toBe(arm9);
+    const restored = restoreLegacyTrainerNaturePatchToArm9(arm9, version)!;
+    expect(trim(restored).length).toBe(original.length);
+    expect(trimUnusedTrainerNatureHelper(restored, version, ARM9_RAM_BASE, hookAddress + 80)).toBe(restored);
+    const referenced = restored.slice();
+    new DataView(referenced.buffer).setUint32(0, hookAddress + 1, true);
+    expect(trim(referenced)).toBe(referenced);
+    restored[offset + 28] ^= 1;
+    expect(trim(restored)).toBe(restored);
   });
 
   it("recognizes an already-installed trainer nature helper", () => {

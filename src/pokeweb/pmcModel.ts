@@ -1,12 +1,13 @@
+import { trimUnusedTrainerNatureHelper } from "./trainerNaturePatch";
 import { readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { decompressCode } from "../nds/codeCompression";
 import { cloneFolder, reserveFilePath, type Folder } from "../nds/fnt";
 import { sha256Hex } from "../nds/sha256";
 import { NintendoDSRom } from "../nds/rom";
 import { readRelocatedIconPalette, BLACK_2_ICON_PALETTE_POINTER_OFFSET, WHITE_2_ICON_PALETTE_POINTER_OFFSET } from "./pokemonIconPaletteRuntime";
-import { findHiddenItemArenaBlock, HIDDEN_ITEM_ARENA_SIZE, readHiddenItemArenaBlock } from "./hiddenItemArena";
+import { HIDDEN_ITEM_ARENA_SIZE, readHiddenItemArenaBlock } from "./hiddenItemArena";
 import { planWhite2HiddenItemsOutsidePmc } from "./hiddenItemDowsing";
-import { readNativeArm9HelperEnd } from "./nativeArm9HelperArena";
+import { hasNativeArm9Arena, readNativeArm9HelperEnd } from "./nativeArm9HelperArena";
 import { recordGenericChange } from "./actionChangelog";
 import { assertBlack1DoubleBattleFixCompatible, assertBlack1DoubleBattleFixDll } from "./doubleBattleFixCompatibility";
 import { addRomFile, getRomFileBytes, setRomFileReplacement } from "./fileSystemModel";
@@ -423,14 +424,14 @@ async function verifyBundledPmc(staged: ProjectState, rom: NintendoDSRom, instal
 
 function matchesLegacyNativeDataArena(rom: NintendoDSRom, arm9: Uint8Array, image: Uint8Array,
   expectedArm9: Uint8Array, expectedImage: Uint8Array, overlayBase: number, reservation: number): boolean {
-  const firstData = nativeDataAfterPmc(rom, arm9, overlayBase, reservation);
+  const nativeData = nativeDataAfterPmc(rom, arm9, overlayBase, reservation);
   const target = COMPACT_PMC_TARGETS.get(rom.idCode);
-  if (!firstData || target?.family !== "BW2") return false;
+  if (!nativeData || target?.family !== "BW2") return false;
   // Native table relocation advances the heap literal and leaves the RPM's copy at the original boundary.
   const arenaOffset = target.arenaLiteral - rom.arm9RamAddress;
   const oldFloor = align(rom.arm9RamAddress + arm9.length, 4);
   const loaderFloor = readU32(image, BW2_PMC_ARENA_WORD);
-  if (readU32(arm9, arenaOffset) !== oldFloor || !isNativeDataGapFloor(loaderFloor, overlayBase + reservation, firstData)) return false;
+  if (readU32(arm9, arenaOffset) !== oldFloor || !nativeData.validLoaderFloor(loaderFloor)) return false;
   const originalArm9 = expectedArm9.slice(), originalImage = expectedImage.slice();
   writeU32(originalArm9, arenaOffset, oldFloor);
   writeU32(originalImage, BW2_PMC_ARENA_WORD, loaderFloor);
@@ -474,6 +475,10 @@ export async function expandPmcHeapAllocation(project: ProjectState): Promise<Pm
     const { oldImage, oldSymbols, checked } = await verifyBundledPmc(staged, rom, installed);
     if (!state.available) return { overlayId: installed.overlayId, overlayBaseAddress: checked.codeInjection!.pmc!.overlayBaseAddress!, version: installed.version, gameId: installed.gameId, symbolPath: PMC_SYMBOL_PATH };
     const previousArm9 = staged.arm9.slice();
+    if (staged.session.baseRom === "BW2" && state.targetCapKiB === COMPACT_PMC_HEAP_KIB) {
+      staged.arm9 = trimUnusedTrainerNatureHelper(staged.arm9, staged.session.baseVersion,
+        rom.arm9RamAddress, checked.codeInjection!.pmc!.overlayBaseAddress!);
+    }
     const result = installPmcBytes(staged, await loadBundledPmcBytes(staged.session.baseVersion, rom.idCode,
       state.targetCapKiB === COMPACT_PMC_HEAP_KIB ? state.targetCapKiB : true), romBytes);
     const nextImage = pathBytes(overlayPathForId(installed.overlayId))!;
@@ -574,7 +579,7 @@ export function installPmcBytes(project: ProjectState, rpmBytes: Uint8Array, rom
   const workingArm9 = relocatedHidden?.arm9 ?? activeArm9;
   const arm9ReservedEnd = align(rom.arm9RamAddress + workingArm9.length, 0x20);
   const keptWhite2Base = rom.idCode === "IRDO" && previousMaxOverlayEnd <= FIVE_BOX_PMC_LOAD_ADDRESS &&
-    findHiddenItemArenaBlock(workingArm9) !== undefined && nativeDataAfterPmc(rom, workingArm9, FIVE_BOX_PMC_LOAD_ADDRESS, reservedSize)
+    hasNativeArm9Arena(workingArm9) && nativeDataAfterPmc(rom, workingArm9, FIVE_BOX_PMC_LOAD_ADDRESS, reservedSize)
     ? FIVE_BOX_PMC_LOAD_ADDRESS : undefined;
   const overlayBaseAddress = existingBase ?? keptWhite2Base ?? Math.max(newOverlayFloor, arm9ReservedEnd);
   if (compact && (previousMaxOverlayEnd > overlayBaseAddress ||
@@ -1212,6 +1217,7 @@ export function stageCodeInjectionDll(
   bytes: Uint8Array,
   target: CodeInjectionDllTarget = "patches",
   romBytes: Uint8Array | undefined = project.originalRomBytes,
+  sourceFile?: { id: number | undefined },
 ): CodeInjectionDllInstallResult {
   const status = getPmcInstallStatus(project);
   if (!status.installed) throw new Error("Install PMC before adding patch DLLs.");
@@ -1237,7 +1243,8 @@ export function stageCodeInjectionDll(
   }
 
   const path = `${target}/${safeName}`;
-  const existingRomFileId = (() => {
+  // A hydrated source table can supply the original slot while ROM bytes are offloaded.
+  const existingRomFileId = sourceFile ? sourceFile.id : (() => {
     if (!romBytes) return undefined;
     try {
       return new NintendoDSRom(romBytes, { fileData: "view" }).filenames.idOf(path);
@@ -1573,7 +1580,7 @@ export function pmcOverlayReservationForVersion(version: unknown): number {
 }
 
 /** Recognize native data appended above an existing PMC reservation. */
-function nativeDataAfterPmc(rom: NintendoDSRom, arm9: Uint8Array, base: number, reservation: number): number | undefined {
+function nativeDataAfterPmc(rom: NintendoDSRom, arm9: Uint8Array, base: number, reservation: number) {
   const target = rom.data[30] === 0 ? COMPACT_PMC_TARGETS.get(rom.idCode) : undefined;
   const ram = rom.arm9RamAddress;
   const firstAllowed = base + reservation - ram;
@@ -1603,11 +1610,14 @@ function nativeDataAfterPmc(rom: NintendoDSRom, arm9: Uint8Array, base: number, 
     end = block.end;
   }
   if (arm9.subarray(end).some(byte => byte !== 0)) return undefined;
-  return blocks[0].start + ram;
-}
-
-function isNativeDataGapFloor(floor: number, reservationEnd: number, firstData: number): boolean {
-  return floor % 4 === 0 && floor >= reservationEnd && floor <= firstData;
+  // A loader installed between two native allocations can retain the exact
+  // end of the earlier allocation. Never accept a floor inside either block.
+  return {
+    validLoaderFloor(floor: number) {
+      return floor % 4 === 0 && floor >= base + reservation &&
+        (floor <= blocks[0].start + ram || blocks.some(block => floor === ram + block.end && floor % 32 === 0));
+    },
+  };
 }
 
 /** Resolve the reservation from the actual loader and verify the DS arena boundary before writing its row. */
@@ -1622,12 +1632,12 @@ export function getPmcOverlayReservation(
     const arm9 = activeArm9?.length ? activeArm9 : decompressCode(rom.arm9);
     const reservationEnd = base + FIVE_BOX_PMC_OVERLAY_SIZE;
     const arm9End = rom.arm9RamAddress + arm9.length;
-    const firstData = nativeDataAfterPmc(rom, arm9, base, FIVE_BOX_PMC_OVERLAY_SIZE);
+    const nativeData = nativeDataAfterPmc(rom, arm9, base, FIVE_BOX_PMC_OVERLAY_SIZE);
     const floor = readU32(arm9, W2_ARENA_LITERAL - rom.arm9RamAddress);
     const loaderFloor = readU32(image, BW2_PMC_ARENA_WORD);
-    const validFloor = firstData
+    const validFloor = nativeData
       ? (floor === align(arm9End, 32) && loaderFloor === floor) ||
-        (floor === align(arm9End, 4) && isNativeDataGapFloor(loaderFloor, reservationEnd, firstData))
+        (floor === align(arm9End, 4) && nativeData.validLoaderFloor(loaderFloor))
       : arm9End <= base && floor === reservationEnd && loaderFloor === reservationEnd;
     if (rom.idCode !== "IRDO" || !target || (version && version !== FIVE_BOX_PMC_VERSION) ||
         metadata?.PMCVersion !== FIVE_BOX_PMC_VERSION || metadata.PMCGameID !== "W2" ||

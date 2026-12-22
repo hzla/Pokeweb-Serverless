@@ -1,6 +1,6 @@
 import { readU16, readU32, writeU16 } from "../nds/binary";
 import type { BaseVersion } from "./constants";
-import { reserveArm9HelperAfterHiddenItems } from "./nativeArm9HelperArena";
+import { reserveArm9Helper } from "./nativeArm9HelperArena";
 
 export type TrainerNaturePatchState = "patched" | "unpatched" | "unsupported" | "unknown";
 
@@ -148,7 +148,7 @@ export function applyTrainerNaturePatchToArm9(
 
   const existingHookOffset = findExistingTrainerNatureHelper(arm9, arm9RamAddress, config);
   const reserved = existingHookOffset === undefined && (baseVersion === "B2" || baseVersion === "W2")
-    ? reserveArm9HelperAfterHiddenItems(arm9, arm9RamAddress, baseVersion, trainerNatureHelperLength()) : undefined;
+    ? reserveArm9Helper(arm9, arm9RamAddress, baseVersion, trainerNatureHelperLength()) : undefined;
   const helperOffset = existingHookOffset ?? reserved?.helperOffset ?? findStaticBssEndOffset(arm9, arm9RamAddress) ?? align(arm9.length, 4);
   const hookAddress = arm9RamAddress + helperOffset;
   const out = reserved?.arm9 ?? new Uint8Array(Math.max(arm9.length, helperOffset + trainerNatureHelperLength()));
@@ -229,6 +229,24 @@ function inspectPatchSite(
   if (hookAddress === undefined) return { state: "unknown" };
   const helperOffset = hookAddress - arm9RamAddress;
   return isTrainerNatureHelper(arm9, helperOffset) ? { state: "patched", hookAddress } : { state: "unknown" };
+}
+
+/** Older DLL migrations restored the calls but left the inline helper at EOF. */
+export function trimUnusedTrainerNatureHelper(
+  arm9: Uint8Array, version: BaseVersion, ram: number, overlayBase: number,
+): Uint8Array {
+  const config = PATCH_CONFIGS[version];
+  const offset = arm9.length - trainerNatureHelperLength();
+  const address = ram + offset;
+  if (!config || offset < 0 || address % 4 || address > overlayBase || ram + arm9.length <= overlayBase ||
+      !isTrainerNatureHelper(arm9, offset) ||
+      detectTrainerNaturePatchState(arm9, version, ram) !== "unpatched" ||
+      !buildTrainerNatureHelper(address, config).every((byte, i) => arm9[offset + i] === byte)) return arm9;
+  // A custom caller can survive restoration of the four standard sites.
+  for (let i = 0; i + 4 <= offset; i += 2) {
+    if (decodeThumbBlTarget(arm9, i, ram + i) === address || (readU32(arm9, i) & ~1) === address) return arm9;
+  }
+  return arm9.slice(0, offset);
 }
 
 function buildTrainerNatureHelper(hookAddress: number, config: TrainerNaturePatchConfig): Uint8Array {

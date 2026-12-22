@@ -92,11 +92,14 @@ export function renderMoveEditor(
 
   const list = root.querySelector<HTMLElement>("#move-list")!;
   const detail = root.querySelector<HTMLElement>("#move-detail")!;
-  const runtimeChanged = () => {
-    refreshMoveRuntimeUpdate(actions, project);
+  const abilityRuntimeChanged = () => {
     refreshAbilityRuntimeUpdate(actions, project);
     if (actions !== root) compactRuntimeActions(actions);
     onDirty?.();
+  };
+  const runtimeChanged = () => {
+    refreshMoveRuntimeUpdate(actions, project);
+    abilityRuntimeChanged();
   };
 
   const options: MoveOptions = {
@@ -206,7 +209,7 @@ export function renderMoveEditor(
   attachMoveInteractions(root, project, options);
   installMoveRuntimeUpdate(actions, project, runtimeChanged);
   installAbilityRuntimeUpdate(actions, project, runtimeChanged);
-  installMoveDllFlags(root, project, runtimeChanged);
+  installMoveDllFlags(root, project, abilityRuntimeChanged);
 }
 
 /** Fits the runtime updaters into the sub-tab row: release time moves into the tooltip, and a disabled button says why. */

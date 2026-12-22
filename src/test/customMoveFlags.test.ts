@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { customMoveFlagFilter, customMoveFlagId, customMoveFlagName, emptyCustomMoveFlags, encodeCustomMoveFlags, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "../pokeweb/customMoveFlags";
-import { ABILITY_EFFECTS_DLL_PATH, buildAbilityRuleModule, CURRENT_ABILITY_RUNTIME_VERSION, inspectAbilityEffects, inspectCustomMoveFlags, inspectMoveDllFlags } from "../pokeweb/abilityEffectsModel";
+import { ABILITY_EFFECTS_DLL_PATH, buildAbilityRuleModule, configureCustomMoveFlag, configureMoveDllFlags, CURRENT_ABILITY_RUNTIME_VERSION, inspectAbilityEffects, inspectCustomMoveFlags, inspectMoveDllFlags } from "../pokeweb/abilityEffectsModel";
 import { ABILITY_RULE_EFFECTS, validateAbilityRule } from "../pokeweb/abilityRules";
 import { abilityImport } from "../pokeweb/abilityLibrary";
 import { renderItemRuleForm } from "../ui/itemRuleEditor";
 import { renderMoveDllFlags } from "../ui/moveDllFlagsEditor";
 import { readU16 } from "../nds/binary";
-import { writeRpm } from "../pokeweb/rpm";
+import { parseRpm, writeRpm } from "../pokeweb/rpm";
 import { makeBw1AbilityProject } from "./fixtures/blackAbilityProject";
 import { makeItemEffectsProject } from "./fixtures/itemEffectsProject";
 const registry: CustomMoveFlagRegistry={version:1,nextId:3,flags:[{id:1,name:"Kick",moves:[24,26,67]},{id:2,name:"Charged",moves:[24,999]}]};
@@ -18,6 +18,32 @@ function fixture(game:"B"|"W"|"W2"){
   return project;
 }
 describe("custom move flags",()=>{
+  it("updates flags with the source ROM offloaded without replacing archives or trusting later tampering", async () => {
+    const project = fixture("W2");
+    const rules = new Map([[165, rule]]);
+    const module = buildAbilityRuleModule(project, rules, undefined, registry);
+    const unrelated = Uint8Array.of(1, 2, 3);
+    project.codeInjection = { pmc: { overlayId: 200, overlayPath: "overlay/overlay_0200.bin" } };
+    project.fileSystem = { replacements: { 1: unrelated }, additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(module, { ident: "DLXF" }) } };
+    const narcs = project.narcs;
+    delete project.originalRomBytes;
+
+    await configureMoveDllFlags(project, 24, 34);
+    await configureCustomMoveFlag(project, 24, 1, false);
+    expect(project.narcs).toBe(narcs);
+    expect(project.fileSystem.replacements[1]).toBe(unrelated);
+    expect(project.originalRomBytes).toBeUndefined();
+    expect(inspectMoveDllFlags(project, 24)).toMatchObject({ editable: true, flags: 34 });
+    expect(inspectCustomMoveFlags(project).registry.flags[0].moves).toEqual([26, 67]);
+    expect(inspectAbilityEffects(project).rules).toEqual(rules);
+
+    const saved = project.fileSystem.additions![ABILITY_EFFECTS_DLL_PATH];
+    const tampered = parseRpm(saved, { allowedMagics: ["DLXF"] });
+    tampered.code[0] ^= 1;
+    saved.set(writeRpm(tampered, { ident: "DLXF" }));
+    expect(inspectMoveDllFlags(project, 24).editable).toBe(false);
+    await expect(configureMoveDllFlags(project, 24, 35)).rejects.toThrow(/modified/u);
+  });
   it("keeps independent tags, stable IDs and sorted sparse assignments",()=>{
     expect(customMoveFlagId(14)).toBe(1);expect(customMoveFlagId(255)).toBe(242);expect(customMoveFlagId(13)).toBeUndefined();expect(customMoveFlagFilter(1)).toBe(14);
     const bytes=encodeCustomMoveFlags({...registry,flags:[...registry.flags].reverse()});

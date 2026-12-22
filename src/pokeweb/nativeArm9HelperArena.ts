@@ -14,17 +14,31 @@ export function readNativeArm9HelperEnd(arm9: Uint8Array, start: number): number
   return end;
 }
 
-/** Stock layouts keep their old helper positions. A ROM with a relocated hidden table shares the live arena boundary. */
-export function reserveArm9HelperAfterHiddenItems(
+/** Helpers can precede the hidden item table or exist without one. */
+export function* nativeArm9Helpers(arm9: Uint8Array) {
+  for (let start = 0x1f0000; start + 32 <= arm9.length; start += 32) {
+    const end = readNativeArm9HelperEnd(arm9, start);
+    if (end === undefined) continue;
+    yield { start, end };
+    start = end - 32;
+  }
+}
+
+export function hasNativeArm9Arena(arm9: Uint8Array): boolean {
+  return findHiddenItemArenaBlock(arm9) !== undefined || !nativeArm9Helpers(arm9).next().done;
+}
+
+/** Stock layouts keep their old helper positions. All tagged allocations share the live heap boundary. */
+export function reserveArm9Helper(
   arm9: Uint8Array, arm9RamAddress: number, version: keyof typeof GEN5_HEAP_START_OFFSETS, size: number,
 ): { arm9: Uint8Array; helperOffset: number } | undefined {
-  if (findHiddenItemArenaBlock(arm9) === undefined) return undefined;
+  if (!hasNativeArm9Arena(arm9)) return undefined;
   const arenaAt = GEN5_HEAP_START_OFFSETS[version];
   const floor = readU32(arm9, arenaAt);
   const marker = align(floor - arm9RamAddress, 32);
   const end = marker + align(HEADER_BYTES + size, 32);
   if (!size || size > MAX_HELPER_BYTES || floor < arm9RamAddress + arm9.length || floor % 4 !== 0 || arm9RamAddress + end >= 0x02400000) {
-    throw new Error("The ARM9 arena cannot safely reserve another native helper with Hidden Items installed.");
+    throw new Error("The ARM9 arena cannot safely reserve another native helper.");
   }
 
   const out = new Uint8Array(end);

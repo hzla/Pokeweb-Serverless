@@ -10,6 +10,19 @@ import { isVerifiedModernStatusImport } from "./frostbiteSnowModel";
 import { isVerifiedMoveFieldSwitchImport, isVerifiedMoveServiceImport } from "./moveEffectsModel";
 import { parseRpm, type RpmModule, type RpmRelocationType } from "./rpm";
 
+// One build checks many services against the same installed DLLs.
+const parsedPatches = new WeakMap<AbilityRuntimeContext, Map<Uint8Array, RpmModule | undefined>>();
+function readInstalledPatch(context: AbilityRuntimeContext, bytes: Uint8Array): RpmModule | undefined {
+    let patches = parsedPatches.get(context);
+    if (!patches) parsedPatches.set(context, patches = new Map());
+    if (!patches.has(bytes)) {
+        let module: RpmModule | undefined;
+        try { module = parseRpm(bytes, { allowedMagics: ["DLXF"] }); } catch { /* Unrecognized DLLs have no readable relocations. */ }
+        patches.set(bytes, module);
+    }
+    return patches.get(bytes);
+}
+
 /**
  * Mega Evolution replaces GiratinaArceusGenesectItemCheck whole (a Mega Stone can't be removed, swapped or knocked off
  * its species), keeping its arguments and result: calls into it, and service pointers to it, reach the replacement,
@@ -33,12 +46,8 @@ function assertUnhooked(
         if (path === ABILITY_EFFECTS_DLL_PATH) continue;
         if (allowItemMoveParamHook && name === "ServerEvent_GetMoveParam" && path === "patches/ItemEffects.dll") continue;
 
-        let installed: RpmModule;
-        try {
-            installed = parseRpm(bytes, { allowedMagics: ["DLXF"] });
-        } catch {
-            continue;
-        }
+        const installed = readInstalledPatch(context, bytes);
+        if (!installed) continue;
         for (const relocation of installed.relocations) {
             const target = relocation.target;
             if (target.module !== relocationModule) continue;
@@ -102,12 +111,8 @@ export const ABILITY_RULE_API = [
 export function assertNoCompetingMoveParamProviders(context: AbilityRuntimeContext): void {
     for (const [path, bytes] of context.files) {
         if (path === ABILITY_EFFECTS_DLL_PATH || path === "patches/ItemEffects.dll" || equalBytes(bytes, RETIRED_ABILITY_DLL)) continue;
-        let installed: RpmModule;
-        try {
-            installed = parseRpm(bytes, { allowedMagics: ["DLXF"] });
-        } catch {
-            continue;
-        }
+        const installed = readInstalledPatch(context, bytes);
+        if (!installed) continue;
         if (installed.symbols.some(symbol => (symbol.attributes & 1) && (symbol.name === "RuleGetMoveParam" || symbol.nameHash === 0x387d450d)))
             throw new Error(`Conflicting move-parameter provider: ${path}.`);
     }

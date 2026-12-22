@@ -43,6 +43,30 @@ export function stageCodeInjectionBatch<T>(project: ProjectState, change: (stage
   return stageCodeInjectionChange(project, change, false);
 }
 
+/** Update DLL files and their changelog on an installed loader. Existing file buffers are read-only. */
+export function stageInstalledCodeInjectionDlls<T>(project: ProjectState, change: (staged: ProjectState) => T | Promise<T>): Promise<T> {
+  return withProjectMutationLock(project, async () => {
+    if (!getPmcInstallStatus(project).installed) throw Error("Install PMC before updating patch DLLs.");
+    const fileSystem = project.fileSystem;
+    const staged = {
+      ...project,
+      fileSystem: {
+        ...fileSystem,
+        replacements: { ...fileSystem?.replacements },
+        additions: { ...fileSystem?.additions },
+        tombstones: { ...fileSystem?.tombstones },
+      },
+      codeInjection: structuredClone(project.codeInjection),
+      actionChangelog: structuredClone(project.actionChangelog),
+    } satisfies ProjectState;
+    const result = await change(staged);
+    project.fileSystem = staged.fileSystem;
+    project.codeInjection = staged.codeInjection;
+    project.actionChangelog = staged.actionChangelog;
+    return result;
+  });
+}
+
 function stageCodeInjectionChange<T>(project: ProjectState, change: (staged: ProjectState) => T | Promise<T>, ensurePmc: boolean, romBytes?: Uint8Array): Promise<T> {
   return withProjectMutationLock(project, async () => {
     const keys = ["arm9", "overlays", "narcs", "texts", "fileSystem", "codeInjection", "patches", "actionChangelog",

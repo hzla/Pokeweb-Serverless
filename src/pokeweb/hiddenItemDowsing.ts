@@ -3,7 +3,7 @@ import { loadOverlayTable } from "../nds/code";
 import { NintendoDSRom } from "../nds/rom";
 import { findHiddenItemArenaBlock, GEN5_HEAP_START_OFFSETS, HIDDEN_ITEM_ARENA_HEADER, HIDDEN_ITEM_ARENA_SIZE, HIDDEN_ITEM_ROW_BYTES, readHiddenItemArenaBlock, writeHiddenItemArenaBlock } from "./hiddenItemArena";
 import { MAX_HIDDEN_ITEM_COUNT, stockHiddenItemCount } from "./hiddenItemScript";
-import { readNativeArm9HelperEnd } from "./nativeArm9HelperArena";
+import { nativeArm9Helpers } from "./nativeArm9HelperArena";
 import { getOverlayInfo, getOverlayWorkingBytes, projectOverlayTable } from "./overlayEditModel";
 import { loadActiveRomBytes } from "./persistence";
 import { PMC_OVERLAY_RESERVED_SIZE, pmcOverlayReservationForVersion } from "./pmcModel";
@@ -180,16 +180,11 @@ export function validateHiddenItemExport(project: ProjectState, rom: NintendoDSR
   fileBytes: (fileId: number) => Uint8Array;
 }): void {
   const marker = findHiddenItemArenaBlock(project.arm9);
-  if (marker === undefined) return;
+  const reservations = Array.from(nativeArm9Helpers(project.arm9), block => ({ ...block, name: "a native helper" }));
+  if (marker !== undefined) reservations.push({ start: marker, end: marker + HIDDEN_ITEM_ARENA_SIZE, name: "the expanded hidden item table" });
+  if (!reservations.length) return;
   const layout = dowsingLayout(rom);
   const { nativeOverlayTable, finalOverlayTable, fileBytes } = options;
-  const reservations = [{ start: marker, end: marker + HIDDEN_ITEM_ARENA_SIZE, name: "the expanded hidden item table" }];
-  for (let start = marker + HIDDEN_ITEM_ARENA_SIZE; start + 32 <= project.arm9.length; start += 32) {
-    const end = readNativeArm9HelperEnd(project.arm9, start);
-    if (end === undefined) continue;
-    reservations.push({ start, end, name: "a native helper" });
-    start = end - 32;
-  }
   for (const overlay of mainRamOverlayRanges(finalOverlayTable)) {
     const overlap = reservations.find(({ start, end }) => overlay.start < rom.arm9RamAddress + end && overlay.end > rom.arm9RamAddress + start);
     if (overlap) throw new Error(`Overlay ${overlay.id} overlaps ${overlap.name} in ARM9.`);
@@ -197,6 +192,7 @@ export function validateHiddenItemExport(project: ProjectState, rom: NintendoDSR
   if (readU32(project.arm9, layout.arenaAt) < rom.arm9RamAddress + project.arm9.length) {
     throw new Error("The ARM9 heap boundary overlaps the reserved hidden item data or a native helper.");
   }
+  if (marker === undefined) return;
   const overlay = loadOverlayTable(nativeOverlayTable, (_id, fileId) => fileBytes(fileId), new Set([layout.overlayId])).get(layout.overlayId);
   if (!overlay) throw new Error("The field overlay for the expanded hidden item table is missing.");
   const table = dowsingTable(project, rom, layout, overlay.ramAddress, overlay.data, nativeOverlayTable);

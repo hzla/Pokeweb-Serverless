@@ -1,7 +1,7 @@
 import { readAscii } from "../nds/binary";
 import { decompressCode } from "../nds/codeCompression";
 import { NintendoDSRom } from "../nds/rom";
-import { reserveArm9HelperAfterHiddenItems } from "./nativeArm9HelperArena";
+import { reserveArm9Helper } from "./nativeArm9HelperArena";
 
 export type ExpandedRigAtlasPatchResult = {
   arm9: Uint8Array;
@@ -230,7 +230,7 @@ function installMixedSlotHook(
   arm9: Uint8Array,
   arm9RamAddress: number,
 ): { arm9: Uint8Array; hookAddress: number } {
-  const reserved = reserveArm9HelperAfterHiddenItems(arm9, arm9RamAddress, "W2", MIXED_SLOT_HOOK.length);
+  const reserved = reserveArm9Helper(arm9, arm9RamAddress, "W2", MIXED_SLOT_HOOK.length);
   const hookOffset = reserved?.helperOffset ?? findStaticBssEndOffset(arm9, arm9RamAddress) ?? align(arm9.length, 4);
   const hookAddress = arm9RamAddress + hookOffset;
   const hook = relocatedMixedSlotHook(hookAddress);
