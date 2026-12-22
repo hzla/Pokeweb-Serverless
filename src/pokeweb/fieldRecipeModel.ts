@@ -326,25 +326,29 @@ export function prepareTrainerCustomField(project: ProjectState, id: number): vo
         verifyFieldRuntime(project, source, fields);
 }
 
-// Called inside the recipe editor's install transaction. Older assignments
-// are retired only when their holder is explicitly given a field setter.
+// Called inside the recipe editor's install transaction. Explicit setters
+// replace legacy assignments on the same move or ability.
 export function prepareCustomFieldSetters(project: ProjectState, key: "moves" | "abilities", setters: {id:number; fields:number[]}[]) {
     const assigned = setters.filter(s => s.fields.length);
     if (!assigned.length) return;
     const rom = new NintendoDSRom(project.originalRomBytes!, {fileData:"view"});
+    const custom = assigned.flatMap(setter => setter.fields.filter(isCustomField));
+    const source = readCodeInjectionFile(project, rom, path);
+    if (!source?.length) {
+        if (custom.length) throw Error("Choose a custom field already saved in this ROM.");
+        return;
+    }
     loadCodeInjectionNarcs(project, rom, ["moves", "message_texts"]);
     const current = readFieldRecipes(project);
     const available = new Set(current.filter(f=>f.id>=16).map(f=>f.id));
-    for (const s of assigned) for (const id of s.fields)
+    for (const id of custom)
         if (!available.has(id)) throw Error("Choose a custom field already saved in this ROM.");
     const owners = new Set(assigned.map(s=>s.id));
     const next = current.map(f => ({...f,[key]:f[key].filter(id=>!owners.has(id))}));
-    const source = readCodeInjectionFile(project, rom, path);
-    if (!source) throw Error("The custom field runtime is missing.");
     const hasLegacyAssignments = current.some(f => f[key].some(id => owners.has(id)));
-    if (hasLegacyAssignments || parseRpm(source, {allowedMagics:["DLXF"]}).metadata.FieldRecipeVersion !== 2) {
+    if (hasLegacyAssignments || custom.length && parseRpm(source, {allowedMagics:["DLXF"]}).metadata.FieldRecipeVersion !== 2) {
         stageFieldRecipes(project, next, current);
-    } else {
+    } else if (custom.length) {
         verifyFieldRuntime(project, source, current);
     }
 }

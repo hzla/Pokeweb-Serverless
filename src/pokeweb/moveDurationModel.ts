@@ -295,6 +295,14 @@ function buildModule(c: DurationContext, durations: ReadonlyMap<number, MoveDura
   return { bytes: writeRpm(module, { ident: "DLXF" }), sites };
 }
 
+/** A recipe can call a native field handler through its verified duration adapter. */
+export function isVerifiedMoveDurationCall(c: Pick<DurationContext, "game" | "overlay" | "data" | "base" | "assignments" | "resolver">, bytes: Uint8Array, address: number): boolean {
+  try {
+    const rebuilt = buildModule(c, savedDurations(bytes));
+    return rebuilt.sites.some(site => site.hook === address) && equalBytes(rebuilt.bytes, bytes);
+  } catch { return false; }
+}
+
 function assertNoConflicts(project: ProjectState, rom: NintendoDSRom, c: DurationContext, sites: readonly Site[]): void {
   for (const { path } of listCodeInjectionDlls(project)) {
     if (path.toLowerCase() === PATH.toLowerCase()) continue;

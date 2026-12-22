@@ -17,6 +17,9 @@ compact = True
 test_only = "--test-only" in sys.argv
 side_conditions = "--side-conditions" in sys.argv
 custom_setters = "--custom-field-setters" in sys.argv
+native_setters = "--native-field-setters" in sys.argv
+if native_setters:
+    sys.argv.remove("--native-field-setters")
 if custom_setters: sys.argv.remove("--custom-field-setters")
 if side_conditions:
     sys.argv.remove("--side-conditions")
@@ -33,7 +36,7 @@ def run(*args):
     subprocess.run([str(arg) for arg in args], check=True)
 if len(sys.argv)==1:
     for variant in ["--base","--history","--persistent","--knock-only","--knock-history","--modern-knock"]:
-        run(sys.executable,HERE / "build.py",variant, *(["--test-only"] if test_only else ["--side-conditions"]))
+        run(sys.executable,HERE / "build.py",variant, *(["--test-only"] if test_only else ["--side-conditions"]), *(["--native-field-setters"] if native_setters else []))
     raise SystemExit(0)
 variant = sys.argv[1] if len(sys.argv) == 2 else None
 knock_tier = {"--knock-only": "KnockOnly", "--knock-history": "KnockHistory"}.get(variant)
@@ -44,9 +47,9 @@ if variant != "--base" and not history and not knock_tier:
     raise SystemExit("Usage: build.py [--base|--history|--persistent|--modern-knock|--knock-only|--knock-history] [--compact]")
 # Keep one artifact per Knock Off state layout. Both optional field interfaces
 # are small and the editor binds them only for recipes that use them.
-if knock_tier:
+if knock_tier or native_setters:
     side_conditions = custom_setters = True
-run(TOOLS / "arm-none-eabi-gcc", "-std=c11", "-mthumb", "-mcpu=arm946e-s", "-Os", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-Wno-misleading-indentation", "-ffreestanding", "-fno-builtin", "-fno-jump-tables", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fvisibility=hidden", *(["-DMOVE_HISTORY"] if history else []), *(["-DMOVE_PERSISTENT"] if persistent else []), *(["-DMOVE_MODERN_KNOCK"] if modern_knock else []), *(["-DMOVE_COMPACT"] if compact else []), *(["-DCUSTOM_FIELD_SETTERS"] if custom_setters else []), *(["-DMOVE_SIDE_CONDITIONS"] if side_conditions else []), "-c", HERE / "rules.c", "-o", BUILD / "rules.o")
+run(TOOLS / "arm-none-eabi-gcc", "-std=c11", "-mthumb", "-mcpu=arm946e-s", "-Os", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-Wno-misleading-indentation", "-ffreestanding", "-fno-builtin", "-fno-jump-tables", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables", "-fvisibility=hidden", *(["-DMOVE_HISTORY"] if history else []), *(["-DMOVE_PERSISTENT"] if persistent else []), *(["-DMOVE_MODERN_KNOCK"] if modern_knock else []), *(["-DMOVE_COMPACT"] if compact else []), *(["-DCUSTOM_FIELD_SETTERS"] if custom_setters else []), *(["-DNATIVE_FIELD_SETTERS"] if native_setters else []), *(["-DMOVE_SIDE_CONDITIONS"] if side_conditions else []), "-c", HERE / "rules.c", "-o", BUILD / "rules.o")
 if test_only:
     raise SystemExit(0)
 (BUILD / "template.dll").unlink(missing_ok=True)
@@ -54,4 +57,5 @@ run("java", "-cp", JAR, "rpm.cli.RPMTool", "-i", BUILD / "rules.o", "--fourcc", 
 name = "moveRuleRuntime" + ("ModernKnock" if modern_knock else "Persistent" if persistent else "History" if history else "") + ("Compact" if compact else "") + ("SideConditions" if side_conditions else "")
 if custom_setters: name += "CustomFieldSetters"
 if knock_tier: name = f"moveRuleRuntime{knock_tier}Compact"
+if native_setters: name += "NativeFieldSetters"
 run(ROOT / "node_modules/.bin/vite-node", HERE / "describe.ts", BUILD / "template.dll", ROOT / f"src/assets/data/{name}.json", BUILD / "rules.o")

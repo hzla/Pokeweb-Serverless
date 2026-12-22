@@ -1,5 +1,5 @@
 import {isCustomField} from "./customFieldReader";
-import { encodeSideBattleCondition, usesBattleCondition, validateBattleFieldCondition, type SideBattleCondition } from "./battleFieldEffects";
+import { BATTLE_FIELD_EFFECTS, encodeSideBattleCondition, usesBattleCondition, validateBattleFieldCondition, type SideBattleCondition } from "./battleFieldEffects";
 /** Move-local recipes. Native move data continues to own ordinary attack properties. */
 export type MoveSubject = "user" | "target";
 export type MoveCondition =
@@ -25,7 +25,9 @@ export type MoveEffect = {
   conditions: MoveCondition;
   parameters?: Record<string, number>;
 };
-export type MoveRuleSet = { conditions: MoveCondition; prerequisites: MoveCondition; effects: MoveEffect[]; nativeBase?: number };
+export type MoveRuleSet = { conditions: MoveCondition; prerequisites: MoveCondition; effects: MoveEffect[]; nativeBase?: number; removeOriginal?: true };
+// Stored recipes that omit the field have always selected custom field 16.
+export const moveSetFieldId = (effect: MoveEffect): number => effect.parameters?.field ?? 16;
 export const moveUsesSideCondition = (rules: ReadonlyMap<number, MoveRuleSet>): boolean => {
   const usesSide = (node: MoveCondition) => usesBattleCondition(node, "sideEffect");
   return [...rules.values()].some(rule => usesSide(rule.conditions) || usesSide(rule.prerequisites) || rule.effects.some(effect => usesSide(effect.conditions)));
@@ -104,7 +106,7 @@ export const MOVE_PRIMITIVES: readonly MovePrimitive[] = [
   primitive("fieldSwitchLock",56,"Temporarily prevent switching","Prevent eligible Pokémon from switching or fleeing for a number of turns.",2,1,255,1,1,"turns",["status"]),
   primitive("entryStatHazard",57,"Place an entry stat hazard","Change a grounded Pokémon’s chosen stat stage when it enters the selected side.",-1,-6,6,1,1,"stages",["status"],[parameter("stat","Stat",5,1,7,MOVE_STAT_LABELS),parameter("side","Side",1,0,2,{0:"User’s side",1:"Opposing side",2:"Both sides"})]),
   primitive("swapSideEffects",58,"Exchange side effects","Exchange supported native side effects and entry stat hazards between the two sides.",1,1,1,1,1,"",["status"]),
-  primitive("setCustomField",60,"Set a field condition","Start the chosen custom field on successful move use.",1,1,1,1,1,"",["hit","status"],[parameter("field","Field condition",16,16,79)]),
+  primitive("setCustomField",60,"Set a field condition","Start the chosen native or custom field on successful move use.",1,1,1,1,1,"",["hit","status"],[parameter("field","Field condition",16,1,79)]),
   primitive("modernKnockOff",59,"Knock Off with power bonus","Multiply power when native checks allow the recipient’s held item to be removed, then remove it after a successful hit.",1.5,1,8,.001,4096,"× power",["power"]),
 ];
 export const MOVE_STATUS_LABELS: Record<number,string> = {1:"Paralysis",2:"Sleep",3:"Freeze",4:"Burn",5:"Poison",6:"Confusion"};
@@ -168,7 +170,8 @@ export function validateMoveCondition(input: MoveCondition): MoveCondition {
   return visit(input, 0);
 }
 export function validateMoveRule(input: MoveRuleSet): MoveRuleSet {
-  if (!input || !Array.isArray(input.effects) || input.effects.length > 16 || !input.effects.length && !input.nativeBase && input.prerequisites?.kind === "group" && !input.prerequisites.children.length) throw Error("Choose an effect, a prerequisite or a native base behavior.");
+  if (!input || !Array.isArray(input.effects) || input.effects.length > 16 || !input.effects.length && !input.nativeBase && !input.removeOriginal && input.prerequisites?.kind === "group" && !input.prerequisites.children.length) throw Error("Choose an effect, a prerequisite or Remove original effect.");
+  if (input.removeOriginal !== undefined && input.removeOriginal !== true) throw Error("Invalid original effect setting.");
   if (input.nativeBase !== undefined && !(MOVE_NATIVE_BASES as readonly number[]).includes(input.nativeBase)) throw Error("Unreviewed native move base.");
   const conditions=validateMoveCondition(input.conditions),prerequisites=validateMoveCondition(input.prerequisites);
   const usesEffectiveness=(c:MoveCondition):boolean=>c.kind==="group"?c.children.some(usesEffectiveness):c.kind==="effectiveness";
@@ -200,6 +203,7 @@ export function validateMoveRule(input: MoveRuleSet): MoveRuleSet {
     if (e.kind === "native" && e.target !== "user") throw Error("Native party and side operations run once for the user.");
     if (e.kind === "native" && !(MOVE_NATIVE_OPERATIONS as readonly number[]).includes(e.value)) throw Error("Unreviewed native move operation.");
     if(e.kind==="sourceCondition"&&![18,22].includes(e.value))throw Error("Unreviewed source-linked condition.");
+    if (e.kind === "setCustomField" && !Object.hasOwn(BATTLE_FIELD_EFFECTS, moveSetFieldId(e)) && !isCustomField(moveSetFieldId(e))) throw Error("Choose a supported field condition.");
     if(["ignoreAbilities","requireHeldItem","maxHpRecoil","allyHealInstead"].includes(e.kind)&&input.nativeBase)throw Error("Sequence state cannot share native base-handler work.");
     if(e.kind==="allyHealInstead"&&(e.secondary||e.value>(e.parameters?.denominator??2)||input.effects.filter(x=>x.kind==="allyHealInstead").length>1))throw Error("Choose one primary ally-healing effect with a fraction no greater than maximum HP.");
     if(e.kind==="typeMatchup"&&e.secondary)throw Error("A type-matchup override is a primary calculation effect.");
@@ -226,7 +230,7 @@ export function validateMoveRule(input: MoveRuleSet): MoveRuleSet {
     const identity = JSON.stringify(result); if (identities.has(identity)) throw Error("Remove duplicate move effects."); identities.add(identity);
     return result;
   });
-  return { conditions, prerequisites, effects, ...(input.nativeBase === undefined ? {} : { nativeBase: input.nativeBase }) };
+  return { conditions, prerequisites, effects, ...(input.nativeBase === undefined ? {} : { nativeBase: input.nativeBase }), ...(input.removeOriginal ? { removeOriginal: true } : {}) };
 }
 export const MOVE_PHASE_EVENTS: Record<MovePhase, number> = { power: 0x37, damage: 0x47, accuracy: 0x32, check: 0x1f, hit: 0x4b, afterMove: 0x84, status: 0xa0, knockout: 0x83, hitSide: 0x4d, afterRealHits: 0x83,execute:0x25,beforeDamage:0x46,sequenceStart:3,sequenceEnd:4,selection:0 };
 export function checkedMoveEventList(events:Iterable<number>):number[]{

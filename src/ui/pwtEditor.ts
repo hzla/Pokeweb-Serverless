@@ -1,3 +1,4 @@
+import type { PwtBattleSelection } from "../pokeweb/pwtTestBattle";
 import { readsDriftveilRegulation, requestDriftveilRegulationLevel, supportsDriftveilLevelEditing } from "../pokeweb/pwtDriftveilLevels";
 import { rankQuotas, quotaIndex } from "../pokeweb/pwtMatchmaking";
 import { dialogueStart, pwtPatchStatus } from "../pokeweb/pwtExpansion";
@@ -59,10 +60,13 @@ import {
   type PwtTrainer,
   type PwtTrainerField,
 } from "../pokeweb/pwtModel";
+import { buildTrainerOverworldIndex } from "../pokeweb/overworldShortcutModel";
+import { fitSpriteFrames, openSpritePicker, spriteClassLabels, spriteFrameHtml } from "./overworldShortcuts";
 import { trainerTypeName } from "../pokeweb/battleFacilityModel";
 import { focusFacilityRecord } from "./battleFacilityEditor";
 import { escapeHtml, selectText } from "./dom";
 import { TRAINER_SPRITE_RENDER_VERSION } from "./trainerDetail";
+import { installMonitor, renderMonitor } from "./pwtPortrait";
 import { installTrainerSpriteRendering } from "./trainerEditor";
 import { installPicker } from "./trainerInteractions";
 import "../styles/moveData.css";
@@ -80,6 +84,8 @@ import "../styles/pwtData.css";
 
 export type PwtEditorOptions = {
   view?: string;
+  onTestBattle?: (selection: PwtBattleSelection) => Promise<void>;
+  onMusic?: (sequenceId: number) => void;
   onDirty?: () => void;
   /** The page changed views; push adds a history entry (so Back returns), otherwise replace it. */
   onNavigate?: (view: string, push: boolean) => void;
@@ -89,6 +95,7 @@ type PageState = {
   search: string;
   /** The tournament a trainer was opened from, for the back link and the default team tab. */
   from?: string;
+  testCup?: string;
   pool: Partial<Record<number, PwtPoolId>>;
   rentalSearch: string;
 };
@@ -111,7 +118,7 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
   let view = isValidView(project, options.view) ? options.view! : DEFAULT_VIEW;
 
   root.innerHTML = `
-    <div class="facility-data pwt-data" id="facility-data">
+    <div class="facility-data pwt-data ow-scope" id="facility-data">
       <aside class="md-list" aria-label="World Tournament">
         <div class="md-filters">
           <input class="md-search" type="search" value="${escapeHtml(state.search)}" placeholder="Search trainers or Pokémon" autocomplete="off" spellcheck="false" aria-label="Search trainers or Pokémon">
@@ -142,6 +149,7 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
 
   const show = (next: string, push: boolean) => {
     if (!isValidView(project, next)) return;
+    if (next !== view) state.testCup = undefined;
     if (next.startsWith("t") && !next.startsWith("tr")) state.from = next;
     else if (next === "all" || next === "unused") state.from = next;
     view = next;
@@ -163,6 +171,8 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
     }
     installFields(detail);
     installTrainerSpriteRendering(project, detail);
+    fitSpriteFrames(detail);
+    installMonitor(project, detail, () => changed());
     detail.scrollTop = view.startsWith("tr") ? scroll : 0;
   };
 
@@ -298,6 +308,39 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
     const pool = button.dataset.pool as PwtPoolId;
     const setId = Number(button.dataset.setId);
     switch (button.dataset.action) {
+      case "test-pwt-battle": {
+        const selector = detail.querySelector<HTMLSelectElement>("[data-test-cup]")!;
+        const [tournamentId, expertType] = selector.value.split("-").map(Number);
+        const status = detail.querySelector<HTMLElement>("[data-pwt-status]")!;
+        if (!options.onTestBattle) {
+          status.textContent = "The emulator is unavailable in this view.";
+          status.hidden = false;
+          return;
+        }
+        status.hidden = true;
+        button.disabled = selector.disabled = true;
+        button.textContent = "Preparing…";
+        void options.onTestBattle({ trainerId: trainerIndex, tournamentId, expertType }).catch(error => {
+          status.textContent = error instanceof Error ? error.message : String(error);
+          status.hidden = false;
+        }).finally(() => {
+          button.disabled = selector.disabled = false;
+          button.textContent = "Test Battle";
+        });
+        return;
+      }
+      case "pick-pwt-sprite":
+        openSpritePicker(root.querySelector<HTMLElement>(".pwt-data")!, project, {
+          current: getPwtTrainer(project, trainerIndex).objCode,
+          labels: spriteClassLabels(project, buildTrainerOverworldIndex(project)),
+          onPick: id => act(() => updatePwtTrainerField(project, trainerIndex, "objCode", id), { list: true }),
+        });
+        return;
+      case "open-pwt-music": {
+        const trainer = getPwtTrainer(project, trainerIndex);
+        options.onMusic?.(button.dataset.track === "bgm" ? trainer.bgm : trainer.winBgm);
+        return;
+      }
       case "apply-quotas":
       case "reset-quotas": {
         const panel = button.closest<HTMLElement>("[data-quota-cup]")!;
@@ -403,6 +446,10 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
       }
       return;
     }
+    if (target instanceof HTMLSelectElement && target.hasAttribute("data-test-cup")) {
+      state.testCup = target.value;
+      return;
+    }
     if (target instanceof HTMLSelectElement && target.dataset.trainerSelect) {
       act(() => updatePwtTrainerField(project, Number(target.dataset.trainer), target.dataset.trainerSelect as PwtTrainerField, Number(target.value)), { list: true });
       return;
@@ -472,7 +519,10 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
 
   list.addEventListener("click", (event) => {
     const row = (event.target as HTMLElement).closest<HTMLElement>("[data-view]");
-    if (row && !row.classList.contains("is-disabled")) show(row.dataset.view!, false);
+    if (row && !row.classList.contains("is-disabled")) {
+      if (row.dataset.view?.startsWith("tr")) state.from = "all";
+      show(row.dataset.view!, false);
+    }
   });
   list.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -481,6 +531,7 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
     const index = rows.findIndex((row) => row.classList.contains("is-selected"));
     const next = rows[Math.max(0, Math.min(rows.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)))];
     if (next) {
+      if (next.dataset.view?.startsWith("tr")) state.from = "all";
       show(next.dataset.view!, false);
       next.scrollIntoView({ block: "nearest" });
     }
@@ -669,6 +720,7 @@ function trainerCard(project: ProjectState, trainer: PwtTrainer, pool: PwtPoolId
     <a class="pwt-card${trainer.tournaments.length ? "" : " -unused"}" href="#pwt/tr${trainer.index}" data-open="tr${trainer.index}">
       <span class="pwt-card-sprite">${trainerPortrait(trainer)}</span>
       <span class="pwt-card-body">
+        <canvas class="pwt-thumb" width="32" height="32" data-monitor="${trainer.trainerClass}"></canvas>
         <span class="pwt-card-name">${escapeHtml(trainer.name)} <span class="pwt-card-num">#${trainer.index}</span></span>
         ${tournaments}
         <span class="pwt-card-team">${sets}${more > 0 ? `<span class="fd-more">+${more}</span>` : ""}${warning}</span>
@@ -691,6 +743,24 @@ function renderTrainerGroup(project: ProjectState, title: string, note: string, 
 
 // ---------- Trainer ----------
 
+export function defaultPwtTestCup(trainer: Pick<PwtTrainer, "tournaments" | "expertType" | "type">, from: string | undefined, pool: PwtPoolId): string {
+  const origin = /^t(\d+)(?:-(\d+))?$/u.exec(from ?? "");
+  const cup = origin && pwtTournament(Number(origin[1]));
+  const assigned = trainer.tournaments.find(id => pwtTournament(id)?.pool === pool) ?? trainer.tournaments[0];
+  const id = cup && cup.membership !== "download" ? cup.id : assigned ?? (pool === "regular" ? 4 : pool === "leaders" ? 5 : 10);
+  if (id !== 2) return String(id);
+  const type = origin?.[2] ?? (trainer.expertType < TYPE_ANY ? trainer.expertType : trainer.type < TYPE_ANY ? trainer.type : 0);
+  return `2-${type}`;
+}
+
+function testCupOptions(selected: string) {
+  const option = (id: string, label: string) =>
+    `<option value="${id}"${id === selected ? " selected" : ""}>${escapeHtml(label)}</option>`;
+  return PWT_TOURNAMENTS.filter(cup => cup.membership !== "download").map(cup => cup.id === 2
+    ? PWT_TYPE_NAMES.map((name, i) => option(`2-${i}`, `Type Expert · ${name}`)).join("")
+    : option(String(cup.id), cup.name)).join("");
+}
+
 function renderTrainer(project: ProjectState, state: PageState, index: number): string {
   const trainer = getPwtTrainer(project, index);
   const memberPools = poolsForTrainer(trainer);
@@ -705,11 +775,15 @@ function renderTrainer(project: ProjectState, state: PageState, index: number): 
       <div class="td-sprite">${trainerPortrait(trainer)}</div>
       <div class="td-ident">
         <div class="td-title"><h1><span contenteditable="true" spellcheck="false" data-edit="trainer" data-trainer="${index}" data-field="name" aria-label="Name">${escapeHtml(trainer.name)}</span></h1><span class="td-num">#${index}</span></div>
-        <div class="fd-subtitle">${escapeHtml(trainerTypeName(project, trainer.trainerClass))} · ${escapeHtml(PWT_TYPE_NAMES[trainer.type] ?? "Mixed")} specialist · Rank ${trainer.rank}</div>
+        <div class="fd-subtitle">${escapeHtml(className(project, trainer.trainerClass))} · ${escapeHtml(PWT_TYPE_NAMES[trainer.type] ?? "Mixed")} specialist · Rank ${trainer.rank}</div>
       </div>
     </header>
     <p class="fd-warning" data-pwt-status hidden></p>
-    <button type="button" class="btn sm" data-action="duplicate" data-trainer="${index}">Duplicate trainer</button>
+    <div class="pwt-test-actions">
+      <button type="button" class="btn sm" data-action="test-pwt-battle" data-trainer="${index}" title="Preview the first round in the browser emulator">Test Battle</button>
+      <select data-test-cup aria-label="Test battle tournament">${testCupOptions(state.testCup ?? defaultPwtTestCup(trainer, fromTournament, pool))}</select>
+      <button type="button" class="btn sm" data-action="duplicate" data-trainer="${index}">Duplicate trainer</button>
+    </div>
     ${validationNotes(project)}
     ${renderClassNotice(project, trainer)}
     ${renderMembership(trainer)}
@@ -719,7 +793,8 @@ function renderTrainer(project: ProjectState, state: PageState, index: number): 
           !pwtRankEligible(project, other, trainer.rank, type) || pwtRankEligible(project, other, rank, type))).map(rank =>
           `<button type="button" class="btn sm" data-action="set-rank" data-trainer="${index}" data-rank="${rank}">Use rank ${rank}${rank === 1 ? " (background)" : ""}</button>`).join("")}
       </div>`).join("")}
-    ${renderTrainerDetails(trainer)}
+    ${renderTrainerDetails(project, trainer)}
+    ${renderMonitor(trainer.trainerClass, getPwtTrainers(project).filter(t => t.trainerClass === trainer.trainerClass).length)}
     ${renderDialogue(project, index)}
     <div class="section-bar md-gap">Teams</div>
     <nav class="md-tabs pwt-team-tabs" role="tablist" aria-label="Teams">
@@ -740,7 +815,7 @@ function renderClassNotice(project: ProjectState, trainer: PwtTrainer): string {
   const match = battleClassForObjCode(trainer.objCode);
   const fix = match === undefined
     ? `<span class="pwt-hint">No battle class is paired with overworld model ${trainer.objCode}; set one under Trainer details.</span>`
-    : `<button class="btn sm" type="button" data-action="set-class" data-trainer="${trainer.index}" data-class="${match}">Use the ${escapeHtml(trainerTypeName(project, match))} battle class</button>`;
+    : `<button class="btn sm" type="button" data-action="set-class" data-trainer="${trainer.index}" data-class="${match}">Use the ${escapeHtml(className(project, match))} battle class</button>`;
   const text = isBackgroundEntrant(trainer)
     ? `Background entrant: rank 1 trainers fill the bracket and lose to other NPCs, so the player doesn't battle them. Its battle class is ${player} (the player's sprite), so it's shown here by its overworld model.`
     : `This trainer can battle the player, but its battle class is ${player}, so the battle would show the player's sprite. It's shown here by its overworld model.`;
@@ -782,11 +857,22 @@ function renderMembership(trainer: PwtTrainer): string {
   `;
 }
 
-function renderTrainerDetails(trainer: PwtTrainer): string {
+function className(project: ProjectState, id: number) {
+  return project.texts.banks.tr_classes?.[id]?.trim() || trainerTypeName(project, id);
+}
+
+export function renderTrainerDetails(project: ProjectState, trainer: PwtTrainer): string {
+  const classes = Array.from({ length: 256 }, (_, id) =>
+    `<option value="${id}"${id === trainer.trainerClass ? " selected" : ""}>${escapeHtml(className(project, id))} (#${id})</option>`
+  ).join("");
   const number = (field: PwtTrainerField, value: number, label: string) =>
-    `<span class="md-label">${escapeHtml(label)}</span><span class="md-value"><div contenteditable="true" spellcheck="false" data-edit="trainer" data-trainer="${trainer.index}" data-field="${field}" aria-label="${escapeHtml(label)}">${value}</div></span>`;
+    `<span class="md-label">${field === "bgm" || field === "winBgm"
+      ? `<button type="button" class="pwt-track-link" data-action="open-pwt-music" data-track="${field}" data-trainer="${trainer.index}" title="Open track #${value} in Music">${label} ↗</button>`
+      : escapeHtml(label)}</span><span class="md-value"><div contenteditable="true" spellcheck="false" data-edit="trainer" data-trainer="${trainer.index}" data-field="${field}" aria-label="${escapeHtml(label)}">${value}</div>
+      ${field === "objCode" ? `<button type="button" class="ow-sprite-button -large" data-action="pick-pwt-sprite" data-trainer="${trainer.index}" aria-label="Choose overworld sprite" title="Choose overworld sprite">${spriteFrameHtml(value, "", project)}</button>` : ""}
+    </span>`;
   return `
-    <details class="pwt-details">
+    <details class="pwt-details" open>
       <summary>Trainer details</summary>
       <div class="md-form fd-meta">
         <span class="md-label">Lead Pokémon</span>
@@ -794,7 +880,8 @@ function renderTrainerDetails(trainer: PwtTrainer): string {
         <span class="md-label">Specialty type</span>
         <span class="md-value"><select data-trainer-select="type" data-trainer="${trainer.index}">${pwtSpecialtyOptions(trainer.type).map(([type, name]) => `<option value="${type}"${type === trainer.type ? " selected" : ""}>${escapeHtml(name)}</option>`).join("")}</select></span>
         ${number("rank", trainer.rank, "Rank (0–7)")}
-        ${number("trainerClass", trainer.trainerClass, "Trainer class")}
+        <span class="md-label">Trainer class</span>
+        <span class="md-value"><select aria-label="Trainer class" data-trainer-select="trainerClass" data-trainer="${trainer.index}">${classes}</select></span>
         ${number("objCode", trainer.objCode, "Overworld sprite")}
         <span class="md-label">Gender</span>
         <span class="md-value"><select data-trainer-select="gender" data-trainer="${trainer.index}"><option value="0"${trainer.gender === 0 ? " selected" : ""}>Male</option><option value="1"${trainer.gender === 1 ? " selected" : ""}>Female</option></select></span>

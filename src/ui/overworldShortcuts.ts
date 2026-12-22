@@ -1,5 +1,6 @@
 import { publicAsset } from "../assetUrl";
 import { BATTLE_TYPES } from "../pokeweb/constants";
+import { bw2PickerFrame, normalizeSpriteSearch, spritePickerLabel, spriteSearchFilter } from "../pokeweb/overworldSpriteSearch";
 import { overworldSpriteIds, spriteDirectionOffset, spriteSlugForOverworldSprite, type OverworldScene } from "../pokeweb/overworldModel";
 import { availableHiddenItemSlot, canExpandHiddenItemTable, placeHiddenItem, replaceHiddenItemReward, type HiddenItemReward, type HiddenItemTable } from "../pokeweb/hiddenItemModel";
 import { pokemonOverworldSpriteLabels, pokemonOverworldSpritePreview } from "../pokeweb/pokemonOverworldSprites";
@@ -144,7 +145,7 @@ export function spriteFrameHtml(spriteId: number, className = "", project?: Proj
   const preview = project && pokemonOverworldSpritePreview(project, spriteId, 1);
   if (preview) return `<span class="ow-sprite-frame ${className}"><img src="${preview}" alt=""></span>`;
   const src = publicAsset(`images/overworlds/${spriteSlugForOverworldSprite(spriteId)}.png`);
-  return `<span class="ow-sprite-frame ${className}"><img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" data-sprite-frame onerror="this.hidden=true;this.parentElement?.classList.add('-missing')"></span>`;
+  return `<span class="ow-sprite-frame ${className}"><img src="${escapeHtml(src)}" alt="" loading="lazy" decoding="async" data-sprite-frame="${project?.session.baseRom === "BW2" ? spriteId : ""}" onerror="this.hidden=true;this.parentElement?.classList.add('-missing')"></span>`;
 }
 
 /** Positions each sheet in [data-sprite-frame] on its down-facing frame. Frames are square: as tall as the sheet is wide. */
@@ -153,7 +154,8 @@ export function fitSpriteFrames(root: ParentNode): void {
     const apply = () => {
       const frameCount = Math.max(1, Math.round(image.naturalHeight / Math.max(1, image.naturalWidth)));
       const offset = spriteDirectionOffset(frameCount, 1);
-      const frame = offset === "f" ? 0 : offset;
+      const override = image.dataset.spriteFrame ? bw2PickerFrame(Number(image.dataset.spriteFrame), frameCount) : undefined;
+      const frame = override ?? (offset === "f" ? 0 : offset);
       image.style.top = `${-frame * 100}%`;
     };
     if (image.complete && image.naturalHeight > 0) apply();
@@ -171,24 +173,24 @@ export type SpritePickerOptions = {
 /** A grid of every overworld sprite, facing down; clicking one picks it. */
 export function openSpritePicker(host: HTMLElement, project: ProjectState, options: SpritePickerOptions): void {
   const pokemon = pokemonOverworldSpriteLabels(project);
-  const ids = [...overworldSpriteIds(), ...pokemon.keys()];
-  const label = (id: number) => pokemon.get(id) ?? options.labels?.get(id);
+  const bw2 = project.session.baseRom === "BW2";
+  const ids = [...new Set([...overworldSpriteIds(), ...pokemon.keys()])];
   const dialog = openDialog(
     host,
     "-sprites",
     "Choose a sprite",
     `<div class="ow-dialog-tools">
-      <input class="ow-input" type="search" data-sprite-search placeholder="Search by name or ID" aria-label="Search sprites" autocomplete="off" spellcheck="false">
+      <input class="ow-input" type="search" data-sprite-search placeholder="${bw2 ? "Search by name, tag or ID" : "Search by name or ID"}" aria-label="Search sprites" autocomplete="off" spellcheck="false">
       <span class="ow-muted" data-sprite-count></span>
     </div>
     <div class="ow-sprite-grid" role="listbox" aria-label="Sprites">
       ${ids
         .map((id) => {
-          const name = label(id);
+          const name = spritePickerLabel(id, bw2, pokemon.get(id) ?? options.labels?.get(id));
           const title = name ? `${id}: ${name}` : String(id);
-          const preview = pokemon.has(id) ? `<span class="ow-sprite-frame" data-pokemon-sprite="${id}"></span>` : spriteFrameHtml(id);
+          const preview = pokemon.has(id) ? `<span class="ow-sprite-frame" data-pokemon-sprite="${id}"></span>` : spriteFrameHtml(id, "", project);
           const caption = pokemon.get(id)?.split(" (")[0] ?? String(id);
-          return `<button class="ow-sprite-cell${id === options.current ? " is-current" : ""}" type="button" role="option" aria-label="${escapeHtml(title)}" aria-selected="${id === options.current}" data-sprite-id="${id}" data-search="${escapeHtml(`${id} ${name ?? ""}`.toLowerCase())}" title="${escapeHtml(title)}">${preview}<span class="ow-sprite-id">${escapeHtml(caption)}</span></button>`;
+          return `<button class="ow-sprite-cell${id === options.current ? " is-current" : ""}" type="button" role="option" aria-label="${escapeHtml(title)}" aria-selected="${id === options.current}" data-sprite-id="${id}" data-search="${escapeHtml(bw2 ? normalizeSpriteSearch(title.replace(":", " ")) : `${id} ${name}`.toLowerCase())}" title="${escapeHtml(title)}">${preview}<span class="ow-sprite-id">${escapeHtml(caption)}</span></button>`;
         })
         .join("")}
     </div>`,
@@ -216,11 +218,11 @@ export function openSpritePicker(host: HTMLElement, project: ProjectState, optio
   const count = dialog.querySelector<HTMLElement>("[data-sprite-count]")!;
   const cells = [...dialog.querySelectorAll<HTMLButtonElement>(".ow-sprite-cell")];
   const filter = () => {
-    const query = search.value.trim().toLowerCase();
+    const matches = spriteSearchFilter(search.value, bw2);
     let shown = 0;
     for (const cell of cells) {
       const id = cell.dataset.spriteId ?? "";
-      const match = !query || (/^\d+$/u.test(query) ? id.startsWith(query) : (cell.dataset.search ?? "").includes(query));
+      const match = matches(id, cell.dataset.search ?? "");
       cell.hidden = !match;
       if (match) shown += 1;
     }

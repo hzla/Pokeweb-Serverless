@@ -20,7 +20,7 @@ const TEST_BATTLE_EMULATOR_VERSION = "test-battle-desmond-2026-09-23-direct-rom"
 let academyTabName: string | undefined;
 let academyRun: string | undefined;
 
-export function openTestBattleEmulator(options: { mode?: "title" | "field"; reuseAcademyTab?: boolean } = {}): { launch: (payload: TestBattleEmulatorPayload) => Promise<void>; close: () => void } {
+export function openTestBattleEmulator(options: { mode?: "title" | "field" | "pwt"; reuseAcademyTab?: boolean } = {}): { launch: (payload: TestBattleEmulatorPayload) => Promise<void>; close: () => void } {
   const sessionId = createSessionId();
   const url = new URL("test-battle-emulator.html", window.location.href);
   url.searchParams.set("pokeweb", TEST_BATTLE_EMULATOR_VERSION);

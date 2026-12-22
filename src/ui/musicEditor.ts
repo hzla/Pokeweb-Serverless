@@ -49,6 +49,7 @@ type StreamedBgmDraft = {
   sequences?: Array<{ id: number; symbol: string }>;
   nativeStreams?: NativeSdatStream[];
   hydrating?: boolean;
+  pendingSequenceId?: number;
   pcm?: StereoPcm;
   sourceName?: string;
   previewUrl?: string;
@@ -270,6 +271,30 @@ function getStreamedBgmDraft(project: ProjectState): StreamedBgmDraft {
   return draft;
 }
 
+function selectBgm(project: ProjectState, draft: StreamedBgmDraft, id: number) {
+  if (id === draft.targetSequenceId) return;
+  draft.targetSequenceId = id;
+  draft.bgmReplacementSource = undefined;
+  const installed = getStreamedBgmConfigs(project).find((entry) => entry.targetSequenceId === id);
+  draft.encoding = installed?.encoding ?? (installed ? "pcm16" : draft.encoding);
+  if (draft.currentTrackPreviewUrl) URL.revokeObjectURL(draft.currentTrackPreviewUrl);
+  draft.currentTrackPreviewUrl = undefined;
+  draft.message = undefined;
+}
+
+export function focusMusicSequence(project: ProjectState, id: number) {
+  const draft = getStreamedBgmDraft(project);
+  draft.activeTab = "bgm";
+  draft.referenceSearch = "";
+  draft.bgmFilter = "all";
+  if (!draft.sequences) {
+    draft.pendingSequenceId = id;
+    return;
+  }
+  selectBgm(project, draft, id);
+  if (!draft.sequences.some(entry => entry.id === id)) draft.message = `Track #${id} is unavailable in this ROM.`;
+}
+
 function hydrateSequenceList(project: ProjectState, root: HTMLElement, onDirty: () => void, draft: StreamedBgmDraft): void {
   if (draft.hydrating || draft.sequences || (project.session.baseRom !== "BW" && project.session.baseRom !== "BW2")) return;
   draft.hydrating = true;
@@ -310,6 +335,11 @@ function hydrateSequenceList(project: ProjectState, root: HTMLElement, onDirty: 
         draft.nativeInitialized = true;
       }
       draft.message = undefined;
+      if (draft.pendingSequenceId !== undefined) {
+        const id = draft.pendingSequenceId;
+        draft.pendingSequenceId = undefined;
+        focusMusicSequence(project, id);
+      }
       if (!hadStreamedState && detected.installed) onDirty();
     })
     .catch((error) => {
@@ -319,7 +349,7 @@ function hydrateSequenceList(project: ProjectState, root: HTMLElement, onDirty: 
     })
     .finally(() => {
       draft.hydrating = false;
-      if (root.isConnected) renderMusicEditor(project, root, onDirty);
+      if (root.isConnected && root.querySelector("#music-data")) renderMusicEditor(project, root, onDirty);
     });
 }
 
@@ -702,16 +732,6 @@ function installMusicEditorInteractions(project: ProjectState, root: HTMLElement
     refreshRows();
   });
 
-  const selectBgm = (id: number) => {
-    if (id === draft.targetSequenceId) return;
-    draft.targetSequenceId = id;
-    draft.bgmReplacementSource = undefined;
-    const installed = getStreamedBgmConfigs(project).find((entry) => entry.targetSequenceId === id);
-    draft.encoding = installed?.encoding ?? (installed ? "pcm16" : draft.encoding);
-    if (draft.currentTrackPreviewUrl) URL.revokeObjectURL(draft.currentTrackPreviewUrl);
-    draft.currentTrackPreviewUrl = undefined;
-    draft.message = undefined;
-  };
   const selectRow = (row: HTMLElement) => {
     if (row.getAttribute("aria-disabled") === "true" || draft.busy) return;
     const value = row.dataset.musicRow;
@@ -720,7 +740,7 @@ function installMusicEditorInteractions(project: ProjectState, root: HTMLElement
     else if (draft.activeTab === "standalone") {
       draft.standaloneSelection = value === "new" ? "new" : Number(value);
       draft.standaloneMessage = undefined;
-    } else selectBgm(Number(value));
+    } else selectBgm(project, draft, Number(value));
     rerender();
     root.querySelector<HTMLElement>(`#music-list [aria-selected="true"]`)?.scrollIntoView({ block: "nearest" });
   };

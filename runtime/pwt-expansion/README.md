@@ -18,8 +18,20 @@ The editor checks rank quotas and team availability on export. By default, World
 To regenerate the embedded hooks after editing hooks.s, run `python3 runtime/pwt-expansion/build.py` with GNU Arm binutils on PATH.
 
 
+## Test Battle
+
+Open a trainer from a tournament and choose **Test Battle**. The selector defaults to that tournament, including the selected Type Expert category. From All trainers, it prefers an assigned tournament for the active team tab. You can change the preview without changing any assignments.
+
+On US Black 2 and White 2 revision 0, the emulator uses the bundled party and a temporary ROM to play the first-round walk-up, monitor reveal, dialogue and single battle. The preview fixes the opponent and skips registration and the bracket screen. It does not test rank eligibility or random selection. Download tournaments are unsupported.
+
 ## Tournament levels
 
 The tournament page edits the underlying regulation level and level rule for all styles in that cup. Records #29–32 and #33–36 are each shared by multiple cups. Edit individual styles in the Regulations editor.
 
 In US Black 2 and White 2 revision 0, changing the level of regulation #37 or the repeatable Driftveil regulations #29–32 automatically edits Overlay 55 on ROM export to use those records' level values. The two overrides are independent. If just one repeatable Driftveil regulation is changed, the remaining styles use their existing regulation levels as well. The first visit retains its separate rules. No PMC or DLL is needed.
+
+### Monitor portraits
+
+Open a trainer in World Tournament and use **Monitor portrait**. **Export PNG** saves the current 32×32 image. **Import PNG** previews a 32×32 replacement with up to 15 opaque colors and transparency. **Crop battle sprite** lets you choose a frame and move a fixed 32×32 box with the pointer or X and Y sliders. **Apply portrait** updates every trainer using that class. Leaving the page discards unapplied previews.
+
+Overlay 134 reads BW2 archive `a/2/9/1` by trainer class. File `2 × class` holds the tiled graphic and the next file holds the palette. The editor updates tile columns 28–31 of the first four rows and the first 16-color palette. A blank portrait stays blank until edited. No runtime patch is needed.

@@ -80,8 +80,10 @@ type TestBattleEmulatorSettings = {
   audioVolume: number;
 };
 
-const TITLE_PREVIEW = new URLSearchParams(window.location.search).get("mode") === "title";
-const FIELD_PREVIEW = new URLSearchParams(window.location.search).get("mode") === "field";
+const previewMode = new URLSearchParams(window.location.search).get("mode");
+const TITLE_PREVIEW = previewMode === "title";
+const PWT_PREVIEW = previewMode === "pwt";
+const FIELD_PREVIEW = previewMode === "field" || PWT_PREVIEW;
 const DESMOND_INITIAL_MEMORY = 1024 * 1024 * 1024;
 const DESMOND_ASSET_VERSION = "test-battle-desmond-2026-09-23-direct-rom";
 const TEST_BATTLE_EMULATOR_SETTINGS_STORAGE_KEY = TITLE_PREVIEW ? "pokeweb.titleEmulator.settings.v1" : FIELD_PREVIEW ? "pokeweb.fieldEmulator.settings.v1" : "pokeweb.testBattleEmulator.settings.v1";
@@ -159,8 +161,13 @@ if (TITLE_PREVIEW) {
   help.textContent = "The game boots normally. Enter = Start. Skip the opening movie to reach the title. Reopen Preview in game after editing assets.";
   document.body.append(help);
 }
-if(FIELD_PREVIEW){document.title='Pokeweb Map Test';document.body.classList.add('field-preview');const heading=status?.querySelector('strong');if(heading)heading.textContent='Map test';}
-setStatus(TITLE_PREVIEW ? "Waiting for title ROM…" : FIELD_PREVIEW ? "Waiting for map test…" : "Waiting for battle data...");
+if (FIELD_PREVIEW) {
+  document.title = PWT_PREVIEW ? "Pokeweb PWT Test Battle" : "Pokeweb Map Test";
+  document.body.classList.add("field-preview");
+  const heading = status?.querySelector("strong");
+  if (heading) heading.textContent = PWT_PREVIEW ? "PWT Test Battle" : "Map test";
+}
+setStatus(TITLE_PREVIEW ? "Waiting for title ROM…" : previewMode === "field" ? "Waiting for map test…" : "Waiting for battle data...");
 shieldControlsFromEmulatorInput();
 installScreenSizeControl();
 installSpeedControl();
@@ -183,13 +190,13 @@ function installMessageListener(): void {
   });
 
   window.setTimeout(() => {
-    if (!started) setError(TITLE_PREVIEW ? "No title ROM arrived. Close this tab and try Preview in game again." : FIELD_PREVIEW ? "No map test arrived. Close this tab and try Test in game again." : "No battle data arrived. Close this tab and try Test Battle again.");
+    if (!started) setError(TITLE_PREVIEW ? "No title ROM arrived. Close this tab and try Preview in game again." : previewMode === "field" ? "No map test arrived. Close this tab and try Test in game again." : "No battle data arrived. Close this tab and try Test Battle again.");
   }, 60000);
 }
 
 function startReadyPings(): void {
   if (!window.opener) {
-    setError(TITLE_PREVIEW ? "Open this page from the Title Screen editor’s Preview in game button." : FIELD_PREVIEW ? "Open this page from the map editor’s Test in game button." : "This page must be opened from the Pokeweb Test Battle button.");
+    setError(TITLE_PREVIEW ? "Open this page from the Title Screen editor’s Preview in game button." : previewMode === "field" ? "Open this page from the map editor’s Test in game button." : "This page must be opened from the Pokeweb Test Battle button.");
     return;
   }
   notifyReady();

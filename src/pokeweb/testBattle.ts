@@ -103,6 +103,8 @@ export type HgTestBattleSaveKind = "hg-engine" | "vanilla";
 export type TestBattleSaveKind = "bw" | "bw2" | "white2-upgrade" | "black2-upgrade";
 
 type TestBattleBootOptions = {
+  /** Prepare a one-off field sequence on the disposable BW2 project before export. */
+  prepareBw2Preview?: (temporary: ProjectState) => Promise<void>;
   /** Emulator buttons opt in. Native BW playback tools still send title and menu inputs at fixed frames. */
   skipBwMenu?: boolean;
 };
@@ -276,7 +278,7 @@ export async function buildMoveTestBattleDownloads(project: ProjectState, moveId
   return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchedSaveBytes)) };
 }
 
-export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu }: TestBattleBootOptions = {}, roster?: { trainerId: number; source: number }): Promise<Uint8Array> {
+export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu, prepareBw2Preview }: TestBattleBootOptions = {}, roster?: { trainerId: number; source: number }): Promise<Uint8Array> {
   if (project.session.baseRom === "BW" && skipBwMenu) {
     const source = project.originalRomBytes ?? await loadActiveRomBytes();
     if (!source) throw new Error("Reconnect the source ROM before testing.");
@@ -287,6 +289,7 @@ export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMen
   }
   if (project.session.baseRom !== "BW2") return exportModifiedRom(project, { preserveOriginalLength: true });
   const temporaryProject = structuredClone(project) as ProjectState;
+  if (prepareBw2Preview) await prepareBw2Preview(temporaryProject);
   if (roster) forceTestBattleRoster(project, temporaryProject, roster.trainerId, roster.source);
   if (supportsAutomaticTestBattle(temporaryProject) && detectBw2Upgrade(temporaryProject) === "white2-upgrade") {
     const bytes = project.originalRomBytes ?? await loadActiveRomBytes();

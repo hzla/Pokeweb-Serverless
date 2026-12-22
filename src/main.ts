@@ -89,12 +89,13 @@ import { animationLoss, appendExternalRevision, exportWithHistory, finishRevisio
 import { replaceActiveProject, activeRomMatchesProject, clearActiveProject, debounceProjectSave, hasActiveRomBytes, loadActiveProject, loadActiveRomBytes, loadActiveRomMetadata, reconnectActiveRom, saveActiveProject } from "./pokeweb/persistence";
 import { createNarcStore, getCachedRecordCount, type ProjectState } from "./pokeweb/projectStore";
 import { typeChartOverlayId } from "./pokeweb/typeChartModel";
+import { buildPwtTestBattle, type PwtBattleSelection } from "./pokeweb/pwtTestBattle";
 import { openTestBattleEmulator, openTitleScreenEmulator } from "./pokeweb/testBattleEmulatorLauncher";
 import { type TrainerBattleStart, buildMoveTestBattleDownloads, buildQuickLaunchDownloads, buildTestBattleDownloads } from "./pokeweb/testBattle";
 import type { TestLocationOptions } from "./pokeweb/testLocation";
 import { buildOverworldTestWarpDownloads, type OverworldTestWarpSelection } from "./pokeweb/testOverworldWarp";
 import { renderDebugNarcs } from "./ui/debugNarcs";
-import { renderMusicEditor } from "./ui/musicEditor";
+import { renderMusicEditor, focusMusicSequence } from "./ui/musicEditor";
 import { renderFileSystemEditor } from "./ui/fileSystemEditor";
 import { renderHeaderEditor } from "./ui/headerEditor";
 import { renderOverworldWeatherEditor, stopOverworldWeatherEditorPreview } from "./ui/overworldWeatherEditor";
@@ -1197,6 +1198,11 @@ function renderApp(): void {
   if (route === "pwt") {
     void renderPwtEditor(project, content, {
       view: activePwtView,
+      onTestBattle: launchPwtTestBattle,
+      onMusic: id => {
+        focusMusicSequence(project!, id);
+        navigate("music");
+      },
       onDirty: () => {
         dirty = true;
         scheduleSave(project!);
@@ -2310,6 +2316,25 @@ async function launchBattleEnvironmentTest(selection: BattleEnvironmentTestSelec
       testLabel: `Background ${selection.backgroundIndex} · ${selection.platformIndex === undefined ? "Automatic platform" : `Platform ${selection.platformIndex}`} · Trainer ${selection.trainerId}`,
       romBytes, saveBytes });
   } catch (error) { emulator.close(); throw error; }
+}
+
+async function launchPwtTestBattle(selection: PwtBattleSelection): Promise<void> {
+  if (!project || !hasExportBase) throw Error("Reconnect the source ROM to test this trainer.");
+  const active = project;
+  const emulator = openTestBattleEmulator({ mode: "pwt" });
+  const name = `${active.session.romName || "pokeweb"}-pwt-${selection.tournamentId}-trainer-${selection.trainerId}`;
+  try {
+    await scheduleSave.flush(active);
+    const download = await buildPwtTestBattle(active, selection);
+    await emulator.launch({
+      ...download, romName: `${name}.nds`, saveName: `${name}.dsv`,
+      trainerId: selection.trainerId, testLabel: `PWT trainer #${selection.trainerId} · Round 1`,
+      pokemonNames: active.texts.banks.pokedex?.slice() ?? [],
+    });
+  } catch (error) {
+    emulator.close();
+    throw error;
+  }
 }
 
 async function launchTestBattle(trainerId: number, showdownText = "", rosterSource?: number, start?: TrainerBattleStart): Promise<void> {

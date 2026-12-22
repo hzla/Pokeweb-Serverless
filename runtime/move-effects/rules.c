@@ -35,6 +35,9 @@ PUBLIC const volatile u32 MoveFieldConditionApi[3]={0};
 PUBLIC const volatile u32 CustomFieldSetterApi[1]={0};
 #include "../field-recipes/setter.h"
 #endif
+#ifdef NATIVE_FIELD_SETTERS
+PUBLIC const volatile u32 MoveNativeFieldSetters[8]={0};
+#endif
 #define SET(k,v) FN(2,u32(*)(u32,u32))(k,v)
 #define MUL(k,v) FN(3,void(*)(u32,u32))(k,v)
 #define MON(f,id) FN(4,void*(*)(void*,u8))(f,id)
@@ -435,7 +438,16 @@ static u32 action(void*item,void*f,u8 owner,u8 target,const volatile u8*e,u32*w,
  if(!actionChance(f,owner,target,e))return 0;
 #ifdef CUSTOM_FIELD_SETTERS
  if(kind==60){
-  u32 changed=setRecipeField(f,owner,arg,x->move);
+  u32 changed;
+#ifdef NATIVE_FIELD_SETTERS
+  if(arg<8){
+   Callback start=(Callback)(uintptr_t)MoveNativeFieldSetters[arg];
+   if(!start||FN(25,u32(*)(u32))(arg))return 0;
+   start(item,f,owner,w);
+   changed=1;
+  }else
+#endif
+   changed=setRecipeField(f,owner,arg,x->move);
   if(changed&&e[1]==6)forceSuccess(f,owner);
   return changed;
  }

@@ -48,6 +48,7 @@ const PWT_ARCHIVE_PATHS: Partial<Record<NarcName, string>> = {
   personal: "a/0/1/6",
   regulations: "a/1/0/6",
   pwt_trainer_table: "a/2/4/7",
+  pwt_portraits: "a/2/9/1",
   pwt_regular_leads: "a/2/4/8",
   pwt_regular_rosters: "a/2/4/9",
   pwt_sets_0: "a/2/5/0",
@@ -165,7 +166,7 @@ export type PwtTeam = {
   header: number;
 };
 
-const ARCHIVES_TO_LOAD: NarcName[] = ["pwt_trainer_table", "pwt_regular_leads", "pwt_regular_rosters", "pwt_sets_0", "pwt_map_1", "pwt_map_2", "pwt_sets_3", "pwt_tr1", "pwt_tr6", "pwt_sets_6", "pwt_sets_7", "personal", "regulations"];
+const ARCHIVES_TO_LOAD: NarcName[] = ["pwt_trainer_table", "pwt_regular_leads", "pwt_regular_rosters", "pwt_sets_0", "pwt_map_1", "pwt_map_2", "pwt_sets_3", "pwt_tr1", "pwt_tr6", "pwt_sets_6", "pwt_sets_7", "personal", "regulations", "pwt_portraits"];
 
 export function hasPwtData(project: ProjectState): boolean {
   return project.session.baseRom === "BW2";
@@ -760,7 +761,7 @@ export async function validatePwtExport(project: ProjectState) {
   const expanded = pwtPatchStatus(project, "ExpandedChampions") === "installed";
   const custom = pwtPatchStatus(project, "PwtMatchmaking") === "installed";
   if (custom && !project.codeInjection?.pwtQuotas) throw Error("Unrecognized PWT matchmaking module.");
-  if (!custom && !dialogue && !expanded && !ARCHIVES_TO_LOAD.some(name => name !== "personal" && name !== "regulations" && project.narcs[name]?.dirty.size)) return;
+  if (!custom && !dialogue && !expanded && !ARCHIVES_TO_LOAD.some(name => name !== "personal" && name !== "regulations" && name !== "pwt_portraits" && project.narcs[name]?.dirty.size)) return;
   await ensurePwtArchives(project);
   const count = getPwtTrainerCount(project);
   if (count > 255 || tableBytes(project).length % 16) throw Error("Invalid PWT trainer table size.");

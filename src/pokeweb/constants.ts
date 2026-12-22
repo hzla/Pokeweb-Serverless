@@ -62,6 +62,7 @@ export type NarcName =
   | "pokemon_icons"
   | "subway_sets"
   | "subway_trainers"
+  | "pwt_portraits"
   | "pwt_trainer_table"
   | "pwt_regular_leads"
   | "pwt_regular_rosters"
@@ -219,6 +220,7 @@ export const BW2_NARCS: NarcDefinition[] = [
   { path: "a/2/1/1", name: "subway_sets" },
   { path: "a/2/1/2", name: "subway_trainers" },
   { path: "a/2/4/7", name: "pwt_trainer_table" },
+  { path: "a/2/9/1", name: "pwt_portraits" },
   { path: "a/2/4/8", name: "pwt_regular_leads" },
   { path: "a/2/4/9", name: "pwt_regular_rosters" },
   { path: "a/2/5/0", name: "pwt_sets_0" },

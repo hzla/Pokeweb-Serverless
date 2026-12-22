@@ -93,6 +93,18 @@ list order within each native timing boundary; arrow buttons reorder cards.
 Activation conditions control effects. Use prerequisites make the move fail.
 Empty condition groups mean always active.
 
+Applying a recipe replaces the move's original effect. To remove the original
+effect with no replacement, leave the effects list empty, check **Remove
+original effect**, and apply. **Restore native behavior** restores the original
+effect and associated move data.
+
+**Set a field condition** starts a built-in field (Trick Room, Gravity, Water
+Sport, Mud Sport, Wonder Room, or Magic Room) or a custom field saved in this ROM.
+The built-in choices use their native setup and duration rules. Setting an
+already active field leaves it active with its current duration. A damaging move
+sets the field after a successful hit, and a status move sets it during its
+status effect. Weather and side conditions are separate from this picker.
+
 **Update Move Runtime** in the Move Data sidebar rebuilds a recognized older
 shared DLL with current code and packaging optimizations. It preserves all saved
 recipes, original move snapshots and pending move-data edits. The button is

@@ -1,3 +1,4 @@
+import { renderTrainerDetails } from "../ui/pwtEditor";
 import { describe, expect, it } from "vitest";
 import { readU16, writeU16 } from "../nds/binary";
 import { getNarcFormats } from "../pokeweb/formats";
@@ -26,6 +27,20 @@ import {
 } from "../pokeweb/pwtModel";
 
 describe("pwtModel", () => {
+  it("opens trainer details with ROM class names, sprite picker and both music links", () => {
+    const project = makeProject();
+    project.texts.banks.tr_classes = ["Custom & Class", "Custom & Class"];
+    const html = renderTrainerDetails(project, { ...getPwtTrainer(project, 0), trainerClass: 1, objCode: 223, bgm: 1132, winBgm: 1263 });
+    expect(html).toContain('<details class="pwt-details" open>');
+    expect(html).toContain('<option value="1" selected>Custom &amp; Class (#1)</option>');
+    expect(html).toContain('data-action="pick-pwt-sprite"');
+    expect(html).toContain("data-sprite-frame");
+    expect(html).toContain('data-track="bgm"');
+    expect(html).toContain('data-track="winBgm"');
+    expect(html).toContain("Open track #1132 in Music");
+    expect(html).toContain("Open track #1263 in Music");
+  });
+
   it("offers Mixed specialty to all trainers without adding a Type Expert type", () => {
     const project = makeProject();
     const before = getPwtTrainer(project, 0);

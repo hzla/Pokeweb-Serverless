@@ -11,6 +11,28 @@ import { MOVE_HISTORY_CANDIDATES } from "../pokeweb/moveRecipeLibraryHistory";
 import { zlibSync } from "fflate";
 
 describe("bounded move recipes", () => {
+ it("saves native and custom field setters with the same effect and preserves the old default", () => {
+  const base = newMoveEffect("setCustomField");
+  for (const field of [1, 2, 4, 5, 6, 7, 16, 79]) {
+   const rule = {...EMPTY_MOVE_RULE,effects:[{...base,parameters:{field}}]};
+   const encoded = encodeMoveRules(new Map([[1,rule]]),17,true);
+   const effect = readU32(encoded,8) + 8;
+   expect([encoded[effect], readU16(encoded,effect+8)]).toEqual([60,field]);
+  }
+  const legacy = encodeMoveRules(new Map([[1,{...EMPTY_MOVE_RULE,effects:[base]}]]),17,true);
+  expect(readU16(legacy,readU32(legacy,8)+16)).toBe(16);
+  for (const field of [0, 3, 8, 15, 80]) {
+   expect(() => validateMoveRule({...EMPTY_MOVE_RULE,effects:[{...base,parameters:{field}}]})).toThrow(/field condition/u);
+  }
+ });
+ it("allows intentional removal of an original effect and round-trips it in the recipe book", () => {
+  const empty = {...EMPTY_MOVE_RULE,effects:[]};
+  expect(() => validateMoveRule(empty)).toThrow(/Remove original effect/u);
+  const rule = validateMoveRule({...empty,removeOriginal:true});
+  expect(moveRecipeEvents(rule)).toEqual([]);
+  const book = encodeMoveRecipeBook(new Map([[52,rule]]), new Map([[52,{result_effect:4}]]), ["result_effect"], true);
+  expect(decodeMoveRecipeBook(book,["result_effect"]).rules.get(52)).toEqual(rule);
+ });
  it("encodes side checks relative to the user and runs side-only prerequisites before targeting", () => {
   const side: MoveCondition = {kind:"sideEffect", value:6, side:"opposing", layers:2, negate:true};
   const rule = validateMoveRule({...EMPTY_MOVE_RULE, effects:[{...newMoveEffect(),conditions:side}], prerequisites:side});
