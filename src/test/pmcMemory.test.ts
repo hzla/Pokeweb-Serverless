@@ -12,6 +12,20 @@ function dll(overlay="93",bssSize=1500,priority=4){
 }
 function project(files:Record<string,Uint8Array>,version="13.2.4"){return {session:{baseRom:"BW",baseVersion:"B"},fileSystem:{replacements:{},additions:files},codeInjection:{pmc:{version}}}as unknown as ProjectState;}
 describe("PMC memory estimates",()=>{
+  it("excludes all three native effect images from PMC loading and active use", () => {
+    const effects = ["Ability", "Item", "Move"].map(name => `patches/${name}Effects.dll`);
+    const p = project(Object.fromEntries([...effects, "patches/Other.dll"].map(path => [path, dll("167")])));
+    p.session.baseRom = "BW2"; p.session.baseVersion = "B2";
+    const before = getPmcMemoryEstimate(p);
+    p.codeInjection!.pmc!.effectsGameHeap = true;
+    const after = getPmcMemoryEstimate(p);
+    const image = estimateRpmMemory(dll("167"));
+    expect(before.battle.residentBytes - after.battle.residentBytes).toBe(3 * image.residentAllocationBytes);
+    expect(after.battle.loadingPeakBytes).toBe(PMC_BASE_ALLOCATION_BYTES + image.loadAllocationBytes);
+    expect(after.battle.modules).toEqual(["patches/Other.dll"]);
+    expect(renderPmcCapacity(after)).toContain("Game heap · Battle effects");
+    expect(after.modules.filter(m => m.gameHeapBytes === image.loadBytes + 7).map(m => m.path)).toEqual(effects);
+  });
   it("keeps BW2 Summary on demand and includes its loading cost in the battle peak",()=>{
     const p=project({"patches/Graphics.dll":dll("168"),"patches/Summary.dll":dll("207")});p.session.baseRom="BW2";p.session.baseVersion="W2";
     const estimate=getPmcMemoryEstimate(p);

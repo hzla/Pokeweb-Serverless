@@ -72,6 +72,26 @@ describe("optional PMC heap expansion", () => {
     expect(root.innerHTML).toContain("<strong>220 KiB</strong>");
     expect(expand).not.toHaveBeenCalled();
   });
+  it.each(["B2", "W2"] as const)("toggles native battle effects independently on %s", async version => {
+    const project = makeProject(version, true);
+    project.codeInjection!.pmc!.overlayId = 344;
+    let click = async () => {};
+    const button = { disabled: false, addEventListener: (_: string, fn: typeof click) => { click = fn; } };
+    const root = { innerHTML: "", querySelectorAll: () => [],
+      querySelector: (selector: string) => selector === "#effects-heap-btn" ? button : null };
+    const change = vi.spyOn(pmcModel, "setEffectsGameHeap").mockImplementation(async (p, enabled) => {
+      p.codeInjection!.pmc!.effectsGameHeap = enabled;
+    });
+    const dirty = vi.fn();
+    renderCodeInjectionEditor(project, root as unknown as HTMLElement, dirty);
+    expect(root.innerHTML).toContain("Use Game Heap for Battle Effects");
+    expect(change).not.toHaveBeenCalled();
+    await click();
+    expect(root.innerHTML).toContain("Use PMC for Battle Effects");
+    await click();
+    expect(change.mock.calls.map(args => args[1])).toEqual([true, false]);
+    expect(dirty).toHaveBeenCalledTimes(2);
+  });
   it("installs expansion only after the dedicated button is pressed", async () => {
     const project = makeProject("W2", true); project.codeInjection!.pmc!.version = "13.2.4";
     let click: () => Promise<void> = async () => {};

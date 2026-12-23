@@ -492,7 +492,7 @@ function offsetForAbsolute(out: Uint8Array, absoluteAddress: number, targetBaseA
   return offset;
 }
 
-function writeThumbBranchLink(out: Uint8Array, offset: number, absoluteAddress: number, targetAddress: number): void {
+export function writeThumbBranchLink(out: Uint8Array, offset: number, absoluteAddress: number, targetAddress: number): void {
   const thumbTarget = (targetAddress & 1) !== 0;
   if ((absoluteAddress & 1) !== 0 || (!thumbTarget && (targetAddress & 3) !== 0)) {
     throw new Error("Thumb call site or ARM target is misaligned.");

@@ -1,3 +1,4 @@
+import { assertEffectsHeapDllCompatible, hasEffectsHeap, patchEffectsHeap, validateEffectsHeapArm9 } from "./pmcEffectsHeap";
 import { trimUnusedTrainerNatureHelper } from "./trainerNaturePatch";
 import { readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { decompressCode } from "../nds/codeCompression";
@@ -460,7 +461,44 @@ export function validateFiveBoxPmcExport(project: ProjectState, rom: NintendoDSR
   assertFiveBoxModules(project, rom);
 }
 
+function validateEffectsHeap(project: ProjectState, rom: NintendoDSRom) {
+  const pmc = project.codeInjection?.pmc;
+  if (!pmc?.effectsGameHeap) return;
+  const base = pmc.overlayBaseAddress;
+  const image = stagedRomPath(project, rom, pmc.overlayPath);
+  if (!base || !image || !hasEffectsHeap(image, base, rom.idCode))
+    throw Error("The game heap effects loader has changed. Update PMC before exporting.");
+  validateEffectsHeapArm9(rom.idCode, rom.data[30], rom.arm9RamAddress, project.arm9);
+  for (const module of listCodeInjectionDlls(project)) {
+    const bytes = stagedRomPath(project, rom, module.path);
+    if (bytes && readAscii(bytes, 0, 4) === "DLXF")
+      assertEffectsHeapDllCompatible(bytes, module.path, base, rom.idCode);
+  }
+}
+
 /** Explicit opt-in. Verify the active loader and hooks, then publish atomically. */
+export async function setEffectsGameHeap(project: ProjectState, enabled: boolean) {
+  const { stageCodeInjectionBatch } = await import("./codeInjectionInstall");
+  return stageCodeInjectionBatch(project, async staged => {
+    const installed = getPmcInstallStatus(staged);
+    const pmc = staged.codeInjection?.pmc;
+    if (!installed.installed || !pmc || installed.overlayId !== 344 || !pmc.overlayBaseAddress)
+      throw Error("Install the bundled BW2 PMC first.");
+    const rom = new NintendoDSRom(staged.originalRomBytes!, { fileData: "view" });
+    validateEffectsHeapArm9(rom.idCode, rom.data[30], rom.arm9RamAddress, staged.arm9);
+    const { oldSymbols } = await verifyBundledPmc(staged, rom, installed);
+    if (!!pmc.effectsGameHeap === enabled) return;
+    // Older loaders have only 4 KiB for module records and link lists.
+    // Refresh that reserve as well, retaining the existing main heap cap.
+    pmc.effectsGameHeap = enabled;
+    await installBundledPmc(staged);
+    assertPmcExportsPreserved(oldSymbols, stagedRomPath(staged, rom, PMC_SYMBOL_PATH)!);
+    validateEffectsHeap(staged, rom);
+    recordGenericChange(staged, "code_injection", enabled ? "Moved effect DLLs to the game heap." : "Restored effect DLLs to PMC.",
+      "PMC", { key: "code-injection:effects-heap" });
+  });
+}
+
 export async function expandPmcHeapAllocation(project: ProjectState): Promise<PmcInstallResult> {
   const state = getPmcHeapExpansionStatus(project);
   if (fiveBoxPmcEnabled(project)) throw Error(state.message);
@@ -627,7 +665,12 @@ export function installPmcBytes(project: ProjectState, rpmBytes: Uint8Array, rom
   const symbolBytes = writeRpm(symbolRpm);
   const codeBytes = writeRpm(codeRpm, { writeBss: true });
   const compactOverlay = buildPmcOverlay(overlayBaseAddress, codeBytes);
-  const overlayBytes = fiveBox ? addFiveBoxPayload(compactOverlay) : compactOverlay;
+  let overlayBytes = fiveBox ? addFiveBoxPayload(compactOverlay) : compactOverlay;
+  const effectsGameHeap = project.codeInjection?.pmc?.effectsGameHeap;
+  if (effectsGameHeap) {
+    validateEffectsHeapArm9(rom.idCode, rom.data[30], rom.arm9RamAddress, project.arm9);
+    overlayBytes = patchEffectsHeap(overlayBytes, overlayBaseAddress, rom.idCode);
+  }
 
   stageRomPath(project, rom, PMC_OVERLAY_ID_PATH, asciiBytes(String(overlayId)));
   stageRomPath(project, rom, PMC_SYMBOL_PATH, symbolBytes);
@@ -642,6 +685,7 @@ export function installPmcBytes(project: ProjectState, rpmBytes: Uint8Array, rom
     version,
     gameId,
     workHeapKiB: readPmcWorkHeapKiB(rpm),
+    effectsGameHeap,
     symbolPath: PMC_SYMBOL_PATH,
   };
 
@@ -1506,6 +1550,9 @@ export function detectPmcInstallFromRom(rom: NintendoDSRom): NonNullable<Project
       version,
       gameId,
       workHeapKiB,
+      effectsGameHeap: overlayId === 344 && entry !== undefined &&
+        hasEffectsHeap(rom.files[readU32(rom.arm9OverlayTable, entry + 24)] ?? new Uint8Array(),
+          readU32(rom.arm9OverlayTable, entry + 4), rom.idCode),
     },
     modules: modules.length > 0 ? modules : undefined,
   };
@@ -1719,6 +1766,7 @@ export function buildCodeInjectionOverlayTable(
   const namedId = rom.filenames.idOf(overlayPath);
   const overlayBytes = project.fileSystem?.additions?.[overlayPath]
     ?? (namedId === undefined ? undefined : getRomFileBytes(project, rom, namedId));
+  validateEffectsHeap(project, rom);
   if (!overlayBytes) {
     if (isCompactPmcVersion(stagedPmc?.version) || stagedPmc?.version === FIVE_BOX_PMC_VERSION) {
       if (existingEntry === undefined) throw Error("The compact PMC overlay is missing.");

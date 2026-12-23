@@ -26,6 +26,7 @@ import {
   getPmcHeapExpansionStatus,
   getFiveBoxPmcStatus,
   setFiveBoxPmcMode,
+  setEffectsGameHeap,
   expandPmcHeapAllocation,
   getPmcUpdateConfirmationMessage,
   installBundledOverworldWeatherRuntime,
@@ -257,6 +258,9 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     `data-code-injection-supported="${supported}"${!supported && !showUnsupported ? " hidden" : ""}`;
   const emptyCategoryMessage = `<div class="code-injection-empty" data-code-injection-empty hidden>No supported patches in this category. Enable “Show unsupported patches” in the sidebar to view all patches.</div>`;
   const status = getPmcInstallStatus(project);
+  const effectsGameHeap = Boolean(project.codeInjection?.pmc?.effectsGameHeap);
+  const showEffectsHeap = status.installed && status.overlayId === 344 && ["IREO", "IRDO"].includes(project.romInfo.idCode)
+    && (project.originalRomBytes?.[30] ?? 0) === 0;
   const heapExpansion = getPmcHeapExpansionStatus(project);
   const heapExpansionLabel = heapExpansion.available
     ? `Expand PMC Heap Allocation (+${heapExpansion.targetCapKiB - heapExpansion.capKiB}kb)`
@@ -481,6 +485,8 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           <div class="code-injection-actions">
             <button class="btn -primary" id="install-pmc-btn" type="button" ${status.supported ? "" : "disabled"}>${status.installed ? "Update PMC" : "Install PMC"}</button>
             ${fiveBox.enabled ? "" : `<button class="btn -default" id="expand-pmc-heap-btn" type="button" ${heapExpansion.available ? "" : "disabled"} title="${escapeHtml(heapExpansion.message)}">${heapExpansionLabel}</button>`}
+            ${showEffectsHeap ? `<button class="btn -default" id="effects-heap-btn" type="button"
+              title="Ability, item and move effect DLLs">${effectsGameHeap ? "Use PMC for Battle Effects" : "Use Game Heap for Battle Effects"}</button>` : ""}
             ${fiveBox.supported ? `<button class="btn -default" id="five-box-pmc-btn" type="button" aria-describedby="five-box-pmc-detail">${fiveBox.enabled ? "Restore 24 PC Boxes" : "Enable Five-Box Mode (+72kb)"}</button>
             <small id="five-box-pmc-detail">${fiveBoxDetail}</small>` : ""}
             <div class="code-injection-note" id="pmc-install-note" aria-live="polite"></div>
@@ -504,7 +510,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
                       (module) => `
                         <div class="code-injection-module">
                           <strong>${escapeHtml(module.path)}</strong>
-                          ${memory?.modules.find(m=>m.path===module.path)?`<small>${formatPmcKiB(memory.modules.find(m=>m.path===module.path)!.residentAllocationBytes)} retained · ${formatPmcKiB(memory.modules.find(m=>m.path===module.path)!.loadAllocationBytes)} loading</small>`:""}
+                          ${moduleMemory(memory, module.path)}
                         </div>
                       `,
                     )
@@ -1705,6 +1711,22 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const note = root.querySelector<HTMLDivElement>("#pmc-install-note");
   const expandHeapButton = root.querySelector<HTMLButtonElement>("#expand-pmc-heap-btn");
   const fiveBoxButton = root.querySelector<HTMLButtonElement>("#five-box-pmc-btn");
+  const effectsButton = root.querySelector<HTMLButtonElement>("#effects-heap-btn");
+  effectsButton?.addEventListener("click", async () => {
+    const buttons = [effectsButton, button, expandHeapButton, fiveBoxButton].filter((b): b is HTMLButtonElement => !!b && !b.disabled);
+    buttons.forEach(b => b.disabled = true);
+    try {
+      await setEffectsGameHeap(project, !effectsGameHeap);
+      onDirty();
+      renderCodeInjectionEditor(project, root, onDirty);
+      const refreshed = root.querySelector<HTMLDivElement>("#pmc-install-note");
+      if (refreshed) refreshed.textContent = "Export and restart from an in-game save.";
+    } catch (error) {
+      if (note) note.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      buttons.forEach(b => b.disabled = false);
+    }
+  });
   fiveBoxButton?.addEventListener("click", async () => {
     fiveBoxButton.disabled = true;
     if (button) button.disabled = true;
@@ -3181,4 +3203,11 @@ export function renderCascadePersonalCard(cascadeStatus: ReturnType<typeof getCa
             <div class="code-injection-note" id="cascade-personal-note" aria-live="polite"></div>
           </div>
         </section>`;
+}
+
+function moduleMemory(memory: ReturnType<typeof getPmcMemoryEstimate> | undefined, path: string) {
+  const module = memory?.modules.find(m => m.path === path);
+  if (!module) return "";
+  if (module.gameHeapBytes) return `<small>${formatPmcKiB(module.gameHeapBytes)} game heap</small>`;
+  return `<small>${formatPmcKiB(module.residentAllocationBytes)} retained · ${formatPmcKiB(module.loadAllocationBytes)} loading</small>`;
 }

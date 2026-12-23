@@ -55,6 +55,34 @@ appending its private helper so existing bindings do not move. The larger PMC
 reservation takes space from the game's arena; patch combinations still need
 adequate native game-heap headroom.
 
+## Battle effects on the game heap
+
+On US revision-0 Black 2 and White 2, select **Code Injection → Use Game Heap
+for Battle Effects**, export, and restart from an in-game save. This updates
+the bundled loader's bookkeeping reserve to 6 KiB while keeping the current
+PMC cap. **Use PMC for Battle Effects** restores the original allocation path.
+
+The loader resolves `patches/AbilityEffects.dll`, `patches/ItemEffects.dll`
+and `patches/MoveEffects.dll` by name at startup. It requests each expanded
+image from the end of the native user heap, including the temporary scan at
+startup. The game heap estimate includes alignment space and excludes native
+allocator headers. The full image stays allocated through linking and execution
+until PMC unloads it. PMC still owns module records, linking and hook installation.
+The DLL files and the editor's effect formats are unchanged.
+
+The sidebar assumes DS-mode addresses and successful native allocations.
+A missing file ID, failed allocation or address outside the first 4 MiB of
+main RAM falls back to PMC. This can happen in DSi mode. A build that needs
+the extra room can still fail if either heap runs out. Restart after export
+because emulator states retain the old loader.
+
+Run `python3 runtime/pmc-heap/effects/build.py` with ARM GNU tools on PATH or
+`ARM_TOOLCHAIN_BIN` set to rebuild the embedded allocator. Run
+`python3 runtime/pmc-heap/effects/test_runtime.py` with Python Unicorn to
+exercise the generated Thumb code.
+
+## Building PMC heap profiles
+
 Build the bounded Thumb helper with `python3 runtime/pmc-heap/build.py`, then the
 separate packages with `npx vite-node runtime/pmc-heap/build.ts`. Set
 `ARM_TOOLCHAIN_BIN` if the ARM GNU tools are outside the configured workspace

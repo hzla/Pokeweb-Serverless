@@ -1,3 +1,4 @@
+import {EFFECT_HEAP_PATHS} from "./pmcEffectsHeap";
 import {NintendoDSRom} from "../nds/rom";
 import {getPmcHeapExpansionStatus,listCodeInjectionDlls} from "./pmcModel";
 import {FIVE_BOX_PMC_ESTIMATE_KIB,fiveBoxPmcEnabled} from "./pmcFiveBoxRuntime";
@@ -7,7 +8,7 @@ import {estimateRpmMemory,type RpmMemoryEstimate} from "./rpmMemory";
 // Initial allocator block and HeapArea object, including the legacy 4 KiB work heap.
 export const PMC_BASE_ALLOCATION_BYTES=4176;
 export type PmcPhaseMemory={residentBytes:number;loadingPeakBytes:number;modules:string[]};
-export type PmcMemoryEstimate={capBytes:number;battle:PmcPhaseMemory;overworld:PmcPhaseMemory;modules:Array<RpmMemoryEstimate&{path:string;scope:"resident"|"battle"|"overworld"|"menu"|"uncertain";order:number}>;unknown:string[];issues:Record<string,string>;conservative:string[]};
+export type PmcMemoryEstimate={capBytes:number;battle:PmcPhaseMemory;overworld:PmcPhaseMemory;modules:Array<RpmMemoryEstimate&{path:string;scope:"resident"|"battle"|"overworld"|"menu"|"uncertain";order:number;gameHeapBytes?:number}>;unknown:string[];issues:Record<string,string>;conservative:string[]};
 const roms=new WeakMap<ProjectState,{bytes:Uint8Array;rom:NintendoDSRom}>();
 const estimates=new WeakMap<Uint8Array,RpmMemoryEstimate>();
 function sourceRom(project:ProjectState):NintendoDSRom|undefined {
@@ -33,13 +34,17 @@ export function getPmcMemoryEstimate(project:ProjectState):PmcMemoryEstimate {
       const resident=!overlays.length||overlays.some(id=>["ARM9","ARM7","0",...(project.session.baseRom==="BW2"?["12"]:[])].includes(id));
       const scope=resident?"resident":overlays.every(id=>battle.has(Number(id)))?"battle":overlays.every(id=>field.has(Number(id)))?"overworld":overlays.every(id=>menus.has(Number(id)))?"menu":"uncertain";
       if(scope==="uncertain"||entry.target==="lib")conservative.push(entry.path);
-      modules.push({...estimate,path:entry.path,order:id??(rom?.files.length??0)+Object.keys(project.fileSystem?.additions??{}).sort().indexOf(entry.path),scope:entry.target==="lib"?"uncertain":scope});
+      const gameHeapBytes = project.codeInjection?.pmc?.effectsGameHeap && EFFECT_HEAP_PATHS.has(entry.path)
+        ? estimate.loadBytes + 7 : undefined;
+      modules.push({...estimate,gameHeapBytes,path:entry.path,order:id??(rom?.files.length??0)+Object.keys(project.fileSystem?.additions??{}).sort().indexOf(entry.path),scope:entry.target==="lib"?"uncertain":scope});
     }catch(error){unknown.push(entry.path);issues[entry.path]=error instanceof Error?error.message:String(error);}
   }
   // Preserve the loader's priority and NitroFS order, including staged additions.
   modules.sort((a,b)=>a.priority-b.priority||a.order-b.order);
+  // Native images keep their expanded backing storage through unload.
+  const pmcModules = modules.filter(m => !m.gameHeapBytes);
   const phase=(name:"battle"|"overworld"):PmcPhaseMemory=>{
-    const selected=modules.filter(m=>m.scope==="resident"||m.scope==="uncertain"||m.scope===name);
+    const selected=pmcModules.filter(m=>m.scope==="resident"||m.scope==="uncertain"||m.scope===name);
     const residentBytes=baseAllocation+selected.reduce((n,m)=>n+m.residentAllocationBytes,0);
     // Common modules are already resident before either phase starts. Unknown
     // lifetimes are conservatively treated as common rather than omitted.
@@ -51,15 +56,15 @@ export function getPmcMemoryEstimate(project:ProjectState):PmcMemoryEstimate {
     // load in the peak, rather than counting every screen as always resident.
     for(const overlay of menus){
       let menuLoaded=loaded;
-      for(const module of modules.filter(m=>m.scope==="menu"&&m.overlays.includes(String(overlay)))){
+      for(const module of pmcModules.filter(m=>m.scope==="menu"&&m.overlays.includes(String(overlay)))){
         loadingPeakBytes=Math.max(loadingPeakBytes,menuLoaded+module.loadAllocationBytes);
         menuLoaded+=module.residentAllocationBytes;
       }
     }
     // Startup scans every patch DLL, including patches inactive in this phase.
     // Resident modules can remain expanded until the scan has finished.
-    const residentLoads=modules.filter(m=>m.scope==="resident").reduce((n,m)=>n+m.loadAllocationBytes,0);
-    const startupPeak=baseAllocation+residentLoads+Math.max(0,...modules.filter(m=>m.scope!=="resident").map(m=>m.loadAllocationBytes));
+    const residentLoads=pmcModules.filter(m=>m.scope==="resident").reduce((n,m)=>n+m.loadAllocationBytes,0);
+    const startupPeak=baseAllocation+residentLoads+Math.max(0,...pmcModules.filter(m=>m.scope!=="resident").map(m=>m.loadAllocationBytes));
     return {residentBytes,loadingPeakBytes:Math.max(loadingPeakBytes,startupPeak),modules:selected.map(m=>m.path)};
   };
   const capKiB=fiveBoxPmcEnabled(project)?FIVE_BOX_PMC_ESTIMATE_KIB:getPmcHeapExpansionStatus(project).capKiB;
