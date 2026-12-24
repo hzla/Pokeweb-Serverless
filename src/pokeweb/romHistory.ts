@@ -19,6 +19,8 @@ export type Revision = {
   pinned: boolean;
   hash: string;
   size: number;
+  // A prefix of reports retained when the previous export could not be recovered.
+  changelogOnly?: true;
   // From the next newer image to this one. The newest image is the ROM.
   delta?: Blob;
 };
@@ -32,7 +34,8 @@ export type RomHistory = {
 };
 export const newRomHistory = (): RomHistory => ({ enabled: true, budget: 64, revisions: [] });
 
-const MAGIC = "PWH3";
+const SOURCE_FORMAT = "PWH3";
+const CHANGELOG_FORMAT = "PWH4";
 export const DESCRIPTION_LIMIT = 2000;
 const PREFIX = 40;
 const MIB = 1024 * 1024;
@@ -109,7 +112,7 @@ export async function fitHistory(history: RomHistory, limit = history.budget * M
       dataSize -= 8 + (count ? 0 : 4 + packed.length);
       refs.set(packed, count);
     }
-    if (index > 0) {
+    if (index > 0 && !revisions[index - 1].changelogOnly) {
       const older = revisions[index - 1];
       const previous = step(older);
       const delta = await mergeRomDeltas(revisions[index + 1].size, [step(removed), previous]);
@@ -129,6 +132,7 @@ async function verify(bytes: Uint8Array, r: Revision): Promise<void> {
 export async function readRevision(source: Uint8Array, history: RomHistory, id: number): Promise<Uint8Array> {
   const index = history.revisions.findIndex(r => r.id === id);
   if (index === -1) throw new Error("This version is unavailable.");
+  if (history.revisions[index].changelogOnly) throw new Error(`Version #${id} has a changelog only. Its ROM is unavailable.`);
   const head = history.revisions.at(-1)!;
   const steps = history.revisions.slice(index, -1).reverse().map(step);
   if (history.headPatch) steps.unshift({ delta: history.headPatch, size: head.size });
@@ -168,7 +172,8 @@ export async function readVersionChanges(source: Uint8Array | undefined, history
   const version = history.revisions.find(r => r.id === id);
   if (version?.changes && version.summary) return unpackChanges({ changes: version.changes, summary: version.summary });
   // PWH1 used consecutive IDs. Never compare a legacy revision across a pruned gap.
-  if (!version || !source || !history.revisions.some(r => r.id === id - 1)) throw new Error("Version details unavailable.");
+  if (!version || version.changelogOnly || !source || !history.revisions.some(r => r.id === id - 1 && !r.changelogOnly))
+    throw new Error("Version details unavailable.");
   const before = await readRevision(source, history, id - 1);
   const after = await readRevision(source, history, id);
   return compareRevisionImages(before, after);
@@ -240,7 +245,9 @@ export async function exportWithHistory(clean: Uint8Array, history: RomHistory):
   await verify(clean, head);
   const meta = metadata(history);
   const file = new Uint8Array(historySize(history));
-  file.set(encoder.encode(history.revisions.some(r => r.scriptSources) ? MAGIC : "PWH2"));
+  const format = history.revisions[0].changelogOnly ? CHANGELOG_FORMAT :
+    history.revisions.some(r => r.scriptSources) ? SOURCE_FORMAT : "PWH2";
+  file.set(encoder.encode(format));
   writeU32(file, 4, meta.length);
   file.set(clean.subarray(0, SAVED_HEADER), PREFIX);
   file.set(meta, PREFIX + SAVED_HEADER);
@@ -272,7 +279,7 @@ export async function exportWithHistory(clean: Uint8Array, history: RomHistory):
 
 function bad(): never { throw new Error("Damaged or unsupported ROM version history. Open an intact development ROM or a release copy."); }
 
-export type ExternalEditResolver = (head: Revision, recovered?: Uint8Array) => Promise<Uint8Array | "fresh">;
+export type ExternalEditResolver = (head: Revision, recovered?: Uint8Array) => Promise<Uint8Array | "fresh" | "changelog">;
 export type ImportedHistory = { bytes: Uint8Array; history: RomHistory; external?: boolean; detachedSources?: ScriptSources };
 
 export async function importHistory(rom: NintendoDSRom, resolveExternal?: ExternalEditResolver, activeHistory?: RomHistory): Promise<ImportedHistory | undefined> {
@@ -281,7 +288,8 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
   const file = rom.files[id];
   if (!file || file.length < PREFIX + SAVED_HEADER || file.length > 256 * MIB) bad();
   const magic = readAscii(file, 0, 4);
-  if (magic !== MAGIC && magic !== "PWH2" && magic !== "PWH1") bad();
+  const supportsSources = magic === SOURCE_FORMAT || magic === CHANGELOG_FORMAT;
+  if (!supportsSources && magic !== "PWH2" && magic !== "PWH1") bad();
   const length = readU32(file, 4), start = PREFIX + SAVED_HEADER;
   if (!length || length > MAX_METADATA || start + length > file.length ||
       !(await digest(file.subarray(PREFIX))).every((v, i) => file[i + 8] === v)) bad();
@@ -293,17 +301,22 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
   const pool: Uint8Array[] = [];
   let at = start + length;
   for (const row of meta.revisions) {
+    const last = revisions.length === meta.revisions.length - 1;
+    // Only PWH4 may omit rollback data, only before the restorable chain.
+    if (row?.changelogOnly !== undefined && (row.changelogOnly !== true || magic !== CHANGELOG_FORMAT ||
+        last || (revisions.length && !revisions.at(-1)!.changelogOnly))) bad();
     if (!row || !Number.isSafeInteger(row.id) || row.id <= (revisions.at(-1)?.id ?? 0) ||
         !Number.isInteger(row.size) || row.size < SAVED_HEADER || row.size > 0x7fffffff ||
         !Number.isSafeInteger(row.time) || row.time < 0 || row.time > 8640000000000000 ||
         typeof row.name !== "string" || row.name.length > 80 || typeof row.pinned !== "boolean" ||
         typeof row.hash !== "string" || !/^[a-f0-9]{64}$/.test(row.hash) ||
         !Number.isInteger(row.length) || row.length < 0 || at + row.length > file.length ||
-        (row.length === 0) !== (revisions.length === meta.revisions.length - 1)) bad();
+        (row.length === 0) !== (last || row.changelogOnly === true)) bad();
     const { id, name, time, pinned, hash, size } = row;
     const delta = row.length ? new Blob([new Uint8Array(file.subarray(at, at + row.length))]) : undefined;
     at += row.length;
     const revision: Revision = { id, name, time, pinned, hash, size, delta };
+    if (row.changelogOnly) revision.changelogOnly = true;
     if (magic !== "PWH1") {
       const { description, summary, reportLength } = row;
       if (description !== undefined && (typeof description !== "string" || description.length > DESCRIPTION_LIMIT)) bad();
@@ -316,7 +329,7 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
         at += reportLength;
       }
     }
-    if (magic === MAGIC && row.sourceCount !== undefined) {
+    if (supportsSources && row.sourceCount !== undefined) {
       if (!Number.isInteger(row.sourceCount) || row.sourceCount < 1 || row.sourceCount > 65536) bad();
       const sources: Record<number, Uint8Array> = {};
       for (let i = 0; i < row.sourceCount; i++) {
@@ -361,12 +374,26 @@ export async function importHistory(rom: NintendoDSRom, resolveExternal?: Extern
     if (repaired && await hash(repaired) === latest.hash) recovered = repaired;
   }
   const prior = await resolveExternal(latest, recovered);
-  if (prior !== "fresh" && prior !== recovered) await verify(prior, latest);
+  if (typeof prior !== "string" && prior !== recovered) await verify(prior, latest);
   if (!edited) edited = stripRepackedHistory(rom);
   else refreshEditedHeader(edited);
   if (prior === "fresh") return { bytes: edited, detachedSources: latest.scriptSources, history: { ...newRomHistory(), budget: history.budget }, external: true };
   if (activeHistory && activeHistory.revisions.at(-1)?.hash !== latest.hash)
     throw new Error("The edited file belongs to a different version.");
+  if (prior === "changelog") {
+    const previous = activeHistory ?? history;
+    const head = previous.revisions.at(-1)!;
+    if (!Number.isSafeInteger(head.id + 1)) bad();
+    const next = await record(edited, head.id + 1, "External edits");
+    next.scriptSources = head.scriptSources;
+    // The reports are self-contained. No delta is valid across the missing image.
+    const archived = previous.revisions.map(r => ({ ...r, delta: undefined, changelogOnly: true as const }));
+    const report = packChanges(head.id, [{ domain: "file_system", subject: next.name,
+      text: `Imported the externally edited ROM. A detailed comparison requires the original version #${head.id}.` }]);
+    const continued = await fitHistory({ enabled: previous.enabled, budget: previous.budget,
+      revisions: [...archived, { ...next, ...report }] });
+    return { bytes: edited, history: continued, external: true };
+  }
   return appendExternalRevision(prior, activeHistory ? { ...activeHistory, headPatch: undefined } : history, edited);
 }
 

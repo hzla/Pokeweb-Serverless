@@ -16,7 +16,8 @@ import { compareExternalResources, compareRomChanges } from "../pokeweb/romChang
 import { appendExternalRevision, exportWithHistory, finishRevision, fitHistory, historySize, importHistory,
   newRomHistory, prepareRevision, readRevision, readVersionChanges, stageRevision } from "../pokeweb/romHistory";
 import { packChanges, unpackChanges } from "../pokeweb/revisionChanges";
-import { isCommitShortcut, revisionText } from "../ui/romHistoryView";
+import { packScriptSource, unpackScriptSource } from "../pokeweb/scriptSources";
+import { isCommitShortcut, renderRevisionRow, revisionText } from "../ui/romHistoryView";
 import { makePaddedRom } from "./fixtures/projectRom";
 import { makeTwlRom, verifyAllDigests } from "./fixtures/dsiRom";
 
@@ -331,6 +332,61 @@ describe("external edits", () => {
     deepStrictEqual((await importHistory(rom(again)))!.bytes, result.bytes);
     const fresh = (await importHistory(rom(rebuilt), async () => "fresh"))!;
     expect(fresh.history.revisions).toHaveLength(0);
+  });
+
+  it("keeps reports from an unrecoverable export and starts a restorable chain with the edited game", async () => {
+    const original = attack(base(), 45), first = attack(original, 60);
+    const saved = (await stageRevision(original, newRomHistory(), first, "Before", false, { 5: packScriptSource("# note") })).history;
+    saved.revisions[1].description = "Original notes";
+    saved.revisions[1].pinned = true;
+    const entries = await readVersionChanges(undefined, saved, 2);
+    const dev = await exportWithHistory(first, saved);
+    const rebuilt = rom(attack(dev, 82)).save({ addedFiles: [{ path: "external/outside.bin", bytes: Uint8Array.of(5) }] });
+    const project = await loadProjectFromRomBytes(rebuilt, "edited.nds", { selectedNarcs: ["personal"],
+      resolveExternal: async (head, recovered) => {
+        expect(head.id).toBe(2);
+        expect(recovered).toBeUndefined();
+        return "changelog";
+      } });
+    const h = structuredClone(project.romHistory!), source = project.originalRomBytes!;
+    expect(project.narcs.personal!.rawFiles[1][1]).toBe(82);
+    expect(h.revisions.map(r => [r.id, !!r.changelogOnly])).toEqual([[1, true], [2, true], [3, false]]);
+    expect(h.revisions.every(r => !r.delta)).toBe(true);
+    expect(h.revisions[2].name).toBe("External edits");
+    expect((await readVersionChanges(undefined, h, 3))[0].text).toContain("original version #2");
+    deepStrictEqual(await readRevision(source, h, 3), source);
+    const portable = await exportWithHistory(source, h);
+    const opened = (await importHistory(rom(portable)))!;
+    expect(opened.history.revisions[1]).toMatchObject({ name: "Before", description: "Original notes", pinned: true });
+    expect(unpackScriptSource(opened.history.revisions[2].scriptSources![5])).toBe("# note");
+    expect(await readVersionChanges(undefined, opened.history, 2)).toEqual(entries);
+    const [baseline, archived, latest] = opened.history.revisions;
+    const row = renderRevisionRow(archived, baseline);
+    expect(row).toContain("Changelog only");
+    expect(row).toContain("View changes");
+    expect(row).toContain("Download TXT");
+    expect(row).toContain('data-version-action="download" disabled');
+    expect(row).toContain('data-version-action="restore" disabled');
+    expect(renderRevisionRow(latest, archived)).not.toContain("disabled");
+    expect(renderRevisionRow({ ...archived, summary: undefined }, baseline)).not.toContain("View changes");
+    for (const id of [1, 2]) await expect(readRevision(source, opened.history, id)).rejects.toThrow(/changelog only/);
+    const next = attack(source, 100);
+    const v4 = (await stageRevision(source, opened.history, next)).history;
+    const reopened = (await importHistory(rom(await exportWithHistory(next, v4))))!;
+    expect((await readVersionChanges(undefined, reopened.history, 4))[0].text).toContain("82 to 100");
+    deepStrictEqual(await readRevision(next, reopened.history, 3), source);
+    const v5 = (await stageRevision(next, reopened.history, source, "Restored #3", true)).history;
+    deepStrictEqual(await readRevision(source, v5, 4), next);
+    // Expiring the first restorable revision must never merge it into an archived report.
+    v5.revisions[0].pinned = true;
+    const pruned = await fitHistory(v5, historySize(v5) - 1);
+    expect(pruned.revisions.map(r => r.id)).toEqual([1, 2, 4, 5]);
+    expect(await readVersionChanges(undefined, pruned, 2)).toEqual(entries);
+    deepStrictEqual(await readRevision(source, pruned, 4), next);
+    // Earlier formats must still require every rollback.
+    const invalid = rom(portable);
+    invalid.getFileByName(HISTORY_PATH).set(new TextEncoder().encode("PWH3"));
+    await expect(importHistory(invalid, async () => "changelog")).rejects.toThrow(/Damaged/);
   });
 
   it("refreshes DSi integrity and rejects unverified history after broad edits", async () => {

@@ -32,7 +32,8 @@
 .rom-history-name { flex: 1 1 180px; overflow-wrap: anywhere; }
 .rom-history-actions { gap: 6px; font-size: 14px; }
 .rom-history-actions button { cursor: pointer; }
-.rom-history-actions button[aria-pressed=true], .rom-history-actions button:hover { color: #8bc9ff; border-color: currentColor; }
+.rom-history-actions button:disabled { cursor: not-allowed; opacity: .5; }
+.rom-history-actions button[aria-pressed=true], .rom-history-actions button:enabled:hover { color: #8bc9ff; border-color: currentColor; }
 .rom-history[aria-busy=true] { opacity: .7; cursor: progress; }
 .rom-history-empty { padding: 14px 0 0; border-top: 1px solid var(--ink-3); }
 .rom-history-status {

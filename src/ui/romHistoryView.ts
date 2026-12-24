@@ -104,25 +104,27 @@ export function promptVersionNotes(id: number, entries: RevisionChange[], commit
   });
 }
 
-function row(version: Revision, hasParent: boolean): string {
+export function renderRevisionRow(version: Revision, parent?: Revision): string {
   const label = version.name || `Version ${version.id}`;
   const sources = Object.keys(version.scriptSources ?? {}).length;
-  const available = Boolean(version.summary || hasParent);
+  const available = Boolean(version.summary || (!version.changelogOnly && !parent?.changelogOnly && parent?.id === version.id - 1));
+  const storage = version.changelogOnly ? "Changelog only" : version.delta ? size(version.delta.size) + " rollback" : "Latest version";
+  const disabled = version.changelogOnly ? 'disabled title="ROM unavailable"' : "";
   const details = version.id === 1 ? "Baseline" : version.summary ? changeCount(version.summary.count)
     : available ? "Earlier format" : "Details unavailable";
   return `<li data-revision="${version.id}">
     <strong>#${version.id}</strong>
     <div class="rom-history-name">
       <b>${escapeHtml(label)}</b>
-      <small>${escapeHtml(new Date(version.time).toLocaleString())} · ${details}${sources ? ` · ${sources} saved script${sources === 1 ? "" : "s"}` : ""} · ${version.delta ? size(version.delta.size) + " rollback" : "Latest version"}</small>
+      <small>${escapeHtml(new Date(version.time).toLocaleString())} · ${details}${sources ? ` · ${sources} saved script${sources === 1 ? "" : "s"}` : ""} · ${storage}</small>
     </div>
     <div class="rom-history-actions">
       ${available ? `<button type="button" data-version-action="changes" aria-expanded="false">View changes</button>
       <button type="button" data-version-action="txt">Download TXT</button>` : ""}
       <button type="button" data-version-action="pin" aria-pressed="${version.pinned}">${version.pinned ? "Unpin" : "Pin"}</button>
       <button type="button" data-version-action="rename">Rename</button>
-      <button type="button" data-version-action="download">${sources ? "Download ROM only" : "Download"}</button>
-      <button type="button" data-version-action="restore">Restore</button>
+      <button type="button" data-version-action="download" ${disabled}>${sources ? "Download ROM only" : "Download"}</button>
+      <button type="button" data-version-action="restore" ${disabled}>Restore</button>
     </div>
     ${version.description ? `<p class="revision-message">${escapeHtml(version.description)}</p>` : ""}
     <div class="revision-entries changelog-tabs" hidden></div>
@@ -162,7 +164,7 @@ export function renderRomHistory(root: HTMLElement, project: ProjectState, actio
       <button class="btn -default" type="button" data-history-release>Export release ROM</button>
     </div>
     <p>Commits stay in this browser until you export with history. Development ROMs include applied script source and comments. Older unpinned versions expire when the budget fills.</p>
-    ${count ? `<ol>${history.revisions.map((r, i) => row(r, history.revisions[i - 1]?.id === r.id - 1)).reverse().join("")}</ol>` : '<p class="rom-history-empty">Your first commit or export with history saves the original ROM and your edited version.</p>'}`;
+    ${count ? `<ol>${history.revisions.map((r, i) => renderRevisionRow(r, history.revisions[i - 1])).reverse().join("")}</ol>` : '<p class="rom-history-empty">Your first commit or export with history saves the original ROM and your edited version.</p>'}`;
   const enabled = root.querySelector<HTMLInputElement>("[data-history-enabled]")!;
   const budget = root.querySelector<HTMLSelectElement>("[data-history-budget]")!;
   enabled.onchange = () => update({ ...history, enabled: enabled.checked });
@@ -176,7 +178,7 @@ export function renderRomHistory(root: HTMLElement, project: ProjectState, actio
   };
   const run = async (action: () => Promise<void>) => {
     if (actions.busy()) return;
-    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>("input,button,select");
+    const controls = root.querySelectorAll<HTMLInputElement | HTMLButtonElement | HTMLSelectElement>("input:enabled,button:enabled,select:enabled");
     controls.forEach(control => { control.disabled = true; });
     root.setAttribute("aria-busy", "true");
     try { await action(); }
@@ -243,7 +245,7 @@ export function renderRomHistory(root: HTMLElement, project: ProjectState, actio
   });
 }
 
-export function requestOriginalExport(id: number): Promise<File | "fresh"> {
+export function requestOriginalExport(id: number): Promise<File | "fresh" | "changelog"> {
   return new Promise((resolve, reject) => {
     const dialog = document.createElement("dialog");
     dialog.className = "revision-dialog";
@@ -251,21 +253,25 @@ export function requestOriginalExport(id: number): Promise<File | "fresh"> {
     dialog.innerHTML = `
       <form>
         <h2 id="external-title">External changes detected</h2>
-        <p>Choose the unedited export of version #${id} to keep its history, or start a new history with the edited ROM.</p>
-        <input type="file" accept=".nds" aria-label="Unedited export" required>
+        <p>Without the unedited export, you can keep the changelog. Restore and ROM downloads will start at #${id + 1}.</p>
+        <button class="btn -primary" type="button" data-changelog>Keep changelog and start #${id + 1}</button>
+        <label>To keep earlier restore points, choose the unedited export of #${id}.
+          <input type="file" accept=".nds" aria-label="Unedited export" required>
+        </label>
         <div class="export-changelog-dialog__actions">
           <button class="btn -default" type="button" data-cancel>Cancel</button>
           <button class="btn -default" type="button" data-fresh>Start new history</button>
-          <button class="btn -primary" type="submit">Keep history</button>
+          <button class="btn -default" type="submit">Keep full history</button>
         </div>
       </form>`;
-    let result: File | "fresh" | undefined;
+    let result: File | "fresh" | "changelog" | undefined;
     dialog.querySelector("form")!.onsubmit = event => {
       event.preventDefault();
       result = dialog.querySelector("input")!.files?.[0];
       dialog.close();
     };
     dialog.querySelector<HTMLButtonElement>("[data-cancel]")!.onclick = () => dialog.close();
+    dialog.querySelector<HTMLButtonElement>("[data-changelog]")!.onclick = () => { result = "changelog"; dialog.close(); };
     dialog.querySelector<HTMLButtonElement>("[data-fresh]")!.onclick = () => { result = "fresh"; dialog.close(); };
     dialog.onclose = () => {
       dialog.remove();

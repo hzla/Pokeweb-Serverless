@@ -2014,9 +2014,9 @@ function showRomStatus(message: string): HTMLElement {
   return status;
 }
 
-async function resolveExternal(head: Revision, recovered?: Uint8Array): Promise<Uint8Array | "fresh"> {
+async function resolveExternal(head: Revision, recovered?: Uint8Array): Promise<Uint8Array | "fresh" | "changelog"> {
   const history = project?.romHistory;
-  const local = history?.revisions.find(r => r.hash === head.hash);
+  const local = history?.revisions.find(r => !r.changelogOnly && r.hash === head.hash);
   if (!recovered && history && local) {
     const source = project?.originalRomBytes ?? await loadActiveRomBytes();
     if (source) recovered = await readRevision(source, history, local.id).catch(() => undefined);
@@ -2027,7 +2027,7 @@ async function resolveExternal(head: Revision, recovered?: Uint8Array): Promise<
     return recovered;
   }
   const original = await requestOriginalExport(head.id);
-  if (original === "fresh") return original;
+  if (typeof original === "string") return original;
   const bytes = new Uint8Array(await original.arrayBuffer());
   return (await importHistory(new NintendoDSRom(bytes, { fileData: "view" })))?.bytes ?? bytes;
 }
