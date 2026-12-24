@@ -12,7 +12,7 @@ import { nativeAbilityProfile } from "./abilityNativeRuntime";
 import { encodeAbilityExecutableRules, encodeSavedAbilityRecipes } from "./abilityRecipeEncoding";
 import { recipeAbilityEffect } from "./abilityRecipeEffects";
 import { abilityWorkSlots, optimizeAbilityRule } from "./abilityRecipeOptimization";
-import { validateAbilityRule, type AbilityRuleSet } from "./abilityRules";
+import { referencedAbilityCustomFlags, validateAbilityRule, type AbilityRuleSet } from "./abilityRules";
 import {
     getAbilityRuntimeContext, readAbilityBlockMessage,
     readAbilityPresentationMessages, readAutomaticMoveClasses, readCustomMoveFlagRegistry,
@@ -21,7 +21,7 @@ import {
 import { createAbilityRuntimeModule } from "./abilityRuntimeTemplates";
 import { SCOPED_ABILITY_EFFECTS } from "./abilityScopedEffects";
 import { chainAbilityMoveParam } from "./battleMoveParamChain";
-import { customMoveFlagId, encodeCustomMoveFlags, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
+import { encodeCustomMoveFlags, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
 import type { ProjectState } from "./projectStore";
 import { compactRpmLinks, stripRpmPrivateSymbolNames, writeRpm, type RpmModule } from "./rpm";
 import { estimateRpmMemory } from "./rpmMemory";
@@ -30,10 +30,8 @@ export { ABILITY_RULE_API, assertNoCompetingMoveParamProviders, isVerifiedMegaIt
 
 export function validateCustomFlagReferences(entries: ReadonlyMap<number,AbilityRuleSet>, registry: CustomMoveFlagRegistry): void {
     const ids=new Set(registry.flags.map(flag=>flag.id));
-    for(const rule of entries.values())for(const effect of rule.effects){
-        if(!libraryAbilityEffect(effect.kind)&&!recipeAbilityEffect(effect.kind))continue;
-        const id=customMoveFlagId(effect.parameters?.moveClass??0);
-        if(id!==undefined&&!ids.has(id))throw Error(`Custom move flag ${id} is missing. Choose an existing flag.`);
+    for (const rule of entries.values()) for (const id of referencedAbilityCustomFlags(rule)) {
+        if (!ids.has(id)) throw Error(`Custom move flag ${id} is missing. Choose an existing flag.`);
     }
 }
 
@@ -65,6 +63,7 @@ type AbilityModuleOptions = {
     alignRuleRecords?: boolean;
     shareNativeHandlers?: boolean;
     trapConditions?: boolean;
+    moveFlagConditions?: boolean;
 
     // The ability and item DLLs can share the move-parameter lookup.
     ownsMoveParamHook?: boolean;
@@ -121,6 +120,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     alignRuleRecords = statStageConditions,
     shareNativeHandlers = alignRuleRecords,
     trapConditions = shareNativeHandlers,
+    moveFlagConditions = trapConditions,
 }: AbilityModuleOptions = {}): RpmModule {
     if (shareNativeHandlers && !alignRuleRecords) throw Error("Shared native handlers require aligned ability records.");
     actionResults = actionResults && battleMessages && customFlags;
@@ -155,6 +155,9 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     }
     const usesKnownMoves = conditionKinds.has("knowsMove");
     const usesStatStageConditions = conditionKinds.has("statStage");
+    const usesMoveFlagConditions = conditionKinds.has("moveFlag");
+    if (usesMoveFlagConditions && (!moveFlagConditions || !nativeFlags || !effectConditions))
+        throw Error("Move flag conditions require the current ability runtime.");
     if ((statStageConditions && !effectConditions) || (usesStatStageConditions && !statStageConditions))
         throw new Error("Stat stage conditions require the current ability runtime.");
     const usesEffectConditions = usesLocalConditions || usesConditionSubjects || usesKnownMoves || usesStatStageConditions;
@@ -208,6 +211,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
         needsFormConversion: useFormConversion, needsZenModeMessages: useZenModeMessages,
         needsFieldConditions: usesFieldConditions, needsEffectConditions: usesEffectConditions,
         needsStatStageConditions: usesStatStageConditions,
+        needsMoveFlagConditions: usesMoveFlagConditions,
         popupGroups, optimizedDispatch: optimized, powerRatio: modern, battleMessages,
         customMoveFlags: customFlags, actionResults, statSource, compactExecution,
         nativeMoveFlags: nativeFlags, environment, strikes, protectionBypass: protect, weatherMoves, statusExtensions,
@@ -272,6 +276,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if (alignRuleRecords) rpm.metadata.PokewebAbilityAlignedRules = 1;
     if (shareNativeHandlers) rpm.metadata.PokewebAbilitySharedHandlers = 1;
     if (trapConditions) rpm.metadata.PokewebAbilityTrapConditions = 1;
+    if (moveFlagConditions) rpm.metadata.PokewebAbilityMoveFlagConditions = 1;
     if(nativeFlags)rpm.metadata.PokewebAbilityNativeMoveFlags=1;
     if (modern) {
         rpm.metadata.PokewebAbilityMoveClasses = 1;

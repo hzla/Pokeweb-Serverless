@@ -11,7 +11,7 @@ import { installLazyDescriptionPreview } from "./lazyDescriptionPreview";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml, scrollRowBelowStickyHeader, selectText } from "./dom";
 import { stripeRows } from "./legacyInteractions";
-import { getMoveListFilters } from "./moveListFilters";
+import { getMoveFlagGroups, getMoveListFilters, type MoveFlagFilter, type MoveListFilters } from "./moveListFilters";
 
 export type MoveAnimationEditorOptions = {
   onDirty?: () => void;
@@ -33,7 +33,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function attachMoveInteractions(root: HTMLElement, project: ProjectState, options: MoveOptions): void {
+export function attachMoveInteractions(root: HTMLElement, project: ProjectState, options: MoveOptions): () => void {
   moveInteractionInstallations.get(root)?.abort();
   const controller = new AbortController();
   moveInteractionInstallations.set(root, controller);
@@ -41,16 +41,38 @@ export function attachMoveInteractions(root: HTMLElement, project: ProjectState,
   const activeCategories = filters.categories;
   const activeTypes = filters.types;
   const activeGenerations = filters.generations;
+  let flagOptions: MoveFlagFilter[] = [];
   const searchInput = root.querySelector<HTMLInputElement>("#search-text");
   const searchButton = root.querySelector<HTMLButtonElement>("#search-text-btn");
   if (searchInput) searchInput.value = filters.searchText;
 
   const runFilter = () => {
     filters.searchText = searchInput?.value ?? "";
-    const visible = filterMoves(root, project, filters.searchText, activeCategories, activeTypes, activeGenerations);
+    const activeFlags = flagOptions.filter(flag => filters.flags.has(flag.key));
+    const visible = filterMoves(root, project, filters, activeFlags);
     stripeRows(root);
     options.onFiltered?.(visible);
   };
+
+  const flagMenu = root.querySelector<HTMLElement>(".move-flag-filters")!;
+  const refreshFlagFilters = () => {
+    const groups = getMoveFlagGroups(project);
+    flagOptions = groups.flatMap(group => group.flags);
+    flagMenu.innerHTML = groups.map(group => `
+      <fieldset>
+        <legend>${group.label}</legend>
+        ${group.flags.map(flag => `<label class="md-check"><input type="checkbox" data-move-flag-filter="${escapeHtml(flag.key)}" ${filters.flags.has(flag.key) ? "checked" : ""}>${escapeHtml(flag.label)}</label>`).join("")}
+      </fieldset>`).join("");
+    runFilter();
+  };
+  flagMenu.addEventListener("change", event => {
+    const input = event.target as HTMLInputElement;
+    const key = input.dataset.moveFlagFilter;
+    if (!key) return;
+    if (input.checked) filters.flags.add(key);
+    else filters.flags.delete(key);
+    runFilter();
+  }, { signal: controller.signal });
 
   searchButton?.addEventListener("click", runFilter, { signal: controller.signal });
   searchInput?.addEventListener("input", runFilter, { signal: controller.signal });
@@ -147,6 +169,7 @@ export function attachMoveInteractions(root: HTMLElement, project: ProjectState,
       updateMoveField(project, moveId, fieldName, checkbox.checked);
       checkbox.classList.remove("invalid");
       checkbox.removeAttribute("title");
+      if (filters.flags.has(fieldName)) runFilter();
       options.onDirty?.();
     } catch (error) {
       checkbox.checked = !checkbox.checked;
@@ -156,7 +179,8 @@ export function attachMoveInteractions(root: HTMLElement, project: ProjectState,
   }, { signal: controller.signal });
 
   installMoveEditableFields(root, project, options);
-  runFilter();
+  refreshFlagFilters();
+  return refreshFlagFilters;
 }
 
 export function installMoveTextFields(root: HTMLElement, project: ProjectState, options: MoveOptions): void {
@@ -252,12 +276,15 @@ function setMoveTextStatus(field: HTMLElement, message: string, error = false): 
   status.classList.toggle("-error", error);
 }
 
-function filterMoves(root: HTMLElement, project: ProjectState, searchText: string, categories: Set<string>, types: Set<string>, generations: Set<number>): HTMLElement[] {
+function filterMoves(root: HTMLElement, project: ProjectState, filters: MoveListFilters, flags: MoveFlagFilter[]): HTMLElement[] {
+  const { searchText, categories, types, generations } = filters;
   const visible: HTMLElement[] = [];
   root.querySelectorAll<HTMLElement>("[data-move-row]").forEach((card) => {
     const moveId = Number(card.dataset.moveRow);
     const generationMatches = generations.size === 0 || generations.has(getMoveGeneration(project, moveId) ?? 0);
-    const show = Number.isInteger(moveId) && generationMatches && moveMatchesSearch(getMoveRecord(project, moveId), searchText, categories, types);
+    const move = Number.isInteger(moveId) && generationMatches ? getMoveRecord(project, moveId) : undefined;
+    const show = move && moveMatchesSearch(move, searchText, categories, types)
+      && (!flags.length || flags.some(flag => flag.matches(move)));
     card.style.display = show ? "" : "none";
     if (show) visible.push(card);
   });

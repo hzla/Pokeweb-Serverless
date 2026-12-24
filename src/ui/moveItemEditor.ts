@@ -1,5 +1,6 @@
 import { renderMoveRuntimeUpdate, installMoveRuntimeUpdate, refreshMoveRuntimeUpdate } from "./moveRuntimeUpdate";
 import { installMoveRecipeEditor } from "./moveRecipeEditor";
+import { moveFlagLabel } from "./moveListFilters";
 import { renderMoveDllFlags, installMoveDllFlags } from "./moveDllFlagsEditor";
 import { renderAbilityRuntimeUpdate, installAbilityRuntimeUpdate, refreshAbilityRuntimeUpdate } from "./abilityRuntimeUpdate";
 import { inspectMoveEffects, MOVE_RECIPE_MANAGED_FIELDS, supportsMoveRecipes } from "../pokeweb/moveEffectsModel";
@@ -34,23 +35,6 @@ const MOVE_FIELD_INPUTS: Record<string, string> = Object.fromEntries(
   [...MOVE_EFFECT_FIELDS, ...MOVE_STAT_FIELDS, ...MOVE_MISC_FIELDS].map(([, field, input]) => [field, input]),
 );
 
-const MOVE_FLAG_LABELS: Record<string, string> = {
-  contact: "Makes contact",
-  requires_charge: "Charges first",
-  recharge_turn: "Needs recharge",
-  blocked_by_protect: "Blocked by Protect",
-  reflected_by_magic_coat: "Reflected by Magic Coat",
-  stolen_by_snatch: "Stolen by Snatch",
-  copied_by_mirror_move: "Copied by Mirror Move",
-  punch_move: "Punch move",
-  sound_move: "Sound move",
-  grounded_by_gravity: "Grounded by Gravity",
-  defrosts_targets: "Defrosts targets",
-  "hits_non-adjacent_opponents": "Hits non-adjacent foes",
-  healing_move: "Healing move",
-  hits_through_substitute: "Hits through Substitute",
-};
-
 export function renderMoveEditor(
   project: ProjectState,
   root: HTMLElement,
@@ -79,7 +63,8 @@ export function renderMoveEditor(
           <div class="md-chips">
             ${renderMoveFilter("Type", "type-filters", typeNamesForProject(project).map((type) => `<button class="type-plate -${typeClass(type)} md-type-toggle" data-ptype="${type.toLowerCase()}" type="button" aria-pressed="false">${escapeHtml(type)}</button>`).join(""))}
             ${renderMoveFilter("Category", "cat-filters", ["physical", "special", "status"].map((cat) => `<button class="btn sm" data-mcat="${cat}" type="button" aria-pressed="false"><img src="${publicAsset(`images/move-${cat}.png`)}" alt="">${titleize(cat)}</button>`).join(""))}
-            ${renderMoveFilter("Generation", "gen-filters move-generation-filters", [1, 2, 3, 4, 5, 6, 7, 8, 9].map((gen) => `<button class="btn sm" data-gen="${gen}" type="button" aria-pressed="false">Gen ${gen}</button>`).join(""))}
+            ${renderMoveFilter("Gen", "gen-filters move-generation-filters", [1, 2, 3, 4, 5, 6, 7, 8, 9].map((gen) => `<button class="btn sm" data-gen="${gen}" type="button" aria-pressed="false">Gen ${gen}</button>`).join(""))}
+            ${renderMoveFilter("Flags", "move-flag-filters", "")}
           </div>
         </div>
         <div class="md-list-head" aria-hidden="true"><span>#</span><span>Name</span><span>Type</span><span>Pow</span></div>
@@ -93,6 +78,7 @@ export function renderMoveEditor(
   const list = root.querySelector<HTMLElement>("#move-list")!;
   const detail = root.querySelector<HTMLElement>("#move-detail")!;
   const abilityRuntimeChanged = () => {
+    refreshFlagFilters();
     refreshAbilityRuntimeUpdate(actions, project);
     if (actions !== root) compactRuntimeActions(actions);
     onDirty?.();
@@ -206,10 +192,10 @@ export function renderMoveEditor(
   });
 
   select(selection.moveId, selection.moveId !== Math.min(1, moveCount - 1));
-  attachMoveInteractions(root, project, options);
+  const refreshFlagFilters = attachMoveInteractions(root, project, options);
   installMoveRuntimeUpdate(actions, project, runtimeChanged);
   installAbilityRuntimeUpdate(actions, project, runtimeChanged);
-  installMoveDllFlags(root, project, abilityRuntimeChanged);
+  installMoveDllFlags(detail, project, abilityRuntimeChanged);
 }
 
 /** Fits the runtime updaters into the sub-tab row: release time moves into the tooltip, and a disabled button says why. */
@@ -245,7 +231,7 @@ function renderMoveFilter(label: string, groupClass: string, buttons: string): s
 
 function updateMoveFilterCounts(root: HTMLElement): void {
   root.querySelectorAll<HTMLElement>(".md-filter").forEach((filter) => {
-    const count = filter.querySelectorAll('[aria-pressed="true"]').length;
+    const count = filter.querySelectorAll('[aria-pressed="true"], [data-move-flag-filter]:checked').length;
     const label = filter.querySelector<HTMLElement>("[data-filter-count]");
     if (label) label.textContent = count ? String(count) : "";
     filter.classList.toggle("-active", count > 0);
@@ -384,7 +370,7 @@ function renderMoveDataPanel(project: ProjectState, moveId: number): string {
       <section class="md-flags">
         <div class="section-bar">Flags</div>
         <div class="md-flag-grid">
-          ${PROPERTIES.map((prop) => `<label class="md-check" data-mark-fields="${escapeHtml(prop)}"><input class="move-native-flag" type="checkbox" data-field-name="${escapeHtml(prop)}" ${Number(move.readable[prop]) > 0 ? "checked" : ""}>${escapeHtml(MOVE_FLAG_LABELS[prop] ?? titleize(prop.replace(/[_-]/gu, " ")))}</label>`).join("")}
+          ${PROPERTIES.map((prop) => `<label class="md-check" data-mark-fields="${escapeHtml(prop)}"><input class="move-native-flag" type="checkbox" data-field-name="${escapeHtml(prop)}" ${Number(move.readable[prop]) > 0 ? "checked" : ""}>${escapeHtml(moveFlagLabel(prop))}</label>`).join("")}
         </div>
         ${recipes ? renderMoveDllFlags(project, moveId) : ""}
       </section>

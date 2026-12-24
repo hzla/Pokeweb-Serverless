@@ -30,7 +30,7 @@ export function validateAbilityRule(input: AbilityRuleSet): AbilityRuleSet {
     const effects = input.effects.map(effect => {
         if (!effect || effect.bypassable !== undefined && typeof effect.bypassable !== "boolean")
             throw new Error("Invalid ability effect.");
-        const predicate = effect.conditions === undefined ? undefined : validateRuleConditions(effect.conditions, true);
+        const predicate = effect.conditions === undefined ? undefined : validateRuleConditions(effect.conditions, true, effect.kind === "ability:power");
         const local = predicate && (predicate.kind !== "group" || predicate.children.length) ? { conditions: predicate } : {};
         // The native Protect/Detect bypass query carries only the attacker.
         if (effect.kind === "abilityRecipe:protectBypass" && (checksInvolvedOpponent(conditions) || checksInvolvedOpponent(predicate)))
@@ -90,6 +90,23 @@ export function validateAbilityRule(input: AbilityRuleSet): AbilityRuleSet {
         seen.add(key);
     }
     return { conditions, effects };
+}
+
+export function referencedAbilityCustomFlags(rule: AbilityRuleSet): Set<number> {
+    const ids = new Set<number>();
+    function addFilter(filter: number): void {
+        const id = customMoveFlagId(filter);
+        if (id !== undefined) ids.add(id);
+    }
+    function visit(node: AbilityRuleSet["conditions"]): void {
+        if (node.kind === "group") node.children.forEach(visit);
+        else if (node.kind === "moveFlag") addFilter(node.value);
+    }
+    for (const effect of rule.effects) {
+        if (effect.parameters?.moveClass !== undefined) addFilter(effect.parameters.moveClass);
+        if (effect.conditions) visit(effect.conditions);
+    }
+    return ids;
 }
 /** A 256-entry offset index followed by bounded conditions and fixed effect records. */
 export function encodeAbilityRules(entries: ReadonlyMap<number, AbilityRuleSet>, deduplicate = false, {

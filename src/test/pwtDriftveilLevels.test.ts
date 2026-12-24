@@ -6,14 +6,62 @@ import { getFacilityRegulationRecord, updateFacilityRegulationField } from "../p
 import { exportModifiedRom } from "../pokeweb/exportRom";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
 import {
-  DRIFTVEIL_OVERLAY, loadDriftveilLevelOverlay, materializeDriftveilLevels, readsDriftveilRegulation, requestDriftveilRegulationLevel,
+  DRIFTVEIL_OVERLAY, PWT_BATTLE_OVERLAY, firstVisitPlayerScaling, loadDriftveilLevelOverlay, materializeDriftveilLevels, readsDriftveilRegulation, requestDriftveilRegulationLevel,
 } from "../pokeweb/pwtDriftveilLevels";
+import { pwtTournament, setFirstVisitPlayerScaling } from "../pokeweb/pwtModel";
+import { renderTournamentLevel } from "../ui/pwtEditor";
 import { getPwtSixPokemonStatus, installPwtSixPokemon } from "../pokeweb/pwtSixPokemonRuntime";
 import { romFixtureExists } from "./romFixtures";
 
 describe("automatic Driftveil regulation levels", () => {
   for (const name of ["black", "white"]) {
     const fixture = new URL(`../../../clean${name}2.nds`, import.meta.url);
+    it.runIf(romFixtureExists(fixture))(`matches player levels only on the first visit and reverses the edit on ${name} 2`, async () => {
+      const load = async (data: Uint8Array) => {
+        const rom = new NintendoDSRom(data, { fileData: "view" });
+        const project = await loadProjectFromRomBytes(data, "test.nds", { selectedNarcs: ["regulations"] });
+        project.originalRomBytes = data;
+        loadDriftveilLevelOverlay(project, rom);
+        return { project, rom };
+      };
+      const { project, rom } = await load(new Uint8Array(readFileSync(fixture)));
+      const original = project.overlays[PWT_BATTLE_OVERLAY]!.slice();
+      const story = pwtTournament(11)!;
+      expect(firstVisitPlayerScaling(project)).toBe(false);
+      expect(renderTournamentLevel(project, story)).toContain("Match player levels to Lv. 25");
+      expect(renderTournamentLevel(project, pwtTournament(4)!)).not.toContain("data-pwt-scale-player");
+      updateFacilityRegulationField(project, 37, "levelRange", 2);
+      setFirstVisitPlayerScaling(project, true);
+      setFirstVisitPlayerScaling(project, false);
+      expect(getFacilityRegulationRecord(project, 37).levelRange).toBe(2);
+      setFirstVisitPlayerScaling(project, true);
+      expect(getFacilityRegulationRecord(project, 37).levelRange).toBe(4);
+      expect(renderTournamentLevel(project, story)).toContain("data-pwt-scale-player checked");
+      project.overlays[PWT_BATTLE_OVERLAY]![0x186c] ^= 1;
+      expect(firstVisitPlayerScaling(project)).toBeUndefined();
+      expect(() => materializeDriftveilLevels(project, rom)).toThrow(/overlay 134/);
+      project.overlays[PWT_BATTLE_OVERLAY] = original.slice();
+      materializeDriftveilLevels(project, rom);
+      const battle = project.overlays[PWT_BATTLE_OVERLAY]!;
+      expect([...battle.keys()].filter(i => battle[i] !== original[i])).toEqual([0x186e, 0x186f]);
+      expect(readU16(battle, 0x186e)).toBe(0x46c0);
+      expect(readsDriftveilRegulation(project, "firstVisit")).toBe(false);
+
+      updateFacilityRegulationField(project, 37, "level", 36);
+      expect(renderTournamentLevel(project, story)).toContain("Match player levels to Lv. 36");
+      const imported = await load(await exportModifiedRom(project));
+      expect(firstVisitPlayerScaling(imported.project)).toBe(true);
+      expect(readsDriftveilRegulation(imported.project, "firstVisit")).toBe(true);
+      expect(readsDriftveilRegulation(imported.project, "repeatable")).toBe(false);
+      expect(getFacilityRegulationRecord(imported.project, 37)).toMatchObject({ level: 36, levelRange: 4 });
+      updateFacilityRegulationField(imported.project, 37, "levelRange", 1);
+      expect(() => materializeDriftveilLevels(imported.project, imported.rom)).toThrow(/Match player levels/);
+      setFirstVisitPlayerScaling(imported.project, false);
+      materializeDriftveilLevels(imported.project, imported.rom);
+      expect(imported.project.overlays[PWT_BATTLE_OVERLAY]).toEqual(original);
+      expect(getFacilityRegulationRecord(imported.project, 37)).toMatchObject({ level: 36, levelRange: 3 });
+    }, 90000);
+
     it.runIf(romFixtureExists(fixture))(`exports repeatable Driftveil independently without code injection on ${name} 2`, async () => {
       const bytes = new Uint8Array(readFileSync(fixture));
       const project = await loadProjectFromRomBytes(bytes, "test.nds", { selectedNarcs: ["regulations"] });

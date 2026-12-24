@@ -2,18 +2,18 @@ import { equalBytes } from "../nds/binary";
 import { assertNoCompetingMoveParamProviders, buildAbilityDll } from "./abilityDllBuilder";
 import { defaultMoveDllFlags, moveDllFlags } from "./abilityMoveClasses";
 import { decodeAbilityRecipeBook } from "./abilityRecipeBook";
-import { EMPTY_ABILITY_RULE, validateAbilityRule, type AbilityRuleSet } from "./abilityRules";
+import { EMPTY_ABILITY_RULE, referencedAbilityCustomFlags, validateAbilityRule, type AbilityRuleSet } from "./abilityRules";
 import {
     ABILITY_EFFECTS_DLL_PATH, RETIRED_ABILITY_DLL, getAbilityRuntimeContext, readAbilityBlockMessage,
     readAbilityPresentationMessages, readAutomaticMoveClasses, readCustomMoveFlagRegistry,
     readMoveClassOverrides, type AbilityRuntimeContext,
 } from "./abilityRuntimeContext";
-import { customMoveFlagId, emptyCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
+import { emptyCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
 import { isVerifiedItemMoveParamFollower } from "./itemEffectsModel";
 import type { ProjectState } from "./projectStore";
 import { parseRpm, writeRpm } from "./rpm";
 
-export const CURRENT_ABILITY_RUNTIME_VERSION = 23;
+export const CURRENT_ABILITY_RUNTIME_VERSION = 24;
 
 const verified = new WeakMap<ProjectState, {
     overlay: Uint8Array;
@@ -74,6 +74,9 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
     if (metadata.PokewebAbilityTrapConditions !== undefined && metadata.PokewebAbilityTrapConditions !== 1)
         throw Error("Unrecognized ability trapping runtime.");
     const trapConditions = metadata.PokewebAbilityTrapConditions === 1;
+    if (metadata.PokewebAbilityMoveFlagConditions !== undefined && metadata.PokewebAbilityMoveFlagConditions !== 1)
+        throw Error("Unrecognized ability move flag condition runtime.");
+    const moveFlagConditions = metadata.PokewebAbilityMoveFlagConditions === 1;
     if(metadata.PokewebAbilityEnvironment!==undefined&&metadata.PokewebAbilityEnvironment!==1)throw Error("Unrecognized ability environment runtime.");
     const environment=metadata.PokewebAbilityEnvironment===1;
     if(!compactExecution&&metadata.PokewebAbilityWorkSlots!==undefined)throw Error("Invalid ability working-memory metadata.");
@@ -127,6 +130,7 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
         alignRuleRecords,
         shareNativeHandlers,
         trapConditions,
+        moveFlagConditions,
     };
     if (!equalBytes(bytes, writeRpm(buildAbilityDll(c, rules, installedOptions), { ident: "DLXF" })) &&
         !equalBytes(bytes, writeRpm(buildAbilityDll(c, rules, { ...installedOptions, previewHook: true }), { ident: "DLXF" })))
@@ -157,6 +161,7 @@ export function rememberBuiltAbilityFlagUpdate(c: AbilityRuntimeContext, rules: 
 }
 
 const runtimeVersionMarkers = [
+    ["PokewebAbilityMoveFlagConditions", 1, 24],
     ["PokewebAbilityTrapConditions", 1, 23],
     ["PokewebAbilitySharedHandlers", 1, 22],
     ["PokewebAbilityAlignedRules", 1, 21],
@@ -277,7 +282,8 @@ export function inspectMoveDllFlags(project: ProjectState, moveId: number): { ed
 export function inspectCustomMoveFlags(project: ProjectState): {editable:boolean;message:string;registry:CustomMoveFlagRegistry;references:Record<number,number[]>} {
     try{
         const c=getAbilityRuntimeContext(project),rules=readVerifiedAbilityRules(c),registry=readCustomMoveFlagRegistry(c),references:Record<number,number[]>={};
-        for(const[id,rule]of rules)for(const effect of rule.effects){const flag=customMoveFlagId(effect.parameters?.moveClass??0);if(flag!==undefined&&!(references[flag]??=[]).includes(id))references[flag].push(id);}
+        for (const [id, rule] of rules) for (const flag of referencedAbilityCustomFlags(rule))
+            (references[flag] ??= []).push(id);
         return{editable:true,message:"",registry,references};
     }catch(error){return{editable:false,message:error instanceof Error?error.message:String(error),registry:emptyCustomMoveFlags(),references:{}};}
 }

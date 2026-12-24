@@ -271,6 +271,7 @@ function addHeaderChanges(beforeProject: ProjectState, afterProject: ProjectStat
   for (let id = 1; id <= count; id += 1) {
     const before = beforeHeaders.rows[id];
     const after = afterHeaders.rows[id];
+    if (!before && !after) continue;
     const subject = String(after?.location_name ?? before?.location_name ?? `Header ${id}`);
     if (!before || !after) {
       push(entries, "headers", `${subject} header ${after ? "was added" : "was removed"}.`);

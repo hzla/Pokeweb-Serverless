@@ -24,6 +24,57 @@ import { romFixtureExists } from "./romFixtures";
 import { makeMatrixProject } from "./fixtures/matrixProject";
 import { makeTwlRom, verifyAllDigests } from "./fixtures/dsiRom";
 import { applyMatrixCellEdit, createMatrix, duplicateMatrix, getMatrixSnapshot, linkHeaderToMatrix, resizeMatrix } from "../pokeweb/matrixModel";
+import { createMapHeader, deleteMapHeader } from "../pokeweb/mapHeaderEditing";
+import { MAP_HEADER_SIZE, stockMapHeaderCount } from "../pokeweb/mapHeaderLayout";
+import { planMapHeaderRuntime } from "../pokeweb/mapHeaderRuntime";
+import { createProjectDocument } from "../pokeweb/projectDocument";
+import { openProjectSession } from "../pokeweb/projectSession";
+
+describe("retail map header expansion", () => {
+  for (const file of ["cleanblack.nds", "cleanwhite.nds", "cleanblack2.nds", "cleanwhite2.nds"]) {
+    const source = new URL(`../../../${file}`, import.meta.url);
+    it.skipIf(!romFixtureExists(source))(`round-trips a linked added map header in ${file}`, async () => {
+      const load = (bytes: Uint8Array) => loadProjectFromRomBytes(bytes, file, { selectedNarcs: ["headers", "maps", "matrix"] });
+      const sourceBytes = new Uint8Array(readFileSync(source));
+      const project = await load(sourceBytes);
+      const original = project.narcs.headers!.rawFiles[0].slice();
+      const stock = stockMapHeaderCount(project.romInfo.idCode)!;
+      const rowId = await createMapHeader(project, 2);
+      const zone = rowId - 1;
+      expect(zone).toBe(stock + 1);
+      expect(project.headers!.rows[stock + 1]).toBeUndefined();
+      expect(project.headers!.rows[rowId]).toEqual({ ...project.headers!.rows[2], index: zone });
+      const matrix = duplicateMatrix(project, 0);
+      linkHeaderToMatrix(project, matrix, zone);
+      const cell = getMatrixSnapshot(project, matrix).cells.find(({ mapId }) => mapId !== 0xffffffff)!;
+      applyMatrixCellEdit(project, matrix, [cell.index], { headerId: zone });
+      await expect(deleteMapHeader(project, rowId)).rejects.toThrow(/cell assigned/);
+
+      const restored = openProjectSession(structuredClone(createProjectDocument(project, false)));
+      restored.originalRomBytes = sourceBytes;
+      restored.headers = parseHeaders(restored);
+      expect(restored.firstAddedHeaderId).toBe(zone);
+      expect(restored.headers.rows[rowId].matrix_id).toBe(matrix);
+      const output = await exportModifiedRom(restored, { forDsi: false });
+      const reopened = await load(output);
+      const exported = reopened.narcs.headers!.rawFiles[0];
+      expect(exported.length).toBe((stock + 2) * MAP_HEADER_SIZE);
+      deepStrictEqual(exported.subarray(0, original.length), original);
+      expect(exported.subarray(original.length, original.length + MAP_HEADER_SIZE).every(byte => byte === 0xff)).toBe(true);
+      expect(reopened.headers!.rows[rowId].matrix_id).toBe(matrix);
+      expect(getMatrixSnapshot(reopened, matrix).cells[cell.index].headerId).toBe(zone);
+      const native = planMapHeaderRuntime(reopened, new NintendoDSRom(output, { fileData: "view" }), stock + 2);
+      expect(native.arm9).toBeUndefined();
+      expect(native.overlayCounts.size).toBe(0);
+      expect(await createMapHeader(reopened, rowId)).toBe(rowId + 1);
+
+      applyMatrixCellEdit(restored, matrix, [cell.index], { headerId: cell.headerId });
+      await deleteMapHeader(restored, rowId);
+      deepStrictEqual(restored.narcs.headers!.rawFiles[0], original);
+      expect(restored.firstAddedHeaderId).toBeUndefined();
+    }, 120_000);
+  }
+});
 
 describe("ROM export", () => {
   for (const file of ["cleanblack.nds", "cleanwhite.nds", "cleanblack2.nds", "cleanwhite2.nds"]) {

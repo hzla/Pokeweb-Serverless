@@ -67,7 +67,8 @@ function materializeHeaders(project: ProjectState): void {
   const out = new Uint8Array(Math.max(original.length, project.headers.count * rowLength));
   out.set(original.subarray(0, Math.min(original.length, out.length)));
   for (let rowId = 1; rowId <= project.headers.count; rowId += 1) {
-    writeFormattedRecord(out, (rowId - 1) * rowLength, format, project.headers.rows[rowId] as RawRecord);
+    const row = project.headers.rows[rowId];
+    if (row) writeFormattedRecord(out, (rowId - 1) * rowLength, format, row as RawRecord);
   }
   store.rawFiles[0] = out;
   updateRecordBytes(store, 0, out);

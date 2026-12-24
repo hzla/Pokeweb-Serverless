@@ -15,6 +15,7 @@ import {
 import { getHeaderEncounterId, parseHeaders } from "./headerModel";
 import { getTrainerCount, getTrainerRecord, getAutofilledTrainerPokemonMoveIds, type TrainerPokemonSlot } from "./trainerModel";
 import { getPokemonSummaryRecord } from "./pokemonModel";
+import { findPokemonPersonalFormOwner } from "./pokemonLabels";
 import { cleanDisplayText } from "./text";
 import { getTextBank } from "./textModel";
 
@@ -582,8 +583,14 @@ class Resolver {
     }
   }
 
-  pokemonEntry(personalId: number, species = personalId, form = 0): MsPokemon | undefined {
+  /** A personal record's entry. Without a species and form it is looked up which form record this is, if any. */
+  pokemonEntry(personalId: number, species?: number, form = 0): MsPokemon | undefined {
     if (personalId in this.pokemon) return this.pokemon[personalId];
+    if (species === undefined) {
+      const owner = findPokemonPersonalFormOwner(this.project, personalId);
+      species = owner?.speciesId ?? personalId;
+      form = owner?.formIndex ?? 0;
+    }
     let record;
     try {
       record = getPokemonSummaryRecord(this.project, personalId);

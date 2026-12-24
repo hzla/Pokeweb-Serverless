@@ -18,6 +18,8 @@ import { materializeMap3dAreaEdits } from "./map3dModel";
 import { repairLegacyMoveAnimationArchives } from "./moveAnimationModel";
 import { repairMoveExpansionOverlayLoadSize } from "./moveExpansionPatch";
 import { materializeProjectEdits } from "./projectMaterialize";
+import { MAP_HEADER_SIZE, reservedMapHeaderIndex } from "./mapHeaderLayout";
+import { planMapHeaderRuntime } from "./mapHeaderRuntime";
 import { fileSystemAddedFiles, fileSystemReplacementMap } from "./fileSystemModel";
 import {
   buildCodeInjectionOverlayTable,
@@ -171,7 +173,11 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   const insertedFiles = [...codeInjectionInsertions, ...plannedAdditions.insertedFiles].sort((a, b) => a.fileId - b.fileId);
 
   const baseOverlayTable = project.patches?.arm9OverlayTable ?? rom.arm9OverlayTable;
-  const patchedOverlayTable = patchOverlayFiles(project, rom, fileReplacements, baseOverlayTable);
+  const headerBytes = project.narcs.headers?.rawFiles[0];
+  const expandedHeaders = headerBytes && (project.firstAddedHeaderId !== undefined ||
+    reservedMapHeaderIndex(headerBytes, rom.idCode) !== undefined);
+  const headerRuntime = expandedHeaders ? planMapHeaderRuntime(project, rom, headerBytes.length / MAP_HEADER_SIZE) : undefined;
+  const patchedOverlayTable = patchOverlayFiles(project, rom, fileReplacements, baseOverlayTable, headerRuntime?.overlayCounts);
   const shiftedOverlayTable = shiftOverlayTableFileIds(patchedOverlayTable ?? baseOverlayTable, insertedFiles);
   const arm9OverlayTable =
     buildCodeInjectionOverlayTable(project, rom, shiftedOverlayTable, (path) => resolvePlannedRomPathFileId(rom, plannedAdditions, insertedFiles, path)) ??
@@ -181,7 +187,8 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
     finalOverlayTable: arm9OverlayTable ?? baseOverlayTable,
     fileBytes: (id) => fileReplacements.get(id) ?? rom.files[id],
   });
-  const arm9 = project.tms?.dirty || project.arm9Dirty ? prepareArm9ForExport(project, rom) : undefined;
+  const arm9Project = headerRuntime?.arm9 ? { ...project, arm9: headerRuntime.arm9 } : project;
+  const arm9 = headerRuntime?.arm9 || project.tms?.dirty || project.arm9Dirty ? prepareArm9ForExport(arm9Project, rom) : undefined;
   const priorityFileIds = codeInjectionPriorityPaths(project)
     .map((path) => resolvePlannedRomPathFileId(rom, plannedAdditions, insertedFiles, path))
     .filter((fileId): fileId is number => fileId !== undefined);
@@ -367,7 +374,7 @@ function parentRomPath(path: string): string {
   return path.split("/").filter(Boolean).slice(0, -1).join("/");
 }
 
-function patchOverlayFiles(project: ProjectState, rom: NintendoDSRom, fileReplacements: Map<number, Uint8Array>, baseTable: Uint8Array): Uint8Array | undefined {
+function patchOverlayFiles(project: ProjectState, rom: NintendoDSRom, fileReplacements: Map<number, Uint8Array>, baseTable: Uint8Array, headerCounts?: ReadonlyMap<number, { data: Uint8Array; offset: number; count: number }>): Uint8Array | undefined {
   const overlayReplacements = new Map<number, Uint8Array>();
   patchOverlayBackedStore(project, "grotto_odds", 36, overlayReplacements);
   patchOverlayBackedStore(project, "tutor_moves", BW2_TUTOR_MOVE_OVERLAY_ID, overlayReplacements);
@@ -381,6 +388,11 @@ function patchOverlayFiles(project: ProjectState, rom: NintendoDSRom, fileReplac
   for (const overlayId of getDirtyPatchOverlayIds(project)) {
     const overlay = project.overlays[overlayId];
     if (overlay) overlayReplacements.set(overlayId, overlay);
+  }
+  for (const [overlayId, edit] of headerCounts ?? []) {
+    const data = (overlayReplacements.get(overlayId) ?? edit.data).slice();
+    writeU32(data, edit.offset, edit.count);
+    overlayReplacements.set(overlayId, data);
   }
   const table = baseTable.slice();
   for (let offset = 0; offset + 32 <= table.length; offset += 32) {

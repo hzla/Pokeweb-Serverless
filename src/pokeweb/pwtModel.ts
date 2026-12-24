@@ -1,11 +1,11 @@
-import { loadDriftveilLevelOverlay, supportsDriftveilLevelEditing } from "./pwtDriftveilLevels";
+import { DRIFTVEIL_OVERLAY, PWT_BATTLE_OVERLAY, firstVisitPlayerScaling, loadDriftveilLevelOverlay, SET_LEVEL_RULE, supportsDriftveilLevelEditing } from "./pwtDriftveilLevels";
 import { checkRanks, defaultRanks, quotaIndex, rankQuotas } from "./pwtMatchmaking";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { readU16, writeU16 } from "../nds/binary";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import type { NarcName } from "./constants";
-import { getFacilitySetRecord, type BattleFacilitySet, type FacilitySetNarcName } from "./battleFacilityModel";
+import { getFacilityRegulationRecord, updateFacilityRegulationField, getFacilitySetRecord, type BattleFacilitySet, type FacilitySetNarcName } from "./battleFacilityModel";
 import { getRomFileBytes } from "./fileSystemModel";
 import { loadActiveRomBytes } from "./persistence";
 import { createNarcStore, markDirty, type ProjectState } from "./projectStore";
@@ -179,7 +179,7 @@ export function missingPwtArchives(project: ProjectState): NarcName[] {
 /** Projects opened before these archives were part of the editor get them from the ROM on first use. */
 export async function ensurePwtArchives(project: ProjectState): Promise<void> {
   const missing = missingPwtArchives(project);
-  const needsOverlay = supportsDriftveilLevelEditing(project) && !project.overlays[55]?.length;
+  const needsOverlay = supportsDriftveilLevelEditing(project) && [DRIFTVEIL_OVERLAY, PWT_BATTLE_OVERLAY].some(id => !project.overlays[id]?.length);
   if (!missing.length && !needsOverlay) return;
   const bytes = project.originalRomBytes ?? (await loadActiveRomBytes());
   if (!bytes) throw new Error("Reload the ROM to open the World Tournament editor.");
@@ -194,6 +194,24 @@ export async function ensurePwtArchives(project: ProjectState): Promise<void> {
     project.narcs[name] = createNarcStore(name, path, fileId, narc);
     project.session.fileIds[name] = fileId;
   }
+}
+
+export function setFirstVisitPlayerScaling(project: ProjectState, enabled: boolean) {
+  const current = firstVisitPlayerScaling(project);
+  if (current === undefined) throw Error("Player scaling requires supported Black 2 or White 2 battle code.");
+  if (current === enabled) return;
+  const rule = getFacilityRegulationRecord(project, 37);
+  if (enabled && (rule.level < 1 || rule.level > 100)) throw Error("Choose a tournament level from 1 to 100 before matching player levels.");
+  const previous = project.patches?.pwtDriftveilLevels?.previousRule;
+  // A ROM reopened with scaling already enabled has no editor history.
+  const next = enabled ? SET_LEVEL_RULE : previous ?? 3;
+  if (rule.levelRange !== next) updateFacilityRegulationField(project, 37, "levelRange", next);
+  const patches = project.patches ??= { dirtyOverlayIds: [] };
+  const levels = patches.pwtDriftveilLevels ??= {};
+  levels.previousRule = enabled ? rule.levelRange : undefined;
+  levels.scalePlayer = enabled;
+  recordFieldChange(project, "regulations", "Driftveil (first visit)", "Match player levels", current, enabled,
+    { key: "pwt:driftveil:player-levels" });
 }
 
 // ---------- Trainers ----------

@@ -1046,6 +1046,7 @@ function addScriptDexEncounters(
   const cache = new Map<number, Gen5ScriptEncounter[]>();
   for (let rowId = 1; rowId <= project.headers.count; rowId += 1) {
     const row = project.headers.rows[rowId];
+    if (!row) continue;
     const location = String(row.location_name ?? `Header ${rowId - 1}`);
     const scriptIds = unique([Number(row.script_id ?? -1), Number(row.level_script_id ?? -1)]).filter(
       (scriptId) => Number.isInteger(scriptId) && scriptId >= 0 && scriptId < scripts.rawFiles.length,
@@ -1539,6 +1540,7 @@ function enrichTrainerLocationsFromScripts(project: ProjectState, docs: DocGener
   let count = 0;
   for (let rowId = 1; rowId <= project.headers.count; rowId += 1) {
     const row = project.headers.rows[rowId];
+    if (!row) continue;
     const scriptId = Number(row.script_id ?? -1);
     const bytes = scripts.rawFiles[scriptId];
     if (!bytes?.length) continue;
@@ -1575,7 +1577,7 @@ function enrichTrainerLocationsFromScripts(project: ProjectState, docs: DocGener
     let headerRowId = 0;
     for (let rowId = 1; rowId <= project.headers.count; rowId += 1) {
       const row = project.headers.rows[rowId];
-      if (Number(row.overworlds_id ?? row.map_id) === overworldId) { headerRowId = rowId; break; }
+      if (row && Number(row.overworlds_id ?? row.map_id) === overworldId) { headerRowId = rowId; break; }
     }
     const row = project.headers.rows[headerRowId];
     const location = String(row?.location_name ?? `Overworld ${overworldId}`);

@@ -1,8 +1,8 @@
 import type { NativeAbilityParameter } from "./abilityNativeParameters";
 import type { ItemRuleEffectDefinition, ItemRuleEffect } from "./itemRules";
-import { VANILLA_MOVE_FILTER_LABELS, VANILLA_MOVE_FILTER_MAX } from "./abilityMoveFilters";
+import { BUILTIN_MOVE_FLAG_LABELS, VANILLA_MOVE_FILTER_LABELS, VANILLA_MOVE_FILTER_MAX } from "./abilityMoveFilters";
 
-const moveClasses = {0:"Any move",1:"Contact",2:"Punching",3:"Biting",4:"Pulse",5:"Sound",6:"Ball / bomb",7:"Slicing",8:"Powder",9:"Type",10:"Category",11:"Super effective",12:"Healing (expanded)",13:"Wind",...VANILLA_MOVE_FILTER_LABELS};
+const moveClasses = {0:"Any move", ...BUILTIN_MOVE_FLAG_LABELS, 9:"Type",10:"Category",11:"Super effective",...VANILLA_MOVE_FILTER_LABELS};
 const filter: NativeAbilityParameter = {key:"moveClass",label:"Move filter",kind:"number",original:0,min:0,max:VANILLA_MOVE_FILTER_MAX,step:1,choices:Object.keys(moveClasses).map(Number),labels:moveClasses,sites:[]};
 const earlyFilter = {...filter,choices:filter.choices!.filter(value=>value!==11)};
 const type: NativeAbilityParameter = {key:"type",label:"Move type",kind:"type",original:0,min:0,max:17,step:1,sites:[],when:{key:"moveClass",value:9}};

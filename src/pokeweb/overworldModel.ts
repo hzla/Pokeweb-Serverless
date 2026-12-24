@@ -500,6 +500,7 @@ function findHeaderForOverworld(project: ProjectState, overworldId: number): { r
   if (!headers) return undefined;
   for (let rowId = 1; rowId <= headers.count; rowId += 1) {
     const header = headers.rows[rowId];
+    if (!header) continue;
     if (Number(header.overworlds_id ?? header.map_id) === overworldId) {
       const index = Number(header.index);
       return { rowId, header: Number.isFinite(index) ? header : { ...header, index: rowId - 1 } };

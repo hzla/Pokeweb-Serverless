@@ -7,6 +7,33 @@ import { getRomFileBytes } from "./fileSystemModel";
 import { verifyPwtHooks } from "./pwtSixPokemonRuntime";
 
 export const DRIFTVEIL_OVERLAY = 55;
+export const PWT_BATTLE_OVERLAY = 134;
+const PLAYER_BRANCH = 0x186e;
+const SKIP_PLAYER = 0xd005;
+const APPLY_RULE = 0x46c0; // Thumb nop
+export const SET_LEVEL_RULE = 4;
+
+// Battle setup normally skips the player's regulation call for cup 11.
+// The opponent call and story-specific cutscenes are independent.
+function playerBranch(data: Uint8Array | undefined, game: string): number | undefined {
+  const signature = [0x1c28, 0xf7f5, 0xfbdc, 0x280b, SKIP_PLAYER, 0x1c28, 0xf7f5, 0xfd41,
+    0x6a61, 0xf62f, game === "IREO" ? 0xf8a0 : 0xf896, 0x6ce0];
+  const start = PLAYER_BRANCH - 8;
+  if (!data || !signature.every((word, i) => {
+    const at = start + i * 2;
+    const value = readU16(data, at);
+    return value === word || (at === PLAYER_BRANCH && value === APPLY_RULE);
+  })) return undefined;
+  return readU16(data, PLAYER_BRANCH);
+}
+
+export function firstVisitPlayerScaling(project: ProjectState): boolean | undefined {
+  if (!supportsDriftveilLevelEditing(project)) return undefined;
+  const branch = playerBranch(project.overlays[PWT_BATTLE_OVERLAY], project.romInfo.idCode);
+  if (branch === undefined) return undefined;
+  return project.patches?.pwtDriftveilLevels?.scalePlayer ?? (branch === APPLY_RULE);
+}
+
 const SIGNATURE_OFFSET = 0x808;
 // WbtSystem_GetRegulation, after loading the regulation. The US B2/W2
 // functions have identical instructions at this overlay-relative offset.
@@ -47,19 +74,22 @@ export function requestDriftveilRegulationLevel(project: ProjectState, cup: Drif
   (patches.pwtDriftveilLevels ??= {})[cup] = true;
 }
 
-function loadOverlay(project: ProjectState, rom: NintendoDSRom) {
+function loadOverlay(project: ProjectState, rom: NintendoDSRom, id = DRIFTVEIL_OVERLAY) {
   return loadOverlayTable(project.patches?.arm9OverlayTable ?? rom.arm9OverlayTable,
-    (_, fileId) => getRomFileBytes(project, rom, fileId), new Set([DRIFTVEIL_OVERLAY])).get(DRIFTVEIL_OVERLAY);
+    (_, fileId) => getRomFileBytes(project, rom, fileId), new Set([id])).get(id);
 }
 
 /** Read the current overlay for display when opening World Tournament. */
 export function loadDriftveilLevelOverlay(project: ProjectState, rom: NintendoDSRom) {
-  if (!supportsDriftveilLevelEditing(project) || project.overlays[DRIFTVEIL_OVERLAY]?.length) return;
-  const overlay = loadOverlay(project, rom);
-  if (overlay) project.overlays[DRIFTVEIL_OVERLAY] = overlay.data;
+  if (!supportsDriftveilLevelEditing(project)) return;
+  for (const id of [DRIFTVEIL_OVERLAY, PWT_BATTLE_OVERLAY]) {
+    if (project.overlays[id]?.length) continue;
+    const overlay = loadOverlay(project, rom, id);
+    if (overlay) project.overlays[id] = overlay.data;
+  }
 }
 
-/** Apply the two branch edits independently at export. Also catches dirty
+/** Apply the level and player branch edits independently at export. Also catches dirty
  * regulation records imported or migrated without using the field editor. */
 export function materializeDriftveilLevels(project: ProjectState, rom: NintendoDSRom) {
   if (!supportsDriftveilLevelEditing(project) || rom.data[30] !== 0) return;
@@ -73,6 +103,42 @@ export function materializeDriftveilLevels(project: ProjectState, rom: NintendoD
       if (cup && level !== undefined && level !== original.files[id]?.[4] && (cup !== "firstVisit" || level !== 25)) requested[cup] = true;
     }
   }
+  const battle = preparePlayerScaling(project, rom, requested.scalePlayer);
+  materializeRegulationLevels(project, rom, requested);
+  if (battle) {
+    project.overlays[PWT_BATTLE_OVERLAY] = battle;
+    const patches = project.patches ??= { dirtyOverlayIds: [] };
+    if (!patches.dirtyOverlayIds.includes(PWT_BATTLE_OVERLAY)) patches.dirtyOverlayIds.push(PWT_BATTLE_OVERLAY);
+  }
+}
+
+function preparePlayerScaling(project: ProjectState, rom: NintendoDSRom, requested: boolean | undefined) {
+  const store = project.narcs.regulations;
+  if (requested === undefined && !store?.dirty.has(37)) return;
+  const battle = loadOverlay(project, rom, PWT_BATTLE_OVERLAY);
+  const bytes = project.overlays[PWT_BATTLE_OVERLAY] ?? battle?.data;
+  const current = playerBranch(bytes, rom.idCode);
+  if (requested === undefined && current !== APPLY_RULE) return;
+  if (!battle || !bytes || current === undefined) throw Error("Cannot change player levels. Unrecognized PWT battle code in overlay 134.");
+  const enabled = requested ?? (current === APPLY_RULE);
+  const rule = store?.rawFiles[37];
+  if (enabled && rule && (rule[5] !== SET_LEVEL_RULE || !rule[4] || rule[4] > 100)) {
+    throw Error("Use Set Level with a level from 1 to 100 in regulation #37, or turn off Match player levels in Driftveil (first visit).");
+  }
+  const branch = enabled ? APPLY_RULE : SKIP_PLAYER;
+  if (current !== branch || enabled) {
+    verifyPwtHooks(project, rom, [{
+      module: PWT_BATTLE_OVERLAY, address: battle.ramAddress + PLAYER_BRANCH - 8,
+      bytes: bytes.slice(PLAYER_BRANCH - 8, PLAYER_BRANCH + 16),
+    }], "Driftveil player levels", new Uint8Array());
+  }
+  if (current === branch) return;
+  const next = bytes.slice();
+  writeU16(next, PLAYER_BRANCH, branch);
+  return next;
+}
+
+function materializeRegulationLevels(project: ProjectState, rom: NintendoDSRom, requested: Partial<Record<DriftveilCup, boolean>>) {
   if (!requested.firstVisit && !requested.repeatable) return;
   const overlay = loadOverlay(project, rom);
   const data = project.overlays[DRIFTVEIL_OVERLAY] ?? overlay?.data;

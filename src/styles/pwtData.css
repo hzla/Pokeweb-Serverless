@@ -768,7 +768,14 @@
   display: grid;
   gap: 3px;
 }
-#facility-data.pwt-data .pwt-level-settings input,
+#facility-data.pwt-data .pwt-level-settings .pwt-match-levels {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  cursor: pointer;
+}
+#facility-data.pwt-data .pwt-level-settings input[type="number"],
 #facility-data.pwt-data .pwt-level-settings select {
   min-width: 0;
   width: 100%;

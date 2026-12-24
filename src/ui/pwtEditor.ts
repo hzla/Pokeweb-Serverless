@@ -1,5 +1,5 @@
 import type { PwtBattleSelection } from "../pokeweb/pwtTestBattle";
-import { readsDriftveilRegulation, requestDriftveilRegulationLevel, supportsDriftveilLevelEditing } from "../pokeweb/pwtDriftveilLevels";
+import { firstVisitPlayerScaling, readsDriftveilRegulation, requestDriftveilRegulationLevel, supportsDriftveilLevelEditing } from "../pokeweb/pwtDriftveilLevels";
 import { rankQuotas, quotaIndex } from "../pokeweb/pwtMatchmaking";
 import { dialogueStart, pwtPatchStatus } from "../pokeweb/pwtExpansion";
 import { getTextBank, updateTextEntry } from "../pokeweb/textModel";
@@ -27,6 +27,7 @@ import {
   pwtRankEligible,
   trainerInTournament,
   pwtRankSupply,
+  setFirstVisitPlayerScaling,
   setPwtQuotas,
   usablePwtPicks,
   addPwtSet,
@@ -419,6 +420,11 @@ export async function renderPwtEditor(project: ProjectState, root: HTMLElement, 
   });
   detail.addEventListener("change", (event) => {
     const target = event.target as HTMLElement;
+    if (target instanceof HTMLInputElement && target.hasAttribute("data-pwt-scale-player")) {
+      act(() => setFirstVisitPlayerScaling(project, target.checked));
+      target.checked = !!firstVisitPlayerScaling(project);
+      return;
+    }
     if ((target instanceof HTMLInputElement || target instanceof HTMLSelectElement) && target.dataset.pwtRegField) {
       const cup = pwtTournament(Number(target.dataset.pwtRegCup));
       if (!cup) return;
@@ -684,7 +690,7 @@ function renderTournament(project: ProjectState, tournament: PwtTournament, expe
   `;
 }
 
-function renderTournamentLevel(project: ProjectState, tournament: PwtTournament): string {
+export function renderTournamentLevel(project: ProjectState, tournament: PwtTournament): string {
   if (!tournament.regulations.length) return '<div><span>Level</span><strong>Varies</strong></div>';
   const records = tournament.regulations.map(id => getFacilityRegulationRecord(project, id));
   const driftveil = tournament.id === 11 ? "firstVisit" : tournament.id === 4 ? "repeatable" : undefined;
@@ -694,16 +700,20 @@ function renderTournamentLevel(project: ProjectState, tournament: PwtTournament)
   const level = levels.size === 1 ? [...levels][0] : "";
   const mode = modes.size === 1 ? [...modes][0] : "";
   const shared = tournament.regulations.length > 1;
+  const story = driftveil === "firstVisit";
+  const scale = story ? firstVisitPlayerScaling(project) : undefined;
   const disabled = driftveil && !supportsDriftveilLevelEditing(project);
   const choices = ["Normal", "Minimum", "Maximum", "Scale Down", "Set Level", "Scale Up"];
   const attributes = `data-pwt-reg-cup="${tournament.id}"`;
   return `<div class="pwt-level-settings">
-    <label><span>Level</span><input type="number" min="0" max="100" step="1" required value="${level}" placeholder="Varies" aria-label="Tournament level" ${attributes} data-pwt-reg-field="level" ${disabled ? "disabled" : ""}></label>
-    <label><span>Level rule</span><select aria-label="Tournament level rule" ${attributes} data-pwt-reg-field="levelRange">
+    <label><span>Level</span><input type="number" min="${scale ? 1 : 0}" max="100" step="1" required value="${level}" placeholder="Varies" aria-label="Tournament level" ${attributes} data-pwt-reg-field="level" ${disabled ? "disabled" : ""}></label>
+    <label><span>Level rule</span><select aria-label="Tournament level rule" ${attributes} data-pwt-reg-field="levelRange" ${scale ? "disabled" : ""}>
       ${mode === "" ? '<option selected disabled value="">Varies</option>' : ""}
       ${typeof mode === "number" && !choices[mode] ? `<option selected value="${mode}">Mode ${mode}</option>` : ""}
       ${choices.map((name, i) => `<option value="${i}" ${mode === i ? "selected" : ""}>${name}</option>`).join("")}
     </select></label>
+    ${story ? `<label class="pwt-match-levels"><input type="checkbox" data-pwt-scale-player ${scale ? "checked" : ""} ${scale === undefined ? "disabled" : ""}>Match player levels to Lv. ${level}</label>` : ""}
+    ${story && !disabled && scale === undefined ? '<small>Unrecognized PWT battle code in overlay 134.</small>' : ""}
     ${disabled ? '<small>Direct level editing requires US Black 2 or White 2 revision 0.</small>' : ""}
     ${shared ? '<small>Edits all four styles and other cups sharing these regulations.</small>' : ""}
     ${forced && !disabled ? '<small>Changing level automatically enables regulation levels on export.</small>' : ""}

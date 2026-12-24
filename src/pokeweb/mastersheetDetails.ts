@@ -1,7 +1,9 @@
 import { buildGroundItemScriptMap, GROUND_ITEM_SCRIPT_FIRST, GROUND_ITEM_SCRIPT_LAST } from "./docGeneratorModel";
 import { parseHeaders } from "./headerModel";
 import { getMartCount, getMartRecord } from "./martGrottoModel";
-import { getPokemonCount, getPokemonExportRecord, getPokemonSummaryRecord, isPokemonPersonalRecord } from "./pokemonModel";
+import { evolutionSlotCount, getPokemonCount, getPokemonExportRecord, getPokemonSummaryRecord, isPokemonPersonalRecord, usesWhite2UpgradePokemonData } from "./pokemonModel";
+import { findPokemonPersonalFormOwner, pokemonSpeciesLabel } from "./pokemonLabels";
+import { isAddedSpecies } from "./speciesExpansionIds";
 import { getTrainerCount } from "./trainerModel";
 import type { ProjectState } from "./projectStore";
 import { decodeRecord } from "./projectStore";
@@ -32,9 +34,13 @@ function descriptionBanks(project: ProjectState): DescriptionBanks {
 
 export type MsAbilityDetail = { name: string; description: string };
 
-export type MsPokemonDetail = {
-  personalId: number;
-  name: string;
+/** A personal record as the viewer shows it: the species and form it is (for sprites and icons) and its name. */
+export type MsPokemonRef = { personalId: number; species: number; form: number; name: string };
+
+/** One Mega Evolution route: what changes into what, and what it takes ("Holds Venusaurite", "Knows Dragon Ascent"). */
+export type MsMegaEvolution = { from: MsPokemonRef; to: MsPokemonRef; trigger: string };
+
+export type MsPokemonDetail = MsPokemonRef & {
   types: string[];
   stats: { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
   abilities: Array<MsAbilityDetail & { hidden: boolean }>;
@@ -43,9 +49,121 @@ export type MsPokemonDetail = {
   catchRate: number;
   genderRatio: number;
   eggGroups: string[];
-  evolutions: Array<{ targetId: number; target: string; method: string }>;
+  evolutions: Array<{ targetId: number; target: string; method: string; species: number; form: number }>;
+  /** Routes from this Pokémon to its Mega forms, and, for a Mega form, the routes into it. */
+  megaEvolutions: MsMegaEvolution[];
+  megaEvolvesFrom: MsMegaEvolution[];
   learnset: Array<{ level: number; move: MsMove }>;
 };
+
+const NAME_PLACEHOLDER = /^(?:-|\?+)$/u;
+/** Universal stone classes (megaEvolutionModel): 1 Megite, 2 X, 3 Y, 4 Z, 5 G. */
+const MEGA_CLASS_SUFFIX = ["", "", "-X", "-Y", "-Z", "-G"];
+const megaSuffix = (megaClass: number | undefined) => MEGA_CLASS_SUFFIX[megaClass ?? 0] ?? "";
+
+function bankPokemonName(project: ProjectState, personalId: number): string {
+  const name = cleanDisplayText(String(project.texts.banks.pokedex?.[personalId] ?? "")).trim();
+  return NAME_PLACEHOLDER.test(name) ? "" : name;
+}
+
+/**
+ * The species and form of a personal record, and its name. A form is often left with its species' name (or none) in
+ * the name bank, so a form without a name of its own is named from the Mega route that leads to it ("Venusaur-Mega"),
+ * else from the editor's form labels ("Rotom-Heat").
+ */
+export function mastersheetPokemonRef(project: ProjectState, personalId: number): MsPokemonRef {
+  const owner = findPokemonPersonalFormOwner(project, personalId);
+  if (!owner) return { personalId, species: personalId, form: 0, name: bankPokemonName(project, personalId) || `#${personalId}` };
+  const { speciesId: species, formIndex: form } = owner;
+  const own = bankPokemonName(project, personalId);
+  const base = bankPokemonName(project, species) || cleanDisplayText(pokemonSpeciesLabel(project, species));
+  const named = (name: string) => ({ personalId, species, form, name });
+  // Trust the bank only for a name written for the form ("Venusaur-Mega", "Mega Venusaur"): the slots past 649 also
+  // hold retail's leftovers ("Egg" at Deoxys' forms) and copies of the species' name.
+  if (own && normalizeName(own) !== normalizeName(base) && normalizeName(own).includes(normalizeName(base))) return named(own);
+  const mega = project.codeInjection?.megaEvolution;
+  const packaged = mega?.content?.forms.find((entry) => entry.species === species && entry.form === form)?.name;
+  if (packaged) return named(packaged);
+  const itemRoutes = (mega?.routes ?? []).filter((route) => route.species === species && !route.moveTrigger);
+  const route = itemRoutes.find((candidate) => candidate.targetForm === form);
+  if (route) {
+    const name = `${base}-Mega${megaSuffix(route.megaClass)}`;
+    // Two Megas of one species with nothing in the table to tell them apart (no X / Y class).
+    const shared = itemRoutes.some((other) => other.targetForm !== form && megaSuffix(other.megaClass) === megaSuffix(route.megaClass));
+    return named(shared ? `${name} (form ${form})` : name);
+  }
+  return named(cleanDisplayText(pokemonSpeciesLabel(project, personalId)));
+}
+
+/**
+ * The personal records the dex lists: the species, their forms, and records an evolution leads to. Retail's Egg and
+ * Pokéstar Studios records, and form records no species points at (left behind when a form was re-added), are not
+ * Pokémon a player can meet. White 2 Upgrade numbers its added species past 649 without form owners, so there every
+ * named record is listed, as before.
+ */
+export function mastersheetDexPokemonIds(project: ProjectState): number[] {
+  // Forms are named from their species, so they count even past the end of the name bank (retail's ends at 686).
+  const count = getPokemonCount(project);
+  const everyNamed = usesWhite2UpgradePokemonData(project);
+  const listed = new Set<number>();
+  for (let id = 1; id < count; id++) {
+    if (!isPokemonPersonalRecord(project, id)) continue;
+    const species = id < 650 || isAddedSpecies(project, id);
+    if (species ? bankPokemonName(project, id) : everyNamed ? bankPokemonName(project, id) : findPokemonPersonalFormOwner(project, id)) listed.add(id);
+  }
+  // A record only an evolution leads to (a hack's species past 649) is still one you can get.
+  const slots = evolutionSlotCount(project);
+  for (const id of [...listed]) {
+    if (!project.narcs.evolutions?.rawFiles[id]) continue;
+    const raw = decodeRecord(project, "evolutions", id).raw ?? {};
+    for (let slot = 0; slot < slots; slot++) {
+      const target = Number(raw[`target_${slot}`] ?? 0);
+      if (target > 0 && target < count && Number(raw[`method_${slot}`] ?? 0) > 0 && isPokemonPersonalRecord(project, target)) listed.add(target);
+    }
+  }
+  return [...listed].sort((a, b) => a - b);
+}
+
+/** The personal record of a species' form: forms after the first live at form_id + form - 1. */
+function formPersonalId(project: ProjectState, species: number, form: number): number | undefined {
+  if (form <= 0) return species;
+  try {
+    const raw = decodeRecord(project, "personal", species).raw ?? {};
+    const first = Number(raw.form_id ?? 0);
+    return first > 0 && form < Math.max(1, Number(raw.num_forms ?? 1)) ? first + form - 1 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The ROM's Mega Evolution routes that start or end at this personal record. */
+export function mastersheetMegaEvolutions(project: ProjectState, personalId: number): { into: MsMegaEvolution[]; from: MsMegaEvolution[] } {
+  const config = project.codeInjection?.megaEvolution;
+  if (!config?.routes.length) return { into: [], from: [] };
+  const { routes, universalStones } = config;
+  const self = mastersheetPokemonRef(project, personalId);
+  const items = project.texts.banks.items ?? [];
+  const itemName = (id: number) => cleanDisplayText(String(items[id] ?? `Item ${id}`));
+  const describe = (route: (typeof routes)[number]): MsMegaEvolution | undefined => {
+    const fromId = formPersonalId(project, route.species, route.sourceForm);
+    const toId = formPersonalId(project, route.species, route.targetForm);
+    if (fromId === undefined || toId === undefined) return undefined;
+    let trigger: string;
+    if (route.moveTrigger) trigger = `Knows ${cleanDisplayText(String(project.texts.banks.moves?.[route.trigger] ?? `Move ${route.trigger}`))}`;
+    else {
+      const stones = [itemName(route.trigger)];
+      // Megite, Megite X ... also trigger every route of their class.
+      if (universalStones && route.megaClass) stones.push(itemName(universalStones + route.megaClass - 1));
+      trigger = `Holds ${[...new Set(stones)].join(" or ")}`;
+    }
+    return { from: mastersheetPokemonRef(project, fromId), to: mastersheetPokemonRef(project, toId), trigger };
+  };
+  const pick = (match: (route: (typeof routes)[number]) => boolean) =>
+    routes.filter(match).map(describe).filter((route): route is MsMegaEvolution => Boolean(route));
+  const into = pick((route) => route.species === self.species && route.sourceForm === self.form);
+  const from = self.form > 0 ? pick((route) => route.species === self.species && route.targetForm === self.form) : [];
+  return { into, from };
+}
 
 export function getMastersheetPokemonDetail(project: ProjectState, personalId: number): MsPokemonDetail | undefined {
   let record;
@@ -61,9 +179,11 @@ export function getMastersheetPokemonDetail(project: ProjectState, personalId: n
     .filter((entry, index) => entry.id > 0 && abilityIds.indexOf(entry.id) === index)
     .map((entry) => ({ hidden: entry.hidden, ...abilityById(project, entry.id) }));
   const eggGroups = [String(personal.egg_group_1 ?? ""), String(personal.egg_group_2 ?? "")].filter((group, index, all) => group && all.indexOf(group) === index);
+  const ref = mastersheetPokemonRef(project, personalId);
+  const mega = mastersheetMegaEvolutions(project, personalId);
   return {
-    personalId,
-    name: cleanDisplayText(String(project.texts.banks.pokedex?.[personalId] ?? personal.name ?? `#${personalId}`)),
+    ...ref,
+    name: ref.name.startsWith("#") ? cleanDisplayText(String(personal.name ?? ref.name)) : ref.name,
     types: [String(personal.type_1 ?? ""), String(personal.type_2 ?? "")].filter((type, index, all) => type && all.indexOf(type) === index),
     stats: {
       hp: Number(personal.base_hp ?? 0),
@@ -81,7 +201,12 @@ export function getMastersheetPokemonDetail(project: ProjectState, personalId: n
     eggGroups,
     evolutions: record.evolutions
       .filter((evolution) => evolution.targetId > 0 && evolution.methodId > 0)
-      .map((evolution) => ({ targetId: evolution.targetId, target: cleanDisplayText(String(evolution.target)), method: evolutionText(evolution.method, evolution.param) })),
+      .map((evolution) => {
+        const target = mastersheetPokemonRef(project, evolution.targetId);
+        return { targetId: evolution.targetId, target: target.name.startsWith("#") ? cleanDisplayText(String(evolution.target)) : target.name, method: evolutionText(evolution.method, evolution.param), species: target.species, form: target.form };
+      }),
+    megaEvolutions: mega.into,
+    megaEvolvesFrom: mega.from,
     learnset: record.learnset
       .filter((entry) => entry.moveId > 0)
       .map((entry) => ({ level: entry.level, move: getMastersheetMove(project, entry.moveId) }))

@@ -1,7 +1,8 @@
-import { recordFieldChange } from "./actionChangelog";
+import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { isGen4Project } from "./constants";
-import type { ProjectState } from "./projectStore";
+import { markDirty, type ProjectState } from "./projectStore";
 import type { FieldSpec } from "./formats";
+import { MAP_HEADER_SIZE, MAX_MAP_HEADER_COUNT, reservedMapHeaderIndex, stockMapHeaderCount } from "./mapHeaderLayout";
 
 export type HeaderRawRecord = Record<string, number>;
 
@@ -228,15 +229,79 @@ export function parseHeaders(project: ProjectState): HeaderCollection {
 
   const rowLength = format.reduce((sum, [size]) => sum + size, 0);
   const count = Math.floor(data.length / rowLength);
+  const reserved = rowLength === MAP_HEADER_SIZE ? reservedMapHeaderIndex(data, project.romInfo.idCode) : undefined;
   const rows: Record<number, HeaderRow> = {};
   const locations = project.texts.banks.locations ?? [];
 
   for (let rowId = 1; rowId <= count; rowId += 1) {
+    if (rowId - 1 === reserved) continue;
     const offset = (rowId - 1) * rowLength;
     rows[rowId] = readGen5HeaderRow(data, offset, format, rowId - 1, locations);
   }
 
   return { count, rows };
+}
+
+export function addMapHeader(project: ProjectState, sourceRowId: number): number {
+  const stockCount = stockMapHeaderCount(project.romInfo.idCode);
+  const store = project.narcs.headers;
+  const data = store?.rawFiles[0];
+  const format = project.formats.headers;
+  if (isGen4Project(project) || stockCount === undefined || !store || !data ||
+    format?.reduce((size, [width]) => size + width, 0) !== MAP_HEADER_SIZE) {
+    throw new Error("Adding map headers requires a supported US Gen 5 ROM.");
+  }
+  const headers = project.headers ?? parseHeaders(project);
+  if (data.length !== headers.count * MAP_HEADER_SIZE || headers.count < stockCount ||
+    (headers.count > stockCount && reservedMapHeaderIndex(data, project.romInfo.idCode) === undefined)) {
+    throw new Error("The map header table does not match the supported expansion layout.");
+  }
+  const source = headers.rows[sourceRowId];
+  if (!source) throw new Error("Select a map header to copy.");
+
+  const index = headers.count === stockCount ? stockCount + 1 : headers.count;
+  if (index >= MAX_MAP_HEADER_COUNT) throw new Error("The map header table is full.");
+  const row: HeaderRow = { ...source, index };
+  const bytes = new Uint8Array((index + 1) * MAP_HEADER_SIZE);
+  bytes.set(data);
+  if (index > headers.count) bytes.fill(0xff, data.length, index * MAP_HEADER_SIZE);
+  let offset = index * MAP_HEADER_SIZE;
+  for (const [width, field] of format) {
+    writeInt(bytes, offset, width, row[field]);
+    offset += width;
+  }
+  store.rawFiles[0] = bytes;
+  store.records.delete(0);
+  project.firstAddedHeaderId ??= index;
+  project.headers = { count: index + 1, rows: { ...headers.rows, [index + 1]: row } };
+  markDirty(project, "headers", 0);
+  recordGenericChange(project, "headers", `Added map header ${index} from header ${source.index}.`, `Header ${index}`, { key: `header:${index + 1}:create` });
+  return index + 1;
+}
+
+/** The caller must check references before truncating the final added slot. */
+export function removeLastAddedMapHeader(project: ProjectState, rowId: number): void {
+  const headers = project.headers;
+  const store = project.narcs.headers;
+  const data = store?.rawFiles[0];
+  if (!headers || !store || !data || !headers.rows[rowId] || rowId !== headers.count ||
+    project.firstAddedHeaderId === undefined || rowId - 1 < project.firstAddedHeaderId) {
+    throw new Error("Only the newest header added in this project can be deleted.");
+  }
+  const index = rowId - 1;
+  const reserved = reservedMapHeaderIndex(data, project.romInfo.idCode);
+  const count = reserved !== undefined && index === reserved + 1 ? reserved : index;
+  const rows = { ...headers.rows };
+  delete rows[rowId];
+  project.headers = { count, rows };
+  store.rawFiles[0] = data.slice(0, count * MAP_HEADER_SIZE);
+  store.records.delete(0);
+  if (index === project.firstAddedHeaderId) delete project.firstAddedHeaderId;
+  if (project.actionChangelog) {
+    project.actionChangelog.entries = project.actionChangelog.entries.filter(entry => !entry.key.startsWith(`header:${rowId}:`));
+  }
+  markDirty(project, "headers", 0);
+  recordGenericChange(project, "headers", `Deleted added map header ${index}.`, `Header ${index}`, { key: `header:${rowId}:delete` });
 }
 
 export function readGen5HeaderRow(data: Uint8Array, offset: number, format: FieldSpec[], index: number, locations: string[]): HeaderRow {

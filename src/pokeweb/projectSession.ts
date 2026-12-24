@@ -49,6 +49,7 @@ export type ProjectSession = {
   narcs: Partial<Record<NarcName, NarcStore>>;
   /** Start of the contiguous range appended by the encounter editor in this project. */
   firstAddedEncounterId?: number;
+  firstAddedHeaderId?: number;
   texts: TextState;
   /** Session-only derived data. Dirty decoded dictionaries are materialized before save. */
   formats: NarcFormatMap;
@@ -118,6 +119,7 @@ export function openProjectSession(document: ProjectDocument): ProjectSession {
     session: document.settings, romInfo: document.romInfo,
     arm9: document.arm9, arm9Compressed: document.arm9Compressed, arm9Dirty: document.arm9Dirty,
     firstAddedEncounterId: document.firstAddedEncounterId ?? legacyEncounterStart(document),
+    firstAddedHeaderId: document.firstAddedHeaderId,
     rigAtlas: document.rigAtlas, overlays: document.overlays, narcs,
     texts: { banks: document.texts.banks }, formats: getNarcFormats(document.settings.baseRom), trpokInfo: [],
     tms: document.tms ? { ...document.tms, readable: {} } : undefined,

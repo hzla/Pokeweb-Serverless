@@ -18,6 +18,10 @@ import {
   type MsItemSourceKind,
   getMastersheetMoveDetail,
   getMastersheetPokemonDetail,
+  mastersheetDexPokemonIds,
+  mastersheetMegaEvolutions,
+  mastersheetPokemonRef,
+  type MsMegaEvolution,
   type MsMoveDetail,
 } from "../pokeweb/mastersheetDetails";
 import { findPokemonPersonalFormOwner } from "../pokeweb/pokemonLabels";
@@ -87,7 +91,7 @@ export type ViewerController = {
 
 type Detail = { kind: "pokemon" | "move" | "item" | "ability" | "map" | "wild" | "dex" | "settings" | "edit"; id: string };
 type DexCategory = "all" | "pokemon" | "move" | "item" | "ability" | "area";
-type DexEntry = { kind: Exclude<DexCategory, "all">; id: string; name: string; terms: string; note?: string; page?: string };
+type DexEntry = { kind: Exclude<DexCategory, "all">; id: string; name: string; terms: string; note?: string; page?: string; icon?: { species: number; form: number } };
 const DEX_CATEGORIES: Array<[DexCategory, string]> = [["all", "All"], ["pokemon", "Pokémon"], ["move", "Moves"], ["item", "Items"], ["ability", "Abilities"], ["area", "Areas"]];
 
 /** Pokeweb's type plate colours (src/styles/unova.css), so types look the same as in the editor. */
@@ -648,6 +652,20 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     }
   };
 
+  /** A Pokémon named in the drawer: its party icon and name, opening its details. */
+  const monLink = (personalId: number, name: string, species: number, form: number) =>
+    `<button type="button" class="msv-mon-link" data-open="pokemon-${personalId}">${asset(assetKeys.icon(species, form), "", "msv-icon")}<span>${esc(name)}</span></button>`;
+
+  /** The Mega forms a Pokémon changes into (side "to"), or, for a Mega form, what changes into it ("from"). */
+  const megaSection = (title: string, routes: MsMegaEvolution[], side: "to" | "from") => {
+    if (!routes.length) return "";
+    const rows = routes.map((route) => {
+      const mon = route[side];
+      return `<li>${monLink(mon.personalId, displayName(mon.name), mon.species, mon.form)}<span>${esc(route.trigger)}</span></li>`;
+    });
+    return `<section><h3 class="msv-band"><span>${title}</span>${hatch()}</h3><ul class="msv-evolutions">${rows.join("")}</ul></section>`;
+  };
+
   const renderDetail = (detail: Detail): string => {
     const { project } = context;
     if (detail.kind === "pokemon") {
@@ -659,13 +677,15 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         <div class="msv-detail -pokemon">
           <header class="msv-titlebar -mon"><h2>${esc(info.name)}</h2>${hatch()}</header>
           <div class="msv-detail__hero">
-            ${asset(assetKeys.pokemon(mon?.species ?? info.personalId, mon?.form ?? 0), "", "msv-front -large")}
+            ${asset(assetKeys.pokemon(mon?.species ?? info.species, mon?.form ?? info.form), "", "msv-front -large")}
             ${typeChips(info.types)}
           </div>
           <section><h3 class="msv-band"><span>Base stats</span>${hatch()}</h3>${statBars(info.stats, vanillaStatsFor(info.personalId))}</section>
           <section><h3 class="msv-band"><span>Abilities</span>${hatch()}</h3><ul class="msv-abilities">${info.abilities.map((ability) => `<li><strong class="${markClass(highlights, ability.name).trim()}">${esc(displayName(ability.name))}</strong>${ability.hidden ? `<span class="msv-tag">Hidden</span>` : ""}<p>${esc(ability.description)}</p></li>`).join("")}</ul></section>
-          ${info.evolutions.length ? `<section><h3 class="msv-band"><span>Evolves into</span>${hatch()}</h3><ul class="msv-evolutions">${info.evolutions.map((evolution) => `<li><button type="button" class="msv-plain" data-open="pokemon-${evolution.targetId}">${esc(evolution.target)}</button><span>${esc(evolution.method)}</span></li>`).join("")}</ul></section>` : ""}
-          ${found.length ? `<section><h3 class="msv-band -mon"><span>Where to find it in this sheet</span>${hatch()}</h3><ul class="msv-found">${found.map((entry) => `<li><a href="${hrefFor(entry.page, entry.anchor)}">${esc(entry.label)}</a><span>${esc(entry.detail)}</span></li>`).join("")}</ul></section>` : ""}
+          ${info.evolutions.length ? `<section><h3 class="msv-band"><span>Evolves into</span>${hatch()}</h3><ul class="msv-evolutions">${info.evolutions.map((evolution) => `<li>${monLink(evolution.targetId, evolution.target, evolution.species, evolution.form)}<span>${esc(evolution.method)}</span></li>`).join("")}</ul></section>` : ""}
+          ${megaSection("Mega Evolution", info.megaEvolutions, "to")}
+          ${megaSection("Mega Evolves from", info.megaEvolvesFrom, "from")}
+          ${found.length ? `<section><h3 class="msv-band -mon"><span>Locations</span>${hatch()}</h3><ul class="msv-found">${found.map((entry) => `<li><a href="${hrefFor(entry.page, entry.anchor)}">${esc(entry.label)}</a><span>${esc(entry.detail)}</span></li>`).join("")}</ul></section>` : ""}
           ${renderWildElsewhere(Number(detail.id))}
           <section><h3 class="msv-band"><span>Level-up moves</span>${hatch()}</h3>
             <table class="msv-learnset"><thead><tr><th scope="col" class="-num">Lv</th><th scope="col">Move</th><th scope="col">Type</th><th scope="col" class="-num">Power</th><th scope="col" class="-num">Acc</th></tr></thead>
@@ -786,7 +806,18 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         entries.push({ kind, id: String(id), name, terms: normalizeName(name) });
       });
     };
-    named(project.texts.banks.pokedex, "pokemon", project.narcs.personal?.fileCount ?? Infinity);
+    // Species and their forms, named and pictured as the species and form they are (a form's own record number isn't
+    // a sprite); records a trainer or table in this sheet uses are listed even if nothing else leads to them.
+    const pokemonIds = new Set([...mastersheetDexPokemonIds(project), ...Object.keys(doc.pokemon).map(Number)]);
+    for (const id of [...pokemonIds].sort((a, b) => a - b)) {
+      const ref = mastersheetPokemonRef(project, id);
+      const name = displayName(ref.name);
+      if (!name || name.startsWith("#")) continue;
+      // "Venusaur-Mega" is also found as "Mega Venusaur".
+      const [base, ...suffix] = name.split("-");
+      const terms = normalizeName(name) + (ref.form && suffix.length ? ` ${normalizeName(`${suffix.join(" ")} ${base}`)}` : "");
+      entries.push({ kind: "pokemon", id: String(id), name, terms, icon: { species: ref.species, form: ref.form } });
+    }
     named(project.texts.banks.moves, "move");
     named(project.texts.banks.items, "item");
     named(project.texts.banks.abilities, "ability");
@@ -815,7 +846,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     switch (entry.kind) {
       case "pokemon": {
         const mon = catalog.pokemon(Number(entry.id));
-        return `<li><button type="button" class="msv-dex__row" data-open="pokemon-${entry.id}">${asset(assetKeys.icon(Number(entry.id), 0), "", "msv-icon")}<span class="msv-dex__name">${esc(entry.name)}</span>${typeChips(mon?.types ?? [])}</button></li>`;
+        return `<li><button type="button" class="msv-dex__row" data-open="pokemon-${entry.id}">${asset(assetKeys.icon(entry.icon?.species ?? Number(entry.id), entry.icon?.form ?? 0), "", "msv-icon")}<span class="msv-dex__name">${esc(entry.name)}</span>${typeChips(mon?.types ?? [])}</button></li>`;
       }
       case "move": {
         const move = getMastersheetMove(project, Number(entry.id));
@@ -926,7 +957,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     const elsewhere = evolutionLine(personalId).flatMap((id) =>
       wildTablesFor(id).filter((entry) => !inSheet.has(entry.tableId)).map((entry) => ({ ...entry, who: id === personalId ? "" : `${pokemonName(id)}: ` })));
     if (!elsewhere.length) return "";
-    return `<section><h3 class="msv-band"><span>Wild elsewhere in the game</span>${hatch()}</h3><ul class="msv-found">${elsewhere.map((entry) => {
+    return `<section><h3 class="msv-band"><span>Wild Encounters</span>${hatch()}</h3><ul class="msv-found">${elsewhere.map((entry) => {
       const table = tableById(entry.tableId);
       const name = uniqueNames((table?.zones ?? []).map((zone) => zone.name)).join(", ") || table?.name || `Table ${entry.tableId}`;
       return `<li><button type="button" class="msv-plain msv-found__link" data-open="wild-${entry.tableId}">${esc(name)}</button><span>${esc(`${entry.who}${[...entry.methods].join(", ")}, Lv ${entry.min === entry.max ? entry.min : `${entry.min}–${entry.max}`}`)}</span></li>`;
@@ -951,15 +982,15 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         }
       }
     }
-    const line = [personalId];
+    // A Mega form is found wherever the Pokémon that Mega Evolves into it is.
+    const line = [personalId, ...mastersheetMegaEvolutions(context.project, personalId).from.map((route) => route.from.personalId)];
     for (let index = 0; index < line.length; index++) {
       for (const source of preEvolutionIndex.get(line[index]!) ?? []) if (!line.includes(source)) line.push(source);
     }
     return line;
   };
 
-  const pokemonName = (personalId: number) =>
-    doc.pokemon[personalId]?.name ?? cleanDisplayText(String(context.project.texts.banks.pokedex?.[personalId] ?? `#${personalId}`));
+  const pokemonName = (personalId: number) => doc.pokemon[personalId]?.name ?? displayName(mastersheetPokemonRef(context.project, personalId).name);
 
   /** Pages where a Pokémon, or one it evolves from, is wild or a gift. */
   const whereFound = (personalId: number) => evolutionLine(personalId).flatMap((id) =>

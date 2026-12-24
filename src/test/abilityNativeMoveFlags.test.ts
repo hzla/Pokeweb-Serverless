@@ -4,7 +4,10 @@ import {PROPERTIES} from "../pokeweb/constants";
 import {VANILLA_MOVE_FLAGS,VANILLA_MOVE_FILTER_MAX,vanillaMoveFlagIndex} from "../pokeweb/abilityMoveFilters";
 import {ABILITY_RULE_EFFECTS,EMPTY_ABILITY_RULE,encodeAbilityRules,validateAbilityRule,type AbilityRuleSet} from "../pokeweb/abilityRules";
 import {ABILITY_EFFECTS_DLL_PATH,buildAbilityRuleModule,CURRENT_ABILITY_RUNTIME_VERSION,inspectAbilityEffects,inspectCustomMoveFlags} from "../pokeweb/abilityEffectsModel";
-import {customMoveFlagId} from "../pokeweb/customMoveFlags";
+import {customMoveFlagId,emptyCustomMoveFlags} from "../pokeweb/customMoveFlags";
+import {buildAbilityDll,validateCustomFlagReferences} from "../pokeweb/abilityDllBuilder";
+import {getAbilityRuntimeContext} from "../pokeweb/abilityRuntimeContext";
+import {emitRuleCondition} from "../pokeweb/itemRules";
 import {readU16} from "../nds/binary";
 import {writeRpm} from "../pokeweb/rpm";
 import {makeItemEffectsProject} from "./fixtures/itemEffectsProject";
@@ -60,5 +63,39 @@ describe("native move flag filters",()=>{
   for(const flag of VANILLA_MOVE_FLAGS)expect(html).toContain(flag.label);
   expect(html).toContain("Healing (expanded)");expect(html).toMatch(/value="268" selected/);
   expect(html).not.toContain("Missing custom flag 255");
+ });
+ it.each(["B","W","W2"] as const)("reopens a single multiplier with an OR group of move flags in %s",game=>{
+  const {project}=game==="W2"?makeItemEffectsProject(0,0,true,true):makeBw1AbilityProject(game);
+  const conditions:AbilityRuleSet["conditions"]={kind:"group",mode:"any",children:[7,3,268,255].map(value=>({kind:"moveFlag",value}))};
+  const rule=validateAbilityRule({conditions:EMPTY_ABILITY_RULE.conditions,effects:[
+   {kind:"ability:power",value:1.3,conditions},
+  ]});
+  const registry={version:1 as const,nextId:243,flags:[{id:242,name:"Fixture",moves:[52]}]};
+  const rules=new Map([[165,rule]]);
+  const ops:number[][]=[];
+  emitRuleCondition(rule.effects[0].conditions!, (...op)=>ops.push(op));
+  expect(ops).toEqual([[13,0,7],[13,0,3],[13,0,268],[13,0,255],[129,4,0]]);
+  expect(()=>validateCustomFlagReferences(rules,emptyCustomMoveFlags())).toThrow("Custom move flag 242 is missing");
+  const rpm=buildAbilityDll(getAbilityRuntimeContext(project),rules,{customMoveFlagRegistry:registry});
+  project.fileSystem={replacements:{},additions:{[ABILITY_EFFECTS_DLL_PATH]:writeRpm(rpm,{ident:"DLXF"})}};
+  expect(inspectAbilityEffects(project)).toMatchObject({editable:true,runtimeVersion:CURRENT_ABILITY_RUNTIME_VERSION,rules});
+  expect(inspectCustomMoveFlags(project).references).toEqual({242:[165]});
+  const html=renderItemRuleForm(project,{...rule,consumable:false},{ability:true,definitions:ABILITY_RULE_EFFECTS});
+  expect(html).toContain('value="moveFlag" selected');
+  expect(html).toContain('value="7" selected>Slicing');
+  expect(html).toContain('value="3" selected>Biting');
+  expect(html).toContain('value="255" selected>Custom: Fixture');
+ });
+ it("keeps move flag conditions alongside Shadow Tag and form recipes",()=>{
+  const {project}=makeItemEffectsProject(0,0,true,true);
+  const rule=(...effects:AbilityRuleSet["effects"])=>validateAbilityRule({effects,conditions:EMPTY_ABILITY_RULE.conditions});
+  const rules=new Map([
+   [23,rule({kind:"nativeAbility:23",value:-1,conditions:{kind:"type",subject:"opponent",value:7,negate:true}})],
+   [165,rule({kind:"ability:power",value:1.3,conditions:{kind:"moveFlag",value:7}})],
+   [166,rule({kind:"abilityRecipe:zenMode",value:50})],
+  ]);
+  const rpm=buildAbilityRuleModule(project,rules);
+  project.fileSystem={replacements:{},additions:{[ABILITY_EFFECTS_DLL_PATH]:writeRpm(rpm,{ident:"DLXF"})}};
+  expect(inspectAbilityEffects(project)).toMatchObject({editable:true,rules});
  });
 });

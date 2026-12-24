@@ -3,6 +3,7 @@ import { NintendoDSRom } from "../nds/rom";
 import { sha256Hex } from "../nds/sha256";
 import { getRomFileBytes } from "./fileSystemModel";
 import { parseHeaders } from "./headerModel";
+import { MAX_MAP_HEADER_COUNT, stockMapHeaderCount } from "./mapHeaderLayout";
 import { loadActiveRomBytes } from "./persistence";
 import { loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { listCodeInjectionDlls } from "./pmcModel";
@@ -99,7 +100,9 @@ export function validateFlyDestinationEdit(destination: FlyDestination, edit: Fl
 }
 
 function validateOverride(zone: number, landing: FlyLanding): void {
-  if (!Number.isInteger(zone) || zone < 0 || zone >= 615) throw new Error("Fly configuration contains an invalid area ID.");
+  if (!Number.isInteger(zone) || zone < 0 || zone >= MAX_MAP_HEADER_COUNT || zone === stockMapHeaderCount("IRDO")) {
+    throw new Error("Fly configuration contains an invalid area ID.");
+  }
   for (const axis of ["x", "y", "z"] as const) {
     const rail = RAIL_ZONES.has(zone) && axis !== "z";
     if (!Number.isInteger(landing[axis]) || landing[axis] < (rail ? 0 : -32768) || landing[axis] > (rail ? 65535 : 32767))

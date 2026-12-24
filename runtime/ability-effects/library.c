@@ -20,23 +20,11 @@ PUBLIC u32 AbilityMoveHasCustomFlag(u32 move,u32 flag){
  return low<half(p)&&half(p+2+low*4)==move&&half(p+4+low*4)==flag;
 }
 #endif
-static u32 libraryMatch(const volatile u8*e){
- u32 filter=e[1],move=VALUE(0x12);s32 x;
-#ifdef ABILITY_NATIVE_MOVE_FLAGS
- if(e[7]&2)return FN(31,u32(*)(u32,u32))(move,filter);
-#endif
- if(!filter)return 1;
+static u32 libraryFlagMatches(u32 move,u32 filter){
 #ifdef ABILITY_CUSTOM_FLAGS
  if(filter>=14)return AbilityMoveHasCustomFlag(move,filter-13);
 #endif
  if(filter==1||filter==2||filter==5)return FN(31,u32(*)(u32,u32))(move,filter==1?0:filter==2?7:8);
- if(filter==9){u32 type=variable(0x16,&x)?(u32)x:FN(35,u32(*)(u32,u32))(move,0);
-#ifdef ABILITY_COMPACT
-  u32 mask=e[10]|(u32)e[11]<<8|(u32)e[12]<<16;if(mask)return type<18&&(mask&(1u<<type));
-#endif
-  return type==e[4];}
- if(filter==10)return FN(17,u32(*)(u32))(move)==e[5];
- if(filter==11)return variable(0x38,&x)&&FN(34,u32(*)(u32))((u32)x)==2;
  u32 bit=filter==3?1:filter==4?2:filter==6?4:filter==7?8:filter==8?16:filter==13?32:filter==12?64:0;
 #ifdef ABILITY_MOVE_CLASSES
  return (AbilityMoveClassBits(move)&bit)!=0;
@@ -44,6 +32,27 @@ static u32 libraryMatch(const volatile u8*e){
  for(u32 n=0;n<sizeof(abilityMoveClasses)/sizeof(abilityMoveClasses[0]);++n)if(abilityMoveClasses[n][0]==move)return (abilityMoveClasses[n][1]&bit)!=0;
  return 0;
 #endif
+}
+#ifdef ABILITY_MOVE_FLAG_CONDITIONS
+static u32 moveFlagCondition(u32 move,u32 filter){
+ if(filter>=256)return FN(31,u32(*)(u32,u32))(move,filter-256)!=0;
+ return libraryFlagMatches(move,filter)!=0;
+}
+#endif
+static u32 libraryMatch(const volatile u8*e){
+ u32 filter=e[1],move=VALUE(0x12);s32 x;
+#ifdef ABILITY_NATIVE_MOVE_FLAGS
+ if(e[7]&2)return FN(31,u32(*)(u32,u32))(move,filter);
+#endif
+ if(!filter)return 1;
+ if(filter==9){u32 type=variable(0x16,&x)?(u32)x:FN(35,u32(*)(u32,u32))(move,0);
+#ifdef ABILITY_COMPACT
+  u32 mask=e[10]|(u32)e[11]<<8|(u32)e[12]<<16;if(mask)return type<18&&(mask&(1u<<type));
+#endif
+  return type==e[4];}
+ if(filter==10)return FN(17,u32(*)(u32))(move)==e[5];
+ if(filter==11)return variable(0x38,&x)&&FN(34,u32(*)(u32))((u32)x)==2;
+ return libraryFlagMatches(move,filter);
 }
 static void libraryEffect(void*item,void*f,u8 owner,const volatile u8*e,u32 event){
  u32 kind=e[0],v=half(e+2);

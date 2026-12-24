@@ -30,6 +30,8 @@ The tournament page edits the underlying regulation level and level rule for all
 
 In US Black 2 and White 2 revision 0, changing the level of regulation #37 or the repeatable Driftveil regulations #29–32 automatically edits Overlay 55 on ROM export to use those records' level values. The two overrides are independent. If just one repeatable Driftveil regulation is changed, the remaining styles use their existing regulation levels as well. The first visit retains its separate rules. No PMC or DLL is needed.
 
+Driftveil (first visit) also offers **Match player levels**. By default the player keeps their own levels. Enabling it selects Set Level in regulation #37 and replaces the player skip branch in overlay 134 with a Thumb NOP. The game scales the player's battle team up or down to the tournament level. Turning it off restores the branch and the previous level rule (Scale Down when reopening an exported ROM).
+
 ### Monitor portraits
 
 Open a trainer in World Tournament and use **Monitor portrait**. **Export PNG** saves the current 32×32 image. **Import PNG** previews a 32×32 replacement with up to 15 opaque colors and transparency. **Crop battle sprite** lets you choose a frame and move a fixed 32×32 box with the pointer or X and Y sliders. **Apply portrait** updates every trainer using that class. Leaving the page discards unapplied previews.

@@ -198,7 +198,7 @@ export function encounterDeletionBlocker(project: ProjectState, id: number): str
   if (!project.headers.count) return unavailable;
   for (let rowId = 1; rowId <= project.headers.count; rowId++) {
     const row = project.headers.rows[rowId];
-    if (!row) return unavailable;
+    if (!row) continue; // An expanded map table retains the reserved no-zone slot.
     if (getHeaderEncounterId(project, row) === id) return `Reassign map header #${row.index} before deleting this encounter table.`;
   }
 }

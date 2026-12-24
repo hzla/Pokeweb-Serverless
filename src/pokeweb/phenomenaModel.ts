@@ -74,7 +74,7 @@ export function vanillaPhenomenaConfig(game: PhenomenaGame): PhenomenaConfig {
   };
 }
 
-export type PhenomenaValidationLimits = { itemCount?: number; zoneCount?: number };
+export type PhenomenaValidationLimits = { itemCount?: number; zoneCount?: number; zoneIds?: ReadonlySet<number> };
 
 export function validatePhenomenaConfig(config: PhenomenaConfig, limits: PhenomenaValidationLimits = {}): void {
   const permille = (value: number, label: string) => {
@@ -101,7 +101,8 @@ export function validatePhenomenaConfig(config: PhenomenaConfig, limits: Phenome
     if (group.zones.length === 0) throw new Error(`${label} needs at least one zone.`);
     if (group.zones.length > PHENOMENA_LIMITS.zones) throw new Error(`${label} can list at most ${PHENOMENA_LIMITS.zones} zones.`);
     for (const zone of group.zones)
-      if (!Number.isInteger(zone) || zone < 0 || zone > 0xfffe || (limits.zoneCount !== undefined && zone >= limits.zoneCount))
+      if (!Number.isInteger(zone) || zone < 0 || zone > 0xfffe ||
+        (limits.zoneCount !== undefined && zone >= limits.zoneCount) || (limits.zoneIds && !limits.zoneIds.has(zone)))
         throw new Error(`${label} has a zone that does not exist (${zone}).`);
     if (new Set(group.zones).size !== group.zones.length) throw new Error(`${label} lists a zone twice.`);
     if (group.encounterPermille !== null) permille(group.encounterPermille, `${label} encounter chance`);
@@ -331,7 +332,10 @@ export function isPhenomenaRuntimeStaged(project: ProjectState): boolean {
 }
 
 function validationLimits(project: ProjectState): PhenomenaValidationLimits {
-  return { itemCount: project.narcs.items?.fileCount || undefined, zoneCount: project.headers?.count || undefined };
+  return {
+    itemCount: project.narcs.items?.fileCount || undefined,
+    zoneIds: project.headers?.count ? new Set(Object.values(project.headers.rows).map(row => row.index)) : undefined,
+  };
 }
 
 /** Install or reconfigure the runtime; publishes nothing unless every step succeeds. */

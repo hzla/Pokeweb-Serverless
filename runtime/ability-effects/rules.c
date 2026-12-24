@@ -127,6 +127,9 @@ static u32 pokemonCondition(void*mon,u32 kind,u32 value,u32 negate){
  return found!=negate;
 }
 #endif
+#ifdef ABILITY_MOVE_FLAG_CONDITIONS
+static u32 moveFlagCondition(u32 move,u32 filter);
+#endif
 static u32 conditionLeaf(const volatile u8*p,void*context){
  ConditionContext*c=context;void*f=c->flow,*mon=c->mon;
  u32 result=0,v=half(p+2);s32 x;
@@ -169,6 +172,12 @@ static u32 conditionLeaf(const volatile u8*p,void*context){
  }
 #ifdef ABILITY_STAT_STAGE_CONDITIONS
  else if(p[0]==12)return statStageCondition(mon,p[1],v);
+#endif
+#ifdef ABILITY_MOVE_FLAG_CONDITIONS
+ else if(p[0]==13){
+  if(!variable(0x12,&x)||(u32)x==0||(u32)x>65535)return 0;
+  result=moveFlagCondition((u32)x,v);
+ }
 #endif
 #endif
  if(p[0]>=2&&p[0]<128&&p[1])result=!result;

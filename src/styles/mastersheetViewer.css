@@ -1978,6 +1978,19 @@ button.msv-mon__fact {
   color: var(--msv-muted);
 }
 
+/* Evolution and Mega targets carry their party icon, which overhangs the row a little like in the dex list. */
+.msv-evolutions li {
+  align-items: center;
+}
+
+.msv-evolutions .msv-mon-link span {
+  color: var(--msv-text);
+}
+
+.msv-evolutions .msv-icon img {
+  margin: -6px 0;
+}
+
 .msv-found a {
   color: var(--msv-run);
   font-weight: 600;

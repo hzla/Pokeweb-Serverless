@@ -1,4 +1,5 @@
 import { customMoveFlagId } from "./customMoveFlags";
+import { isMoveFlagFilter } from "./abilityMoveFilters";
 import nativeProfiles from "../assets/data/itemEffectProfiles.json";
 import nativeBindings from "../assets/data/itemNativeBindings.json";
 import { AFTER_MOVE_STAT, ITEM_RECIPE_EFFECTS, ITEM_RECIPE_STATS, itemRecipeEffect, itemRecipeParameter, encodeItemRecipe } from "./itemRecipeEffects";
@@ -64,6 +65,7 @@ export type ItemRuleCondition =
   | { kind: "statStage"; stat: number; comparison: StatStageComparison; stages: number }
   | { kind: "type" | "knowsMove"; value: number; negate?: boolean; subject?: AbilityConditionSubject }
   | { kind: "weather"; value: number; negate?: boolean }
+  | { kind: "moveFlag"; value: number; negate?: boolean }
   | { kind: "species" | "moveType" | "category" | "status"; value: number; negate?: boolean }
   | BattleFieldCondition;
 const STANDARD_CONDITION_CODES = { type: 2, weather: 3, species: 4, moveType: 5, category: 6, status: 7 } as const;
@@ -129,7 +131,7 @@ export function validateItemRule(input: ItemRuleSet, definitions: readonly ItemR
 export const STAT_STAGE_COMPARISONS = ["lt", "lte", "gt", "gte", "eq"] as const;
 export type StatStageComparison = typeof STAT_STAGE_COMPARISONS[number];
 
-export function validateRuleConditions(input: ItemRuleCondition, ability = false): ItemRuleCondition {
+export function validateRuleConditions(input: ItemRuleCondition, ability = false, allowMoveFlag = false): ItemRuleCondition {
   let nodes = 0;
   function condition(node: ItemRuleCondition, depth: number): ItemRuleCondition {
     if (!node || ++nodes > 31 || depth > 4) throw new Error("Use at most 31 condition entries and four group levels.");
@@ -157,6 +159,11 @@ export function validateRuleConditions(input: ItemRuleCondition, ability = false
     }
     if ((node.kind === "weather") && Number.isInteger(node.value) && node.value >= 0 && node.value < 5 && (node.negate === undefined || typeof node.negate === "boolean"))
       return { kind: node.kind, value: node.value, negate: Boolean(node.negate) };
+    if (node.kind === "moveFlag") {
+      if (!allowMoveFlag || !isMoveFlagFilter(node.value) || node.negate !== undefined && typeof node.negate !== "boolean")
+        throw Error("Choose a move flag in the Move power multiplier’s effect conditions.");
+      return { kind: node.kind, value: node.value, negate: Boolean(node.negate) };
+    }
     if (node.kind === "fieldEffect" || node.kind === "sideEffect") return validateBattleFieldCondition(node, ability);
     if (["species", "moveType", "category", "status"].includes(node.kind)) {
       const value = (node as { value: number }).value, kind = node.kind as "species" | "moveType" | "category" | "status";
@@ -178,6 +185,7 @@ export function emitRuleCondition(node: ItemRuleCondition, emit: (op: number, ar
     emit(node.kind === "type" ? 10 : 11, (ABILITY_CONDITION_SUBJECTS.indexOf(node.subject ?? "holder") << 1) | Number(Boolean(node.negate)), node.value);
   else if (node.kind === "hp") emit(1, ["lt", "lte", "gt", "gte"].indexOf(node.comparison), node.percent);
   else if (node.kind === "statStage") emit(12, node.stat, STAT_STAGE_COMPARISONS.indexOf(node.comparison) * 16 + node.stages + 6);
+  else if (node.kind === "moveFlag") emit(13, Number(Boolean(node.negate)), node.value);
   else if (node.kind !== "fieldEffect" && node.kind !== "sideEffect") emit(STANDARD_CONDITION_CODES[node.kind], Number(Boolean(node.negate)), node.value);
   else if (node.kind === "fieldEffect") emit(8, Number(Boolean(node.negate)), node.value);
   else emit(9, Number(Boolean(node.negate)), encodeSideBattleCondition(node));

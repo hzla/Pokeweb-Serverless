@@ -59,8 +59,9 @@ export const assetKeys = {
  * 5: trainer scenes skip copies of a trainer parked off the map.
  * 6: trainer scenes turn the camera when the map hides the trainer (Celestial Tower).
  * 7: ...and bring it in front of the wall when no turn clears it.
+ * 8: party icons take their palette from the icon's palette entry, as the Pokémon editor does.
  */
-const RENDER_VERSION = 7;
+const RENDER_VERSION = 8;
 
 export class RomAssetProvider implements AssetProvider {
   private urls = new Map<AssetKey, Promise<string>>();
@@ -102,7 +103,12 @@ export class RomAssetProvider implements AssetProvider {
       case "pokemon":
         return png(trim(await this.sprite(() => import("../pokeweb/pokemonSpriteModel").then((m) => m.getPokemonSpriteImage(this.project, m.resolvePokemonSpriteId(this.project, numbers[0]!, numbers[1] ?? 0), { kind: "sprite", side: "front", gender: "male" }, "normal")))));
       case "icons":
-        return png(firstFrame(await this.sprite(() => import("../pokeweb/pokemonSpriteModel").then((m) => m.getPokemonIconImage(this.project, m.resolvePokemonSpriteId(this.project, numbers[0]!, numbers[1] ?? 0), "male")))));
+        // The icon's graphic and its palette entry can be at different indexes (White 2 Upgrade's forms), as in the
+        // Pokémon editor.
+        return png(firstFrame(await this.sprite(() => import("../pokeweb/pokemonSpriteModel").then((m) => {
+          const icon = m.resolvePokemonIconAddress(this.project, numbers[0]!, numbers[1] ?? 0);
+          return m.getPokemonIconImage(this.project, icon.archiveSpriteId, "male", m.getPokemonIconPaletteAssignment(this.project, icon.paletteKey, "male").paletteId);
+        }))));
       case "items": {
         const { readItemSprite } = await import("../pokeweb/itemSpriteModel");
         if (!this.project.originalRomBytes) throw new Error("The ROM isn't loaded.");

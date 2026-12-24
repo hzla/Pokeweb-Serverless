@@ -5,6 +5,7 @@ import { ABILITY_EFFECTS_DLL_PATH, buildAbilityRuleModule, configureCustomMoveFl
 import { ABILITY_RULE_EFFECTS, validateAbilityRule } from "../pokeweb/abilityRules";
 import { abilityImport } from "../pokeweb/abilityLibrary";
 import { renderItemRuleForm } from "../ui/itemRuleEditor";
+import { getMoveFlagGroups, getMoveListFilters } from "../ui/moveListFilters";
 import { renderMoveDllFlags } from "../ui/moveDllFlagsEditor";
 import { readU16 } from "../nds/binary";
 import { parseRpm, writeRpm } from "../pokeweb/rpm";
@@ -69,6 +70,33 @@ describe("custom move flags",()=>{
     expect(inspectCustomMoveFlags(project)).toMatchObject({registry,references:{1:[165]}});
     expect(project.overlays[game==="W2"?167:93]).toEqual(before);
   });
+  it("filters by saved overrides and keeps custom selections through renames until deletion", () => {
+    const project = fixture("W2");
+    const install = (flags: CustomMoveFlagRegistry) => {
+      const module = buildAbilityRuleModule(project, new Map(), new Map([[24, 2], [44, 0]]), flags);
+      project.fileSystem = { replacements: {}, additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(module, { ident: "DLXF" }) } };
+      return getMoveFlagGroups(project).flatMap(group => group.flags);
+    };
+    const flags = install(registry);
+    const move = { id: 24, raw: {}, readable: {} };
+    expect(flags.find(flag => flag.key === "expanded:pulse")?.matches(move)).toBe(true);
+    expect(flags.find(flag => flag.key === "expanded:bite")?.matches({ ...move, id: 44 })).toBe(false);
+    const kick = flags.find(flag => flag.label === "Kick")!;
+    expect(kick.matches(move)).toBe(true);
+    expect(kick.matches({ ...move, id: 999 })).toBe(false);
+
+    const selected = getMoveListFilters(project).flags;
+    selected.add(kick.key);
+    selected.add("contact");
+    const renamed = install({ ...registry, flags: [{ id: 1, name: "Kick & Strike", moves: [26] }] });
+    expect(selected.has(kick.key)).toBe(true);
+    const updated = renamed.find(flag => flag.key === kick.key)!;
+    expect(updated.label).toBe("Kick & Strike");
+    expect(updated.matches(move)).toBe(false);
+    install({ ...registry, flags: [] });
+    expect([...selected]).toEqual(["contact"]);
+  });
+
   it("keeps a hundred custom definitions in the same bounded shared module",()=>{
     const flags=Array.from({length:100},(_,i)=>({id:i+1,name:`Tag ${i+1}`,moves:[24,26]}));
     const module=buildAbilityRuleModule(fixture("W2"),new Map([[165,rule]]),undefined,{version:1,nextId:101,flags});

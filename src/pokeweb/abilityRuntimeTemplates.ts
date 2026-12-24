@@ -53,6 +53,7 @@ type RuntimeTemplateOptions = {
     needsEffectConditions: boolean;
     setsCustomFields?: boolean;
     needsStatStageConditions: boolean;
+    needsMoveFlagConditions: boolean;
 
     // New builds use the builder's current defaults. The recipe reader supplies
     // these capabilities from DLL metadata when reproducing a saved build.
@@ -119,9 +120,10 @@ function pickCompactTemplate(name: TemplateName, options: RuntimeTemplateOptions
     // The compact builds are variants of the templates in the stat-source pack.
     if (!loadTemplate<LegacyPack>("abilityRuleRuntimeStatSource.json")[name]) return undefined;
     const { workSlots, needsEffectConditions, needsFieldConditions, needsFormConversion, needsStatStageConditions } = options;
-    if (options.shadowTag) {
+    if (options.needsMoveFlagConditions || options.shadowTag) {
         const key = needsFormConversion ? `${name}-form` as const : name;
-        const packed = loadTemplate<CompactPack<string>>("abilityRuleRuntimeShadowTag.json")[key]?.[workSlots];
+        const pack = options.needsMoveFlagConditions ? "abilityRuleRuntimeMoveFlagConditions.json" : "abilityRuleRuntimeShadowTag.json";
+        const packed = loadTemplate<CompactPack<string>>(pack)[key]?.[workSlots];
         return packed ? unpackTemplate(packed) as TemplateJson : undefined;
     }
     if (options.setsCustomFields || needsEffectConditions || needsFieldConditions || needsStatStageConditions) {

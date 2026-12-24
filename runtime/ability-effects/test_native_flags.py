@@ -1,5 +1,5 @@
 """Shipped ARM flag filters with isolated native services; not gameplay."""
-import importlib.util,json,struct
+import base64,importlib.util,json,struct,zlib
 from pathlib import Path
 from unicorn.arm_const import UC_ARM_REG_R0,UC_ARM_REG_R1
 
@@ -9,12 +9,12 @@ compact=importlib.util.module_from_spec(spec);spec.loader.exec_module(compact)
 compact.BUNDLES=json.loads((HERE.parents[1]/'src/assets/data/abilityRuleRuntimeNativeFlags.json').read_text())
 
 class Runtime(compact.Runtime):
- def __init__(self,effects,slots=4,flags=0):
+ def __init__(self,effects,slots=4,flags=0,expanded=64,custom=True):
   self.flags=flags;self.flag_queries=[]
   super().__init__(effects,slots)
   # One explicit expanded Healing classification and the final custom ID.
-  for name,address,mask in [('AbilityMoveClassData',0x313000,64),('AbilityCustomMoveFlagData',0x313100,242)]:
-   self.vm.mem_write(address,struct.pack('<HHH',1,52,mask))
+  for name,address,bits,count in [('AbilityMoveClassData',0x313000,expanded,1),('AbilityCustomMoveFlagData',0x313100,242,int(custom))]:
+   self.vm.mem_write(address,struct.pack('<HHH',count,52,bits))
    self.vm.mem_write(compact.BASE+self.symbols[name],compact.u32(address))
  def service(self,vm,address,size,data):
   if address==compact.API+31*16:
@@ -71,3 +71,25 @@ for slots in (4,8,16):
   r=Runtime([bytes(e)],slots,0);r.values[3]=0;r.event(0x38)
   assert len(r.mult)==1 and not r.flag_queries,(filter,r.mult,r.flag_queries);count+=1
 print(f'{count} shipped ARM native-flag cases passed: all 14 flags, six library effects, conversion/ally/blocking/after-move recipes, match/nonmatch, independent Mold Breaker settings and zero weather queries.')
+
+name='abilityRuleRuntimeRecipesActions.json'
+packed=json.loads((HERE.parents[1]/'src/assets/data/abilityRuleRuntimeMoveFlagConditions.json').read_text())
+compact.BUNDLES={name:{slots:json.loads(zlib.decompress(base64.b64decode(blob))) for slots,blob in packed[name].items()}}
+def conditional_power(filters,expanded,flags=0,custom=False):
+ ratio=5325  # 1.3 in the battle engine's fixed-point format.
+ effect=struct.pack('<BBH',129,0,ratio)+bytes(12)
+ runtime=Runtime([effect],flags=flags,expanded=expanded,custom=custom)
+ # One effect with two local flag conditions followed by an OR instruction.
+ runtime.vm.mem_write(compact.DATA+514,b'\x01')
+ runtime.vm.mem_write(compact.DATA+536,struct.pack('<HBBBB',26,0,3,1,0)
+                      +b''.join(struct.pack('<BBH',13,0,flag) for flag in filters)
+                      +bytes([129,2,0,0,0x38]))
+ runtime.values[3]=0
+ runtime.event(0x38)
+ return runtime.mult
+
+for expanded in (0,1,8,9):
+ assert conditional_power((3,7),expanded)==([(0x31,5325)] if expanded else [])
+for vanilla,custom in ((False,False),(True,False),(False,True),(True,True)):
+ assert conditional_power((268,255),0,int(vanilla)<<12,custom)==([(0x31,5325)] if vanilla or custom else [])
+print('ARM move flag conditions passed for expanded, vanilla and custom flags. Either or both matches applied one multiplier.')

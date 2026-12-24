@@ -34,7 +34,7 @@ function mount(project: ProjectState, root: HTMLElement, romBytes: Uint8Array | 
   const game = status.game!;
   const itemNames = project.texts.banks.items ?? [];
   const itemCount = project.narcs.items?.fileCount || itemNames.length;
-  const zoneCount = project.headers?.count ?? 0;
+  const headers = project.headers?.rows ?? {};
   const itemLabel = (id: number) => `${itemNames[id] || `Item ${id}`} (${id})`;
   const zoneLabel = (id: number) => `${project.headers?.rows[id + 1]?.location_name ?? "Zone"} (${id})`;
 
@@ -51,7 +51,7 @@ function mount(project: ProjectState, root: HTMLElement, romBytes: Uint8Array | 
     <p class="phen-status" data-phen-status role="status" aria-live="polite"></p>
     <div data-phen-body></div>
     <datalist id="phen-item-list">${Array.from({ length: Math.max(0, itemCount - 1) }, (_, i) => `<option value="${escapeHtml(itemLabel(i + 1))}"></option>`).join("")}</datalist>
-    <datalist id="phen-zone-list">${Array.from({ length: zoneCount }, (_, i) => `<option value="${escapeHtml(zoneLabel(i))}"></option>`).join("")}</datalist>
+    <datalist id="phen-zone-list">${Object.values(headers).map(({ index }) => `<option value="${escapeHtml(zoneLabel(index))}"></option>`).join("")}</datalist>
   </section>`;
   const body = root.querySelector<HTMLElement>("[data-phen-body]")!;
   const statusLine = root.querySelector<HTMLElement>("[data-phen-status]")!;
@@ -155,7 +155,7 @@ function mount(project: ProjectState, root: HTMLElement, romBytes: Uint8Array | 
   };
   const parseZone = (text: string): number | undefined => {
     const id = /\((\d+)\)\s*$/u.exec(text)?.[1] ?? /^\s*(\d+)\s*$/u.exec(text)?.[1];
-    return id !== undefined && Number(id) < zoneCount ? Number(id) : undefined;
+    return id !== undefined && headers[Number(id) + 1] ? Number(id) : undefined;
   };
   const setNote = (text: string, error = false) => {
     statusLine.textContent = text;

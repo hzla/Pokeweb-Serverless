@@ -427,7 +427,7 @@ export type OverworldWeatherState = {
 
 export type PatchState = {
   dirtyOverlayIds: number[];
-  pwtDriftveilLevels?: { firstVisit?: boolean; repeatable?: boolean };
+  pwtDriftveilLevels?: { firstVisit?: boolean; repeatable?: boolean; scalePlayer?: boolean; previousRule?: number };
   arm9OverlayTable?: Uint8Array;
   applied?: {
     black2ApFix?: boolean;

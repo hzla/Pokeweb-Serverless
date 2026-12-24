@@ -13,6 +13,7 @@ import { ITEM_RULE_PRESETS, itemRulePreset } from "../pokeweb/itemRulePresets";
 import { getItemRecord, getMoveCount } from "../pokeweb/moveItemModel";
 import { escapeHtml } from "./dom";
 import { libraryAbilityEffect } from "../pokeweb/abilityLibraryEffects";
+import { MOVE_FLAG_CONDITION_LABELS } from "../pokeweb/abilityMoveFilters";
 import { appendItemRuleTemplate } from "../pokeweb/appendRuleTemplate";
 import { AFTER_MOVE_STAT, itemRecipeEffect } from "../pokeweb/itemRecipeEffects";
 import { BATTLE_FIELD_EFFECTS, BATTLE_SIDE_EFFECTS, maxSideEffectLayers } from "../pokeweb/battleFieldEffects";
@@ -30,7 +31,7 @@ const option = (value: string | number, label: string, selected: string | number
 const always = (): Extract<ItemRuleCondition, {kind: "group"}> => ({ kind: "group", mode: "all", children: [] });
 const conditionRoot = (node?: ItemRuleCondition): Extract<ItemRuleCondition, {kind: "group"}> =>
   !node ? always() : node.kind === "group" ? node : { ...always(), children: [node] };
-function group(node: ItemRuleCondition, types: string[], climate: (label: string) => string, path: string, ability: boolean, fields:Readonly<Record<number,string>>, depth = 0, scoped = false): string {
+function group(node: ItemRuleCondition, types: string[], climate: (label: string) => string, path: string, ability: boolean, fields:Readonly<Record<number,string>>, moveFlags?: ReadonlyMap<number, string>, depth = 0, scoped = false): string {
   if (node.kind === "group") return `<fieldset data-rule-group data-rule-path="${path}" class="item-rule-group">
     <legend>${depth ? "Group" : path === "global" ? "Activation conditions" : "Conditions"}</legend>
     <div class="item-rule-group-tools"><select data-rule-mode aria-label="${depth ? "Group" : "Activation"} condition logic">${option("all", "All (AND)", node.mode)}${option("any", "Any (OR)", node.mode)}</select>
@@ -38,7 +39,7 @@ function group(node: ItemRuleCondition, types: string[], climate: (label: string
       <button type="button" class="btn -default" data-rule-action="add-condition" data-rule-path="${path}" ${node.children.length >= 8 ? "disabled" : ""}>+ Condition</button>
       <button type="button" class="btn -default" data-rule-action="add-group" data-rule-path="${path}" ${depth >= 3 || node.children.length >= 8 ? "disabled" : ""}>+ Group</button>
       ${depth ? `<button type="button" class="btn -default" data-rule-action="remove-condition" data-rule-path="${path}" aria-label="Remove condition group">Remove</button>` : ""}</div>
-    <div data-rule-children>${node.children.length ? node.children.map((child, index) => group(child, types, climate, `${path}.${index}`, ability, fields, depth + 1, scoped || Boolean(node.scope))).join("") : `<span class="item-native-hint">${depth ? "Add a condition" : "Always active"}</span>`}</div>
+    <div data-rule-children>${node.children.length ? node.children.map((child, index) => group(child, types, climate, `${path}.${index}`, ability, fields, moveFlags, depth + 1, scoped || Boolean(node.scope))).join("") : `<span class="item-native-hint">${depth ? "Add a condition" : "Always active"}</span>`}</div>
   </fieldset>`;
   const field = node.kind === "fieldEffect" || node.kind === "sideEffect";
   const maxLayers = node.kind === "sideEffect" ? maxSideEffectLayers(node.value) : 1;
@@ -55,10 +56,13 @@ function group(node: ItemRuleCondition, types: string[], climate: (label: string
       const stage = index - 6;
       return option(stage, stage > 0 ? "+" + stage : stage === 0 ? "0 (neutral)" : String(stage), node.stages);
     }).join("")}</select>` : "";
+  const moveFlagControls = node.kind === "moveFlag" ? `
+    <select data-rule-negate aria-label="Condition comparison">${option(0, "Has flag", Number(Boolean(node.negate)))}${option(1, "Does not have flag", Number(Boolean(node.negate)))}</select>
+    <select data-rule-condition-value aria-label="Move flag">${moveFlags?.has(node.value) ? "" : option(node.value, moveFlags ? `Unavailable flag (${node.value})` : "Move power multiplier only", node.value)}${[...(moveFlags ?? [])].map(([id, label]) => option(id, label, node.value)).join("")}</select>` : "";
   return `<div class="item-rule-condition" data-rule-condition data-rule-kind="${node.kind}" data-rule-path="${path}">
-    <select data-rule-condition-kind aria-label="Condition type">${option("hp", "Holder HP", node.kind)}${option("type", ability ? "Pokémon type" : "Holder type", node.kind)}${ability ? option("knowsMove", "Knows move", node.kind) + option("statStage", "Holder stat stage", node.kind) : ""}${option("weather", "Weather", node.kind)}${option("species", "Holder species", node.kind)}${option("status", "Holder status", node.kind)}${option("moveType", "Move type", node.kind)}${option("category", "Move category", node.kind)}${option("fieldEffect", "Field effect", node.kind)}${option("sideEffect", "Side condition", node.kind)}</select>
+    <select data-rule-condition-kind aria-label="Condition type">${option("hp", "Holder HP", node.kind)}${option("type", ability ? "Pokémon type" : "Holder type", node.kind)}${ability ? option("knowsMove", "Knows move", node.kind) + option("statStage", "Holder stat stage", node.kind) : ""}${option("weather", "Weather", node.kind)}${option("species", "Holder species", node.kind)}${option("status", "Holder status", node.kind)}${option("moveType", "Move type", node.kind)}${option("category", "Move category", node.kind)}${moveFlags || node.kind === "moveFlag" ? option("moveFlag", "Move flag", node.kind) : ""}${option("fieldEffect", "Field effect", node.kind)}${option("sideEffect", "Side condition", node.kind)}</select>
     ${ability && (node.kind === "type" || node.kind === "knowsMove") ? `<select data-rule-subject aria-label="Pokémon to check">${option("holder", "Holder", node.subject ?? "holder")}${option("opponent", "Opponent involved", node.subject ?? "holder")}${option("anyOpponent", scoped ? "Same active opponent" : "Any active opponent", node.subject ?? "holder")}</select>` : ""}
-    ${field ? fieldControls : node.kind === "statStage" ? statStageControls : node.kind === "hp" ? `<select data-rule-comparison aria-label="HP comparison">${[["lt", "Below (<)"], ["lte", "At most (≤)"], ["gt", "Above (>)"], ["gte", "At least (≥)"]].map(([v, label]) => option(v, label, node.comparison)).join("")}</select><label class="item-rule-value"><input data-rule-condition-value aria-label="HP percent" type="number" min="0" max="100" step="1" value="${node.percent}"><span>%</span></label>`
+    ${field ? fieldControls : node.kind === "moveFlag" ? moveFlagControls : node.kind === "statStage" ? statStageControls : node.kind === "hp" ? `<select data-rule-comparison aria-label="HP comparison">${[["lt", "Below (<)"], ["lte", "At most (≤)"], ["gt", "Above (>)"], ["gte", "At least (≥)"]].map(([v, label]) => option(v, label, node.comparison)).join("")}</select><label class="item-rule-value"><input data-rule-condition-value aria-label="HP percent" type="number" min="0" max="100" step="1" value="${node.percent}"><span>%</span></label>`
       : `<select data-rule-negate aria-label="Condition comparison">${option(0, node.kind === "knowsMove" ? "Knows" : "Is", Number(Boolean(node.negate)))}${option(1, node.kind === "knowsMove" ? "Does not know" : "Is not", Number(Boolean(node.negate)))}</select>${node.kind === "species" ? `<input data-rule-condition-value aria-label="Species ID" type="number" min="1" max="1023" value="${node.value}">` : node.kind === "knowsMove" ? `<input data-rule-condition-value aria-label="Move name or ID" type="text" list="ability-condition-moves" value="${node.value}">` : `<select data-rule-condition-value aria-label="Condition value">${(node.kind === "type" || node.kind === "moveType" ? types : node.kind === "weather" ? ITEM_RULE_WEATHER : node.kind === "category" ? ["Status", "Physical", "Special"] : ["None", ...ITEM_RULE_STATUS_LABELS.slice(0, 6)]).map((label, id) => option(id, climate(label), node.value)).join("")}</select>`}`}
     <button type="button" class="btn -default" data-rule-action="remove-condition" data-rule-path="${path}" aria-label="Remove condition">×</button>
   </div>`;
@@ -129,6 +133,10 @@ export function renderItemRuleForm(project: ProjectState, rule: ItemRuleSet, opt
   const fieldNames = options.ability ? fieldConditionChoices(project) : BATTLE_FIELD_EFFECTS;
   const climate = (label: string) => frostbiteSnowLabel(project, label);
   const customFlags=options.ability||rule.effects.some(effect=>effect.kind===AFTER_MOVE_STAT)?inspectCustomMoveFlags(project).registry.flags:[];
+  const moveFlagChoices = new Map([
+    ...Object.entries(MOVE_FLAG_CONDITION_LABELS).map(([id, label]) => [Number(id), label] as const),
+    ...customFlags.map(flag => [customMoveFlagFilter(flag.id), `Custom: ${flag.name}`] as const),
+  ]);
   const root = conditionRoot(rule.conditions);
   const hasMove = (node?: ItemRuleCondition): boolean => node?.kind === "knowsMove" || node?.kind === "group" && node.children.some(hasMove);
   const moves = options.ability && (hasMove(root) || rule.effects.some(effect => hasMove(effect.conditions)))
@@ -145,7 +153,7 @@ export function renderItemRuleForm(project: ProjectState, rule: ItemRuleSet, opt
       <div class="item-rule-effect-heading"><select data-rule-effect-kind aria-label="Effect ${index + 1}">${[false, true].map(native => `<optgroup label="${native ? options.ability ? "Copied ability handlers" : "Native item behaviors" : "Adjustable primitives"}">${(options.definitions ?? ITEM_RULE_EFFECTS).filter(d => Boolean(d.nativeItem) === native).map(d => option(d.kind, d.label, effect.kind)).join("")}</optgroup>`).join("")}</select>
       <button type="button" class="btn -default" data-rule-action="remove-effect" data-rule-index="${index}" aria-label="Remove effect ${index + 1}" ${rule.effects.length === 1 ? "disabled" : ""}>×</button></div>
       <div class="item-rule-effect-fields">${effectFields(effect, index, typeNamesForProject(project), climate, options, (project.texts.banks.abilities??[]).map((name,id)=>displayAbilityName(id,name)),customFlags,fieldNames)}</div>
-      ${options.ability ? `<details data-effect-conditions="${index}" ${effect.conditions ? "open" : ""}><summary>Effect conditions</summary>${group(conditionRoot(effect.conditions), typeNamesForProject(project), climate, String(index), true, fieldNames)}</details>` : ""}</div>`).join("")}</div>
+      ${options.ability ? `<details data-effect-conditions="${index}" ${effect.conditions ? "open" : ""}><summary>Effect conditions</summary>${group(conditionRoot(effect.conditions), typeNamesForProject(project), climate, String(index), true, fieldNames, effect.kind === "ability:power" ? moveFlagChoices : undefined)}</details>` : ""}</div>`).join("")}</div>
     ${group(root, typeNamesForProject(project), climate, "global", Boolean(options.ability), fieldNames)}
     ${moves}
     ${options.ability ? "" : `<label class="item-rule-consumable"><input type="checkbox" data-rule-consumable ${rule.consumable ? "checked" : ""}>Consume on first successful effect</label>`}
@@ -179,7 +187,7 @@ export function readItemRuleForm(container: HTMLElement): ItemRuleSet {
       const subject = node.querySelector<HTMLSelectElement>("[data-rule-subject]")?.value as AbilityConditionSubject | undefined;
       return { kind: node.dataset.ruleKind, value, negate, ...(subject && subject !== "holder" ? { subject } : {}) };
     }
-    return { kind: node.dataset.ruleKind as "type" | "weather" | "fieldEffect" | "species" | "moveType" | "category" | "status", value, negate };
+    return { kind: node.dataset.ruleKind as "type" | "weather" | "fieldEffect" | "species" | "moveType" | "category" | "status" | "moveFlag", value, negate };
   }
   const numeric = (field: HTMLInputElement) => field.value.trim() ? Number(field.value) : Number.NaN;
   return { effects: Array.from(container.querySelectorAll<HTMLElement>("[data-rule-effect]")).map(row => {
@@ -257,6 +265,7 @@ export function installItemRuleEditor(container: HTMLElement, project: ProjectSt
         const path = target.closest<HTMLElement>("[data-rule-condition]")!.dataset.rulePath!, location = parent(rule, path), kind = (target as HTMLSelectElement).value;
         if (kind === "hp") location.node.children[location.index] = { kind, comparison: "lt", percent: 50 };
         else if (kind === "statStage") location.node.children[location.index] = { kind, stat: 5, comparison: "gte", stages: 2 };
+        else if (kind === "moveFlag") location.node.children[location.index] = { kind, value: 1 };
         else if (kind === "sideEffect") location.node.children[location.index] = { kind, value: 4, side: "own", layers: 1 };
         else location.node.children[location.index] = { kind: kind as Exclude<ItemRuleCondition["kind"], "group" | "hp" | "sideEffect" | "statStage">,
           value: kind === "fieldEffect" || kind === "species" || kind === "knowsMove" ? 1 : kind === "type" ? 5 : kind === "weather" ? 2 : 0 };

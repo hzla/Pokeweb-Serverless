@@ -66,6 +66,20 @@
   font-weight: 600;
 }
 
+.md-filter-count:empty {
+  display: none;
+}
+
+.move-data .md-filter > summary.btn {
+  gap: 4px;
+  padding-inline: 10px;
+}
+
+.move-data .md-filter > summary .md-filter-count:not(:empty) {
+  min-width: 0;
+  margin-left: 0;
+}
+
 :is(.move-data, .pokemon-data, .trainer-data, .facility-data, .encounter-data, .item-data, .text-data, .sprite-data, .header-data, .music-data, .move-anim-data) .md-filter-pop {
   position: absolute;
   top: calc(100% + 6px);
@@ -85,6 +99,47 @@
 
 :is(.move-data, .pokemon-data, .trainer-data, .facility-data, .encounter-data, .item-data, .text-data, .sprite-data, .header-data, .music-data, .move-anim-data) .md-filter-pop.gen-filters {
   grid-template-columns: repeat(3, 72px);
+}
+
+.move-data .md-filter-pop.move-flag-filters {
+  grid-template-columns: minmax(0, 1fr);
+  width: min(420px, 100vw - 32px);
+  max-height: min(60vh, 100vh - var(--chrome-h) - 110px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 12px;
+}
+
+@media (max-width: 680px) {
+  .move-data .md-chips {
+    position: relative;
+  }
+
+  .move-data .md-filter:has(.move-flag-filters) {
+    position: static;
+  }
+}
+
+.move-flag-filters fieldset {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.move-flag-filters legend {
+  margin-bottom: 6px;
+  padding: 0;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.move-flag-filters .md-check {
+  overflow-wrap: anywhere;
+  min-height: 22px;
 }
 
 :is(.move-data, .pokemon-data, .trainer-data, .facility-data, .encounter-data, .item-data, .text-data, .sprite-data, .header-data, .music-data, .move-anim-data) .md-filter-pop .btn img {

@@ -18,6 +18,8 @@ import {
 import { attachHeaderInteractions } from "./legacyInteractions";
 import { headerMatchesSearch } from "../pokeweb/headerModel";
 import { getEncounterCount } from "../pokeweb/encounterModel";
+import { canDeleteMapHeader, createMapHeader, deleteMapHeader } from "../pokeweb/mapHeaderEditing";
+import { stockMapHeaderCount } from "../pokeweb/mapHeaderLayout";
 import "../styles/moveData.css";
 import "../styles/headerData.css";
 
@@ -190,11 +192,15 @@ export function renderHeaderEditor(project: ProjectState, root: HTMLElement, opt
   const view = headerSelection.get(project) ?? { rowId: 1, search: "", scrollTop: 0 };
   headerSelection.set(project, view);
   if (options.selectedRowId !== undefined) view.rowId = options.selectedRowId;
-  if (view.rowId < 1 || view.rowId > headers.count) view.rowId = 1;
+  if (!headers.rows[view.rowId]) view.rowId = 1;
   const pageActions = document.getElementById("page-actions");
-  if (pageActions) pageActions.innerHTML = "";
+  const canAdd = !gen4 && stockMapHeaderCount(project.romInfo.idCode) !== undefined;
+  if (pageActions) pageActions.innerHTML = canAdd ? `
+    <button class="btn" type="button" data-header-add title="Copy the selected header into a new entry">+ Header</button>
+    <button class="btn -remove" type="button" data-header-delete hidden>− Header</button>
+  ` : "";
 
-  const rowIds = Array.from({ length: headers.count }, (_, index) => index + 1);
+  const rowIds = Object.keys(headers.rows).map(Number);
   root.innerHTML = `
     <div class="header-data" id="header-data">
       <aside class="md-list" aria-label="Map headers">
@@ -214,6 +220,8 @@ export function renderHeaderEditor(project: ProjectState, root: HTMLElement, opt
   const detail = root.querySelector<HTMLElement>("#header-detail")!;
   const search = root.querySelector<HTMLInputElement>("#header-search")!;
   const rows = [...list.querySelectorAll<HTMLElement>("[data-header-row]")];
+  const addButton = pageActions?.querySelector<HTMLButtonElement>("[data-header-add]");
+  const deleteButton = pageActions?.querySelector<HTMLButtonElement>("[data-header-delete]");
 
   const applyFilter = () => {
     const text = view.search.trim();
@@ -226,6 +234,7 @@ export function renderHeaderEditor(project: ProjectState, root: HTMLElement, opt
   };
 
   const markSelection = (scroll: boolean) => {
+    if (deleteButton) deleteButton.hidden = !canDeleteMapHeader(project, view.rowId);
     rows.forEach((element) => {
       const active = Number(element.dataset.headerRow) === view.rowId;
       element.classList.toggle("is-selected", active);
@@ -235,7 +244,7 @@ export function renderHeaderEditor(project: ProjectState, root: HTMLElement, opt
   };
 
   const refreshListRow = (rowId: number) => {
-    const element = rows[rowId - 1];
+    const element = list.querySelector<HTMLElement>(`[data-header-row="${rowId}"]`);
     if (element) element.innerHTML = renderHeaderListRow(headers.rows[rowId], rowId);
   };
 
@@ -313,6 +322,39 @@ export function renderHeaderEditor(project: ProjectState, root: HTMLElement, opt
     const first = rows.find((element) => element.style.display !== "none");
     if (first) select(Number(first.dataset.headerRow), true);
   });
+
+  let resizing = false;
+  const resize = async (remove: boolean) => {
+    if (resizing) return;
+    const rowId = view.rowId;
+    if (remove && !window.confirm(`Delete map header ${rowId - 1}?`)) return;
+    resizing = true;
+    if (addButton) addButton.disabled = true;
+    if (deleteButton) deleteButton.disabled = true;
+    try {
+      let next: number;
+      if (remove) {
+        await deleteMapHeader(project, rowId);
+        next = Math.max(...Object.keys(project.headers!.rows).map(Number));
+      } else {
+        next = await createMapHeader(project, rowId);
+      }
+      options.onDirty?.();
+      if (list.isConnected) {
+        window.clearTimeout(searchTimer);
+        view.search = "";
+        renderHeaderEditor(project, root, { ...options, selectedRowId: next });
+      }
+    } catch (error) {
+      if (list.isConnected) window.alert(error instanceof Error ? error.message : String(error));
+    } finally {
+      resizing = false;
+      if (addButton) addButton.disabled = false;
+      if (deleteButton) deleteButton.disabled = false;
+    }
+  };
+  addButton?.addEventListener("click", () => void resize(false));
+  deleteButton?.addEventListener("click", () => void resize(true));
 
   applyFilter();
   list.scrollTop = view.scrollTop;
@@ -480,9 +522,7 @@ function titleize(value: string): string {
 
 export function getHeaderGlobals(project: ProjectState): { headers: Record<string, HeaderRow | number>; autofills: { location_names: string[] } } {
   const globals: Record<string, HeaderRow | number> = { count: project.headers?.count ?? 0 };
-  if (project.headers) {
-    for (let rowId = 1; rowId <= project.headers.count; rowId += 1) globals[String(rowId)] = project.headers.rows[rowId];
-  }
+  if (project.headers) Object.assign(globals, project.headers.rows);
   return {
     headers: globals,
     autofills: {

@@ -6,6 +6,12 @@ Selecting a zone loads it immediately. The four **Spring**, **Summer**, **Autumn
 
 Selecting a zone loads it immediately. The four **Spring**, **Summer**, **Autumn**, and **Winter** buttons switch the loaded season; the active season is highlighted. The wider sidebar keeps these controls above five tool tabs: **View** for layers and animation, **Camera**, **Buildings**, **Map settings** for header/area metadata, and **Collisions**. Each panel scrolls independently. Switching away from Camera ends camera navigation, and leaving Collisions disables painting on click.
 
+## Map headers (Gen 5)
+
+In **Headers**, select a template and click **+ Header**. The new ID opens for editing and initially shares the template's matrix, events, scripts, text and encounters. Assign the new header to the intended matrix cells and configure any entrances in the relevant editors. Use **Town Map** to create a separate map area in BW2.
+
+**− Header** removes the newest entry added in the current project once its detected references are cleared. Check custom scripts and native patches for links computed at runtime before deleting. Adding headers supports US revision-0 Black, White, Black 2 and White 2 with compatible native header readers. Export updates the native table count and preserves the original reserved ID.
+
 ## Town Map (BW2)
 
 Open **Maps → Town Map** to edit native artwork, area markers, cursor positions, capsule touch regions, conditions, descriptions, landmarks and Pokédex highlights. The map, table and inspector share one selection. Changes remain in an undoable draft until **Apply**. New areas reference existing map headers, up to 128 total records on supported US revision-0 Black 2/White 2 layouts.
