@@ -4,7 +4,7 @@ import { BW2_MOVEMENT_COMMANDS, BW2_SCRIPT_MACROS, compileBw2Script } from "./bw
 import { BW2_BASE_LAYOUTS, BW2_OVERLAY_LAYOUTS } from "./bw2ScriptCompiler/commandLayouts";
 import { bw2CommandByOpcode, bw2ResultCommand, BW2_SCRIPT_COMMANDS } from "./bw2ScriptCompiler/commands";
 
-export const referenceExampleConstants = { ITEM_POTION: 17, SPECIES_TEPIG: 498, SPECIES_POLIWAG: 60 };
+export const referenceExampleConstants = { ITEM_POTION: 17, ITEM_TM42: 369, SPECIES_TEPIG: 498, SPECIES_POLIWAG: 60 };
 
 const examples: Record<string, string[]> = {
   say: ["say 2", "say 2, actor: 3"],
@@ -14,6 +14,7 @@ const examples: Record<string, string[]> = {
   ask: ["player_choice = ask 2"],
   choose: ["player_choice = choose message: 2, options: [3, 4], cancel: 5"],
   give_item: ["give_item ITEM_POTION, 2"],
+  give_item_once: ["give_item_once ITEM_TM42, 1, flag: 343, before_msg: 2, after_msg: 3, repeat_msg: 3"],
   read_sign: ["read_sign 2, :road"],
   finish_interaction: ["finish_interaction"],
   stop_companion_following: ["stop_companion_following script: 1, movement: :none"],

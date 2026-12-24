@@ -26,6 +26,7 @@ describe("script macro editing", () => {
     ['choice = choose 8, [9, 10]', "list_menu_add"],
     ['read_sign "Route 3", :road', "msg_place_sign"],
     ["give_item ITEM_POTION, 2", "work_set"],
+    ["give_item_once ITEM_POTION, 1, flag: 343, before_msg: 2, after_msg: 3, repeat_msg: 4", "rt_call_global 2800"],
     ["finish_interaction", "halt"],
     ["stop_companion_following 1, :none", "stack_pop"],
     ["delivery = poke_add species: SPECIES_TEPIG, level: 10, nature: :adamant", "delivery = poke_add_raw"],

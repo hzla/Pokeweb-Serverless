@@ -69,6 +69,8 @@ export function bw2ScriptMacroEditFinder(source: string, romConstants?: Readonly
   }
 
   function expand(statement: Extract<Statement, { kind: "macro" }>) {
+    // Raw work_set only accepts IDs. Wait until the project has resolved inline dialogue.
+    if (statement.name === "give_item_once" && Object.values(statement.keywords).some(value => value.kind === "text")) return;
     const macro = bw2ScriptMacroByName(statement.name)!;
     const values = new Map<string, string>();
     for (const parameter of macro.parameters) {

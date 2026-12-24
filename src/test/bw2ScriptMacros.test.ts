@@ -3,6 +3,7 @@ import { readU32 } from "../nds/binary";
 import { compileBw2Script, decompileBw2Script, Bw2ScriptCompileError } from "../pokeweb/bw2ScriptCompiler";
 import { bw2ScriptCommandHelp } from "../pokeweb/bw2ScriptCommandHelp";
 import { buildBw2ScriptSourceContext } from "../pokeweb/bw2ScriptContextModel";
+import { scriptFlagUsages } from "../pokeweb/flagReferenceModel";
 
 const macro = "stop_companion_following script: 1, movement: :none";
 const source = (body: string, prefix = "", suffix = "") => `${prefix}\nscript :main, entry: 1 do\n${body}\nend\n${suffix}`;
@@ -124,6 +125,19 @@ const interactionMacros = [
   { name: "say", call: "say message: 1", raw: ["play_sound 0x0547", "face_player", "message_actor 0x0400, 1, 0, 0", "wait_last", "close_message"] },
   { name: "read_sign", call: "read_sign message: 26, style: :town", raw: ["funfest_mission_broadcast 17, 0", "play_sound 0x0547", "msg_place_sign 26, 1", "msg_place_sign_close"] },
   { name: "give_item", call: "give_item item: 465, quantity: 1", raw: ["stack_push 0x8000", "stack_push 0x8001", "work_set 0x8000, 465", "work_set 0x8001, 1", "rt_call_global 2805", "stack_pop 0x8001", "stack_pop 0x8000"] },
+  {
+    name: "give_item_once",
+    call: "give_item_once item: 369, quantity: 1, flag: 343, before_msg: 2, after_msg: 3, repeat_msg: 3",
+    raw: [
+      "stack_push 0x8000", "stack_push 0x8001", "stack_push 0x8002", "stack_push 0x8003",
+      "stack_push 0x8004", "stack_push 0x8005", "stack_push 0x8006",
+      "work_set 0x8000, 369", "work_set 0x8001, 1", "work_set 0x8002, 343",
+      "work_set 0x8003, 2", "work_set 0x8004, 3", "work_set 0x8005, 3",
+      "rt_get_text_file 0x8006", "rt_call_global 2800",
+      "stack_pop 0x8006", "stack_pop 0x8005", "stack_pop 0x8004", "stack_pop 0x8003",
+      "stack_pop 0x8002", "stack_pop 0x8001", "stack_pop 0x8000",
+    ],
+  },
   { name: "finish_interaction", call: "finish_interaction", raw: ["wait_moment", "unlock", "halt"] },
 ];
 const terminated = (steps: readonly string[]) => steps.at(-1) === "halt" ? steps.join("\n") : `${steps.join("\n")}\nhalt`;
@@ -147,6 +161,7 @@ describe("BW2 interaction macros", () => {
     ["pick = choose(2, [\n3,\n4,\n])", "pick = choose message: 2, options: [3, 4]"],
     ["read_sign 2, :road", "read_sign message: 2, style: :road"],
     ["give_item ITEM_POTION, 1", "give_item item: ITEM_POTION, quantity: 1"],
+    ["give_item_once ITEM_POTION, 1, 343, 2, 3, 4", "give_item_once item: ITEM_POTION, quantity: 1, flag: 343, before_msg: 2, after_msg: 3, repeat_msg: 4"],
     ["finish_interaction()", "finish_interaction"],
     ["stop_companion_following 1, :none", "stop_companion_following script: 1, movement: :none"],
   ])("compiles positional %s like keyword syntax", (positional, keyword) => {
@@ -226,6 +241,20 @@ describe("BW2 interaction macros", () => {
     expect(compileBw2Script(source("give_item item: VS_RECORDER, quantity: 1\nhalt", "preserve_layout\nVS_RECORDER = 465")).bytes).toEqual(bytes);
     expect(roundTrip(bytes).source).toContain("give_item item: 465, quantity: 1");
   });
+  it("recovers the TM42 gift in file 942 with the project item name and reserves its flag", () => {
+    const raw = interactionMacros.find(f => f.name === "give_item_once")!.raw;
+    const bytes = compileBw2Script(source(["lock", ...raw, "finish_interaction"].join("\n"), "preserve_layout")).bytes;
+    const gift = "give_item_once ITEM_TM42, 1, flag: 343,\n  before_msg: 2, after_msg: 3, repeat_msg: 3";
+    expect(compileBw2Script(source(`lock\n${gift}\nfinish_interaction`, "preserve_layout\nITEM_TM42 = 369")).bytes).toEqual(bytes);
+    const items: string[] = [];
+    items[369] = "TM42";
+    const imported = decompileBw2Script(bytes, { nameBanks: { items } });
+    expect(imported.source).toContain("give_item_once item: ITEM_TM42, quantity: 1, flag: 343, before_msg: 2, after_msg: 3, repeat_msg: 3");
+    expect(compileBw2Script(imported.source).bytes).toEqual(bytes);
+    expect(scriptFlagUsages([bytes], "BW2").map(use => use.id)).toEqual([343]);
+    expect(scriptFlagUsages([bytes], "BW")).toEqual([]);
+    expect(scriptFlagUsages([compileBw2Script(source("give_item 369, 1")).bytes], "BW2")).toEqual([]);
+  });
   it.each(interactionMacros)("recovers $name automatically and can retain its raw spelling", (fixture) => {
     const bytes = compileBw2Script(source(terminated(fixture.raw), "preserve_layout")).bytes;
     expect(roundTrip(bytes).source).toContain(fixture.call);
@@ -292,6 +321,8 @@ describe("BW2 interaction macros", () => {
     ["say", 2, "message_actor 0x0400, 1, 1, 0"], ["say", 4, "msg_win_close_all"],
     ["read_sign", 0, "funfest_mission_broadcast 16, 0"], ["read_sign", 0, "funfest_mission_broadcast 17, 1"],
     ["give_item", 2, "work_set_const 0x8000, 465"], ["give_item", 4, "rt_call_global 2801"],
+    ["give_item_once", 13, "rt_get_text_file 0x8005"], ["give_item_once", 14, "rt_call_global 2805"],
+    ["give_item_once", 9, "work_set_const 0x8002, 343"], ["give_item_once", 15, "stack_pop 0x8000"],
     ["give_item", 5, "stack_pop 0x8000"], ["finish_interaction", 0, "sleep 1"],
   ])("does not normalize a similar %s sequence at step %i", (name, index, replacement) => {
     const fixture = interactionMacros.find((f) => f.name === name)!;
@@ -324,6 +355,7 @@ describe("BW2 interaction macros", () => {
     "say", "say message: 1, message: 2", "say message: 0x8000", "say 1, message: 2", "say actor: 3, 2",
     "read_sign message: 26", "read_sign message: 26, style: :unknown",
     "give_item item: 465", "give_item item: 465, quantity: -1", "finish_interaction message: 1",
+    "give_item_once 369, 1, 343, 2, 3", "give_item_once 369, 1, 343, 2, 3, 4, flag: 99",
   ])("rejects incomplete or ambiguous macro source: %s", (call) => {
     expect(() => compileBw2Script(source(call))).toThrow(Bw2ScriptCompileError);
   });

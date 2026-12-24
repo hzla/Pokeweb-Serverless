@@ -211,7 +211,8 @@ function planInlineDialogue(project: ProjectState, fileId: number, source: strin
         for (const [key, value] of Object.entries(statement.keywords)) {
           if (value.kind !== "text") continue;
           if (statement.name === "choose" && key === "cancel") continue;
-          if (!(dialogue && key === "message")) {
+          const giftMessage = statement.name === "give_item_once" && ["before_msg", "after_msg", "repeat_msg"].includes(key);
+          if (!giftMessage && !(dialogue && key === "message")) {
             throw new Bw2ScriptCompileError(`'${statement.name}' argument '${key}' does not accept a text literal`, value);
           }
           append(value, 0x400);

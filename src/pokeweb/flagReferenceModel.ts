@@ -7,7 +7,8 @@ import { readU16 } from "../nds/binary";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { getRomFileBytes } from "./fileSystemModel";
-import { gen5ScriptCommandOffsets } from "./gen5ScriptCommands";
+import { gen5ResolvedScriptOperands, gen5ScriptCommandOffsets } from "./gen5ScriptCommands";
+import { GIVE_ITEM_ONCE_GLOBAL } from "./bw2ScriptCompiler/macros";
 import type { ProjectState } from "./projectStore";
 
 export const FLAG_CATEGORIES = [
@@ -32,12 +33,21 @@ export function publicFlagReference(family:"BW"|"BW2"):FlagEntry[] {
 export function scriptFlagUsages(files:readonly Uint8Array[],family:"BW"|"BW2"):FlagUsage[] {
   const uses:FlagUsage[]=[];
   files.forEach((bytes,file)=>{
+    let hasGift = false;
     for (const offset of gen5ScriptCommandOffsets(bytes,family)) {
       const op=readU16(bytes,offset);
+      if (family === "BW2" && op === 0x1c && readU16(bytes,offset+2) === GIVE_ITEM_ONCE_GLOBAL) hasGift = true;
       if (![0x10,0x23,0x24].includes(op)) continue;
       const id=readU16(bytes,offset+2);
       if (!id || id >= 0x4000) continue; // Dynamic work operands aren't literal flags.
       uses.push({id,description:`Script ${file} · 0x${offset.toString(16).toUpperCase()} · ${op===0x23?"set":op===0x24?"clear":"test"}`});
+    }
+    if (!hasGift) return;
+    // The flag is passed in slot 2. Only the global script contains set_flag.
+    const calls = gen5ResolvedScriptOperands(bytes, family, { 0x1c: [2] }, { captureWork: 0x8002, requireKnownOnAllPaths: true });
+    for (const { offset, values, workValue: id } of calls) {
+      if (values[0] !== GIVE_ITEM_ONCE_GLOBAL || !id || id >= 0x4000) continue;
+      uses.push({ id, description: `Script ${file} · 0x${offset.toString(16).toUpperCase()} · give_item_once` });
     }
   });
   return uses;

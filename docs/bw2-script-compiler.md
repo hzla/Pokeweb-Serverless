@@ -258,6 +258,7 @@ end
 | `warp_to` | Quick fade to black and wait, move to a zone and tile, then quick fade in and wait | `zone:`, `x:`, `z:` and optional `height:` (0) and `facing:` (`DIR_DOWN`). |
 | `read_sign` | Sign action log `(17, 0)`, interaction sound `0x0547`, sign message, sign close; four commands, 18 bytes | Required `message:` and `style:`; styles are `:info` (0), `:town` (1), `:post` (2), and `:road` (3) |
 | `give_item` | Push shared slots `0x8000`/`0x8001`, set item/quantity with opcode `0x002A`, call global script 2805, pop slots in reverse order; seven commands, 32 bytes | Required `item:` and `quantity:`; the helper awards the item, handles bag capacity, and presents its result |
+| `give_item_once` | Save slots `0x8000`–`0x8006`, load six arguments and the current text bank, call global script 2800, then restore the slots in reverse order. 22 commands, 100 bytes. | `item:`, `quantity:`, `flag:`, `before_msg:`, `after_msg:`, `repeat_msg:` |
 | `finish_interaction` | Completion check (`0x0030`), unlock (`0x002F`), halt (`0x0002`); three commands, six bytes | No arguments; terminates the script VM rather than returning from a helper |
 
 `say` and `read_sign` use the header-associated default bank and do not lock
@@ -269,6 +270,21 @@ placement, confirmation, or window-closing variants retain their explicit comman
 `read_sign` keeps the sign action log; it is not interchangeable with displaying
 only a message. `give_item` is distinct from the global item-success presentation
 helper, which does not itself add an item.
+
+The Parasol Lady in BW2 script file 942, entry 3 uses the following gift.
+
+```ruby
+give_item_once ITEM_TM42, 1, flag: 343,
+  before_msg: 2, after_msg: 3, repeat_msg: 3
+```
+
+Choose an unused saved flag for a new gift. With the flag clear, global script
+2800 shows the first message, attempts the gift, shows the second message and
+sets the flag even if the Bag is full. With the flag set, it only shows
+`repeat_msg`. To allow retries, check space before awarding the item and
+set the flag inside the successful branch. All three messages accept inline
+text from the map's story bank. Apply inline text first to expand the macro
+into raw `work_set` commands with numeric message IDs.
 
 `announce` takes a static message ID or inline text. The other macros in this
 table accept constants below `0x4000` or work bindings for message, item, and

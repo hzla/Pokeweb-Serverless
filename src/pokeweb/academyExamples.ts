@@ -23,7 +23,8 @@ export function exampleTexts(id: number): string[] {
   if(id>50)return advancedTexts(id);
   if (id === 32) return ["Pick a partner!", "Snivy", "Tepig", "Oshawott", "Cancel", "Your team is full!", "Take good care of it!"];
   if ([29, 30, 31].includes(id)) return ["A new friend for you!", "Your team is full!", "How is your partner?"];
-  if ([11, 12].includes(id))
+  if (id === 12) return ["Here is a Potion!", "Enjoy your gift!", "Already got one!"];
+  if (id === 11)
     return ["Here is a Potion!", "Enjoy your gift!", "Already got one!", "Come back later.", "Make room in your Bag."];
   if ([13, 21].includes(id))
     return ["Would you like a gift?", "Enjoy your gift!", "Already got one!", "Come back later.", "Make room in your Bag."];
@@ -97,18 +98,18 @@ export function lessonExample(id: number, b: LessonBindings) {
       edit("give_item item: ITEM_POTION, quantity: 1");
       break;
     case 11:
-    case 12:
-    case 13: {
-      const n = id === 13 ? 2 : 1;
-      body = choose(seen, talk(2), id === 13 ? onYes(award(n), talk(3)) : talk(0) + "\n" + award(n));
-      if (id === 11) edit(remember);
-      if (id === 12) edit(talk(2), talk(0));
-      if (id === 13) {
-        edit(award(2), award(1));
-        starterBody = choose(seen, talk(2), onYes(award(1), talk(3)));
-      }
+      body = choose(seen, talk(2), talk(0) + "\n" + award(1));
+      edit(remember);
       break;
-    }
+    case 12:
+      body = `give_item_once ITEM_POTION, 1, flag: ${flag},\n  before_msg: ${m[0]}, after_msg: ${m[1]}, repeat_msg: ${m[2]}`;
+      edit(`repeat_msg: ${m[2]}`, `repeat_msg: ${m[0]}`);
+      break;
+    case 13:
+      body = choose(seen, talk(2), onYes(award(2), talk(3)));
+      edit(award(2), award(1));
+      starterBody = choose(seen, talk(2), onYes(award(1), talk(3)));
+      break;
     case 14:
       body = onYes(talk(1), talk(2));
       edit(talk(2), talk(1));

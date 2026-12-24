@@ -17,6 +17,8 @@ export type Bw2ScriptMacro = {
 };
 const giftIvs = ["hp_iv", "attack_iv", "defense_iv", "speed_iv", "sp_attack_iv", "sp_defense_iv"];
 const giftMoves = ["move_1", "move_2", "move_3", "move_4"];
+const giftSlots = [0x8000, 0x8001, 0x8002, 0x8003, 0x8004, 0x8005, 0x8006];
+export const GIVE_ITEM_ONCE_GLOBAL = 2800;
 
 export const BW2_SCRIPT_MACROS: Readonly<Record<string, Bw2ScriptMacro>> = {
   poke_add: {
@@ -156,6 +158,31 @@ export const BW2_SCRIPT_MACROS: Readonly<Record<string, Bw2ScriptMacro>> = {
       { opcode: 0x1c, args: [2805] },
       { opcode: 0x0a, args: [0x8001] },
       { opcode: 0x0a, args: [0x8000] },
+    ],
+  },
+  give_item_once: {
+    description: "Give an item once per flag. The NPC uses before_msg and after_msg on the first visit and repeat_msg on later visits.",
+    note: "Saves shared slots 0–6, passes the current text bank to global script 2800 and restores the slots. In BW2 the flag gets set even if the Bag is full. For a retry, check item_check_space first. Keep lock and finish_interaction around the macro.",
+    allowTrailingKeywords: true,
+    parameters: [
+      { name: "item", description: "Item ID, ITEM_ constant or work variable." },
+      { name: "quantity", description: "Number of items to give." },
+      { name: "flag", description: "Use an unused saved flag for a new gift. The game checks and sets this flag." },
+      { name: "before_msg", description: "Message ID or quoted text shown before the item is offered." },
+      { name: "after_msg", description: "Message ID or quoted text shown after the gift attempt." },
+      { name: "repeat_msg", description: "Message ID or quoted text shown when the flag is already set." },
+    ],
+    sequence: [
+      ...giftSlots.map(slot => ({ opcode: 0x09, args: [slot] })),
+      { opcode: 0x2a, args: [0x8000, "item"] },
+      { opcode: 0x2a, args: [0x8001, "quantity"] },
+      { opcode: 0x2a, args: [0x8002, "flag"] },
+      { opcode: 0x2a, args: [0x8003, "before_msg"] },
+      { opcode: 0x2a, args: [0x8004, "after_msg"] },
+      { opcode: 0x2a, args: [0x8005, "repeat_msg"] },
+      { opcode: 0xcc, args: [0x8006] },
+      { opcode: 0x1c, args: [GIVE_ITEM_ONCE_GLOBAL] },
+      ...[...giftSlots].reverse().map(slot => ({ opcode: 0x0a, args: [slot] })),
     ],
   },
   finish_interaction: {

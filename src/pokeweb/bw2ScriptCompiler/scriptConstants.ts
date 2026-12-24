@@ -85,6 +85,7 @@ const kinds: Record<string, Record<number, Kind>> = {
   word_set_tm_move_name: { 1: "ITEM" },
   word_set_item_pocket_name: { 1: "ITEM" },
   give_item: { 0: "ITEM" },
+  give_item_once: { 0: "ITEM" },
   item_add: { 0: "ITEM" },
   item_sub: { 0: "ITEM" },
   item_check_space: { 0: "ITEM" },

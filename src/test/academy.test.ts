@@ -465,6 +465,17 @@ for (const name of ["cleanwhite2.nds", "cleanblack2.nds"]) {
           expect(table[0]).toBe(1);
           expect(project.narcs.overworlds!.rawFiles[s.room.scene.overworldId].slice(-table.length)).toEqual(table);
         }
+        if (id === 12 || id === 56) {
+          const { flag, messages } = s.bindings;
+          const repeat = id === 12 ? messages[2] : messages[1];
+          expect(s.example.solution).toContain(`give_item_once ITEM_POTION, 1, flag: ${flag}`);
+          expect(s.example.solution).toContain(`before_msg: ${messages[0]}, after_msg: ${messages[1]}, repeat_msg: ${repeat}`);
+          if (id === 56) expect(s.trace?.detail).toContain("File 942 ·");
+          if (id === 12) {
+            s.draft.texts[repeat] = "";
+            expect(() => checkLesson(s)).toThrow(/missing or empty/);
+          }
+        }
         if (id === 11) {
           s.draft.code = s.example.solution.replace("give_item", "set_flag " + s.bindings.flag + "\n      give_item");
           expect(() => checkLesson(s)).toThrow();

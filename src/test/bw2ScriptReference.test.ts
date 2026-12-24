@@ -40,6 +40,10 @@ describe("BW2 script reference", () => {
     expect(searchScriptReference("DIR_DOWN", "Field").some(row => row.name === "map_change_core")).toBe(true);
     expect(searchScriptReference("IV_ATTACK", "Field").some(row => row.name === "poke_party_set_iv")).toBe(true);
     expect(searchScriptReference("2805", "Macro")[0].name).toBe("give_item");
+    const gift = searchScriptReference("2800", "Macro")[0];
+    expect(gift.signature).toBe("give_item_once item, quantity, flag, before_msg, after_msg, repeat_msg");
+    expect(gift.examples[0].expansion).toHaveLength(22);
+    expect(gift.examples[0].expansion?.slice(13, 15)).toEqual(["rt_get_text_file 0x8006", "rt_call_global 2800"]);
     expect(searchScriptReference("0x3e8","Macro")).toHaveLength(0);
   });
 });

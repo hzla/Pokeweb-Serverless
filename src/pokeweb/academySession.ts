@@ -1,4 +1,5 @@
 import { parseBw2Script } from "./bw2ScriptCompiler/parser";
+import { GIVE_ITEM_ONCE_GLOBAL } from "./bw2ScriptCompiler/macros";
 import { scanGen5InGameTrades } from "./ingameTradeModel";
 import { SaveDocument } from "./save/document";
 import { EventWork } from "./save/eventWork";
@@ -584,17 +585,26 @@ export function checkScript(s: LessonSession, code = s.draft.code) {
       });
       return { line: editorLine(c.line), name: cmd?.name, values: c.operands, key: [c.opcode, ...args].join(",") };
     });
-    for (const c of commands) {
-      const index =
+    const inline = result.inlineDialogue?.find(bank => bank.bankId === s.room.bank);
+    function checkMessage(index: number | undefined) {
+      if (index === undefined || index >= 0x4000) return;
+      if (inline && index >= inline.firstId && index < inline.firstId + inline.count) return;
+      if (!s.draft.texts[index]?.trim()) throw Error(`Message ${index} is missing or empty. Open Texts to add it.`);
+    }
+    for (const [i, c] of commands.entries()) {
+      if (c.name === "rt_call_global" && c.values[0] === GIVE_ITEM_ONCE_GLOBAL && i >= 4 &&
+          commands[i - 1].name === "rt_get_text_file" && commands[i - 1].values[0] === 0x8006) {
+        // The three message slots are loaded just before rt_get_text_file.
+        const messages = commands.slice(i - 4, i - 1);
+        if (messages.every((arg, slot) => arg.name === "work_set" && arg.values[0] === 0x8003 + slot))
+          messages.forEach(arg => checkMessage(arg.values[1]));
+      }
+      checkMessage(
         c.name === "message_actor" || c.name === "msg_actor_ex"
           ? c.values[1]
           : ["msg_system", "msg_place_sign", "list_menu_add"].includes(c.name ?? "")
             ? c.values[0]
-            : undefined;
-      const inline = result.inlineDialogue?.find(bank => bank.bankId === s.room.bank);
-      const appended = index !== undefined && inline && index >= inline.firstId && index < inline.firstId + inline.count;
-      if (index !== undefined && index < 0x4000 && !appended && !s.draft.texts[index]?.trim())
-        throw Error(`Message ${index} is missing or empty. Open Texts to add it.`);
+            : undefined);
     }
     if (s.lesson.id > 50 && !s.existing) {
       const needed = [58, 65, 95, 102, 104, 126, 129].includes(s.lesson.id) ? 2 : 1;
@@ -724,7 +734,9 @@ export function checkLesson(s: LessonSession) {
       if (next && normalize(cmd.key) === normalize(next.key)) matched.push(i);
     }
     if (matched.length !== expected.length) throw Error(task + " You can see the line to edit under Hint.");
-    if ([11, 12, 13].includes(id) && actual.filter((c) => c.name === "set_flag").length !== 1)
+    if (id === 12 && (actual.length !== expected.length || actual.some((c, i) => c.key !== expected[i].key)))
+      throw Error("Keep the one-time gift and change only its repeat message.");
+    if ([11, 13].includes(id) && actual.filter((c) => c.name === "set_flag").length !== 1)
       throw Error("Set the reward flag only once, after the gift.");
     for (const [i, cmd] of expected.entries()) {
       const target = cmd.key.match(/jump(\d+)$/);
@@ -848,7 +860,7 @@ function lessonTrace(id:number,p:ProjectState,r:Room,second:Room,stage:number,fl
     case 56:{
       const hits:string[]=[];
       p.narcs.scripts!.rawFiles.forEach((bytes,file)=>{
-        const calls=gen5ScriptCommandOffsets(bytes,"BW2").filter(at=>[27,28].includes(readU16(bytes,at))&&readU16(bytes,at+2)===2805);
+        const calls=gen5ScriptCommandOffsets(bytes,"BW2").filter(at=>[27,28].includes(readU16(bytes,at))&&readU16(bytes,at+2)===GIVE_ITEM_ONCE_GLOBAL);
         if(calls.length) hits.push("File "+file+" · "+calls.map(at=>"0x"+at.toString(16)).join(", "));
       });
       return prompt("Files",hits.length,"Decoded direct calls · current project scripts\n"+hits.join("\n"));

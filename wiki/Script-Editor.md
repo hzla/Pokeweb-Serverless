@@ -58,6 +58,7 @@ The applied source records the IDs of the ROM constants it used so it can still 
 | `move_actor ACTOR_PLAYER, :path` | Runs a movement list and waits for it. To move several actors together, use an `apply_movement` for each, then one `wait_movement`. |
 | `warp_to 128, 11, 9, facing: DIR_DOWN` | Fades out, moves the player to a destination zone and tile, then fades in. The positional coordinates are X and Z, with optional `height:` defaulting to 0. |
 | `give_item ITEM_POTION, 1` | Calls the game's shared item-award script, which handles capacity and the award message. |
+| `give_item_once ITEM_TM42, 1, flag: 343, before_msg: 2, after_msg: 3, repeat_msg: 3` | The Parasol Lady’s gift in BW2 file 942. Use a different unused saved flag for a new gift. Text IDs or quoted strings work for all three messages. Global script 2800 sets the flag even if the Bag is full. Use the space check above for a retry. |
 | `finish_interaction` | Runs the completion check, unlocks actors, and halts the event. Use it in the entry after dialogue and movement cleanup. In a helper it halts the whole event. |
 | `stop_companion_following 1, :none` | Releases the current companion and assigns its idle interaction script and movement behavior. |
 | `delivery = poke_add species: SPECIES_TEPIG, level: 10, nature: :adamant` | Gives a Pokémon with optional nature, IVs, and moves, and tries the PC if the party is full. Returns `1` for party, `2` for PC, or `0` if delivery fails. Apply installs the runtime on supported US Black 2 or White 2 revision 0 ROMs. |

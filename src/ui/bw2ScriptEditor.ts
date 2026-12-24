@@ -294,7 +294,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     mapPreview?.setFocus(mapFocus, cursor.text, overlayId, sourceContext.constantBindings);
     const call = sourceContext.callAt(cursor.line);
     portraits?.refresh();
-    const message = bw2ScriptMessageReference(call, sourceContext.constantBindings, overlayId);
+    const message = bw2ScriptMessageReference(call, sourceContext.constantBindings, overlayId, cursor);
     if (message && !message.reason) {
       const variables = bw2ScriptWordLimits(project, sourceContext.callsBefore(cursor.line), sourceContext.constantBindings);
       if (Object.keys(variables).length) message.variables = variables;

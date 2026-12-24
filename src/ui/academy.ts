@@ -24,6 +24,8 @@ import { buildLessonTest, presets, scenarios } from "../pokeweb/academyBuild";
 import { openTestBattleEmulator } from "../pokeweb/testBattleEmulatorLauncher";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { Bw2ScriptCompileError } from "../pokeweb/bw2ScriptCompiler";
+import { buildBw2ScriptSourceContext } from "../pokeweb/bw2ScriptContextModel";
+import { bw2ScriptMessageReference } from "../pokeweb/bw2ScriptTextModel";
 import { bw2RomScriptConstants } from "../pokeweb/bw2ScriptCompiler/scriptConstants";
 import { bw2ScriptCommandHelp, bw2MovementCommandHelp } from "../pokeweb/bw2ScriptCommandHelp";
 import { installBw2ScriptCodeEditor, type Bw2ScriptCodeEditor } from "./bw2ScriptCodeEditor";
@@ -559,18 +561,25 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
           : `<div class="ac-help-message"><span class="ac-muted">Message ${n} isn’t in this text bank yet. Add it in Texts.</span></div>`;
     help.innerHTML = `<div>${esc(helpText)}</div>${message}`;
   }
+  const giftContext = () => d.code.includes("give_item_once") ? buildBw2ScriptSourceContext(d.code) : undefined;
+  let giftSource = giftContext();
   editor = installBw2ScriptCodeEditor(
     q("#ac-code"),
     d.code,
     (code) => {
       d.code = code;
+      giftSource = giftContext();
+      if (id === 12 || id === 56) flow();
       changed();
     },
     (cursor) => {
       const command = bw2ScriptCommandHelp(cursor.word) ?? bw2MovementCommandHelp(cursor.word);
       if (command) helpText = command.name + " · " + command.description;
       const ref = cursor.text.match(/(?:message:\s*|\b(?:say|announce)\s*\(?\s*)(\d+)|(?:message_actor|msg_actor_ex)\s+(?:1024|CURRENT_TEXT_BANK),\s*(\d+)|(?:msg_system|list_menu_add)\s+(\d+)/);
-      const n = ref ? Number(ref[1] ?? ref[2] ?? ref[3]) : undefined;
+      const call = giftSource?.callAt(cursor.line);
+      const n = giftSource && call?.name === "give_item_once"
+        ? bw2ScriptMessageReference(call, giftSource.constantBindings, undefined, cursor)?.entryId
+        : ref ? Number(ref[1] ?? ref[2] ?? ref[3]) : undefined;
       if (n !== undefined) displayText(n);
       renderHelp(n);
     },
@@ -929,7 +938,19 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
     if(id===57){box.textContent="Starter → "+presets[d.preset]+" → Rival → Slot 0";return;}
     if(id===62||trainerPlacements.includes(id)){box.textContent="Trainer "+(id===69?b.duo:5)+" · "+presets[d.preset];return;}
     if(stationary.includes(id)){box.textContent="Stage 0 → Entry "+r.entry;return;}
-    if ([11, 12, 13].includes(id)) {
+    if (id === 12 || id === 56) {
+      const claimed = d.preset === "claimed";
+      const line = d.code.split("\n").findIndex(text => text.includes("give_item_once")) + 1;
+      const call = giftSource?.callAt(line);
+      const links = call?.name === "give_item_once" ? call.args.slice(3).map((arg, i) => {
+        if (arg.kind !== "number") return "";
+        const label = ["Before", "After", "Repeat"][i];
+        return button("speak" + arg.value, label + " → " + arg.value, "btn sm -default" + (claimed === (i === 2) ? " -active" : ""));
+      }) : [];
+      box.innerHTML = `<strong>Flag ${b.flag} · ${claimed ? "On" : "Off"}</strong><div class="ac-branches">${links.join("")}</div>`;
+      return;
+    }
+    if ([11, 13].includes(id)) {
       const index = d.preset === "claimed" ? 2 : d.preset === "stack" ? 4 : 1;
       box.innerHTML = `<strong>Flag ${b.flag} · ${index === 2 ? "On" : "Off"}</strong><div class="ac-branches">${[
         "Gift",

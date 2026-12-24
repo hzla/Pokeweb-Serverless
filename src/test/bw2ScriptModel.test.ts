@@ -39,6 +39,18 @@ describe("BW2 authored project scripts", () => {
     project.headers.rows[2] = { index: 1, location_name: "Second map", script_id: 0, text_bank_id: 1 } as HeaderRow;
     expect(() => replaceBw2ProjectScript(project, 0, source)).toThrow(/exactly one connected story text bank/);
   });
+  it("reuses existing and repeated gift messages without treating the flag as text", () => {
+    const project = makeProject();
+    project.headers = { count: 1, rows: { 1: { index: 0, location_name: "Test map", script_id: 0, text_bank_id: 0 } as HeaderRow } };
+    const bytes = encodeGen5TextBank([["0_0", "Take this!", 0]]);
+    project.narcs.story_texts = { name: "story_texts", fileId: 2, sourcePath: "test", container: "narc", fileCount: 1, rawFiles: [bytes], records: new Map(), dirty: new Set() };
+    const source = 'script :main, entry: 1 do\ngive_item_once 17, 1, flag: 343, before_msg: "Take this!", after_msg: "Enjoy!", repeat_msg: "Enjoy!"\nend';
+    expect(() => compileBw2ProjectScript(project, 0, source.replace("343", '"Gift"'))).toThrow(/flag.*does not accept/);
+    expect(bw2ScriptMacroEditFinder(source)(2)).toBeUndefined();
+    const result = replaceBw2ProjectScript(project, 0, source);
+    expect(result.inlineDialogue).toEqual([{ bankId: 0, firstId: 1, count: 1 }]);
+    expect(result.bytes).toEqual(compileBw2Script("script :main, entry: 1 do\ngive_item_once 17, 1, 343, 0, 1, 1\nend").bytes);
+  });
   it("routes inline menu and dialogue text, reusing matches within each bank", () => {
     const project = makeProject();
     project.headers = { count: 1, rows: { 1: { index: 0, location_name: "Test map", script_id: 0, text_bank_id: 0 } as HeaderRow } };
