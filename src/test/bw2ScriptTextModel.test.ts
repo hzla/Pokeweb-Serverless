@@ -63,6 +63,11 @@ describe("BW2 script-linked dialogue", () => {
     for (const line of [9, 10]) expect(bw2ScriptMessageReference(context.callAt(line), context.constantBindings)).toBeUndefined();
     expect(context.callAt(6)?.args.map((arg) => arg.kind === "number" ? arg.value : arg.kind === "text" ? arg.text : arg.name)).toEqual(["MESSAGE", "road"]);
   });
+  it.each(["say_cry 498, 17", "say_and_close_all 17", "say_and_close 17, actor: 2",
+    "say_no_wait 17, actor: 2", "show_info 17", "msg_info 17, 2"])("links %s to its text", source => {
+    const context = buildBw2ScriptSourceContext("script :main, entry: 1 do\n" + source + "\nend");
+    expect(bw2ScriptMessageReference(context.callAt(2), context.constantBindings)).toMatchObject({ defaultBank: true, entryId: 17 });
+  });
   it("previews each one-time gift message by cursor position, including reordered keywords", () => {
     const line = "  repeat_msg: 7, before_msg: 2, after_msg: AFTER";
     const context = buildBw2ScriptSourceContext("AFTER = 4\nscript :main, entry: 1 do\ngive_item_once 17, 1, flag: 343,\n" + line + "\nend");

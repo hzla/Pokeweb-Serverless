@@ -179,9 +179,11 @@ type Bw2ScriptEditorBindings = {
   bindingSource?: () => string;
   bindingPosition?: (position: SourcePosition) => SourcePosition;
   romConstants?: ReadonlyMap<string, number>;
+  verifiedGlobals?: ReadonlySet<number>;
+  globalTooltip?: (line: number, word: string) => string | undefined;
 };
 
-function macroPanel(view: EditorView, { bindingSource, bindingPosition, romConstants }: Bw2ScriptEditorBindings) {
+function macroPanel(view: EditorView, { bindingSource, bindingPosition, romConstants, verifiedGlobals }: Bw2ScriptEditorBindings) {
   const dom = document.createElement("div");
   dom.className = "cm-bw2-macro-panel";
   const button = document.createElement("button");
@@ -196,7 +198,7 @@ function macroPanel(view: EditorView, { bindingSource, bindingPosition, romConst
     const source = bindingSource?.() ?? view.state.doc.toString();
     if (source !== cachedSource) {
       cachedSource = source;
-      findEdit = bw2ScriptMacroEditFinder(source, romConstants);
+      findEdit = bw2ScriptMacroEditFinder(source, romConstants, verifiedGlobals);
     }
     const { line, column } = cursorFor(view);
     const fullLine = bindingPosition?.({ line, column }).line ?? line;
@@ -279,7 +281,7 @@ export function installBw2ScriptCodeEditor(host: HTMLElement, source: string, on
       hoverTooltip((view, position, side) => {
         const line = view.state.doc.lineAt(position);
         const offset = position - line.from;
-        const names = [...line.text.matchAll(/[A-Za-z_]\w*/g)];
+        const names = [...line.text.matchAll(/[A-Za-z_]\w*|0[xX][\da-fA-F]+|\d+/g)];
         const word = names.find(match => {
           const from = match.index!, to = from + match[0].length;
           return from <= offset && offset <= to && (offset !== from || side >= 0) && (offset !== to || side <= 0);
@@ -290,18 +292,20 @@ export function installBw2ScriptCodeEditor(host: HTMLElement, source: string, on
         const localPosition = { line: line.number, column: word.index! + 1 };
         const fullPosition = options.bindingPosition?.(localPosition) ?? localPosition;
         const bindingSource = options.bindingSource?.() ?? view.state.doc.toString();
-        const slot = bw2ScriptWorkSlotAt(bindingSource, fullPosition.line, word[0]);
+        const global = options.globalTooltip?.(fullPosition.line, word[0]);
+        if (!global && /^\d/.test(word[0])) return null;
+        const slot = global ? undefined : bw2ScriptWorkSlotAt(bindingSource, fullPosition.line, word[0]);
         const constant = slot ? undefined : bw2ScriptConstantValue(bindingSource, word[0], options.romConstants);
-        if (!slot && constant === undefined) return null;
+        if (!global && !slot && constant === undefined) return null;
         const pos = line.from + word.index!;
         return {
           pos, end: pos + word[0].length, above: true,
           create() {
             const dom = document.createElement("div");
             dom.className = "cm-bw2-work-tooltip";
-            dom.textContent = slot
+            dom.textContent = global ?? (slot
               ? `${word[0]} · ${slot.temporary ? "Temporary work slot" : "Work slot"} 0x${slot.id.toString(16).toUpperCase().padStart(4, "0")}`
-              : `${word[0]} = ${constant} (0x${constant!.toString(16).toUpperCase()})`;
+              : `${word[0]} = ${constant} (0x${constant!.toString(16).toUpperCase()})`);
             return { dom };
           },
         };

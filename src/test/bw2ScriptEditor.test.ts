@@ -34,6 +34,9 @@ function fixture(version: "BW2" | "BW" = "BW2", extra: { autoDecompile?: boolean
     const attributes: Record<string, string> = {};
     nodes.set(`#bw2-${id}`, { value: "0", textContent: "", innerHTML: "", disabled: false, hidden: false, className: "", attributes, querySelector: () => undefined, setAttribute: (name, value) => { attributes[name] = value; }, focus: vi.fn(), selectedOptions: [{ textContent: "" }], listeners, addEventListener: (event, action) => { listeners[event] = action; } });
   }
+  const actions: { textContent: string; onclick?: () => void }[] = [];
+  Object.assign(nodes.get("#bw2-command-help")!, { append: (child: typeof actions[number]) => actions.push(child) });
+  vi.stubGlobal("document", { createElement: () => ({}) });
   const root = { innerHTML: "", querySelector: (selector: string) => nodes.get(selector) };
   const options = { onApply: vi.fn(), onDraftChange: vi.fn(), autoDecompile: extra.autoDecompile };
   if (extra.focusEntry !== undefined) project.bw2ScriptEditor = { drafts: {}, selectedFileId: 0, focusEntry: extra.focusEntry };
@@ -53,7 +56,7 @@ function fixture(version: "BW2" | "BW" = "BW2", extra: { autoDecompile?: boolean
   render();
   /** Entry tools act on the entry the cursor is in. */
   const cursorInEntry = (entry: number) => { const editor = editors.at(-1)!; editor.moveCursor(editor.getValue().split("\n").findIndex((text) => new RegExp(`entry: ${entry}\\b`).test(text)) + 1, "script"); };
-  return { project, root, nodes, options, editors, definitionsEditors, previews, render, cursorInEntry, node: (id: string) => nodes.get(`#bw2-${id}`)! };
+  return { project, root, nodes, options, actions, editors, definitionsEditors, previews, render, cursorInEntry, node: (id: string) => nodes.get(`#bw2-${id}`)! };
 }
 
 describe("BW2 script editor interactions", () => {
@@ -158,6 +161,18 @@ describe("BW2 script editor interactions", () => {
     expect(texts.setReference).toHaveBeenLastCalledWith(undefined);
     stopBw2ScriptEditor();
     expect(texts.destroy).toHaveBeenCalledOnce();
+  });
+  it("finds applied callers from a macro and jumps to the matching raw call", () => {
+    const f = fixture();
+    f.project.narcs.scripts!.rawFiles[1] = compileBw2Script(SOURCE.replace("nop", "rt_call_global 10110")).bytes;
+    f.editors[0].setValue(SOURCE.replace("nop", "open_shop SHOP_BP_ITEMS, 1"));
+    f.editors[0].moveCursor(2, "open_shop");
+    const action = (label: string) => f.actions.find(child => child.textContent === label)!.onclick!();
+    action("Find callers");
+    action("File 1 · 0x6");
+    expect(f.project.bw2ScriptEditor!.selectedFileId).toBe(1);
+    expect(f.editors.at(-1)!.focusError).toHaveBeenCalled();
+    expect(f.project.bw2ScriptEditor!.drafts[0].source).toContain("open_shop");
   });
   it("compiles a companion macro and describes its keyword arguments from the sidebar", () => {
     const f = fixture();
@@ -511,6 +526,15 @@ describe("BW2 script editor interactions", () => {
     delete valid.project.narcs.scripts;
     valid.render();
     expect(valid.root.innerHTML).toContain("Load a Black 2 or White 2 ROM");
+  });
+  it("follows a named local helper without changing its source", () => {
+    const f = fixture();
+    const editor = f.editors[0];
+    editor.setValue("script :main, entry: 1 do\n  call :shuffle_monkeys\nend\ndef shuffle_monkeys\n  return\nend\n");
+    const changes = f.options.onDraftChange.mock.calls.length;
+    expect(editor.doubleClick(2, "shuffle_monkeys")).toBe(true);
+    expect(editor.focusError).toHaveBeenLastCalledWith({ line: 4, column: 1 });
+    expect(f.options.onDraftChange).toHaveBeenCalledTimes(changes);
   });
   it("double-clicks movement references into Definitions and keeps cursor highlighting read-only", () => {
     const f = fixture(), original = f.project.narcs.scripts!.rawFiles[0];

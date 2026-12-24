@@ -13,6 +13,10 @@ An imported file can contain lower-level source such as `preserve_layout`, `labe
 
 ## Read the source
 
+When you decompile a matching US Black 2 or White 2 file, Pokeweb names local helpers, movements, work variables and flags. For example, in file 14 you can follow `call :check_monkey_guess` to the comparison between `correct_monkey` and `selected_monkey`. Double-click the helper name to jump to its definition. Double-click a movement name to see its steps.
+
+Open **Definitions** to see the IDs behind names like `FLAG_MONKEY_SHOW_WON_TODAY` and `selected_brother`. The names describe the original game. Some describe the commands in a routine or the first steps in a movement list. Check the actual code before reusing a flag or changing an event in a hack. Pokeweb keeps the public entry numbers and restores your own saved source when it matches the ROM.
+
 This example asks a question, checks the Bag, and gives a Potion if it fits. In an existing file, keep its entries and put the body in the entry assigned to your NPC.
 
 ```ruby
@@ -51,11 +55,18 @@ The applied source records the IDs of the ROM constants it used so it can still 
 | Macro | What it does |
 | --- | --- |
 | `say 2` | Plays the interaction sound, turns the NPC toward the player, displays a line, waits, and closes the balloon. `say 2, actor: 3` displays the line for a specific overworld Object ID. Older source can still use `talk`. |
+| `say_cry SPECIES_TEPIG, 2` | Plays the cry as the NPC speaks. Waits for the cry and your input before closing. |
+| `say_and_close_all 2` | Uses the current speaker without turning them or playing a sound. Waits and closes all windows. |
+| `say_and_close 2, actor: 3` | Waits and closes the specified NPC’s balloon. `say_no_wait 2, actor: 3` closes all windows without an extra input wait. |
+| `show_info 2` | Plays the interaction sound and opens a style 2 info box. |
 | `announce "The bridge is open."` | Displays and closes a system message without needing an NPC speaker. |
 | `choice = ask 2` | Displays a question and closes the balloon after the Yes/No choice. Yes returns `0` and No returns `1`. |
 | `choice = choose 2, [3, 4], 5` | Displays a question, option message IDs, and an optional visible Cancel label. Options return `1`, `2`, and so on. The visible Cancel row returns `64507`. Pressing B returns `CANCEL` (`65534`). |
 | `read_sign 2, :road` | Logs the sign interaction and displays its message using `:info`, `:town`, `:post`, or `:road` styling. |
 | `move_actor ACTOR_PLAYER, :path` | Runs a movement list and waits for it. To move several actors together, use an `apply_movement` for each, then one `wait_movement`. |
+| `move_together 3, :react, ACTOR_PLAYER, :react` | Starts both movements, then waits once. |
+| `pan_camera 9688, 0, 708608, 524288, 0, 720896, 30` | Detaches the camera and pans over 30 frames. Use `return_camera 60` to return over 60 frames and resume following the player. |
+| `open_shop SHOP_BP_ITEMS, dialogue_mode: 1` | Opens the BP item counter in file 138, entry 6. The neighboring TM counter uses `SHOP_BP_TMS`. |
 | `warp_to 128, 11, 9, facing: DIR_DOWN` | Fades out, moves the player to a destination zone and tile, then fades in. The positional coordinates are X and Z, with optional `height:` defaulting to 0. |
 | `give_item ITEM_POTION, 1` | Calls the game's shared item-award script, which handles capacity and the award message. |
 | `give_item_once ITEM_TM42, 1, flag: 343, before_msg: 2, after_msg: 3, repeat_msg: 3` | The Parasol Lady’s gift in BW2 file 942. Use a different unused saved flag for a new gift. Text IDs or quoted strings work for all three messages. Global script 2800 sets the flag even if the Bag is full. Use the space check above for a retry. |
@@ -63,7 +74,15 @@ The applied source records the IDs of the ROM constants it used so it can still 
 | `stop_companion_following 1, :none` | Releases the current companion and assigns its idle interaction script and movement behavior. |
 | `delivery = poke_add species: SPECIES_TEPIG, level: 10, nature: :adamant` | Gives a Pokémon with optional nature, IVs, and moves, and tries the PC if the party is full. Returns `1` for party, `2` for PC, or `0` if delivery fails. Apply installs the runtime on supported US Black 2 or White 2 revision 0 ROMs. |
 
-Open **Command Reference → Macros** for parameters, defaults, and compiled command sequences. Place the cursor on a standalone macro call and click **Expand macro** to edit the underlying commands. Put the cursor in an equivalent contiguous block and click **Collapse macro** to turn it back into a shortcut. Each conversion checks the compiled bytecode and is one undoable edit. Keep the explicit commands when you need behavior beyond the macro, such as two actors starting before a shared movement wait.
+Open **Command Reference → Macros** for parameters, defaults, and compiled command sequences. Place the cursor on a standalone macro call and click **Expand macro** to edit the underlying commands. Put the cursor in an equivalent contiguous block and click **Collapse macro** to turn it back into a shortcut. Each conversion checks the compiled bytecode and is one undoable edit. Keep the explicit commands when you need behavior beyond the macro, such as three actors starting before a shared movement wait.
+
+### Following a global call
+
+Hover over `open_shop` or `rt_call_global` to see the ID and target. Click the command and select **Go to definition**, or double-click the command. **Find callers** lists direct calls in the applied ROM by file and byte offset. Select a result to open it. If a draft differs from the ROM, Pokeweb keeps the draft and skips the offset jump.
+
+In file 138, `stack_push` saves the old contents of the shared slots. The two `work_set` commands load the shop and dialogue mode. `rt_call_global GLOBAL_OPEN_SHOP` calls global 10110 (hex `0x277e`). The two `stack_pop` commands restore the slots. A shop selector and an item ID can have the same number. Pokeweb uses the receiving routine to decide which name to show.
+
+If a hack changes a shared script file, automatic import leaves those calls expanded. You can still follow the loaded ROM’s dispatch table. Check the target before using a retail macro in a custom event.
 
 ## Dialogue and menus
 

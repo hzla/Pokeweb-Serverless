@@ -76,8 +76,8 @@ export const lessonCopy: Record<number, LessonCopy> = {
   11: [
     "Make a Gift Item a One-Time Event",
     "Currently you can talk to the NPC as many times as you want and it'll give you a Potion each time. We can use a flag to keep track of whether or not you've already received the item.",
-    "`flag_set?({flag})` checks if you already have the gift. Currently we never actually set that flag.",
-    "Add `set_flag {flag}` right after `give_item`, inside `if has_space`.",
+    "`flag_set?({flag})` checks if you already got the Potion. We already checked for room with `item_check_space` so we can use `give_item_unchecked` here.",
+    "Add `set_flag {flag}` right after `give_item_unchecked`, inside `if has_space`.",
     "Try it with 999 Potions. Since we only set the flag if you have room, you can use a Potion and talk to the NPC again. Compare this with `give_item_once` in the next lesson.",
   ],
   12: [
@@ -89,8 +89,8 @@ export const lessonCopy: Record<number, LessonCopy> = {
   ],
   13: [
     "Let the Player Decline a Gift",
-    "Here we're using `give_item` and setting the flag ourselves. If you select No or don't have room for both Potions you can come back and get them later.",
-    "In the Yes branch find `item_check_space` and `give_item`. Both currently use a quantity of 1.",
+    "We're checking for room before calling `give_item_unchecked` and setting the flag ourselves. If you select No or don't have room for both Potions you can come back and get them later.",
+    "In the Yes branch find `item_check_space` and `give_item_unchecked`. Both currently use a quantity of 1.",
     "Change both quantities to `2` so the NPC gives you 2 Potions.",
     "Select No the first time you talk to the NPC, then talk to them again and select Yes.",
   ],
@@ -313,9 +313,9 @@ export const lessonCopy: Record<number, LessonCopy> = {
   ],
   45: [
     "Move Multiple NPCs at the Same Time",
-    "`move_actor` waits for the movement to finish before running the next command. If you want 2 movements to happen at the same time you can call `apply_movement` twice before waiting.",
+    "`move_actor` waits for the movement to finish before running the next command. If you want 2 movements to happen at the same time use `move_together`. It calls `apply_movement` for each NPC and then `wait_movement` once.",
     "The NPC already uses the `:react` movement. `ACTOR_PLAYER` is the player’s Object ID (255).",
-    "Add `apply_movement ACTOR_PLAYER, :react` before `wait_movement`.",
+    "Replace `move_actor {actor}, :react` with `move_together {actor}, :react, ACTOR_PLAYER, :react`.",
     "The exclamation marks should appear over both the player and the NPC at the same time.",
   ],
   46: [
@@ -327,15 +327,15 @@ export const lessonCopy: Record<number, LessonCopy> = {
   ],
   47: [
     "Move the Camera",
-    "Normally the camera follows the player. `ev_camera_unbind` lets you move it independently, for example if you want to show the player something on another part of the map.",
-    "Find `ev_camera_move_to_default`. The last movement takes 30 frames.",
+    "Normally the camera follows the player. `pan_camera` calls `ev_camera_unbind` so you can move it independently, for example if you want to show the player something on another part of the map.",
+    "Find `return_camera 30`. This moves the camera back over 30 frames and reattaches it to the player.",
     "Change the return time to `60`. Keep the first movement at 30 frames.",
     "The camera should take twice as long to move back. Try walking around afterwards to make sure it's following you again.",
   ],
   48: [
     "Start a Cutscene With a Trigger",
     "Since you're starting this script by stepping on a trigger there's no NPC you're talking to. We need to specify which NPC we want to move and display the dialogue for.",
-    "Find the `:react` movement at the bottom of the file.",
+    "`say_and_close` uses the Object ID of the NPC we moved and closes its balloon. Find the `:react` movement at the bottom of the file.",
     "Change `exclamation 1` to `exclamation 2`. Leave the `stage` assignment in place.",
     "Step on the trigger and watch the NPC. Once `stage` is 1 walking onto the trigger again won't replay the event.",
   ],
@@ -377,7 +377,7 @@ export const lessonCopy: Record<number, LessonCopy> = {
   54: [
     "Local Scripts and Global Scripts",
     "You don't need to copy all the code for giving an item into every map that has a gift item. Multiple maps can call the same global script and pass it different item IDs and quantities.",
-    "Look at the commands Pokeweb generates for `give_item` below. The item ID for a Potion is 17 and the quantity is 1.",
+    "Look at the commands Pokeweb generates for `give_item` below. `GLOBAL_GIVE_ITEM` is the name Pokeweb uses for this global script. The number next to it is its ID.",
     "Find the command that calls the global script and enter the global script ID.",
     "You can change the item or quantity here without changing what any other NPC gives you.",
   ],
@@ -391,7 +391,7 @@ export const lessonCopy: Record<number, LessonCopy> = {
   56: [
     "Find Other Scripts That Call a Global Script",
     "Before editing a global script you probably want to know what else uses it. `give_item_once` calls global script 2800. Editing 2800 could change how a bunch of NPCs give you items.",
-    "Below are the calls to 2800 Pokeweb could find in your ROM. Each row is a script file and each hex number is a location within that file.",
+    "Click `give_item_once` or `rt_call_global GLOBAL_GIVE_ITEM_ONCE` in the Script Editor and select `Find callers` to get this list. Each row is a script file and each hex number is a location within that file.",
     "Enter the number of files that call 2800. Count a file with multiple calls once.",
     "In vanilla BW2 the Parasol Lady in file 942, entry 3 gives you TM42. If you only want to change her gift, edit the item in her `give_item_once` and leave 2800 alone.",
   ],
@@ -511,7 +511,7 @@ export const lessonCopy: Record<number, LessonCopy> = {
     "Give an Item After Beating a Trainer",
     "We use 2 flags here so if your bag is full when you beat the trainer you can still come back for the item without having to battle again.",
     "Scroll down to `academy_prize`. Currently it checks for room for 1 Potion and gives you 1.",
-    "Change the quantity to `2` in both `item_check_space` and `give_item`.",
+    "Change the quantity to `2` in both `item_check_space` and `give_item_unchecked`.",
     "Try `998 Potions`. There's room for 1 more Potion but the trainer needs to give you 2. `Prize pending` lets you try collecting them after you've won.",
   ],
   74: [
@@ -553,14 +553,14 @@ export const lessonCopy: Record<number, LessonCopy> = {
     "Replace a Gift Item in an Existing Script",
     "When replacing a gift item make sure you change all references to it. Otherwise you could end up checking for room for a Potion and then giving the player a Poké Ball.",
     "Find where the script references `ITEM_POTION` before and after `if has_space`.",
-    "Replace it with `ITEM_POKE_BALL` in both `item_check_space` and `give_item`.",
+    "Replace it with `ITEM_POKE_BALL` in both `item_check_space` and `give_item_unchecked`.",
     "Use `999 Poké Balls`. You should get the message asking you to make room even if you have plenty of room for Potions.",
   ],
   80: [
     "Change the Item a Ranger Gives You",
     "You can get this Ranger's item right after the battle or by talking to them again if your bag was full. Both parts of the script call `academy_prize`.",
     "Scroll down to `def academy_prize`. This is the only place we need to edit the item.",
-    "Replace `ITEM_POTION` with `ITEM_ANTIDOTE` in the space check and in `give_item`.",
+    "Replace `ITEM_POTION` with `ITEM_ANTIDOTE` in the space check and in `give_item_unchecked`.",
     "Try `999 Antidotes` and then `Prize pending`. You should be able to collect the Antidote without having to battle the Ranger again.",
   ],
   81: [
@@ -901,7 +901,7 @@ export const lessonCopy: Record<number, LessonCopy> = {
   ],
   129: [
     "Change One NPC's Gift Without Affecting the Others",
-    "Both NPCs call global script 2805. `give_item` temporarily uses `0x8000` and `0x8001` for the item and quantity and restores their previous values afterwards. Don't assume every global script will do this.",
+    "Both NPCs call `GLOBAL_GIVE_ITEM` (2805). `give_item` temporarily uses `0x8000` and `0x8001` for the item and quantity and restores their previous values afterwards. Don't assume every global script will do this.",
     "Both entries set `shared_value` to 7. This variable also uses `0x8000`.",
     "Change only the second `give_item` to give you 2 Potions. Leave the first one at 1.",
     "Talk to both NPCs. You should receive different quantities and both should tell you the variable is still 7.",

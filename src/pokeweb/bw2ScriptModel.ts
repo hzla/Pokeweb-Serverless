@@ -19,6 +19,8 @@ import { commitTextBank } from "./textModel";
 import { encodeGen5TextBank, decodeGen5TextBank, type Gen5TextEntry } from "./text";
 import { withoutVanillaNotes, annotateBw2VanillaScript, matchBlack2SharedOverlay, matchBw2VanillaScriptSummary, bw2VanillaScriptSummaryCandidate } from "./bw2ScriptSummaries";
 import { planBw2ScriptEntryReferences, verifyBw2EmbeddedEntryReferences } from "./bw2ScriptEntryReferences";
+import { vanillaScriptNames } from "./bw2ScriptNames";
+import { scriptGlobals } from "./bw2ScriptGlobals";
 
 /** Source and its verification baseline are user work, including unapplied drafts. */
 export type Bw2ScriptDraft = { source: string; appliedSource?: string; entryMapping?: number[]; entryMappingSignature?: string; imported?: {
@@ -109,7 +111,15 @@ export function decompileBw2ProjectScript(project: ProjectState, fileId: number,
   else if (previous) {
     try { const compiled = compileBw2Script(previous); if (compiled.overlayId === overlayId && bw2ScriptBytesEqual(compiled.bytes, original)) hints = decodeHints(compiled); } catch { /* A stale source does not supply decoding hints. */ }
   }
-  const decode = (options: typeof hints) => decompileBw2Script(original, { overlayId, nameBanks: project.texts.banks, ...options });
+  const globals = scriptGlobals(project, fileId);
+  const names = vanillaScriptNames(project, fileId, original, overlayId);
+  const decode = (options: typeof hints) => {
+    const settings = { overlayId, globals, nameBanks: project.texts.banks, ...options };
+    const decoded = decompileBw2Script(original, { ...settings, names });
+    if (names || identical) return decoded;
+    const matched = vanillaScriptNames(project, fileId, original, overlayId, decoded.source);
+    return matched ? decompileBw2Script(original, { ...settings, names: matched }) : decoded;
+  };
   let result: DecompiledBw2Script;
   try { result = decode(hints); }
   catch (error) {
@@ -207,7 +217,7 @@ function planInlineDialogue(project: ProjectState, fileId: number, source: strin
         if (opcode === 0xae || opcode === 0xb2) menuBank = 0x400;
         else if (opcode !== 0xaf && opcode !== 0) menuBank = undefined;
       } else if (statement.kind === "macro") {
-        const dialogue = ["say", "talk", "ask", "choose", "read_sign", "announce"].includes(statement.name);
+        const dialogue = ["say", "talk", "ask", "choose", "read_sign", "announce", "say_cry", "say_and_close", "say_and_close_all", "say_no_wait", "show_info"].includes(statement.name);
         for (const [key, value] of Object.entries(statement.keywords)) {
           if (value.kind !== "text") continue;
           if (statement.name === "choose" && key === "cancel") continue;

@@ -1,3 +1,4 @@
+import { globals } from "./globalScripts";
 import { POKE_ADD_DEFAULT, POKE_ADD_NATURES, POKE_ADD_OPCODE } from "../pokeAddContract";
 
 /** High-level spellings for verified, fixed BW2 command sequences.
@@ -18,7 +19,35 @@ export type Bw2ScriptMacro = {
 const giftIvs = ["hp_iv", "attack_iv", "defense_iv", "speed_iv", "sp_attack_iv", "sp_defense_iv"];
 const giftMoves = ["move_1", "move_2", "move_3", "move_4"];
 const giftSlots = [0x8000, 0x8001, 0x8002, 0x8003, 0x8004, 0x8005, 0x8006];
-export const GIVE_ITEM_ONCE_GLOBAL = 2800;
+export const GIVE_ITEM_ONCE_GLOBAL = globals.GLOBAL_GIVE_ITEM_ONCE;
+
+type Parameter = Bw2ScriptMacro["parameters"][number];
+const item = { name: "item", description: "Item ID, ITEM_ constant or work containing the item ID." };
+const quantity = { name: "quantity", description: "Number of items to give." };
+const message = { name: "message", description: "Story message ID, quoted text or work containing the message ID." };
+const actor = { name: "actor", description: "Speaker’s overworld Object ID or a work containing it." };
+
+function sharedCall(id: number, description: string, parameters: Parameter[], saved = parameters.length): Bw2ScriptMacro {
+  const slots = giftSlots.slice(0, saved);
+  const result = parameters.length === 0 ? "status" : undefined;
+  return {
+    description, parameters, result, allowTrailingKeywords: true,
+    note: `Calls global script ${id}. Saves and restores ${saved} shared parameter slot${saved === 1 ? "" : "s"}.` +
+      (result ? " Copies the status from slot 0 before restoring the slots." : " Arguments are loaded in slot order."),
+    sequence: [
+      ...slots.map(slot => ({ opcode: 9, args: [slot] })),
+      ...parameters.map((param, i) => ({ opcode: 0x2a, args: [slots[i], param.name] })),
+      { opcode: 0x1c, args: [id] },
+      ...(result ? [{ opcode: 0x2a, args: [result, 0x8000] }] : []),
+      ...slots.reverse().map(slot => ({ opcode: 10, args: [slot] })),
+    ],
+  };
+}
+
+export function macroGlobalId(macro: Bw2ScriptMacro | undefined): number | undefined {
+  const id = macro?.sequence.find(step => step.opcode === 0x1c)?.args[0];
+  return typeof id === "number" ? id : undefined;
+}
 
 export const BW2_SCRIPT_MACROS: Readonly<Record<string, Bw2ScriptMacro>> = {
   poke_add: {
@@ -58,6 +87,39 @@ export const BW2_SCRIPT_MACROS: Readonly<Record<string, Bw2ScriptMacro>> = {
       { opcode: 0x3e, args: [] },
     ],
   },
+  say_cry: {
+    description: "Face the player, play a Pokémon’s cry and show dialogue. Wait for the cry and player input before closing the balloon.",
+    parameters: [{ name: "species", description: "Species ID or SPECIES_ constant. Uses form 0." }, message],
+    allowTrailingKeywords: true,
+    sequence: [
+      { opcode: 0xa6, args: [0x547] }, { opcode: 0x74, args: [] },
+      { opcode: 0xab, args: ["species", 0] }, { opcode: 0x3d, args: [0x400, "message", 0, 0] },
+      { opcode: 0xac, args: [] }, { opcode: 0x32, args: [] }, { opcode: 0x3e, args: [] },
+    ],
+  },
+  show_info: {
+    description: "Play the interaction sound, show a style 2 info box, wait for input and close it.",
+    parameters: [{ name: "message", description: "Message ID or double-quoted text.", literalOnly: true, literalRange: [0, 0x3fff] }],
+    sequence: [
+      { opcode: 0xa6, args: [0x547] }, { opcode: 0x38, args: ["message", 2], widths: [2, 1] },
+      { opcode: 0x32, args: [] }, { opcode: 0x39, args: [] },
+    ],
+  },
+  say_and_close_all: {
+    description: "Show dialogue from the current speaker, wait for input and close all message windows. Leaves the NPC facing the same direction.",
+    parameters: [message],
+    sequence: [{ opcode: 0x3d, args: [0x400, "message", 0, 0] }, { opcode: 0x32, args: [] }, { opcode: 0x3f, args: [] }],
+  },
+  say_and_close: {
+    description: "Show the specified NPC’s dialogue, wait for input and close only the current balloon.",
+    parameters: [message, actor], allowTrailingKeywords: true,
+    sequence: [{ opcode: 0x3c, args: [0x400, "message", "actor", 0, 0] }, { opcode: 0x32, args: [] }, { opcode: 0x3e, args: [] }],
+  },
+  say_no_wait: {
+    description: "Show the specified NPC’s dialogue and close all message windows without an extra wait_last command.",
+    parameters: [message, actor], allowTrailingKeywords: true,
+    sequence: [{ opcode: 0x3c, args: [0x400, "message", "actor", 0, 0] }, { opcode: 0x3f, args: [] }],
+  },
   announce: {
     description: "Show a system message, wait for confirmation, and close it.",
     note: "Uses the current map’s story bank. Useful for triggers and map-entry scenes without an NPC speaker.",
@@ -72,7 +134,7 @@ export const BW2_SCRIPT_MACROS: Readonly<Record<string, Bw2ScriptMacro>> = {
   },
   move_actor: {
     description: "Run one actor’s movement list and wait for it to finish.",
-    note: "Use separate apply_movement commands followed by one wait_movement when actors should move together.",
+    note: "Use move_together for two actors. For larger groups, call apply_movement for each actor before one wait_movement.",
     parameters: [
       { name: "actor", description: "Overworld Object ID, ACTOR_PLAYER, ACTOR_COMPANION, or a work variable." },
       { name: "movement", description: "Symbolic movement label, such as :path.", movementTarget: true },
@@ -81,6 +143,43 @@ export const BW2_SCRIPT_MACROS: Readonly<Record<string, Bw2ScriptMacro>> = {
       { opcode: 0x64, args: ["actor", "movement"], widths: [2, 4] },
       { opcode: 0x65, args: [] },
     ],
+  },
+  move_together: {
+    description: "Start two movement lists and wait once for both actors to finish.",
+    note: "Use separate apply_movement commands and one wait_movement for larger groups.",
+    parameters: [
+      { name: "actor", description: "First Object ID or ACTOR_PLAYER." },
+      { name: "movement", description: "First movement label.", movementTarget: true },
+      { name: "other_actor", description: "Second Object ID or ACTOR_PLAYER." },
+      { name: "other_movement", description: "Second movement label.", movementTarget: true },
+    ],
+    sequence: [
+      { opcode: 0x64, args: ["actor", "movement"], widths: [2, 4] },
+      { opcode: 0x64, args: ["other_actor", "other_movement"], widths: [2, 4] },
+      { opcode: 0x65, args: [] },
+    ],
+  },
+  pan_camera: {
+    description: "Detach the camera from the player, move it to a target and wait for the move to finish.",
+    note: "Coordinates are raw camera units. Use return_camera afterwards to restore player tracking.",
+    parameters: [
+      { name: "pitch", description: "First camera angle in game units.", literalOnly: true },
+      { name: "yaw", description: "Second camera angle in game units.", literalOnly: true },
+      { name: "distance", description: "Raw camera distance.", literalOnly: true },
+      ...["x", "y", "z"].map(name => ({ name, description: "Raw 32-bit target coordinate. One horizontal tile is 65536 units.", literalOnly: true })),
+      { name: "frames", description: "Duration of the move in frames.", literalOnly: true },
+    ],
+    allowTrailingKeywords: true,
+    sequence: [
+      { opcode: 0x13f, args: [] }, { opcode: 0x141, args: [] },
+      { opcode: 0x143, args: ["pitch", "yaw", "distance", "x", "y", "z", "frames"], widths: [2, 2, 4, 4, 4, 4, 2] },
+      { opcode: 0x145, args: [] },
+    ],
+  },
+  return_camera: {
+    description: "Move the camera back to its default position, wait, reattach it to the player and end camera control.",
+    parameters: [{ name: "frames", description: "Return time in frames.", literalOnly: true }],
+    sequence: [{ opcode: 0x147, args: ["frames"] }, { opcode: 0x145, args: [] }, { opcode: 0x142, args: [] }, { opcode: 0x140, args: [] }],
   },
   warp_to: {
     description: "Fade to black, move the player to a destination tile, and fade back in.",
@@ -142,6 +241,37 @@ export const BW2_SCRIPT_MACROS: Readonly<Record<string, Bw2ScriptMacro>> = {
       { opcode: 0x43, args: ["message", "style"] },
       { opcode: 0x44, args: [] },
     ],
+  },
+  open_shop: sharedCall(globals.GLOBAL_OPEN_SHOP, "Open a mart, BP counter or move tutor. The shop ID selects the inventory and currency.", [
+    { name: "shop", description: "Shop selector such as SHOP_BP_ITEMS, SHOP_BP_TMS or SHOP_BADGE_MART. Ordinary marts use numeric IDs." },
+    { name: "dialogue_mode", description: "0 skips the greeting, 1 plays it and 2 also selects the alternate mart introduction. BP counters treat 1 and 2 alike." },
+  ]),
+  give_item_unchecked: sharedCall(globals.GLOBAL_GIVE_ITEM_UNCHECKED, "Attempt to add an item without checking Bag space. Use item_check_space first. Uses pocket message 10.", [item, quantity]),
+  give_item_unchecked_wait: sharedCall(globals.GLOBAL_GIVE_ITEM_UNCHECKED_WAIT, "Attempt to add an item without checking Bag space. Wait for confirmation on pocket message 11.", [item, quantity]),
+  give_item_wait: sharedCall(globals.GLOBAL_GIVE_ITEM_WAIT, "Check Bag space, give the item if it fits and wait for confirmation on the final message.", [item, quantity]),
+  receive_item: sharedCall(globals.GLOBAL_RECEIVE_ITEM, "Show a received item, check space and send a wireless beacon request on success. Uses pocket message 10. Leaves the space check in script_result.", [item, quantity]),
+  receive_item_wait: sharedCall(globals.GLOBAL_RECEIVE_ITEM_WAIT, "Show a received item and send a wireless beacon request on success. Wait on the last message. Leaves the space check in script_result.", [item, quantity]),
+  give_funfest_item: sharedCall(globals.GLOBAL_FUNFEST_ITEM, "Broadcast the item for a Funfest mission and attempt to add one. Uses the special event messages.", [item]),
+  explain_team_restriction: sharedCall(globals.GLOBAL_TEAM_RESTRICTION, "Show the battle regulation message and identify the affected Pokémon.", [
+    { name: "restriction", description: "Regulation result code used to select the message and Pokémon." },
+  ]),
+  prompt_save: sharedCall(globals.GLOBAL_PROMPT_SAVE, "Ask the player to save. Returns 0 on success and 1 on cancellation or failure.", [], 6),
+  disconnect: sharedCall(globals.GLOBAL_DISCONNECT, "Check communication status and disconnect if needed. Returns 0 if already offline and 1 if the player declines.", [], 1),
+  start_companion_following: sharedCall(globals.GLOBAL_START_COMPANION, "Pair a companion with the player and keep the companion across map changes unless one is already active.", [
+    { name: "actor", description: "Overworld Object ID passed to actor_pair_set." },
+    { name: "partner", description: "Second actor_pair_set selector. Preserve the original partner value when editing a team." },
+    { name: "mode", description: "Third actor_pair_set setting. Retail scripts use 0 or 1." },
+    { name: "trainer", description: "Trainer ID used for the partner team." },
+    { name: "script", description: "Interaction script ID assigned to the companion." },
+  ]),
+  give_musical_prop: {
+    description: "Give a Pokémon Musical prop using global script 10466.",
+    note: "Writes script_temp_0 and script_temp_1 directly. The global locks actors and displays the award.",
+    parameters: [
+      { name: "prop", description: "Musical prop ID.", literalOnly: true },
+      { name: "mode", description: "1 selects message 28. Other values use message 27 and wait for input.", literalOnly: true },
+    ],
+    sequence: [{ opcode: 0x28, args: [0x8008, "prop"] }, { opcode: 0x28, args: [0x8009, "mode"] }, { opcode: 0x1c, args: [globals.GLOBAL_GIVE_MUSICAL_PROP] }],
   },
   give_item: {
     description: "Give an item through global script 2805, including its bag-capacity handling and confirmation. Save and restore shared parameter slots 0 and 1 around the call.",

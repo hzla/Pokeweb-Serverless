@@ -1,6 +1,7 @@
 import { bw2CommandByName, bw2CommandByOpcode, bw2ResultCommand } from "./commands";
 import { compileBw2Script } from "./compiler";
-import { BW2_SCRIPT_MACROS, bw2ScriptMacroByName, bw2ScriptMacroSequence } from "./macros";
+import { globalName } from "./globalScripts";
+import { BW2_SCRIPT_MACROS, macroGlobalId, bw2ScriptMacroByName, bw2ScriptMacroSequence } from "./macros";
 import { parseBw2Script } from "./parser";
 import { BW2_SCRIPT_CONSTANTS } from "./scriptConstants";
 import type { Program, Statement, Value } from "./types";
@@ -15,7 +16,7 @@ const forms = Object.entries(BW2_SCRIPT_MACROS).flatMap(([name, macro]) =>
   [macro.sequence, ...(macro.alternate ? [macro.alternate.sequence] : [])].map(sequence => ({ name, macro, sequence })));
 const sourceTokens = /"(?:[^"\\\r\n]|\\[^\r\n])*"|#[^\r\n]*/g;
 
-export function bw2ScriptMacroEditFinder(source: string, romConstants?: ReadonlyMap<string, number>): (line: number) => Bw2MacroEdit | undefined {
+export function bw2ScriptMacroEditFinder(source: string, romConstants?: ReadonlyMap<string, number>, verifiedGlobals?: ReadonlySet<number>): (line: number) => Bw2MacroEdit | undefined {
   const edits = new Map<number, Bw2MacroEdit>();
   let program: Program;
   try { program = parseBw2Script(source); }
@@ -93,7 +94,15 @@ export function bw2ScriptMacroEditFinder(source: string, romConstants?: Readonly
       const assigns = macro.result !== undefined && template.args.includes(macro.result);
       const name = commandName(template.opcode, assigns);
       if (!name) return;
-      const args = template.args.filter(arg => !assigns || arg !== macro.result).map(arg => typeof arg === "number" ? String(arg) : values.get(arg));
+      const args = template.args.filter(arg => !assigns || arg !== macro.result).map(arg => {
+        if (typeof arg !== "number") return values.get(arg);
+        if (arg >= 0x8000 && arg <= 0x8009) {
+          const work = program.bindings.find(binding => binding.kind === "work" && binding.value === arg);
+          return work?.name ?? "0x" + arg.toString(16);
+        }
+        const alias = template.opcode === 0x1c && (!verifiedGlobals || verifiedGlobals.has(arg)) ? globalName(arg) : undefined;
+        return alias && !bindings.has(alias) ? alias : String(arg);
+      });
       if (args.includes(undefined) || (assigns && bw2ResultCommand(name)?.resultIndex !== template.args.indexOf(macro.result!))) return;
       commands.push((assigns ? `${statement.result} = ` : "") + name + (args.length ? ` ${args.join(", ")}` : ""));
     }
@@ -101,6 +110,10 @@ export function bw2ScriptMacroEditFinder(source: string, romConstants?: Readonly
   }
 
   function raw(statement?: Statement): { opcode: number; args: Value[] } | undefined {
+    if (statement?.kind === "assign" && statement.operator === "=" && literal(statement.value) !== undefined) {
+      const work = bindings.get(statement.name);
+      if (work?.kind === "work") return { opcode: 0x28, args: [{ kind: "number", value: work.value, line: statement.line, column: statement.column }, statement.value] };
+    }
     if (statement?.kind !== "call" || statement.helperOnly || (statement.result === undefined && definitions.has(statement.name))) return;
     const command = bw2CommandByName(statement.name, program!.preserveLayout, program!.overlayId);
     if (!command || command.dispatchId !== undefined) return;
@@ -116,7 +129,9 @@ export function bw2ScriptMacroEditFinder(source: string, romConstants?: Readonly
   function collapse(body: readonly Statement[], start: number): number {
     const opcode = raw(body[start])?.opcode;
     for (const { name, macro, sequence } of forms) {
-      if (sequence[0].opcode !== opcode || (name === "move_actor" && raw(body[start - 1])?.opcode === opcode)) continue;
+      if (sequence[0].opcode !== opcode || (opcode === 0x64 && raw(body[start - 1])?.opcode === opcode)) continue;
+      const global = macroGlobalId(macro);
+      if (verifiedGlobals && global !== undefined && !verifiedGlobals.has(global)) continue;
       const values = new Map<string, Value>();
       const options: Value[] = [];
       let end = start;
@@ -168,7 +183,7 @@ export function bw2ScriptMacroEditFinder(source: string, romConstants?: Readonly
   function visit(body: readonly Statement[]) {
     for (let index = 0; index < body.length;) {
       const statement = body[index];
-      if (statement.kind === "call") { index = collapse(body, index); continue; }
+      if (statement.kind === "call" || statement.kind === "assign") { index = collapse(body, index); continue; }
       if (statement.kind === "macro") expand(statement);
       if (statement.kind === "if" || statement.kind === "case") {
         const branches = statement.kind === "if" ? statement.branches : statement.cases;

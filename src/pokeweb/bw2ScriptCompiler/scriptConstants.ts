@@ -1,7 +1,10 @@
+import { globals, shops } from "./globalScripts";
+
 /** ID labels come from the project. Built-in constants represent fixed BW2 values. */
 export type ScriptNameBanks = Partial<Record<"pokedex" | "items" | "moves", readonly string[]>>;
 
 const groups = {
+  globals, shops,
   directions: { DIR_UP: 0, DIR_DOWN: 1, DIR_LEFT: 2, DIR_RIGHT: 3 },
   partyCount: { PARTY_COUNT_ALL: 0, PARTY_COUNT_NON_EGGS: 1, PARTY_COUNT_BATTLE_READY: 2 },
   ivFields: { IV_HP: 70, IV_ATTACK: 71, IV_DEFENSE: 72, IV_SPEED: 73, IV_SP_ATTACK: 74, IV_SP_DEFENSE: 75 },
@@ -47,6 +50,12 @@ const uses: Readonly<Record<string, readonly ConstantUse[]>> = {
   msg_actor_ex: [{ operand: 0, group: "textBank" }, { operand: 2, group: "actors" }],
   apply_movement: [{ operand: 0, group: "actors" }],
   move_actor: [{ operand: 0, group: "actors" }],
+  move_together: [{ operand: 0, group: "actors" }, { operand: 2, group: "actors" }],
+  say_and_close: [{ operand: 1, group: "actors" }],
+  say_no_wait: [{ operand: 1, group: "actors" }],
+  open_shop: [{ operand: 0, group: "shops" }],
+  rt_call_global: [{ operand: 0, group: "globals" }],
+  rt_call_global_async: [{ operand: 0, group: "globals" }],
   say: [{ operand: 1, group: "actors" }],
 };
 
@@ -84,6 +93,13 @@ const kinds: Record<string, Record<number, Kind>> = {
   word_set_item_name_with_article: { 1: "ITEM" },
   word_set_tm_move_name: { 1: "ITEM" },
   word_set_item_pocket_name: { 1: "ITEM" },
+  say_cry: { 0: "SPECIES" },
+  give_item_unchecked: { 0: "ITEM" },
+  give_item_unchecked_wait: { 0: "ITEM" },
+  give_item_wait: { 0: "ITEM" },
+  receive_item: { 0: "ITEM" },
+  receive_item_wait: { 0: "ITEM" },
+  give_funfest_item: { 0: "ITEM" },
   give_item: { 0: "ITEM" },
   give_item_once: { 0: "ITEM" },
   item_add: { 0: "ITEM" },

@@ -10,13 +10,13 @@ import { NintendoDSRom } from "../nds/rom";
 import { BW2_NARCS, headerDefinitionsFor } from "./constants";
 import { createNarcStore, type ProjectState } from "./projectStore";
 import { activeRomMatchesProject, loadActiveRomBytes } from "./persistence";
-import { parseFieldScriptRuntime } from "./gen5TrainerRuntime";
 import { resolveBw2ScriptOverlay, prepareBw2ScriptOverlayContext } from "./bw2ScriptOverlayContext";
 import { parseHeaders } from "./headerModel";
 import { getOverworldScene, type OverworldScene } from "./overworldModel";
 import { availableHiddenItemSlot,hiddenItemReward,loadHiddenItemTable,placeHiddenItem } from "./hiddenItemModel";
 import { readU16 } from "../nds/binary";
-import {gen5ScriptCommandOffsets,gen5ScriptEntries} from "./gen5ScriptCommands";
+import { globalCallers, globalTarget as resolveGlobal, scriptGlobals } from "./bw2ScriptGlobals";
+import { globalName } from "./bw2ScriptCompiler/globalScripts";
 import {decodeRecord} from "./projectStore";
 import {detectStartersFromScriptBytes} from "./starterModel";
 import {battlePrizes,advancedFlags,advancedStages,guardLessons,stationary,trainerPlacements,textRepairs,partnerPresets,partnerSprites,partnerTrainerIds} from "./academyAdvanced";
@@ -423,11 +423,9 @@ export async function openLesson(project: ProjectState, id: number) {
     preset: id === 104 ? "nate-grass" : id===57?"fire":[33, 34, 35,97,100].includes(id) ? "hurt" : "fresh",
   };
   let globalTarget = "Backing file unavailable for this ROM.";
-  if (id===129 && p.bw2ScriptRuntimeContext) {
-    const {fieldBytes,fieldRamAddress}=p.bw2ScriptRuntimeContext;
-    const runtime=parseFieldScriptRuntime(p.overlays[12]??fieldBytes,fieldRamAddress,p.narcs.scripts!.rawFiles,p.headers!.count);
-    const target=runtime.globals.find(range=>range.start<=2805 && range.end>=2805);
-    if (target && gen5ScriptEntries(p.narcs.scripts!.rawFiles[target.fileId]).length > 2805-target.start) globalTarget=`File ${target.fileId} · entry ${2805-target.start+1}`;
+  if (id === 129) {
+    const target = resolveGlobal(p, scriptGlobals(p, room.file), 2805);
+    if (target) globalTarget = `File ${target.fileId} · entry ${target.entry}`;
   }
   const lesson = { ...lessonById(id) };
   const values: Record<string, number | string | undefined> = {
@@ -856,13 +854,15 @@ function lessonTrace(id:number,p:ProjectState,r:Room,second:Room,stage:number,fl
     case 51:return prompt("Entry",sp.script,"Find NPC "+sp.npc.overworldId+" in Overworld.");
     case 52:return prompt("Message",sp.message,"“"+r.messages[sp.message]+"”");
     case 53:return prompt("Bank",r.bank,`Zone ${r.zone} · ${r.scene.locationName}\nOverworld file ${r.scene.overworldId}\nScript file ${r.file} · Entry ${sp.script}\nText bank ${r.bank} · Message ${sp.message}`);
-    case 54:return prompt("Global ID",2805,compileBw2Script("preserve_layout\nscript :gift, entry: 1 do\n give_item item: 17, quantity: 1\n halt\nend").instructions.map(c=>bw2CommandByOpcode(c.opcode)?.name+" "+c.operands.join(", ")).join("\n"));
+    case 54:return prompt("Global ID",2805,compileBw2Script("preserve_layout\nscript :gift, entry: 1 do\n give_item item: 17, quantity: 1\n halt\nend").instructions.map(c=>c.opcode===28 ? `rt_call_global ${globalName(c.operands[0])}  # ${c.operands[0]}` : bw2CommandByOpcode(c.opcode)?.name+" "+c.operands.join(", ")).join("\n"));
     case 56:{
-      const hits:string[]=[];
-      p.narcs.scripts!.rawFiles.forEach((bytes,file)=>{
-        const calls=gen5ScriptCommandOffsets(bytes,"BW2").filter(at=>[27,28].includes(readU16(bytes,at))&&readU16(bytes,at+2)===GIVE_ITEM_ONCE_GLOBAL);
-        if(calls.length) hits.push("File "+file+" · "+calls.map(at=>"0x"+at.toString(16)).join(", "));
-      });
+      const files = new Map<number, string[]>();
+      for (const { fileId, offset } of globalCallers(p, GIVE_ITEM_ONCE_GLOBAL)) {
+        const calls = files.get(fileId) ?? [];
+        calls.push("0x" + offset.toString(16));
+        files.set(fileId, calls);
+      }
+      const hits = [...files].map(([id, calls]) => "File " + id + " · " + calls.join(", "));
       return prompt("Files",hits.length,"Decoded direct calls · current project scripts\n"+hits.join("\n"));
     }
     case 60:{

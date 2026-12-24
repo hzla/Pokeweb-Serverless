@@ -128,10 +128,12 @@ export function bw2ScriptCommandHelp(name: string, overlayId?: number, argumentC
     const size = sequence.reduce((bytes, command) =>
       bytes + 2 + (command.widths?.reduce((total, width) => total + width, 0) ?? command.args.length * 2), 0);
     return { name, opcode: sequence[0].opcode, macro: true, commandCount: macro.menu ? undefined : sequence.length, description: macro.description,
-      parameters: bw2ScriptMacroArgumentOrder(macro).map((name) => ({
-        ...(macro.parameters.find(parameter => parameter.name === name) ?? { name, description: "List of message IDs for the menu rows, in display order." }),
-        width: macro.parameters.find(parameter => parameter.name === name)?.movementTarget ? 4 : 2,
-      })),
+      parameters: bw2ScriptMacroArgumentOrder(macro).map((name) => {
+        const step = sequence.find(step => step.args.includes(name));
+        const parameter = macro.parameters.find(parameter => parameter.name === name);
+        return { name, ...parameter, description: parameter?.description ?? "List of message IDs for the menu rows, in display order.",
+          width: step?.widths?.[step.args.indexOf(name)] ?? 2 };
+      }),
       note: macro.menu ? macro.note : `Expands to ${sequence.length} commands (${size} bytes). ${macro.note ?? ""}`.trim(),
     };
   }

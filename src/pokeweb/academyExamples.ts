@@ -52,7 +52,7 @@ export function lessonExample(id: number, b: LessonBindings) {
   const talk = (i: number) => `say message: ${m[i]}`;
   const message = (i: number) => `announce ${m[i]}`;
   const ask = `player_choice = ask message: ${m[0]}`;
-  const reply = (i: number, speaker: number) => `msg_actor_ex CURRENT_TEXT_BANK, ${m[i]}, ${speaker}, 0, 0\nwait_last\nmsg_win_close_all`;
+  const reply = (i: number, speaker: number) => `say_and_close ${m[i]}, actor: ${speaker}`;
   const choose = (condition: string, yes: string, no?: string) =>
     `if ${condition}\n${indent(yes)}${no ? "\nelse\n" + indent(no) : ""}\nend`;
   const onYes = (yes: string, no: string) => ask + "\n" + choose("player_choice == ANSWER_YES", yes, no);
@@ -61,7 +61,7 @@ export function lessonExample(id: number, b: LessonBindings) {
     seen = `flag_set?(${flag})`;
   const award = (n: number) =>
     `has_space = item_check_space ITEM_POTION, ${n}\n` +
-    choose("has_space", `give_item item: ITEM_POTION, quantity: ${n}\n${remember}\n${talk(1)}`, talk(4));
+    choose("has_space", `give_item_unchecked item: ITEM_POTION, quantity: ${n}\n${remember}\n${talk(1)}`, talk(4));
   const shift = (zone: number, x: number, y: number) =>
     `warp_to zone: ${zone}, x: ${x}, z: ${y}`;
   const travel = shift(d.zone, d.x, d.y);
@@ -236,17 +236,17 @@ export function lessonExample(id: number, b: LessonBindings) {
       edit(`say ${m[1]}, actor: ${other}`, `say ${m[1]}, actor: ${actor}`);
       break;
     case 45:
-      body = `apply_movement ${actor}, :react\napply_movement ACTOR_PLAYER, :react\nwait_movement\n${talk(0)}`;
+      body = `move_together ${actor}, :react, ACTOR_PLAYER, :react\n${talk(0)}`;
       extra = "movement :react do\n  exclamation 1\nend";
-      edit("apply_movement ACTOR_PLAYER, :react");
+      edit(`move_together ${actor}, :react, ACTOR_PLAYER, :react`, `move_actor ${actor}, :react`);
       break;
     case 46:
       body = "fade_out_black_q\nfade_wait\nplay_sound 1351\nsleep 15\nfade_in_black_q\nfade_wait\n" + talk(0);
       edit("play_sound 1351", "play_sound 1350");
       break;
     case 47:
-      body = `ev_camera_init\nev_camera_unbind\nev_camera_move_to 9688, 0, 708608, ${b.x * 65536}, 0, ${b.y * 65536}, 30\nev_camera_wait\n${talk(0)}\nev_camera_move_to_default 60\nev_camera_wait\nev_camera_rebind\nev_camera_end`;
-      edit("default 60", "default 30");
+      body = `pan_camera 9688, 0, 708608, ${b.x * 65536}, 0, ${b.y * 65536}, 30\n${talk(0)}\nreturn_camera 60`;
+      edit("return_camera 60", "return_camera 30");
       break;
     case 48:
       body = `move_actor ${other}, :react\n${reply(0, other)}\nstage = 1`;

@@ -1,3 +1,4 @@
+import { calledGlobal, globalArgumentHint, globalCallers, globalDetails, scriptGlobals, type ScriptGlobals } from "../pokeweb/bw2ScriptGlobals";
 import { bw2RomScriptConstants } from "../pokeweb/bw2ScriptCompiler/scriptConstants";
 import { installScriptReference } from "./bw2ScriptReference";
 import { Bw2ScriptCompileError, compileBw2Script, type CompiledBw2Script, type SourcePosition } from "../pokeweb/bw2ScriptCompiler";
@@ -51,6 +52,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   const state = project.bw2ScriptEditor ??= { drafts: {} };
   const romConstants = bw2RomScriptConstants(project.texts.banks);
   let fileId = files.some((file) => file.id === state.selectedFileId) ? state.selectedFileId! : files.find((file) => file.entries > 0)?.id ?? 0;
+  let globals: ScriptGlobals;
   let editor: Bw2ScriptCodeEditor | undefined;
   let partEditors: Partial<Record<Bw2ScriptSourcePart, Bw2ScriptCodeEditor>> = {};
   let activePart: Bw2ScriptSourcePart | "texts" | "reference" = "script";
@@ -312,10 +314,21 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
       : bw2ScriptCommandHelp(cursor.word, overlayId, call?.name === cursor.word ? call.args.length : undefined)
         ?? (call ? bw2ScriptCommandHelp(call.name, overlayId, call.args.length) : undefined);
     if (!help) return;
+    if (focus?.kind === "script" && cursor.line === focus.line) {
+      const range = globals.ranges.find(range => range.fileId === fileId);
+      const id = range && range.start + focus.entries[0] - 1;
+      if (range && id !== undefined && id <= range.end) {
+        help.textContent = "";
+        globalActions(help, id, true);
+        return;
+      }
+    }
     if (!command) { help.textContent = "Click a command or work name in the source to see its meaning."; return; }
     help.innerHTML = `<code class="bw2-command-name">${escapeHtml(command.name)}</code><span class="bw2-command-opcode">${command.macro ? (command.commandCount ? `Macro · ${command.commandCount} commands` : "Macro") : `${focus?.kind === "movement" ? "Movement" : "Opcode"} ${command.name === "raw_step" ? "record" : `0x${command.opcode.toString(16).padStart(4, "0")}`}`}</span><p>${escapeHtml(command.description)}</p>
       ${command.parameters.length ? `<ol>${command.parameters.map((parameter) => `<li><strong>${escapeHtml(parameter.name)}</strong> <span class="bw2-command-width">${parameter.width * 8} bit</span><p>${escapeHtml(parameter.description)}</p></li>`).join("")}</ol>` : "<p>No arguments.</p>"}
       ${command.note ? `<details class="bw2-command-more"${notesOpen ? " open" : ""}><summary>Notes</summary><p class="bw2-command-note">${escapeHtml(command.note)}</p></details>` : ""}`;
+    const id = globalAt(cursor.line);
+    if (id !== undefined) globalActions(help, id, false, command.macro);
   }
   function updateSourceIndex(source: string): void {
     sourceContext = buildBw2ScriptSourceContext(source, romConstants);
@@ -363,8 +376,84 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   removeMovement?.addEventListener("click", () => {
     try { const focus = editor && sourceContext.focusAt(editor.getCursor().line); if (focus?.kind !== "movement") throw new Error("Place the cursor in the movement definition to remove it."); stageStructure(removeBw2ScriptMovement(editor!.getValue(), focus.name, romConstants)); } catch (error) { showError(error); }
   });
-  function navigateMovement(cursor: Bw2ScriptCursor): boolean {
+  function globalAt(line: number, word?: string) {
+    const call = sourceContext.callAt(line);
+    if (word !== undefined && call?.name !== word) {
+      if (!call || !["rt_call_global", "rt_call_global_async"].includes(call.name)) return;
+      const arg = call.args[0];
+      if (!(arg?.kind === "name" && arg.name === word) && !(arg?.kind === "number" && Number(word) === arg.value)) return;
+    }
+    return calledGlobal(call, sourceContext.constantBindings);
+  }
+  function globalTooltip(line: number, word: string) {
+    const id = globalAt(line, word);
+    if (id === undefined) return globalArgumentHint(sourceContext, globals.verified, line, word);
+    const { title, description } = globalDetails(project, globals, id);
+    return [title, description].filter(Boolean).join(" · ");
+  }
+  function visitGlobal(next: number, entry?: number, offset?: number): void {
+    rememberCursor();
+    fileId = next;
+    state.focusEntry = entry;
+    openFile(true);
+    if (offset !== undefined && editor) {
+      // Applied offsets are only trustworthy if the draft still matches.
+      let position: SourcePosition | undefined;
+      try {
+        const compiled = compileBw2ProjectScript(project, fileId, editor.getValue());
+        if (equalBytes(compiled.bytes, project.narcs.scripts!.rawFiles[fileId]))
+          position = compiled.instructions.find(i => i.offset === offset);
+      } catch { /* Keep the draft and any diagnostics visible. */ }
+      if (position) editor.focusError(position);
+      else status!.textContent = "Couldn’t locate this ROM call in the current source.";
+    }
+    options.onDraftChange();
+  }
+  function globalActions(container: HTMLElement, id: number, atDefinition = false, macro = false) {
+    const { title, description, target } = globalDetails(project, globals, id);
+    const heading = document.createElement("p");
+    heading.textContent = title;
+    container.append(heading);
+    if (description && (!macro || !globals.verified.has(id))) {
+      const purpose = document.createElement("p");
+      purpose.textContent = description;
+      container.append(purpose);
+    }
+    const action = (label: string, run: () => void) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn sm -default";
+      button.textContent = label;
+      button.onclick = run;
+      container.append(button);
+      return button;
+    };
+    if (target && !atDefinition) action("Go to definition", () => visitGlobal(target.fileId, target.entry));
+    const find = action("Find callers", () => {
+      const hits = globalCallers(project, id);
+      find.disabled = true;
+      find.textContent = hits.length + " applied calls";
+      for (const { fileId, offset } of hits)
+        action(`File ${fileId} · 0x${offset.toString(16)}`, () => visitGlobal(fileId, undefined, offset));
+    });
+  }
+  function navigate(cursor: Bw2ScriptCursor): boolean {
     if (stopped) return false;
+    const call = sourceContext.callAt(cursor.line);
+    if (call?.helperOnly && cursor.word === call.name && cursor.column <= cursor.text.split("#")[0].length) {
+      const helper = sourceContext.definitions.find(d => d.kind === "helper" && d.name === call.name);
+      if (helper) {
+        editor?.focusError({ line: helper.line, column: 1 });
+        return true;
+      }
+    }
+    const id = globalAt(cursor.line, cursor.word);
+    if (id !== undefined) {
+      const target = globalDetails(project, globals, id).target;
+      if (!target) return false;
+      visitGlobal(target.fileId, target.entry);
+      return true;
+    }
     const overlayId = state.drafts[fileId]?.imported?.overlayId ?? (overlaySelector?.value ? Number(overlaySelector.value) : undefined);
     const target = bw2ScriptMovementReferenceAt(cursor.text, cursor.column, overlayId);
     const position = target ? sourceContext.movementDefinition(target) : undefined;
@@ -385,7 +474,8 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     const auto = overlaySelector.querySelector<HTMLOptionElement>('option[value="auto"]');
     if (auto) auto.textContent = autoId !== undefined ? `Auto — Overlay ${autoId}` : shared || overlayContext.kind === "base" ? "Auto — Base commands" : overlayContext.kind === "ambiguous" ? "Auto — Conflicting maps" : "Auto — Context unavailable";
   }
-  function openFile(): void {
+  function openFile(navigating = false): void {
+    globals = scriptGlobals(project, fileId);
     if (savedButton) savedButton.hidden = !projectScriptSources(project)?.[fileId];
     const saved = readEditorView(project, "script", fileId);
     const line = cursorMemory.get(project)?.get(fileId) ?? (typeof saved === "number" && Number.isSafeInteger(saved) && saved > 0 ? saved : undefined);
@@ -431,8 +521,8 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
       timer = setTimeout(validate, 250);
     };
     partEditors = {};
-    partEditors.script = installBw2ScriptCodeEditor(host!, parts.script, changed, (cursor) => { if (!settingSource && activePart === "script") updateCursor(fullCursor("script", cursor)); }, { romConstants, bindingSource: () => joinBw2ScriptSource(sourceParts()), bindingPosition: (position) => bw2ScriptFullPosition(sourceParts(), "script", position), onNavigate: navigateMovement });
-    partEditors.definitions = installBw2ScriptCodeEditor(definitionsHost!, parts.definitions, changed, (cursor) => { if (!settingSource && activePart === "definitions") updateCursor(fullCursor("definitions", cursor)); }, { romConstants, bindingSource: () => joinBw2ScriptSource(sourceParts()), bindingPosition: (position) => bw2ScriptFullPosition(sourceParts(), "definitions", position), label: "BW2 script definitions", onNavigate: navigateMovement });
+    partEditors.script = installBw2ScriptCodeEditor(host!, parts.script, changed, (cursor) => { if (!settingSource && activePart === "script") updateCursor(fullCursor("script", cursor)); }, { romConstants, verifiedGlobals: globals.verified, globalTooltip, bindingSource: () => joinBw2ScriptSource(sourceParts()), bindingPosition: (position) => bw2ScriptFullPosition(sourceParts(), "script", position), onNavigate: cursor => navigate(fullCursor("script", cursor)) });
+    partEditors.definitions = installBw2ScriptCodeEditor(definitionsHost!, parts.definitions, changed, (cursor) => { if (!settingSource && activePart === "definitions") updateCursor(fullCursor("definitions", cursor)); }, { romConstants, verifiedGlobals: globals.verified, globalTooltip, bindingSource: () => joinBw2ScriptSource(sourceParts()), bindingPosition: (position) => bw2ScriptFullPosition(sourceParts(), "definitions", position), label: "BW2 script definitions", onNavigate: cursor => navigate(fullCursor("definitions", cursor)) });
     editor = {
       getValue: () => joinBw2ScriptSource(sourceParts()),
       setValue: (text) => {
@@ -460,7 +550,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     const draft = state.drafts[fileId];
     const stale = draft?.imported && draft.source === draft.appliedSource && !draft.entryMapping &&
       !equalBytes(draft.imported.expectedCurrentBytes, project.narcs.scripts!.rawFiles[fileId]);
-    if (options.autoDecompile && count > 0 && (!draft || stale)) decompileFromRom();
+    if ((navigating || options.autoDecompile) && count > 0 && (!draft || stale)) decompileFromRom();
     else if (draft) validate();
     const focus = state.focusEntry;
     delete state.focusEntry;

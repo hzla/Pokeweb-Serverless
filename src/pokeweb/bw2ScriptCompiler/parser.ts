@@ -72,8 +72,8 @@ class Parser {
     if (this.token.kind !== "newline" && this.token.kind !== "eof") this.fail("Expected a newline or ';'");
     this.newlines();
   }
-  private name(): string {
-    if (this.token.kind !== "word" || RESERVED.has(this.token.text)) this.fail("Expected a non-keyword name");
+  private name(allowMacro = false): string {
+    if (this.token.kind !== "word" || (RESERVED.has(this.token.text) && !(allowMacro && bw2ScriptMacroByName(this.token.text)))) this.fail("Expected a non-keyword name");
     return this.take().text;
   }
   private nested<T>(parse: () => T): T {
@@ -90,7 +90,7 @@ class Parser {
   }
   private value(): Value {
     const position = this.token;
-    if (this.accept(":")) return { ...position, kind: "symbol", name: this.name() };
+    if (this.accept(":")) return { ...position, kind: "symbol", name: this.name(true) };
     if (this.token.kind === "number" || this.at("-") || this.at("+")) return { ...position, kind: "number", value: this.number() };
     if (this.token.kind === "word" && !RESERVED.has(this.token.text)) return { ...position, kind: "name", name: this.name() };
     this.fail("Expected an integer, constant, or bound work variable");
@@ -351,7 +351,8 @@ class Parser {
         const definition: Definition = { ...position, kind: "script", name, entry, body, endLine };
         definitions.push(definition); layout.push(definition);
       } else if (this.accept("def")) {
-        const name = this.name();
+        // Explicit call :name can still reach a helper whose name became a macro.
+        const name = this.name(true);
         const parameters: NonNullable<Definition["parameters"]> = [];
         if (this.accept("(")) {
           this.newlines();

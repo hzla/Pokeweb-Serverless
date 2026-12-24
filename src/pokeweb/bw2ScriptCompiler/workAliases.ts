@@ -459,6 +459,8 @@ export const BW2_WORK_OPERANDS: Readonly<Record<number, readonly number[]>> = {
   0x111: [0], 0x116: [0], 0x117: [0], 0x118: [1, 2], 0x11b: [0, 1, 2],
   0x122: [0, 1], 0x1b4: [0, 1], 0x1b5: [0, 1, 2], 0x223: [0, 1],
   0x86: [0, 1, 2, 3], // Multi battle trainer IDs and flags
+  0x6a: [0, 1], 0xba: [0, 1], 0x24f: [0, 1, 2], // Actor spawn flag, TM/HM check and pathfinding coordinates
+  0xab: [0], // Cry species
   0xae: [4], 0xaf: [0], // List menu choice slot and row text
   [POKE_ADD_OPCODE]: POKE_ADD_WIDTHS.map((_, index) => index),
   0x10c: [0, 1], // Gift result slot and species from a literal or work slot

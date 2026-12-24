@@ -40,6 +40,10 @@ describe("BW2 script reference", () => {
     expect(searchScriptReference("DIR_DOWN", "Field").some(row => row.name === "map_change_core")).toBe(true);
     expect(searchScriptReference("IV_ATTACK", "Field").some(row => row.name === "poke_party_set_iv")).toBe(true);
     expect(searchScriptReference("2805", "Macro")[0].name).toBe("give_item");
+    for (const query of ["10110", "0x277e", "SHOP_BP_ITEMS", "GLOBAL_OPEN_SHOP"]) {
+      expect(searchScriptReference(query, "Macro")[0].name).toBe("open_shop");
+    }
+    expect(searchScriptReference("pan_camera", "Macro")[0].parameters.map(p => p.width)).toEqual([2, 2, 4, 4, 4, 4, 2]);
     const gift = searchScriptReference("2800", "Macro")[0];
     expect(gift.signature).toBe("give_item_once item, quantity, flag, before_msg, after_msg, repeat_msg");
     expect(gift.examples[0].expansion).toHaveLength(22);

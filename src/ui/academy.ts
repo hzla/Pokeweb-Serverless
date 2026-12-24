@@ -1,3 +1,5 @@
+import { scriptGlobals } from "../pokeweb/bw2ScriptGlobals";
+import { macroExample } from "../pokeweb/bw2ScriptReference";
 import { labPresets } from "../pokeweb/academyLabs";
 import { labGuide } from "./academyLabGuide";
 import { academyScriptSyntax } from "../pokeweb/academyScriptSyntax";
@@ -86,6 +88,31 @@ function read(key: string) {
 }
 function guide({ lesson }: LessonSession) {
   return [lesson.setup, lesson.task, lesson.challenge];
+}
+
+const relatedMacros: Record<number, string[]> = {
+  5: ["show_info"],
+  10: ["give_item_wait", "receive_item", "receive_item_wait"],
+  11: ["give_item_unchecked", "give_item_unchecked_wait"],
+  40: ["say_cry"],
+  44: ["say_and_close", "say_and_close_all", "say_no_wait"],
+  45: ["move_together"],
+  47: ["pan_camera", "return_camera"],
+  54: ["open_shop", "prompt_save", "disconnect"],
+  56: ["give_musical_prop", "give_funfest_item"],
+  70: ["start_companion_following", "stop_companion_following"],
+  71: ["explain_team_restriction"],
+  104: ["start_companion_following", "stop_companion_following"],
+  129: ["open_shop", "give_item_once"],
+};
+
+function relatedExamples(id: number) {
+  const names = relatedMacros[id];
+  if (!names) return "";
+  return `<details><summary>Related macros</summary>${names.map(name => {
+    const { source, description, global } = macroExample(name);
+    return `<pre>${esc(source)}</pre><p>${global ? "Global " + global + " · " : ""}${esc(description)}</p>`;
+  }).join("")}</details>`;
 }
 
 function hint(s: LessonSession) {
@@ -262,10 +289,12 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
     // An invalid signature cannot identify a draft for this room.
   }
   const renamedWork = previousSource !== undefined && /\banswer\b/.test(previousSource) && !/\banswer\b/.test(start.code);
-  // Leave edited scripts written against the old bindings recoverable in local storage.
-  const draftKey = renamedWork ? originalDraftKey + ".named-work" : originalDraftKey;
-  let saved = renamedWork ? read(draftKey) : originalDraft;
-  if (renamedWork && !saved && typeof originalDraft.draft?.code === "string" && academyScriptSyntax(updateDialogue(originalDraft.draft.code)) === previousSource) {
+  // Keep edited drafts from the earlier examples in their original storage slot.
+  const changedExample = previousSource !== undefined && previousSource !== start.code &&
+    [11, 13, 45, 47, 48, 65, 73, 75, 79, 80, 100].includes(id);
+  const draftKey = renamedWork ? originalDraftKey + ".named-work" : changedExample ? originalDraftKey + ".macros" : originalDraftKey;
+  let saved = draftKey === originalDraftKey ? originalDraft : read(draftKey);
+  if ((renamedWork || changedExample) && !saved && typeof originalDraft.draft?.code === "string" && academyScriptSyntax(updateDialogue(originalDraft.draft.code)) === previousSource) {
     saved = { signature, draft: { ...originalDraft.draft, code: start.code } };
   }
   if (id < 117 && !renamedWork && previousSource === start.code && typeof saved?.draft?.code === "string") {
@@ -363,6 +392,7 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
         <p><code>trainer_card_get_sex</code> returns 0 for Nate and 1 for Rosa. If you picked Nate we hide Nate and clear Rosa’s spawn flag so she shows up.</p>
         <p>We add <code>starter_pokemon_type</code> to the first trainer ID for that partner. For example, picking the Fire starter adds 1 to Rosa’s first ID of 363 so she’ll use team 364.</p>
       </details>` : ""}
+      ${relatedExamples(id)}
       <details><summary>Show solution</summary><pre>${showFields || useSteps ? formatAcademyCopy(solution) : esc(solution)}</pre>${!useSteps && (!showFields || textRepairs[id]) ? button("solution", "Use example") : ""}</details>`}
     </aside>
     <section class="ac-center">
@@ -561,14 +591,13 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
           : `<div class="ac-help-message"><span class="ac-muted">Message ${n} isn’t in this text bank yet. Add it in Texts.</span></div>`;
     help.innerHTML = `<div>${esc(helpText)}</div>${message}`;
   }
-  const giftContext = () => d.code.includes("give_item_once") ? buildBw2ScriptSourceContext(d.code) : undefined;
-  let giftSource = giftContext();
+  let scriptContext = buildBw2ScriptSourceContext(d.code);
   editor = installBw2ScriptCodeEditor(
     q("#ac-code"),
     d.code,
     (code) => {
       d.code = code;
-      giftSource = giftContext();
+      scriptContext = buildBw2ScriptSourceContext(d.code);
       if (id === 12 || id === 56) flow();
       changed();
     },
@@ -576,16 +605,16 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       const command = bw2ScriptCommandHelp(cursor.word) ?? bw2MovementCommandHelp(cursor.word);
       if (command) helpText = command.name + " · " + command.description;
       const ref = cursor.text.match(/(?:message:\s*|\b(?:say|announce)\s*\(?\s*)(\d+)|(?:message_actor|msg_actor_ex)\s+(?:1024|CURRENT_TEXT_BANK),\s*(\d+)|(?:msg_system|list_menu_add)\s+(\d+)/);
-      const call = giftSource?.callAt(cursor.line);
-      const n = giftSource && call?.name === "give_item_once"
-        ? bw2ScriptMessageReference(call, giftSource.constantBindings, undefined, cursor)?.entryId
-        : ref ? Number(ref[1] ?? ref[2] ?? ref[3]) : undefined;
+      const call = scriptContext.callAt(cursor.line);
+      const n = bw2ScriptMessageReference(call, scriptContext.constantBindings, undefined, cursor)?.entryId
+        ?? (ref ? Number(ref[1] ?? ref[2] ?? ref[3]) : undefined);
       if (n !== undefined) displayText(n);
       renderHelp(n);
     },
     {
       bindingSource: () => composeSource(s),
       romConstants: bw2RomScriptConstants(s.p.texts.banks),
+      verifiedGlobals: scriptGlobals(s.p, r.file).verified,
       bindingPosition: (position) => {
         return { ...position, line: lessonSource(s).fileLine(position.line) };
       },
@@ -941,7 +970,7 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
     if (id === 12 || id === 56) {
       const claimed = d.preset === "claimed";
       const line = d.code.split("\n").findIndex(text => text.includes("give_item_once")) + 1;
-      const call = giftSource?.callAt(line);
+      const call = scriptContext.callAt(line);
       const links = call?.name === "give_item_once" ? call.args.slice(3).map((arg, i) => {
         if (arg.kind !== "number") return "";
         const label = ["Before", "After", "Repeat"][i];
