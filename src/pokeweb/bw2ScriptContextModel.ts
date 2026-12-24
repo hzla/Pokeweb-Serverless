@@ -34,7 +34,7 @@ export function bw2ScriptNpcCommandTarget(project: ProjectState, sourceLine: str
   const match = /^\s*([a-zA-Z_]\w*)\s*\(?\s*([^,\s)]+)/.exec(sourceLine);
   if (!match) return;
   let actor = match[2];
-  if (match[1] === "move_actor") {
+  if (match[1] === "move_actor" || match[1] === "move_together") {
     const named = /(?:^|[,(\s])actor:\s*([^,\s)]+)/.exec(sourceLine);
     if (named) actor = named[1];
   } else {
@@ -53,6 +53,12 @@ export function bw2ScriptNpcCommandTarget(project: ProjectState, sourceLine: str
  * or another symbol elsewhere on the line. Works during incomplete edits. */
 export function bw2ScriptMovementReferenceAt(sourceLine: string, column: number, overlayId?: number): string | undefined {
   const text = sourceLine.replace(/#.*$/, "");
+  if (/^\s*move_together\b/.test(text)) {
+    for (const match of text.matchAll(/:([A-Za-z_]\w*)/g)) {
+      if (match.index! <= column - 1 && column - 1 <= match.index! + match[0].length) return match[1];
+    }
+    return;
+  }
   if (/^\s*move_actor\b/.test(text)) {
     const match = /\bmovement:\s*(:([A-Za-z_]\w*))/.exec(text)
       ?? /^\s*move_actor\s*\(?\s*[^,\s)]+\s*,\s*(:([A-Za-z_]\w*))/.exec(text);
@@ -96,8 +102,9 @@ export function buildBw2ScriptSourceContext(source: string, romConstants?: Reado
         else if (statement.kind === "jump") section.targets.push(statement.target);
         else if (statement.kind === "macro") {
           indexMacro(statement);
-          if (statement.name === "move_actor" && statement.keywords.movement.kind === "symbol") {
-            section.targets.push(statement.keywords.movement.name);
+          for (const parameter of bw2ScriptMacroByName(statement.name)!.parameters) {
+            const value = statement.keywords[parameter.name];
+            if (parameter.movementTarget && value?.kind === "symbol") section.targets.push(value.name);
           }
         }
         else if (statement.kind === "call") {

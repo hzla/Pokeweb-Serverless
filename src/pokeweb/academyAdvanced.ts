@@ -91,7 +91,7 @@ export function advancedExample(id:number,b:LessonBindings){
  const msg=(i:number)=>`announce ${m[i]}`;
  const give = (item: "ITEM_POTION" | "ITEM_POKE_BALL" | "ITEM_ANTIDOTE", count: number, success: string, full: number) =>
    "has_space = item_check_space " + item + ", " + count + "\n"
-   + branch("has_space", "give_item item: " + item + ", quantity: " + count + "\n" + success, t(full));
+   + branch("has_space", "give_item_unchecked item: " + item + ", quantity: " + count + "\n" + success, t(full));
  const fight=(trainer:number,win=t(1),partner=false)=>(partner?`call_trainer_multi_battle ${trainer}, 376, 377, 0`:`call_trainer_battle ${trainer}, 0, 0`)+"\nbattle_won = trainer_battle_is_victory\n"+branch("battle_won == 1","call_trainer_battle_end\n"+win,"call_trainer_lose");
  const doubles=(team:number,min:number,win?:string)=>"poke_party_get_count party_count, PARTY_COUNT_BATTLE_READY\n"+branch("party_count >= "+min,fight(team,win),t(2));
  const wild=(species:string,level:number,save:boolean)=>`pv_play ${species}, 0\npv_wait\ncall_wild_battle_ex ${species}, ${level}, 0, WILD_BATTLE_LEGENDARY_RETRY\nwild_battle_is_victory battle_won\n`+branch("battle_won == 1","call_wild_battle_end"+(save?"\nwild_battle_get_result encounter_result\n"+branch("encounter_result == 0",remember+"\nactor_delete "+actor,msg(0)):""),"call_wild_lose");

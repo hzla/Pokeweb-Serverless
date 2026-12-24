@@ -9,7 +9,9 @@ import { bw2MovementByOpcode } from "./movementCommands";
 import { recoverBw2Movements, recoverOrphanBw2MovementPools } from "./movementRecovery";
 import { verifyBw2ScriptDispatch } from "./dispatchValidation";
 import { recoverBw2DetachedCode } from "./codeRecovery";
-import { BW2_SCRIPT_MACROS } from "./macros";
+import { BW2_SCRIPT_MACROS, macroGlobalId } from "./macros";
+import type { Bw2ScriptNames } from "./semanticNames";
+import { globalArgumentUses, type GlobalContext } from "./globalScripts";
 
 export class Bw2ScriptDecompileError extends Error {
   constructor(message: string, readonly offset: number) {
@@ -26,7 +28,7 @@ export type DecompiledBw2Script = {
 };
 type Instruction = { offset: number; next: number; opcode: number; args: number[]; targets: Map<number, number>; dispatchId?: number };
 const macroForms = Object.entries(BW2_SCRIPT_MACROS).flatMap(([name, macro]) =>
-  [macro.sequence, ...(macro.alternate ? [macro.alternate.sequence] : [])].map(sequence => ({ name, macro, sequence })),
+  [macro.sequence, ...(macro.alternate ? [macro.alternate.sequence] : [])].map(sequence => ({ name, macro, sequence, globalId: macroGlobalId(macro) })),
 );
 const OPS = ["<", "==", ">", "<=", ">=", "!="];
 const INVERSE = [">=", "!=", "<=", ">", "<", "=="];
@@ -35,8 +37,10 @@ export const bw2ScriptBytesEqual = (a: Uint8Array, b: Uint8Array): boolean => a.
 
 /** Decode live control flow and complete detached code/movement records.
  * Unrecognized bytes remain explicit, read-only data. */
-export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: ScriptNameBanks; overlayId?: number; recoverMacros?: boolean; codeOffsets?: readonly number[]; movementOffsets?: readonly number[]; codeRanges?: readonly { offset: number; endOffset: number }[]; dispatchHints?: readonly { offset: number; dispatchId: number }[] } = {}): DecompiledBw2Script {
+export function decompileBw2Script(bytes: Uint8Array, options: { names?: Bw2ScriptNames; globals?: GlobalContext; nameBanks?: ScriptNameBanks; overlayId?: number; recoverMacros?: boolean; codeOffsets?: readonly number[]; movementOffsets?: readonly number[]; codeRanges?: readonly { offset: number; endOffset: number }[]; dispatchHints?: readonly { offset: number; dispatchId: number }[] } = {}): DecompiledBw2Script {
   const { literal, declarations } = scriptConstants(options.nameBanks);
+  const catalog = options.names;
+  const flag = (id: number) => id < 0x4000 ? catalog?.flags?.[id] : undefined;
   const overlayId = options.overlayId;
   if (overlayId !== undefined && !Object.hasOwn(BW2_OVERLAY_LAYOUTS, overlayId)) throw new Bw2ScriptDecompileError("Unsupported BW2 command overlay", 0);
   if (bytes.length > 4_000_000) throw new Bw2ScriptDecompileError("Script exceeds the four-million-byte limit", 0);
@@ -212,19 +216,20 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
   }
   const names = new Map<number, string>();
   entries.forEach((offset, index) => { if (!names.has(offset)) names.set(offset, `script_${index + 1}`); });
-  for (const offset of calls) if (!names.has(offset)) names.set(offset, `helper_${offset.toString(16)}`);
+  for (const offset of calls) if (!names.has(offset)) names.set(offset, catalog?.helpers?.[offset] ?? `helper_${offset.toString(16)}`);
   for (const offset of targets) if (!names.has(offset)) names.set(offset, `${data.has(offset) ? "data" : "loc"}_${offset.toString(16)}`);
   for (const block of movements.values()) {
-    names.set(block.start, `movement_${block.start.toString(16)}`);
-    for (const step of block.steps) if (movementStarts.has(step.offset)) names.set(step.offset, `movement_${step.offset.toString(16)}`);
+    names.set(block.start, catalog?.movements?.[block.start] ?? `movement_${block.start.toString(16)}`);
+    for (const step of block.steps) if (movementStarts.has(step.offset)) names.set(step.offset, catalog?.movements?.[step.offset] ?? `movement_${step.offset.toString(16)}`);
   }
   const name = (offset: number): string => names.get(offset) ?? `loc_${offset.toString(16)}`;
   const roots = new Set([...entries, ...calls, ...sourceRoots]);
+  const argumentUses = globalArgumentUses(instructions, roots, options.globals);
   const works = new Set<number>();
   for (const i of instructions.values()) {
     for (const index of bw2CommandByOpcode(i.opcode, i.dispatchId)?.definition.workOperands ?? BW2_WORK_OPERANDS[i.opcode] ?? []) if (i.args[index] >= 0x4000) works.add(i.args[index]);
   }
-  const work = (id: number): string => bw2WorkAlias(id).name;
+  const work = (id: number): string => catalog?.works?.[id] ?? bw2WorkAlias(id).name;
   type StackNode = { text: string; boolean: boolean; inverse?: string };
   type StackTest = { expression: StackNode; branch: Instruction };
   const stackTests = new Map<number, StackTest>();
@@ -240,7 +245,7 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
       const value = i.args[0];
       if (i.opcode === 0x08) stack.push({ text: hex(value), boolean: value === 0 || value === 1 });
       else if (i.opcode === 0x09 && value >= 0x4000) stack.push({ text: work(value), boolean: false });
-      else if (i.opcode === 0x10 && value < 0x4000) stack.push({ text: `flag_set?(${hex(value)})`, boolean: true });
+      else if (i.opcode === 0x10 && value < 0x4000) stack.push({ text: `flag_set?(${flag(value) ?? hex(value)})`, boolean: true });
       else if (i.opcode === 0x11 && value <= 7 && stack.length >= 2) {
         const right = stack.pop()!, left = stack.pop()!;
         if (value >= 6 && (!left.boolean || !right.boolean)) break;
@@ -309,14 +314,16 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
     return { subject: first.args[0], clauses, otherwise: cursor, end: commonEnd };
   }
   function recoverMacro(start: number, end: number): { text: string; next: number } | undefined {
-    for (const { name: macroName, macro, sequence } of macroForms) {
-      if (macroName === "move_actor") {
+    for (const { name: macroName, macro, sequence, globalId } of macroForms) {
+      if (sequence[0].opcode !== instructions.get(start)?.opcode) continue;
+      if (globalId !== undefined && options.globals && !options.globals.verified.has(globalId)) continue;
+      if (macroName === "move_actor" || macroName === "move_together") {
         const previous = instructions.get(start - gen5ScriptCommandSize(0x64, "BW2"));
         if (previous?.opcode === 0x64 && previous.next === start) continue;
       }
       let cursor = start, matches = true;
       const values = new Map<string, number>();
-      const options: number[] = [];
+      const optionIds: number[] = [];
       for (const template of sequence) {
         if (macro.menu && template.opcode === 0xb0) {
           for (let row = instructions.get(cursor); row?.opcode === 0xaf; row = instructions.get(cursor)) {
@@ -326,11 +333,11 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
               break;
             }
             if (result === 0xfbfb) values.set("cancel", message);
-            else if (result === options.length + 1) options.push(message);
+            else if (result === optionIds.length + 1) optionIds.push(message);
             else { matches = false; break; }
             cursor = row.next;
           }
-          if (!matches || !options.length) { matches = false; break; }
+          if (!matches || !optionIds.length) { matches = false; break; }
         }
         const command = instructions.get(cursor);
         if (!command || command.next > end || command.opcode !== template.opcode || command.args.length !== template.args.length || (cursor !== start && targets.has(cursor))) { matches = false; break; }
@@ -348,6 +355,7 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
       if (!matches) continue;
       const result = macro.result ? values.get(macro.result) : undefined;
       if (macro.result && (result === undefined || result < 0x4000 || !works.has(result))) continue;
+      if (result !== undefined && sequence.some(step => step.opcode === 10 && step.args[0] === result)) continue;
       if (macro.parameters.some(({ name, literalRange, defaultValue, literalOnly }) => {
         const value = values.get(name);
         return literalRange && value !== undefined && value !== defaultValue && (value < 0x4000 || literalOnly)
@@ -358,9 +366,10 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
         if (parameter.optional && values.get(parameter.name) === parameter.defaultValue) return [];
         const value = values.get(parameter.name)!;
         if (parameter.movementTarget) return `${parameter.name}: :${name(value)}`;
+        if (macroName === "give_item_once" && parameter.name === "flag" && value < 0x4000) return `flag: ${flag(value) ?? value}`;
         const alias = Object.entries(parameter.aliases ?? {}).find(([, id]) => id === value)?.[0];
         return `${parameter.name}: ${!parameter.literalOnly && value >= 0x4000 ? work(value) : alias ? `:${alias}` : literal(macroName, index, value) ?? value}`;
-      }).concat(macro.menu ? [`options: [${options.join(", ")}]`] : []).join(", ") };
+      }).concat(macro.menu ? [`options: [${optionIds.join(", ")}]`] : []).join(", ") };
     }
   }
   let readableMacros = options.recoverMacros !== false;
@@ -422,13 +431,25 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
           lines.push(`${indent}jump :${name(falseOffset)} ${modifier} ${directTest}`); p = branch.next; continue;
         }
       }
+      const use = argumentUses.get(i.offset);
+      const argument = use?.command === "give_item_once" && use.index === 2 ? flag(i.args[1]) :
+        use && literal(use.command, use.index, i.args[1]);
       if ([0x26, 0x27, 0x28, 0x29].includes(i.opcode) && works.has(i.args[0]) && (i.opcode !== 0x29 || works.has(i.args[1]))) {
-        const rhs = i.opcode === 0x29 || ([0x26, 0x27].includes(i.opcode) && i.args[1] >= 0x4000) ? work(i.args[1]) : hex(i.args[1]);
+        const rhs = i.opcode === 0x29 || ([0x26, 0x27].includes(i.opcode) && i.args[1] >= 0x4000) ? work(i.args[1]) : argument ?? hex(i.args[1]);
         lines.push(`${indent}${work(i.args[0])} ${i.opcode === 0x26 ? "+=" : i.opcode === 0x27 ? "-=" : "="} ${rhs}`);
       } else if (i.opcode === 4 || i.opcode === 0x1e) lines.push(`${indent}${i.opcode === 4 ? "call" : "jump"} :${name(i.targets.get(0)!)}`);
       else {
         const command = bw2CommandByOpcode(i.opcode, i.dispatchId)!;
-        lines.push(`${indent}${command.name}${i.args.length ? " " : ""}${i.args.map((arg, index) => i.targets.has(index) ? `:${name(i.targets.get(index)!)}` : (command.definition.workOperands ?? BW2_WORK_OPERANDS[i.opcode])?.includes(index) && works.has(arg) ? work(arg) : literal(command.name, index, arg) ?? hex(arg, command.definition.widths[index] * 2)).join(", ")}`);
+        const args = i.args.map((arg, index) => {
+          if (i.targets.has(index)) return `:${name(i.targets.get(index)!)}`;
+          if (index === 1 && argument) return argument;
+          if (index === 0 && [0x10, 0x23, 0x24, 0x25].includes(i.opcode) && arg < 0x4000) return flag(arg) ?? hex(arg);
+          if ((command.definition.workOperands ?? BW2_WORK_OPERANDS[i.opcode])?.includes(index) && works.has(arg)) return work(arg);
+          const global = i.opcode === 0x1b || i.opcode === 0x1c;
+          const named = !global || !options.globals || options.globals.verified.has(arg);
+          return (named ? literal(command.name, index, arg) : undefined) ?? hex(arg, command.definition.widths[index] * 2);
+        });
+        lines.push(indent + command.name + (args.length ? " " + args.join(", ") : ""));
       }
       p = i.next;
     }
@@ -436,6 +457,8 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
   }
   function source(structured: boolean, readableMovements = true, useMacros = options.recoverMacros !== false): string {
     declarations.clear();
+    // Stack tests were rendered once, before the first layout attempt.
+    for (const [id, label] of Object.entries(catalog?.flags ?? {})) declarations.set(label, Number(id));
     readableMacros = useMacros;
     structuredBlocks = 0;
     const lines = ["# Imported BW2 script. Exact layout and explicit terminators are preserved.", "preserve_layout", ""];
@@ -443,11 +466,6 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
     if (stackEncoding) lines.push("condition_encoding :stack", "");
     if (overlayId !== undefined) lines.push(`overlay ${overlayId}`, "");
     const declarationIndex = lines.length;
-    for (const id of [...works].sort((a, b) => a - b)) {
-      const alias = bw2WorkAlias(id);
-      lines.push(`# ${alias.description}`, `work :${work(id)}, ${hex(id)}`);
-    }
-    if (works.size) lines.push("");
     // Entry declarations are separate from code: slots may share or enter a block.
     entries.forEach((offset, index) => {
       if (!instructions.has(offset) || entries.indexOf(offset) !== index) lines.push(`entry ${index + 1}, :${name(offset)}`);
@@ -489,7 +507,14 @@ export function decompileBw2Script(bytes: Uint8Array, options: { nameBanks?: Scr
         lines.push(`data :${names.get(start) ?? `bytes_${start.toString(16)}`}, ${Array.from(bytes.subarray(start, p), (byte) => hex(byte, 2)).join(", ")}`);
       }
     }
-    if (declarations.size) lines.splice(declarationIndex, 0, ...Array.from(declarations, ([name, value]) => `${name} = ${hex(value)}`), "");
+    // Shared slots hidden by a macro need no source binding unless used elsewhere.
+    const used = new Set(lines.join("\n").match(/[a-zA-Z_]\w*/g));
+    const bindings = [...works].sort((a,b) => a - b).filter(id => used.has(work(id)));
+    if (bindings.length) lines.splice(declarationIndex, 0, ...bindings.flatMap(id =>
+      [`# ${bw2WorkAlias(id).description}`, `work :${work(id)}, ${hex(id)}`]), "");
+    // Stack tests are decoded before rendering. Only emit flags used in this rendering.
+    const constants = [...declarations].filter(([name]) => used.has(name));
+    if (constants.length) lines.splice(declarationIndex, 0, ...constants.map(([name, value]) => `${name} = ${hex(value)}`), "");
     lines.push(...movementLines);
     return `${lines.join("\n")}\n`;
   }

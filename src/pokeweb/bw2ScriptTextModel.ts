@@ -47,14 +47,14 @@ export function bw2ScriptMessageReference(call: Bw2ScriptCall | undefined, const
     const parameters = Object.fromEntries(macro.parameters.flatMap((parameter, index) =>
       args[index] === undefined ? [] : [[parameter.name, args[index]] as const],
     ));
-    const message = bw2ScriptMacroSequence(macro, parameters).find((command) => [0x34, 0x3c, 0x3d, 0x43].includes(command.opcode));
+    const message = bw2ScriptMacroSequence(macro, parameters).find((command) => [0x34, 0x38, 0x3c, 0x3d, 0x43].includes(command.opcode));
     if (!message) return;
     if (args.length < macro.parameters.filter(parameter => !parameter.optional).length || args.length > macro.parameters.length) return { defaultBank: false, reason: "Complete the macro's arguments to resolve its text." };
     opcode = message.opcode;
     args = message.args.map((arg) => typeof arg === "number" ? { kind: "number", value: arg, line: call.line, column: call.column } : parameters[arg]);
   }
-  if (opcode !== 0x34 && opcode !== 0x3c && opcode !== 0x3d && opcode !== 0x43) return;
-  const implicitBank = opcode === 0x34 || opcode === 0x43;
+  if (opcode !== 0x34 && opcode !== 0x38 && opcode !== 0x3c && opcode !== 0x3d && opcode !== 0x43) return;
+  const implicitBank = opcode === 0x34 || opcode === 0x38 || opcode === 0x43;
   if (args.length !== (opcode === 0x3c ? 5 : implicitBank ? 2 : 4)) return { defaultBank: false, reason: "Complete the message command's arguments to resolve its text." };
   return messageReference(args[implicitBank ? 0 : 1], implicitBank ? 0x400 : args[0], constants);
 }

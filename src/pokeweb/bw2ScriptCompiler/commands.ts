@@ -68,7 +68,7 @@ const macroOpcodes = new Set(Object.values(BW2_SCRIPT_MACROS).flatMap(macro =>
 
 export function bw2ResultCommand(name: string) {
   const command = layoutNames.get(name);
-  const resultIndex = command && BW2_COMMAND_RESULT_OPERANDS[command.opcode];
+  const resultIndex = command?.opcode === 0x2a ? 0 : command && BW2_COMMAND_RESULT_OPERANDS[command.opcode];
   if (command && resultIndex !== undefined) return { command, resultIndex };
 }
 

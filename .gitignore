@@ -142,6 +142,7 @@ src/test/local/
 !/scripts/verify-white2-donor-transplant.ts
 
 !/scripts/generate-white2-script-summaries.ts
+!/scripts/generate-bw2-script-names.ts
 !/scripts/verify-white2-script-summaries.ts
 !/scripts/verify-matrix-editor.ts
 !/scripts/verify-seasonal-matrices.ts

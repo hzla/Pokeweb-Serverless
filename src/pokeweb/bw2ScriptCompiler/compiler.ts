@@ -248,7 +248,7 @@ class Compiler {
               if (!Object.hasOwn(parameter.aliases ?? {}, arg.name)) this.fail(`Unknown '${statement.name}' ${parameter.name} alias ':${arg.name}'`, arg);
               values.set(parameter.name, parameter.aliases![arg.name]);
             } else {
-              const scalar = this.scalar(arg);
+              const scalar = arg.kind === "number" && parameter.literalOnly ? { kind: "constant", value: arg.value } : this.scalar(arg);
               if (parameter.literalOnly && scalar.kind === "work") this.fail(`'${statement.name}' ${parameter.name} requires a literal or constant, not a work variable`, arg);
               if (!parameter.literalOnly && scalar.kind === "constant" && scalar.value >= 0x4000) this.fail(`'${statement.name}' ${parameter.name} literals must be below 0x4000; use a work binding for runtime values`, arg);
               if (scalar.kind === "constant" && parameter.literalRange
@@ -259,6 +259,8 @@ class Compiler {
             }
           }
           for (const command of bw2ScriptMacroSequence(macro, statement.keywords)) {
+            if (command.opcode === 0x0a && macro.result && command.args[0] === values.get(macro.result))
+              this.fail("Choose a result work outside the shared slots restored by this call", statement);
             if (macro.menu && command.opcode === 0xb0) {
               const options = statement.menuOptions ?? [];
               const cancelResult = 0xfbfb;

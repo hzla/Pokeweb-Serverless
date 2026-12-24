@@ -16,6 +16,32 @@ const roundTrip = (bytes: Uint8Array) => {
   return imported;
 };
 
+describe("BW2 global wrappers", () => {
+  it("guards the shop call against modified targets and restores shared slots exactly", () => {
+    const bytes = compileBw2Script(source("open_shop SHOP_BP_ITEMS, dialogue_mode: 1")).bytes;
+    const recovered = roundTrip(bytes).source;
+    expect(recovered).toContain("open_shop shop: SHOP_BP_ITEMS, dialogue_mode: 1");
+    expect(recovered).not.toContain("common_script_param_");
+    const raw = decompileBw2Script(bytes, { recoverMacros: false }).source;
+    expect(raw).toContain("work_set common_script_param_0, SHOP_BP_ITEMS");
+    expect(raw).toContain("rt_call_global GLOBAL_OPEN_SHOP");
+    const unknown = decompileBw2Script(bytes, { globals: { verified: new Set() } }).source;
+    expect(unknown).toContain("rt_call_global 0x277e");
+    expect(unknown).not.toMatch(/open_shop|SHOP_BP_ITEMS/);
+    expect(compileBw2Script(unknown).bytes).toEqual(bytes);
+  });
+  it("keeps a larger simultaneous group and its single wait intact", () => {
+    const group = [1, 2, 3].map(actor => "apply_movement " + actor + ", :path").join("\n");
+    const bytes = compileBw2Script(source(group + "\nwait_movement", "", "movement :path do\nwalk_up 1\nend")).bytes;
+    const imported = roundTrip(bytes);
+    expect(imported.source.match(/apply_movement/g)).toHaveLength(3);
+    expect(imported.source.match(/wait_movement/g)).toHaveLength(1);
+  });
+  it("does not lose a status by restoring the result work over it", () => {
+    expect(() => compileBw2Script(source("status = prompt_save", "work :status, 0x8001"))).toThrow(/shared slots/);
+  });
+});
+
 describe("BW2 stop_companion_following macro", () => {
   it("matches independent encoded bytes and the original seven-command spelling without requiring work declarations", () => {
     const compiled = compileBw2Script(source(macro));
@@ -67,7 +93,7 @@ describe("BW2 stop_companion_following macro", () => {
     expect(imported.source).not.toContain("rt_call_global");
     const expanded = decompileBw2Script(bytes, { recoverMacros: false });
     expect(expanded.source).not.toContain(macro);
-    expect(expanded.source).toContain("rt_call_global 0x2928");
+    expect(expanded.source).toContain("rt_call_global GLOBAL_STOP_COMPANION");
     expect(compileBw2Script(expanded.source).bytes).toEqual(bytes);
   });
   it.each([
@@ -327,7 +353,7 @@ describe("BW2 interaction macros", () => {
   ])("does not normalize a similar %s sequence at step %i", (name, index, replacement) => {
     const fixture = interactionMacros.find((f) => f.name === name)!;
     const steps = [...fixture.raw]; steps[index as number] = replacement as string;
-    expect(roundTrip(compileBw2Script(source(terminated(steps), "preserve_layout")).bytes).source).not.toContain(name);
+    expect(roundTrip(compileBw2Script(source(terminated(steps), "preserve_layout")).bytes).source).not.toMatch(new RegExp(`\\b${name}\\b`));
   });
   for (const fixture of interactionMacros) {
     for (let index = 1; index < fixture.raw.length; index++) {
@@ -386,7 +412,7 @@ describe("Academy field macros", () => {
     expect(roundTrip(compiled.bytes).source).toContain(recovered);
   });
 
-  it("relocates move_actor and leaves parallel movement explicit", () => {
+  it("relocates move_actor and retains the shared wait in move_together", () => {
     const movement = "movement :path do\nwalk_up 1\nend";
     const raw = "apply_movement 255, :path\nwait_movement";
     const compiled = compileBw2Script(source("move_actor ACTOR_PLAYER, :path", "", movement));
@@ -397,8 +423,7 @@ describe("Academy field macros", () => {
     expect(() => compileBw2Script(source("move_actor 255, :missing"))).toThrow(/missing/);
     const parallel = compileBw2Script(source("apply_movement 255, :path\napply_movement 3, :path\nwait_movement", "", movement));
     const imported = roundTrip(parallel.bytes).source;
-    expect(imported).toMatch(/apply_movement ACTOR_PLAYER, :\w+/);
-    expect(imported).toMatch(/apply_movement 0x0003, :\w+\n  wait_movement/);
+    expect(imported).toMatch(/move_together actor: ACTOR_PLAYER, movement: :\w+, other_actor: 3, other_movement: :\w+/);
     expect(() => compileBw2Script(source("move_actor 255, :main"))).toThrow(/Expected a movement label/);
   });
 

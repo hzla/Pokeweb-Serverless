@@ -165,7 +165,7 @@ describe("BW2 extendable entries and movement definitions", () => {
     expect(replaceBw2ProjectScript(p, 0, source).entryChanges).toBeUndefined();
     expect(p.narcs.overworlds!.rawFiles[0]).toEqual(events); expect(p.narcs.overworlds!.dirty.size).toBe(0);
   });
-  it.each(["actor_pair_set 0, 0, 0, 2, 3", "actor_pair_end 0x8000, 0", "stop_companion_following script: 3, movement: :none", "rt_call_global 10536"])("blocks ambiguous persistent assignment: %s", (command) => {
+  it.each(["actor_pair_set 0, 0, 0, 2, 3", "actor_pair_end 0x8000, 0", "stop_companion_following script: 3, movement: :none", "rt_call_global 10536", "start_companion_following 1, 0, 1, 5, 3", "rt_call_global 10535"])("blocks ambiguous persistent assignment: %s", (command) => {
     const p = project(SOURCE.replace("  nop", `  ${command}`)), source = imported(p), edit = removeBw2ScriptEntry(source, 2), before = structuredClone(p);
     expect(() => replaceBw2ProjectScript(p, 0, edit.source, { entryMapping: edit.mapping })).toThrow(/Keep the entry slots/); expect(p).toEqual(before);
     expect(replaceBw2ProjectScript(p, 0, clearBw2ScriptEntry(source, 2).source).entries).toHaveLength(3);

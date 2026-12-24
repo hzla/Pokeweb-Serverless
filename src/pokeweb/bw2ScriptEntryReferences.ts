@@ -22,14 +22,16 @@ export function verifyBw2EmbeddedEntryReferences(compiled: CompiledBw2Script, ma
     if (instruction.opcode === 0x21 && affected(instruction.operands[0])) throw new Error("rt_reserve_script selects an affected numeric entry and may run after a warp. Keep the entry slots and clear the body; its destination map cannot be inferred safely.");
     if (instruction.opcode === 0x250) actorAssignment(instruction.operands[4], "actor_pair_set");
     if (instruction.opcode === 0x251) actorAssignment(instruction.operands[0], "actor_pair_end");
-    if (instruction.opcode === 0x1c && instruction.operands[0] === 10536) {
-      const macro = BW2_SCRIPT_MACROS.stop_companion_following, start = index - 4;
+    if (instruction.opcode === 0x1c && [10535, 10536].includes(instruction.operands[0])) {
+      const name = instruction.operands[0] === 10535 ? "start_companion_following" : "stop_companion_following";
+      const macro = BW2_SCRIPT_MACROS[name], start = index - macro.sequence.findIndex(step => step.opcode === 0x1c);
       const recognized = macro.sequence.every((step, offset) => {
         const command = compiled.instructions[start + offset];
         return command?.opcode === step.opcode && step.args.every((value, arg) => typeof value === "string" || command.operands[arg] === value);
       });
-      if (!recognized) throw new Error("Global script 10536 receives an interaction entry through shared work slots. Keep the entry slots and clear the body; its argument cannot be inferred safely.");
-      actorAssignment(compiled.instructions[start + 2].operands[1], "stop_companion_following");
+      if (!recognized) throw new Error(`Global script ${instruction.operands[0]} receives an interaction entry through shared work slots. Keep the entry slots and clear the body to preserve the assignment.`);
+      const setter = macro.sequence.findIndex(step => step.args[1] === "script");
+      actorAssignment(compiled.instructions[start + setter].operands[1], name);
     }
   }
 }

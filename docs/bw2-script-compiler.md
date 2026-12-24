@@ -31,6 +31,31 @@ Source locations use one-based lines and columns. Compile failures throw
 `Bw2ScriptCompileError` with a message and a `position` containing line/column.
 Successful results include instruction locations and resolved relocation records.
 
+## Vanilla BW2 script names
+
+Project imports use `src/assets/data/bw2ScriptNames.json` for US Black 2
+(`IREO`) and White 2 (`IRDO`). The catalog maps helper and movement offsets
+to local symbols, work IDs to file-local bindings and event-flag IDs to
+constants. Public entry names stay numbered. A name only changes the source
+spelling. Dynamic flag operands and unrelated literals with the same number
+keep their original meaning.
+
+The member ID, original digest and command overlay must match. Inside an edited
+file, only unique helper and movement fingerprints can recover names. Work and
+flag aliases require the entire file to match because multiple routines can use
+the same slot. Unmatched code keeps generated names. Names describe the stock
+scripts and their original context. Other files, including edited map assignments,
+NPCs, global scripts, and text banks, can change what the event does.
+
+The generator combines curated names in `scripts/lib/bw2ReviewedScriptNames.ts`
+with descriptions inferred from commands, movement steps, work destinations,
+gift items, NPC visibility records and public flag notes. To rebuild from the
+two clean US revision 0 ROMs, run
+
+```sh
+npx vite-node scripts/generate-bw2-script-names.ts white2.nds black2.nds
+```
+
 ## Vanilla White 2 purpose comments
 
 **Decompile from ROM** adds short purpose and effect comments for matching
@@ -60,7 +85,7 @@ explanations receive no comment. Partial matching supplies annotations only; it
 does not establish a native command overlay or bypass original/edited round-trip
 checks. Cross-file global callees, map assignments, dialogue contents, and native
 handlers remain outside these fingerprints and can change the original context.
-Black 2, BW1, and other regions have no matching catalog. Older saved
+The White 2 purpose comments are unavailable in Black 2, BW1, and other regions. Older saved
 source drafts keep their contents; decompile again to import the notes.
 
 Comments describe the original game. Most purposes are inferred conservatively
@@ -255,6 +280,10 @@ end
 | `say` (default speaker) | Interaction sound `0x0547`, face player, `message_actor 0x0400, MESSAGE, 0, 0`, final confirmation, balloon close; five commands, 20 bytes | A zero-based message ID, inline text or a work variable. |
 | `announce` | `msg_system MESSAGE, 0`, `wait_last`, `msg_system_close` | A story message ID or inline text from the current map bank. No actor is required. |
 | `move_actor` | `apply_movement ACTOR, :path` followed by `wait_movement` | An actor ID or work variable plus a movement label. For simultaneous movement, start each list before the shared wait. |
+| `move_together` | Two `apply_movement` commands followed by one wait | Each movement label relocates independently. Groups of three or more stay expanded. |
+| `pan_camera`, `return_camera` | Initialize, unbind, move and wait. Return to default, wait, rebind and end. | Pitch, yaw and duration use 16 bits. Distance and the three coordinates use 32 bits. |
+| `say_cry`, `show_info` | Cry with actor dialogue and both waits, or style 2 info box with a sound and wait | Both take a message ID or inline text. |
+| `say_and_close_all`, `say_and_close`, `say_no_wait` | Current speaker with wait and close all, explicit speaker with wait and close current, or explicit speaker with close all | Preserve the original timing and window scope. |
 | `warp_to` | Quick fade to black and wait, move to a zone and tile, then quick fade in and wait | `zone:`, `x:`, `z:` and optional `height:` (0) and `facing:` (`DIR_DOWN`). |
 | `read_sign` | Sign action log `(17, 0)`, interaction sound `0x0547`, sign message, sign close; four commands, 18 bytes | Required `message:` and `style:`; styles are `:info` (0), `:town` (1), `:post` (2), and `:road` (3) |
 | `give_item` | Push shared slots `0x8000`/`0x8001`, set item/quantity with opcode `0x002A`, call global script 2805, pop slots in reverse order; seven commands, 32 bytes | Required `item:` and `quantity:`; the helper awards the item, handles bag capacity, and presents its result |
@@ -265,11 +294,26 @@ end
 actors or terminate the event. `say` uses the NPC being spoken to by default.
 With an explicit speaker, for example `say "Hello", actor: 3`, it uses
 `msg_actor_ex`, waits for confirmation and closes the balloon without
-playing the interaction sound or turning the NPC. Other sounds, banks,
-placement, confirmation, or window-closing variants retain their explicit commands.
+playing the interaction sound or turning the NPC. Variants outside the listed templates retain their explicit commands.
 `read_sign` keeps the sign action log; it is not interchangeable with displaying
 only a message. `give_item` is distinct from the global item-success presentation
 helper, which does not itself add an item.
+
+The following shortcuts call the BW2 global script dispatcher. The command reference shows each complete expansion.
+
+| Macro | Global ID | Calling convention |
+| --- | --- | --- |
+| `open_shop` | 10110 | Shop selector, dialogue mode |
+| `give_item_unchecked`, `give_item_unchecked_wait` | 2801, 2802 | Item, quantity. Check space first. The second variant waits on the last message. |
+| `give_item_wait` | 2806 | Checks space and waits on the last message. |
+| `receive_item`, `receive_item_wait` | 2814, 2807 | Item, quantity. Includes a wireless beacon request on success. |
+| `give_funfest_item` | 2816 | One item ID for the mission award |
+| `give_musical_prop` | 10466 | Literal prop ID and mode in slots `0x8008` and `0x8009` |
+| `start_companion_following` | 10535 | Actor, partner, mode, trainer, interaction script |
+| `explain_team_restriction` | 10260 | Battle regulation result |
+| `status = prompt_save`, `status = disconnect` | 2003, 2004 | Copy slot 0 to a separate work before restoring six slots or one slot respectively. Save success is 0. |
+
+Project imports check the loaded dispatcher and target file against the stock catalog. An unfamiliar target keeps its numeric call. Standalone decompilation assumes retail meanings unless supplied with a `globals` context. A known item or shop argument can still be named when the whole sequence cannot fold. The decoder follows the last setter on each incoming path through argument setup and unconditional jumps. Unknown paths and runtime values stay explicit. The ground-item file uses a separate check of its local pickup routine.
 
 The Parasol Lady in BW2 script file 942, entry 3 uses the following gift.
 
@@ -286,7 +330,7 @@ set the flag inside the successful branch. All three messages accept inline
 text from the map's story bank. Apply inline text first to expand the macro
 into raw `work_set` commands with numeric message IDs.
 
-`announce` takes a static message ID or inline text. The other macros in this
+`announce` and `show_info` take a static message ID or inline text. The other macros in this
 table accept constants below `0x4000` or work bindings for message, item, and
 quantity values. Sign `style:` is a literal
 operand, so it accepts aliases, numbers, and constants but rejects work bindings.
