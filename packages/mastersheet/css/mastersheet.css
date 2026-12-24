@@ -1,0 +1,18 @@
+/*
+ * The mastersheet's styles. To change how a sheet looks, write a stylesheet of your own and load it with mount's `css`
+ * option (or after this file). Your rules win as you write them, with one class and no !important, because everything
+ * here sits in cascade layers and rules outside a layer beat rules inside one:
+ *
+ *   .msv { --msv-fight: #c0392b; }              most looks are variables: tokens.css lists them all
+ *   .msv-trainer__name { letter-spacing: 1px; } and every part has a class of its own
+ *
+ *   tokens.css     colours, fonts, sizes
+ *   base.css       layout: the page, the contents panel, trainer cards, wild tables, the drawer
+ *   skin-gen5.css  the Black 2 / White 2 touch screen look: buttons, tabs, title bars, bag rows, plates, move frames
+ */
+@layer mastersheet.base, mastersheet.skin;
+
+@import "./fonts.css";
+@import "./tokens.css" layer(mastersheet.base);
+@import "./base.css" layer(mastersheet.base);
+@import "./skin-gen5.css" layer(mastersheet.skin);

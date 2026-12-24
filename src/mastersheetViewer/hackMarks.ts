@@ -1,3 +1,4 @@
+import type { HackMark } from "../../packages/mastersheet/src/assetKeys";
 import type { RgbaImageData } from "../pokeweb/pokemonSpriteModel";
 
 /**
@@ -25,8 +26,6 @@ const OUTLINE = [0x48, 0x20, 0x20] as const;
 const SHADES = { b: [0xb0, 0x28, 0x28], c: [0xd8, 0x30, 0x30], d: [0xe8, 0x40, 0x40], e: [0xf8, 0x50, 0x50] } as const;
 const ROW_SHADES = ["b", "c", "d", "e", "e", "d", "c", "b"] as const;
 const LETTER_GAP = 2;
-
-export type HackMark = "new" | "changed";
 
 export function hackMarkImage(mark: HackMark): RgbaImageData {
   const letters = [...(mark === "new" ? "NEW!" : "CHANGED!")].map((letter) => GLYPHS[letter]!);

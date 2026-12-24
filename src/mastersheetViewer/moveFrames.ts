@@ -1,6 +1,7 @@
 import { readU16, readU32 } from "../nds/binary";
 import { ensureGen5RomBytes, gen5RomArchive } from "../pokeweb/gen5UiImages";
 import type { ProjectState } from "../pokeweb/projectStore";
+import { assetKeys } from "../../packages/mastersheet/src/assetKeys";
 
 /**
  * Move buttons in the viewer wear the frame of Pokeweb's Move Effectiveness patch: the battle screen's own move button,
@@ -11,7 +12,8 @@ import type { ProjectState } from "../pokeweb/projectStore";
  * move buttons show through.
  *
  * Each type gets three images for CSS: the left end, a 3-pixel tile of the middle (the dot grid's period) and the
- * right end. They are set on the viewer as --msv-move-<type>-<l|m|r>; an empty slot uses --msv-move-none-*.
+ * right end, named by asset key (ui/move-<type>-<l|m|r>.png, "none" for an empty slot). The viewer sets them as CSS
+ * variables (themeAssets.ts).
  */
 
 const ARCHIVE = "a/0/1/1";
@@ -134,7 +136,7 @@ function drawLabel(frame: Frame, width: number): number[][] {
   return image;
 }
 
-function toUrl(image: number[][], colors: Array<[number, number, number]>, from: number, to: number): Promise<string> {
+function toPng(image: number[][], colors: Array<[number, number, number]>, from: number, to: number): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = to - from;
   canvas.height = image.length;
@@ -153,41 +155,47 @@ function toUrl(image: number[][], colors: Array<[number, number, number]>, from:
     }
   });
   context.putImageData(data, 0, 0);
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(URL.createObjectURL(blob)) : reject(new Error("Couldn't draw a move frame."))), "image/png"));
+  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't draw a move frame."))), "image/png"));
 }
 
-let installed: Promise<boolean> | undefined;
+const drawn = new WeakMap<ProjectState, Promise<Map<string, Blob>>>();
 
-/** Draws every type's move frame from the ROM and sets them on `host` as CSS variables. BW2 only. */
-export function installMoveFrames(project: ProjectState, host: HTMLElement): Promise<boolean> {
-  installed ??= (async () => {
-    try {
-      if (project.session.baseRom !== "BW2" || !(await ensureGen5RomBytes(project))) return false;
-      const files = gen5RomArchive(project, ARCHIVE);
-      const frame = captureFrame(stockReader(files[BUTTON_TILES]!, files[MOVE_PAGE_MAP]!));
-      // One grid period between the ends; the middle image is that period.
-      const width = MOVE_FRAME_LEFT + GRID_PERIOD + MOVE_FRAME_RIGHT;
-      const image = drawLabel(frame, width);
-      const entries: Array<[string, number]> = [["none", EMPTY_PALETTE], ...TYPE_PALETTES.map((file, type) => [String(type), file] as [string, number])];
-      for (const [name, file] of entries) {
-        const source = files[file];
-        if (!source) continue;
-        const colors = palette(source);
-        const [left, middle, right] = await Promise.all([
-          toUrl(image, colors, 0, MOVE_FRAME_LEFT),
-          toUrl(image, colors, MOVE_FRAME_LEFT, MOVE_FRAME_LEFT + GRID_PERIOD),
-          toUrl(image, colors, width - MOVE_FRAME_RIGHT, width),
-        ]);
-        host.style.setProperty(`--msv-move-${name}-l`, `url("${left}")`);
-        host.style.setProperty(`--msv-move-${name}-m`, `url("${middle}")`);
-        host.style.setProperty(`--msv-move-${name}-r`, `url("${right}")`);
+/**
+ * Every type's move frame drawn from the ROM, by asset key. BW2 only: other games, and a ROM whose stock button
+ * can't be read, have none.
+ */
+export function drawMoveFrames(project: ProjectState): Promise<Map<string, Blob>> {
+  let frames = drawn.get(project);
+  if (!frames) {
+    frames = (async () => {
+      const images = new Map<string, Blob>();
+      try {
+        if (project.session.baseRom !== "BW2" || !(await ensureGen5RomBytes(project))) return images;
+        const files = gen5RomArchive(project, ARCHIVE);
+        const frame = captureFrame(stockReader(files[BUTTON_TILES]!, files[MOVE_PAGE_MAP]!));
+        // One grid period between the ends; the middle image is that period.
+        const width = MOVE_FRAME_LEFT + GRID_PERIOD + MOVE_FRAME_RIGHT;
+        const image = drawLabel(frame, width);
+        const entries: Array<[number | "none", number]> = [["none", EMPTY_PALETTE], ...TYPE_PALETTES.map((file, type) => [type, file] as [number, number])];
+        for (const [type, file] of entries) {
+          const source = files[file];
+          if (!source) continue;
+          const colors = palette(source);
+          const [left, middle, right] = await Promise.all([
+            toPng(image, colors, 0, MOVE_FRAME_LEFT),
+            toPng(image, colors, MOVE_FRAME_LEFT, MOVE_FRAME_LEFT + GRID_PERIOD),
+            toPng(image, colors, width - MOVE_FRAME_RIGHT, width),
+          ]);
+          images.set(assetKeys.moveFrame(type, "l"), left);
+          images.set(assetKeys.moveFrame(type, "m"), middle);
+          images.set(assetKeys.moveFrame(type, "r"), right);
+        }
+      } catch (error) {
+        console.warn("The move button frames couldn't be drawn from the ROM; moves keep the plain frame.", error);
       }
-      host.classList.add("-move-frames");
-      return true;
-    } catch (error) {
-      console.warn("The move button frames couldn't be drawn from the ROM; moves keep the plain frame.", error);
-      return false;
-    }
-  })();
-  return installed;
+      return images;
+    })();
+    drawn.set(project, frames);
+  }
+  return frames;
 }

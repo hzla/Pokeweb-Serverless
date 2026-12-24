@@ -144,6 +144,9 @@ export type PokemonSummaryRecord = Omit<PokemonEditorRecord, "learnset" | "evolu
 
 export type PokemonExportRecord = PokemonSummaryRecord & Pick<PokemonEditorRecord, "learnset" | "evolutions" | "tmCompatibility">;
 
+/** A Pokémon's personal data, level-up moves and evolutions, without the TM list (the slow part of an export record). */
+export type PokemonLearnsetRecord = PokemonSummaryRecord & Pick<PokemonEditorRecord, "learnset" | "evolutions">;
+
 export type PokemonUpdateResult = {
   value: string | number;
   rawValue: number;
@@ -259,13 +262,11 @@ export function getPokemonRecord(project: ProjectState, id: number): PokemonEdit
 }
 
 export function getPokemonExportRecord(project: ProjectState, id: number): PokemonExportRecord {
-  const summary = getPokemonSummaryRecord(project, id);
-  return {
-    ...summary,
-    learnset: getLearnset(project, id),
-    evolutions: getEvolutions(project, id),
-    tmCompatibility: getPokemonTmCompatibility(project, id),
-  };
+  return { ...getPokemonLearnsetRecord(project, id), tmCompatibility: getPokemonTmCompatibility(project, id) };
+}
+
+export function getPokemonLearnsetRecord(project: ProjectState, id: number): PokemonLearnsetRecord {
+  return { ...getPokemonSummaryRecord(project, id), learnset: getLearnset(project, id), evolutions: getEvolutions(project, id) };
 }
 
 export function getPokemonSummaryRecord(project: ProjectState, id: number): PokemonSummaryRecord {

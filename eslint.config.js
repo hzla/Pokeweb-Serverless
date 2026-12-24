@@ -25,10 +25,10 @@ const sharedHelpers = [
 
 export default tseslint.config(
   {
-    ignores: ["src/assets/**", "**/*.d.ts", "dist/**", "node_modules/**", "public/**"],
+    ignores: ["src/assets/**", "**/*.d.ts", "**/dist/**", "node_modules/**", "public/**"],
   },
   {
-    files: ["src/**/*.ts"],
+    files: ["src/**/*.ts", "packages/**/*.ts"],
     languageOptions: { parser: tseslint.parser, globals: { ...globals.browser } },
     plugins: { "@typescript-eslint": tseslint.plugin },
     linterOptions: { reportUnusedDisableDirectives: "error" },
@@ -40,6 +40,16 @@ export default tseslint.config(
   // Models and file formats stay independent of the UI: a model that imports a view can't be tested or reused alone.
   layering("pokeweb", ["ui"], "src/pokeweb holds models and must not import from src/ui. Move the shared code into src/pokeweb."),
   layering("nds", ["ui", "pokeweb"], "src/nds holds DS file-format code and must not import editor code. Move the shared code into src/nds."),
+
+  // The mastersheet renderer also runs in Dynamic Calc and in exported sheets, where there is no Pokeweb and no ROM.
+  {
+    files: ["packages/mastersheet/**/*.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{ regex: "^(?!\\./)", message: "packages/mastersheet draws a bundle and must not import Pokeweb or other packages. What it needs from the ROM goes in the bundle (src/pokeweb/mastersheetBundle.ts) or its images (src/mastersheetViewer/assets.ts)." }],
+      }],
+    },
+  },
 
   // UI code: timers hide render-ordering problems, and alerts block the page with an unstyled dialog.
   {

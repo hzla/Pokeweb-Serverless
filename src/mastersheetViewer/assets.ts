@@ -1,56 +1,16 @@
-import type { MastersheetDocument } from "../pokeweb/mastersheetDocument";
+import type { MsPlacement } from "../pokeweb/mastersheetDocument";
 import type { ProjectState } from "../pokeweb/projectStore";
 import type { RgbaImageData } from "../pokeweb/pokemonSpriteModel";
 import { FieldSnapshotRenderer } from "./sceneRenderer";
-import { hackMarkImage, type HackMark } from "./hackMarks";
+import { hackMarkImage } from "./hackMarks";
 import { settingsCogImage } from "./settingsCog";
 import { editPencilImage } from "./editPencil";
 import { badgeLeaderImage, categoryIconImage, pokedexIconImage, tmDiscImage, typeIconImage } from "../pokeweb/gen5UiImages";
+import type { AssetKey, AssetProvider } from "../../packages/mastersheet/src/assetKeys";
+import { drawMoveFrames } from "./moveFrames";
+import { gameFontFiles } from "./gameFonts";
 
-/**
- * Every image the viewer shows has a fixed key, which doubles as its file name in a future static export:
- *   pokemon/<species>-<form>.png   front sprite
- *   icons/<species>-<form>.png     party icon
- *   items/<id>.png                 bag icon
- *   items/tm-<type>.png            TM disc in a type's colour
- *   trainers/<class>.png           battle sprite
- *   maps/zone-<id>.webp            top-down map
- *   scenes/trainer-<id>.webp       trainer standing on the map
- *   types/<type>.png               the game's type icon (32 × 16), by type index
- *   categories/<n>.png             the game's move category icon: 0 Status, 1 Physical, 2 Special
- *   ui/dex-tab.png                 the field menu's Pokédex icon, mirrored, for the dex tab
- *   ui/settings-tab.png            a cog in the field menu's style, for the settings tab (settingsCog.ts)
- *   ui/edit-tab.png                a pencil in the same style, for the editor's tab (editPencil.ts)
- *   ui/mark-new.png, mark-changed.png  the red NEW! and CHANGED! for what a hack added or changed (hackMarks.ts)
- *   ui/leader-<n>.png              Gym Leader n's portrait from the badge case (BW2), for the split headers
- *
- * The live provider draws them from the ROM. Map and scene renders are kept in IndexedDB between visits when the
- * viewer opened a ROM file (keyed by the ROM's SHA-256); sprites are quick and stay in memory.
- */
-export type AssetKey = string;
-
-export interface AssetProvider {
-  url(key: AssetKey): Promise<string>;
-  /** The URL when it is ready already, so a redrawn page shows images it had without waiting a frame. */
-  peek?(key: AssetKey): string | undefined;
-}
-
-export const assetKeys = {
-  pokemon: (species: number, form: number) => `pokemon/${species}-${form}.png`,
-  icon: (species: number, form: number) => `icons/${species}-${form}.png`,
-  item: (id: number) => `items/${id}.png`,
-  tm: (type: string) => `items/tm-${type.toLowerCase()}.png`,
-  trainer: (classId: number) => `trainers/${classId}.png`,
-  map: (zoneId: number) => `maps/zone-${zoneId}.webp`,
-  scene: (trainerId: number) => `scenes/trainer-${trainerId}.webp`,
-  type: (typeIndex: number) => `types/${typeIndex}.png`,
-  category: (index: number) => `categories/${index}.png`,
-  dexTab: "ui/dex-tab.png",
-  settingsTab: "ui/settings-tab.png",
-  editTab: "ui/edit-tab.png",
-  mark: (mark: HackMark) => `ui/mark-${mark}.png`,
-  leader: (index: number) => `ui/leader-${index}.png`,
-};
+export { assetKeys, type AssetKey, type AssetProvider } from "../../packages/mastersheet/src/assetKeys";
 
 /**
  * Bump when renders change so cached images are redrawn.
@@ -63,13 +23,17 @@ export const assetKeys = {
  */
 const RENDER_VERSION = 8;
 
+/** What trainer scenes are drawn from: where each trainer stands. The document has it, and so does the bundle. */
+type SceneSource = { trainers: Record<number, { placements: MsPlacement[] }> };
+
+/** The viewer's images and fonts, drawn from the ROM as it asks for them, by asset key (assetKeys.ts). */
 export class RomAssetProvider implements AssetProvider {
   private urls = new Map<AssetKey, Promise<string>>();
   private ready = new Map<AssetKey, string>();
   private renderer: FieldSnapshotRenderer;
   private trainerSpritesReady?: Promise<boolean>;
 
-  constructor(private project: ProjectState, private document: MastersheetDocument, private cache?: ImageCache) {
+  constructor(private project: ProjectState, private document: SceneSource, private cache?: ImageCache) {
     this.renderer = new FieldSnapshotRenderer(project);
   }
 
@@ -87,12 +51,17 @@ export class RomAssetProvider implements AssetProvider {
     return url;
   }
 
+  /** The image itself, for writing it to a file. Nothing is kept. */
+  blob(key: AssetKey): Promise<Blob> {
+    return this.create(key);
+  }
+
   peek(key: AssetKey): string | undefined {
     return this.ready.get(key);
   }
 
   /** The sheet changed in the editor: trainer scenes come from the document's placements. */
-  setDocument(document: MastersheetDocument): void {
+  setDocument(document: SceneSource): void {
     this.document = document;
   }
 
@@ -134,7 +103,17 @@ export class RomAssetProvider implements AssetProvider {
         if (name === "edit-tab.png") return png(editPencilImage());
         if (name === "mark-new.png" || name === "mark-changed.png") return png(hackMarkImage(name === "mark-new.png" ? "new" : "changed"));
         if (/^leader-\d\.png$/u.test(name)) return png(badgeLeaderImage(this.project, numbers[0]!));
+        if (name.startsWith("move-")) {
+          const frame = (await drawMoveFrames(this.project)).get(key);
+          if (!frame) throw new Error("This ROM has no move button frame for that type.");
+          return frame;
+        }
         break;
+      case "fonts": {
+        const file = (await gameFontFiles(this.project)).get(key);
+        if (!file) throw new Error("This ROM's fonts couldn't be read.");
+        return new Blob([file], { type: "font/ttf" });
+      }
       case "scenes": {
         const placements = this.document.trainers[numbers[0]!]?.placements ?? [];
         if (!placements.length) throw new Error("This trainer doesn't stand on the map.");

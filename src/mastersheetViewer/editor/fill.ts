@@ -1,7 +1,7 @@
 import { pageUses, pageZones, sheetCoverage, type AuthoringTrainer } from "../../pokeweb/mastersheetAuthoring";
 import { normalizeName, type MsPage } from "../../pokeweb/mastersheetDocument";
 import { insertBlockLines, printBlock, readBlock, replaceRange, sourceLines, type BlockDraft, type SourceChange } from "../../pokeweb/mastersheetEdits";
-import { assetKeys } from "../assets";
+import { assetKeys } from "../../../packages/mastersheet/src/assetKeys";
 import { levels, tableName, type EditorHost } from "./pickers";
 import { band, esc, hatch, image } from "./ui";
 
@@ -168,7 +168,7 @@ export function ghostCard(host: EditorHost, candidate: Candidate, skipped: boole
 /** An item on the ground, as a dashed tile in the page's item list. */
 export function ghostItem(candidate: Extract<Candidate, { kind: "item" }>, skipped: boolean): string {
   return `
-    <li class="msv-bag -static mse-ghost${skipped ? " -skipped" : ""}" data-ghost="${esc(candidate.key)}">
+    <li class="msv-bag mse-ghost${skipped ? " -skipped" : ""}" data-ghost="${esc(candidate.key)}">
       <span class="msv-bag__face" aria-hidden="true"></span>
       <span class="msv-bag__plate">${image(assetKeys.item(candidate.itemId), "msv-item-icon")}</span>
       <span class="msv-bag__text"><span class="msv-bag__desc">${esc(candidate.name)}${candidate.count > 1 ? ` ×${candidate.count}` : ""} · on the ground</span>

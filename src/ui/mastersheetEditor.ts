@@ -21,7 +21,7 @@ import {
 } from "../pokeweb/mastersheetRomFile";
 import type { MastersheetHighlightMap, ProjectState } from "../pokeweb/projectStore";
 import type { TextDownloadFile } from "../pokeweb/docGeneratorModel";
-import { escapeHtml } from "./dom";
+import { bytesBlob, downloadBlob, escapeHtml } from "./dom";
 
 type RenderOptions = {
   onDirty?: () => void;
@@ -31,7 +31,7 @@ type RenderOptions = {
 
 /**
  * The Mastersheet page. The sheet is written in the Mastersheet Viewer (it edits in place, with the template beside
- * it), so this page opens the viewer and handles imports, calc exports, and the ROM option.
+ * it), so this page opens the viewer and handles imports, calc exports, the website export, and the ROM option.
  */
 export function renderMastersheetEditor(project: ProjectState, root: HTMLElement, options: RenderOptions = {}): void {
   let enrichmentStatus = "";
@@ -56,6 +56,16 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
         <div class="mastersheet-launch__card">
           <h2>Edit in the Mastersheet Viewer</h2>
           <button class="btn -primary" id="mastersheet-viewer-btn" type="button">Open in viewer</button>
+        </div>
+        <div class="mastersheet-launch__card">
+          <h2>Export as a website</h2>
+          <p>Downloads a zip with a page anyone can open, no ROM needed. Unzip it and open <code>index.html</code>, or upload the folder to a host like GitHub Pages.</p>
+          <p>It has the sheet, and the sprites, icons and maps it shows, drawn from your ROM. The ROM itself isn't in it.</p>
+          <div class="mastersheet-site">
+            <button class="btn -primary" id="mastersheet-site-btn" type="button">Export website</button>
+            <progress id="mastersheet-site-progress" aria-label="Export progress" hidden></progress>
+            <span id="mastersheet-site-status" role="status"></span>
+          </div>
         </div>
       </main>
     </section>
@@ -221,10 +231,60 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
     }
   });
 
+  const siteButton = root.querySelector<HTMLButtonElement>("#mastersheet-site-btn")!;
+  const siteProgress = root.querySelector<HTMLProgressElement>("#mastersheet-site-progress")!;
+  const siteStatus = root.querySelector<HTMLElement>("#mastersheet-site-status")!;
+  let siteExport: AbortController | undefined;
+  siteButton.addEventListener("click", async () => {
+    // While it runs the same button cancels it.
+    if (siteExport) {
+      siteExport.abort();
+      return;
+    }
+    const { signal } = (siteExport = new AbortController());
+    siteButton.textContent = "Cancel";
+    siteStatus.textContent = "Reading the ROM…";
+    try {
+      const romBytes = await projectRomBytes(project);
+      const { buildMastersheetSite, zipMastersheetSite } = await import("../mastersheetViewer/exportSite");
+      const site = await buildMastersheetSite(project, romBytes, {
+        signal,
+        onProgress: (done, total) => {
+          // Leaving the page stops the export.
+          if (!siteButton.isConnected) siteExport?.abort();
+          siteProgress.hidden = false;
+          siteProgress.max = total;
+          siteProgress.value = done;
+          siteStatus.textContent = `Drawing images: ${done} of ${total}`;
+        },
+      });
+      const zip = zipMastersheetSite(site);
+      downloadBlob(bytesBlob(zip.bytes, "application/zip"), zip.name);
+      const left = site.missing.length;
+      siteStatus.textContent = `Downloaded ${zip.name} (${formatBytes(zip.bytes.length)}).${left ? ` ${left} image${left === 1 ? "" : "s"} couldn't be drawn from this ROM; the page shows without ${left === 1 ? "it" : "them"}.` : ""}`;
+    } catch (error) {
+      siteStatus.textContent = signal.aborted ? "Export canceled." : `The export failed: ${error instanceof Error ? error.message : String(error)}`;
+    } finally {
+      siteExport = undefined;
+      siteProgress.hidden = true;
+      siteButton.textContent = "Export website";
+    }
+  });
+
   checkSheet();
 }
 
+/** The ROM the project was opened from; after a reload it's only in this browser's storage. */
+async function projectRomBytes(project: ProjectState): Promise<Uint8Array> {
+  if (project.originalRomBytes) return project.originalRomBytes;
+  const { activeRomMatchesProject, loadActiveRomBytes } = await import("../pokeweb/persistence");
+  const bytes = (await activeRomMatchesProject(project)) ? await loadActiveRomBytes() : undefined;
+  if (!bytes) throw new Error("this project's ROM isn't stored in this browser. Open the ROM in Pokeweb again, then export.");
+  return bytes;
+}
+
 function formatBytes(bytes: number): string {
+  if (bytes >= 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   return bytes < 1024 ? `${bytes} bytes` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
 }
 

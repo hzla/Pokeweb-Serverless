@@ -4,7 +4,7 @@ import { normalizeName, type MastersheetCatalog, type MastersheetDocument, type 
 import type { ProjectState } from "../../pokeweb/projectStore";
 import { cleanDisplayText } from "../../pokeweb/text";
 import { tmTypePalette } from "../../pokeweb/tmModel";
-import { assetKeys } from "../assets";
+import { assetKeys } from "../../../packages/mastersheet/src/assetKeys";
 import { esc, image } from "./ui";
 
 /**

@@ -678,6 +678,28 @@
   background: rgb(255 255 255 / 4%);
 }
 
+.mastersheet-launch__card + .mastersheet-launch__card {
+  margin-top: 16px;
+}
+
+.mastersheet-launch__card p {
+  margin: 0 0 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.mastersheet-site {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.mastersheet-site progress {
+  flex: 1 1 160px;
+  accent-color: var(--amber);
+}
+
 .mastersheet-launch__card h2 {
   margin: 0 0 16px;
   font-size: 20px;

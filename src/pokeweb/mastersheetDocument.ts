@@ -18,6 +18,8 @@ import { getPokemonSummaryRecord } from "./pokemonModel";
 import { findPokemonPersonalFormOwner } from "./pokemonLabels";
 import { cleanDisplayText } from "./text";
 import { getTextBank } from "./textModel";
+import type { MsBlock, MsBlockContent, MsEncounterSlot, MsInline, MsMove, MsPage, MsPlacement, MsSourceRange, MsSplit, MsTrainerRole } from "../../packages/mastersheet/src/bundle";
+import { normalizeName, titleCase as caseName } from "../../packages/mastersheet/src/names";
 
 /**
  * The mastersheet as the viewer shows it: the author's source resolved against the ROM it travels with.
@@ -28,56 +30,8 @@ import { getTextBank } from "./textModel";
  *   plain data (no DOM), so the same document can later be written out for a static site.
  */
 
-export type MsInline = MastersheetInlinePart;
-
-/** Source lines (0-based, `end` exclusive), so the editor can find what it shows. */
-export type MsSourceRange = MastersheetSourceRange;
-
-export type MsBlock = MsBlockContent & { src: MsSourceRange };
-
-export type MsBlockContent =
-  | { kind: "heading"; id: string; level: 3 | 4; text: string }
-  | { kind: "text"; parts: MsInline[] }
-  | { kind: "list"; items: MsInline[][] }
-  | { kind: "trainer"; trainerId: number; role: MsTrainerRole; notes: MsInline[] }
-  | { kind: "encounter"; tableId: number }
-  /**
-   * An item entry's first value only chooses the icon; its text is free-form (it can list other items, places…).
-   * `tmType` is set for icons written as "TM Fire" / "HM Water": a TM disc in that type's colour.
-   */
-  | { kind: "items"; title: string; description: string; entries: Array<{ name: string; itemId?: number; tmType?: string; note?: string }> }
-  | { kind: "gifts"; title: string; description: string; entries: Array<{ name: string; personalId?: number; note?: string }> }
-  | { kind: "notice"; title: string; text: string; color?: string; frame: "sign" | "system" };
-
-export type MsTrainerRole = "mandatory" | "optional" | "rematch" | "other";
-
-export type MsPage = {
-  id: string;
-  kind: "intro" | "area";
-  title: string;
-  splitId?: string;
-  blocks: MsBlock[];
-  /** From its heading (the sheet's first line for the introduction) to the next page. */
-  src: MsSourceRange;
-  /** The `#`/`##` line naming it; none for an introduction that has no title line. */
-  headingLine?: number;
-  /** Zones linked with `!zones` under the heading, for Fill from the ROM. */
-  zones: number[];
-  zonesLine?: number;
-  /** Fill suggestions marked not needed (`!skip`): "tr 180", "enc 44", "item 417". */
-  skips: string[];
-  skipLine?: number;
-};
-
-export type MsSplit = {
-  id: string;
-  title: string;
-  detail?: string;
-  pageIds: string[];
-  /** From its `#` line to the next split. */
-  src: MsSourceRange;
-  headingLine: number;
-};
+// What the sheet and its bundle share is described where the viewer reads it.
+export type { MsBlock, MsBlockContent, MsEncounterSlot, MsInline, MsMove, MsPage, MsPlacement, MsSourceRange, MsSplit, MsTrainerRole };
 
 export type MsMoveRef = { id: number; name: string };
 
@@ -96,19 +50,6 @@ export type MsPartyMon = {
   moves: MsMoveRef[];
 };
 
-export type MsPlacement = {
-  zoneId: number;
-  zoneName: string;
-  npcIndex: number;
-  /** Tile coordinates: x east, z south, y height (as the overworld file stores them). */
-  tileX: number;
-  tileZ: number;
-  height: number;
-  /** 0 up, 1 down, 2 left, 3 right. */
-  direction: number;
-  objCode: number;
-};
-
 export type MsTrainer = {
   id: number;
   name: string;
@@ -118,8 +59,6 @@ export type MsTrainer = {
   party: MsPartyMon[];
   placements: MsPlacement[];
 };
-
-export type MsEncounterSlot = { personalId: number; species: number; form: number; name: string; minLevel: number; maxLevel: number; chance: number };
 
 export type MsEncounterMethod = { kind: EncounterKind; label: string; rate: number; slots: MsEncounterSlot[] };
 
@@ -140,8 +79,6 @@ export type MsPokemon = {
   stats: { hp: number; atk: number; def: number; spa: number; spd: number; spe: number };
   abilities: string[];
 };
-
-export type MsMove = { id: number; name: string; type: string; category: string; power: number; accuracy: number; pp: number; priority: number };
 
 export type MastersheetDocument = {
   title: string;
@@ -752,9 +689,8 @@ function battleType(value: unknown): string {
   return "Singles";
 }
 
-export function normalizeName(value: string): string {
-  return value.normalize("NFKD").replace(/[̀-ͯ]/gu, "").toLowerCase().replace(/[^a-z0-9]/gu, "");
-}
+// The viewer compares names the same way (packages/mastersheet/src/names.ts).
+export { normalizeName };
 
 function nameIndex(names: readonly unknown[]): Map<string, number> {
   const index = new Map<string, number>();
@@ -775,9 +711,7 @@ export function bankText(project: ProjectState, bankId: number, index: number): 
   }
 }
 
-/** "STENCH" or "stench" → "Stench"; names already mixed-case are kept. */
+/** "STENCH" → "Stench", with the game's own glyphs written out; names already mixed-case are kept. */
 export function titleCase(value: string): string {
-  const text = cleanDisplayText(value).trim();
-  if (text !== text.toUpperCase()) return text;
-  return text.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_match, lead: string, letter: string) => lead + letter.toUpperCase());
+  return caseName(cleanDisplayText(value));
 }

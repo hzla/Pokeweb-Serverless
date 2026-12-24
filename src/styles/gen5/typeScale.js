@@ -4,7 +4,7 @@
  * 16 px gain 1 px, and headings stay as they are. The Mastersheet Viewer keeps its own scale.
  */
 
-const SKIP = /mastersheetViewer/u;
+const SKIP = /mastersheetViewer|packages[\\/]mastersheet[\\/]/u;
 
 /** 10 → 12, 11 → 13, 12 → 13, 13 → 14, … 16 → 17; 17 and up unchanged. */
 export function gen5FontSize(px) {

@@ -5,7 +5,7 @@
  * to `--amber` where the theme isn't loaded. Fills and borders keep the accent itself.
  */
 
-const SKIP = /mastersheetViewer|[\\/]gen5[\\/]|gen5Theme/u;
+const SKIP = /mastersheetViewer|packages[\\/]mastersheet[\\/]|[\\/]gen5[\\/]|gen5Theme/u;
 const PROPERTIES = new Set(["color", "outline", "outline-color", "text-decoration-color", "caret-color"]);
 
 export function gen5AccentText() {

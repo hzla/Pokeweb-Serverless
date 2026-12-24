@@ -3,13 +3,13 @@ import { hasAuthoredMastersheet } from "../pokeweb/mastersheetRomFile";
 import { applyAiFeaturesParam } from "../pokeweb/aiFeatureAccess";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { ImageCache, RomAssetProvider } from "./assets";
-import { mountViewer } from "./app";
+import { mountViewer } from "../../packages/mastersheet/src/app";
 import { MastersheetSession } from "./session";
 import { ensureMastersheetMarkdown } from "../pokeweb/mastersheetModel";
 import { readRomFileGameCode, rejectBoundlessBlackRom } from "../ui/romImportGuard";
 import { addCacheAlias, cacheKeyFor, loadDraft } from "./editor/storage";
-import { installGameFonts } from "./gameFonts";
-import { applyViewerSettings, setGameFontsAvailable } from "./settings";
+import { applyViewerSettings } from "../../packages/mastersheet/src/settings";
+import { loadVanillaWhite2Stats } from "../pokeweb/vanillaWhite2Stats";
 import { clearLastRom, loadLastRom, saveLastRom } from "./romStore";
 
 /**
@@ -24,7 +24,6 @@ const HATCH = `<svg class="msv-hatch" viewBox="0 0 40 16" aria-hidden="true" foc
 
 async function boot(): Promise<void> {
   applyAiFeaturesParam();
-  applyViewerSettings();
   const params = new URLSearchParams(window.location.search);
   if (params.get("source") === "project") {
     showStatus("Opening the project from the editor…");
@@ -120,7 +119,6 @@ async function start(project: ProjectState, options: StartOptions): Promise<void
   const document = session.document;
   const assets = new RomAssetProvider(project, document, options.source === "rom" ? options.cache : undefined);
   window.document.title = `${document.title} mastersheet`;
-  void installGameFonts(project).then(setGameFontsAvailable);
   const { createEditor } = await import("./editor/editor");
   const editor = createEditor({
     project,
@@ -133,8 +131,16 @@ async function start(project: ProjectState, options: StartOptions): Promise<void
     onRomSaved: options.source === "rom" ? (bytes) => rememberSavedRom(options.name, bytes, options.cacheKey) : undefined,
   });
   const onOpenAnotherRom = options.source === "rom" ? options.onOpenAnotherRom : undefined;
-  const controller = mountViewer(root, { project, document, assets, onOpenAnotherRom: onOpenAnotherRom && (() => void onOpenAnotherRom()), editing: editor.hooks });
+  const controller = mountViewer(root, { bundle: session.bundle(), assets, onOpenAnotherRom: onOpenAnotherRom && (() => void onOpenAnotherRom()), editing: editor.hooks });
   editor.attach(controller);
+  // Vanilla White 2's numbers, for showing what a BW2 hack changed. They load after the viewer opens; a detail open by
+  // then is drawn again with them.
+  if (project.session.baseRom === "BW2") {
+    void loadVanillaWhite2Stats().then((vanilla) => {
+      session.setVanilla(vanilla);
+      controller.update(session.bundle(), { redrawDetail: true });
+    }).catch((error: unknown) => console.warn("Vanilla White 2 stats couldn't be loaded.", error));
+  }
 }
 
 /** After Save ROM: a refresh reopens the saved ROM, and its renders stay those of the ROM it came from. */
@@ -145,12 +151,13 @@ async function rememberSavedRom(name: string, bytes: Uint8Array, cacheKey: strin
 }
 
 function showStatus(text: string): void {
-  root.innerHTML = `<main class="msv-open"><p class="msv-open__status" role="status">${escapeText(text)}</p></main>`;
+  root.innerHTML = `<main class="msv msv-open"><p class="msv-open__status" role="status">${escapeText(text)}</p></main>`;
+  applyViewerSettings(root.querySelector<HTMLElement>(".msv")!);
 }
 
 function showOpenScreen(problem?: string): void {
   root.innerHTML = `
-    <main class="msv-open">
+    <main class="msv msv-open">
       <div class="msv-open__card">
         <header class="msv-titlebar -fight"><h1>Mastersheet Viewer</h1>${HATCH}</header>
         <div class="msv-open__body">
@@ -164,6 +171,7 @@ function showOpenScreen(problem?: string): void {
       </div>
     </main>
   `;
+  applyViewerSettings(root.querySelector<HTMLElement>(".msv")!);
   const input = root.querySelector<HTMLInputElement>("#msv-file")!;
   const drop = root.querySelector<HTMLElement>("#msv-drop")!;
   input.addEventListener("change", () => {

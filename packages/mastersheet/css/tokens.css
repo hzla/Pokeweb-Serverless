@@ -1,0 +1,151 @@
+/*
+ * Everything a theme is likely to change, set on .msv (the sheet's outermost element). Override any of them in your own
+ * stylesheet: .msv { --msv-ground: #101820; }
+ *
+ * Colours are the game's own: battle palette 360 (a/0/1/1) for the charcoal and the command colours, the Bag and option
+ * menus for what's selected. Colour carries meaning, as it does in battle: FIGHT red for trainers, BAG yellow for items,
+ * POKÉMON green for Pokémon, RUN blue for navigation.
+ */
+.msv {
+  /* ---------- Colours ---------- */
+
+  --msv-black: #181818;           /* title bars, card edges */
+  --msv-ground: #202020;          /* behind the page */
+  --msv-panel: #282828;           /* trainer cards, table rows, the drawer */
+  --msv-raised: #303030;          /* section bands, a hovered row */
+  --msv-edge: #484848;            /* plates and fields */
+  --msv-dim: #606060;             /* empty slots, the plain accent */
+  --msv-text: #f0f0f8;
+  --msv-muted: #a0a0a0;           /* labels, notes, trainer classes */
+  --msv-plate: #c8c8d0;           /* behind an item icon in the drawer */
+
+  /* The accents, each with the shade used for borders and fills. */
+  --msv-fight: #f82018;           /* trainers */
+  --msv-fight-shade: #901818;
+  --msv-bag: #f8c828;             /* items */
+  --msv-bag-shade: #907008;
+  --msv-mon: #70d830;             /* Pokémon */
+  --msv-mon-shade: #207008;
+  --msv-run: #20a0f8;             /* pages and links */
+  --msv-run-shade: #005890;
+
+  /* Buttons and tabs, idle and chosen. */
+  --msv-menu: #393950;
+  --msv-menu-edge: #9c9cac;
+  --msv-menu-on: #275988;
+  --msv-menu-on-edge: #b3cdd5;
+  --msv-selected: #74dbe5;        /* the text of what's chosen */
+  --msv-tab-line: #8cc0f0;        /* the line folder tabs stand on */
+  --msv-tab-edge: #5a5a5a;
+  --msv-tab-face: #1c1c1c;
+  --msv-tab-face-hover: #2a2a36;
+
+  /* Area rows in the contents panel. */
+  --msv-nav-face: #262626;
+  --msv-nav-bevel: #3a3a3a;
+  --msv-nav-bevel-hover: #4a4a64;
+  --msv-nav-bevel-on: #3a74a8;
+
+  /* Item rows: the frame, the light rim, the icon cap's bevel, the face behind the text. */
+  --msv-bag-frame: #282828;
+  --msv-bag-rim: #b0b0b0;
+  --msv-bag-bevel: #808080;
+  --msv-bag-face: #303030;
+
+  /* Base stat bars. */
+  --msv-gauge-track: #2b3131;
+  --msv-gauge-fill: #4c5252;
+  --msv-gauge-edge: #77b3b4;
+  --msv-stat-max: 180;            /* the base stat that fills a bar */
+
+  /* What the hack changed. */
+  --msv-mark: #f8c828;            /* names of changed and new moves, abilities and items */
+  --msv-new: #f82818;             /* the words NEW! and CHANGED! until their image loads */
+  --msv-new-shadow: #f8b0a8;
+  --msv-up: #70d830;              /* +15 */
+  --msv-down: #f87060;            /* -10 */
+
+  /* Move names on the game's move frames. */
+  --msv-move-text: #f8f8f8;
+  --msv-move-text-shadow: #585858;
+
+  /* Types: plates behind a type's name, and the edge of a plain move button. With the game's type icons (types/) the
+     icon shows instead of the plate. A hack's own type is --msv-type-<its name, lowercase>. */
+  --msv-type-normal: #a8a878;
+  --msv-type-fire: #f08030;
+  --msv-type-water: #6890f0;
+  --msv-type-grass: #78c850;
+  --msv-type-electric: #f8d030;
+  --msv-type-ice: #98d8d8;
+  --msv-type-fighting: #c03028;
+  --msv-type-poison: #a040a0;
+  --msv-type-ground: #e0c068;
+  --msv-type-flying: #a890f0;
+  --msv-type-psychic: #f85888;
+  --msv-type-bug: #a8b820;
+  --msv-type-rock: #b8a038;
+  --msv-type-ghost: #705898;
+  --msv-type-dragon: #7038f8;
+  --msv-type-dark: #705848;
+  --msv-type-steel: #b8b8d0;
+  --msv-type-fairy: #ee99ac;
+
+  /* ---------- Patterns ---------- */
+
+  /* The dot grids, drawn as 8 px tiles (4 DS pixels): squares with 2 px lines, as inside the battle buttons. */
+  --msv-grid-ground: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%23202020'/%3E%3Crect x='2' y='2' width='6' height='6' fill='%23242424'/%3E%3C/svg%3E");
+  --msv-grid-button: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%23202020'/%3E%3Crect x='2' y='2' width='6' height='6' fill='%23303030'/%3E%3C/svg%3E");
+  --msv-grid-button-hover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8' fill='%23282828'/%3E%3Crect x='2' y='2' width='6' height='6' fill='%23383838'/%3E%3C/svg%3E");
+  /* Black with dim teal crosses, as behind the game's menus: 16 DS pixels apart. */
+  --msv-grid-cross: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Crect width='32' height='32' fill='%23000'/%3E%3Cpath d='M15 10h2v12h-2zM10 15h12v2H10z' fill='%23203831'/%3E%3C/svg%3E");
+  /* One 8 px corner of the Bag's selection cursor, for masks. */
+  --msv-corner: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Crect width='8' height='8'/%3E%3C/svg%3E");
+
+  /* ---------- Text ---------- */
+
+  /* The three fonts the settings panel offers. */
+  --msv-font-barlow: "Barlow", system-ui, sans-serif;
+  --msv-font-game: "Gen5 Text", var(--msv-font-barlow);
+  --msv-font-menlo: "Msv Menlo", monospace;
+
+  /* The font in use, and the condensed one for numbers and labels. The game font's sizes: one glyph pixel is one CSS
+     pixel at 16px, so text is set at 1.5× (24px) and page titles at 3× (48px). */
+  --msv-font: var(--msv-font-game);
+  --msv-cond: "Gen5 Small", "Barlow Semi Condensed", "Barlow", sans-serif;
+  --msv-size: calc(24px * var(--msv-text-scale));
+  --msv-size-title: calc(48px * var(--msv-text-scale));
+  /* The settings panel's text size. */
+  --msv-text-scale: 1;
+
+  /* ---------- Sizes ---------- */
+
+  --msv-sidebar-width: 280px;     /* the contents panel */
+  --msv-drawer-width: 420px;
+  --msv-page-width: 1240px;       /* the widest a page gets */
+
+  /* How many screen pixels one pixel of the game's art takes. Whole numbers keep it crisp. */
+  --msv-sprite-scale: 2;          /* Pokémon and trainers in cards */
+  --msv-sprite-scale-large: 3;    /* the Pokémon in the drawer */
+  --msv-ui-scale: 2;              /* type and category icons, NEW! and CHANGED! */
+}
+
+/* ---------- The settings panel's choices ---------- */
+
+/* Barlow and Menlo are set smaller than the game font, whose letters are small for their size. */
+.msv.-font-barlow {
+  --msv-font: var(--msv-font-barlow);
+  --msv-cond: "Barlow Semi Condensed", "Barlow", sans-serif;
+  --msv-size: calc(18px * var(--msv-text-scale));
+  --msv-size-title: calc(34px * var(--msv-text-scale));
+}
+
+.msv.-font-menlo {
+  --msv-font: var(--msv-font-menlo);
+  --msv-cond: var(--msv-font-menlo);
+  --msv-size: calc(16px * var(--msv-text-scale));
+  --msv-size-title: calc(30px * var(--msv-text-scale));
+}
+
+.msv.-text-small { --msv-text-scale: calc(5 / 6); }
+.msv.-text-large { --msv-text-scale: calc(7 / 6); }
+.msv.-text-larger { --msv-text-scale: calc(4 / 3); }

@@ -1,53 +1,40 @@
 import type {
-  MastersheetDocument,
+  BundleEncounterTable,
+  BundleMegaEvolution,
+  BundleMove,
+  BundlePartyMon,
+  BundleSplit,
+  MastersheetBundle,
   MsBlock,
-  MsEncounterTable,
+  MsEncounterSlot,
+  MsHighlights,
   MsInline,
+  MsItemSourceKind,
   MsPage,
-  MsPartyMon,
-  MsTrainer,
-} from "../pokeweb/mastersheetDocument";
-import { createMastersheetCatalog, normalizeName, titleCase } from "../pokeweb/mastersheetDocument";
-import {
-  getMastersheetAbilityDetail,
-  getMastersheetItemDetail,
-  getMastersheetItemSources,
-  getMastersheetMove,
-  ITEM_SOURCE_LABELS,
-  type MsItemSource,
-  type MsItemSourceKind,
-  getMastersheetMoveDetail,
-  getMastersheetPokemonDetail,
-  mastersheetDexPokemonIds,
-  mastersheetMegaEvolutions,
-  mastersheetPokemonRef,
-  type MsMegaEvolution,
-  type MsMoveDetail,
-} from "../pokeweb/mastersheetDetails";
-import { findPokemonPersonalFormOwner } from "../pokeweb/pokemonLabels";
-import { loadVanillaWhite2Stats, vanillaMove, vanillaPokemonStats, type VanillaData } from "../pokeweb/vanillaWhite2Stats";
-import { decodeRecord, type ProjectState } from "../pokeweb/projectStore";
-import { cleanDisplayText } from "../pokeweb/text";
-import { typeNamesForProject } from "../pokeweb/constants";
-import { installMoveFrames } from "./moveFrames";
+} from "./bundle";
 import { noticeFrameStyle } from "./noticeFrames";
-import { assetKeys, type AssetProvider } from "./assets";
-import type { HackMark } from "./hackMarks";
-import { gameFontsAvailable, TEXT_SIZES, updateViewerSettings, viewerSettings, type ViewerFont, type ViewerTextSize } from "./settings";
+import { assetKeys, encounterMapZone, type AssetProvider, type HackMark } from "./assetKeys";
+import { normalizeName, titleCase } from "./names";
+import { installMoveFrames, loadGameFonts } from "./themeAssets";
+import { applyViewerSettings, TEXT_SIZES, updateViewerSettings, viewerSettings, type ViewerFont, type ViewerTextSize } from "./settings";
 
 /**
  * The viewer UI: a sticky outline of splits and areas, one area per page, and a drawer for Pokémon, move,
  * ability, item and map details. Routes live in the hash: #/<page>[/<anchor>][?d=<kind>-<id>].
+ *
+ * It draws a mastersheet bundle (docs/mastersheet-bundle.md) and nothing else: it doesn't know about ROMs. Pokeweb
+ * builds the bundle in memory (mastersheetBundle.ts) and hands its images over from the ROM (assets.ts).
  */
 
 export type ViewerContext = {
-  project: ProjectState;
-  document: MastersheetDocument;
+  bundle: MastersheetBundle;
   assets: AssetProvider;
   /** ROM-file mode: forget the remembered ROM and go back to the open screen. */
   onOpenAnotherRom?: () => void;
   /** The editor, when this sheet can be edited (editor.ts). */
   editing?: ViewerEditingHooks;
+  /** Aborted when the sheet is taken off the page: its listeners on the window and document go. */
+  signal?: AbortSignal;
 };
 
 /** How the editor joins in: it decorates what the viewer draws and fills the panel with its forms. */
@@ -64,6 +51,8 @@ export type ViewerEditingHooks = {
   heldBlock(): number | undefined;
   /** After the outline is drawn. */
   navRendered(nav: HTMLElement): void;
+  /** Every split, empty ones too: in edit mode the outline lists them so areas can be added (the bundle has only splits with something in them). */
+  splits(): BundleSplit[];
   renderPanel(id: string): string;
   panelRendered(body: HTMLElement, id: string): void;
   /** A panel that should stay open (and be redrawn) when the page changes. */
@@ -72,9 +61,12 @@ export type ViewerEditingHooks = {
 };
 
 export type ViewerController = {
-  /** Shows a changed document: the page and outline are patched in place, keeping scroll. */
-  update(next: MastersheetDocument, options?: { page?: string; line?: number }): void;
-  document(): MastersheetDocument;
+  /**
+   * Shows a changed bundle: the page and outline are patched in place, keeping scroll. `redrawDetail` draws an open
+   * detail again too (the game's data changed, as when vanilla White 2's numbers arrive).
+   */
+  update(next: MastersheetBundle, options?: { page?: string; line?: number; redrawDetail?: boolean }): void;
+  bundle(): MastersheetBundle;
   currentPage(): MsPage | undefined;
   /** `replace` moves without a history entry (following the template's cursor). */
   goToPage(pageId: string, anchor?: string, replace?: boolean): void;
@@ -94,36 +86,48 @@ type DexCategory = "all" | "pokemon" | "move" | "item" | "ability" | "area";
 type DexEntry = { kind: Exclude<DexCategory, "all">; id: string; name: string; terms: string; note?: string; page?: string; icon?: { species: number; form: number } };
 const DEX_CATEGORIES: Array<[DexCategory, string]> = [["all", "All"], ["pokemon", "Pokémon"], ["move", "Moves"], ["item", "Items"], ["ability", "Abilities"], ["area", "Areas"]];
 
-/** Pokeweb's type plate colours (src/styles/unova.css), so types look the same as in the editor. */
-const TYPE_COLORS: Record<string, string> = {
-  normal: "#a8a878", fire: "#f08030", water: "#6890f0", grass: "#78c850", electric: "#f8d030", ice: "#98d8d8",
-  fighting: "#c03028", poison: "#a040a0", ground: "#e0c068", flying: "#a890f0", psychic: "#f85888", bug: "#a8b820",
-  rock: "#b8a038", ghost: "#705898", dragon: "#7038f8", dark: "#705848", steel: "#b8b8d0", fairy: "#ee99ac",
-};
 /** Types whose plates take white text; the rest take dark text. */
 const LIGHT_INK_TYPES = new Set(["fighting", "poison", "ghost", "dragon", "dark"]);
-/** Type name → the ROM's type index, for the game's own type icons. Set when the viewer mounts. */
+/** Type name → the game's type index (the bundle's `types`), for the game's own type icons. Set when the viewer mounts. */
 let typeIndexByName = new Map<string, number>();
+/** Type name → the colour the bundle gives a type of the hack's own. */
+let typeColors = new Map<string, string>();
 const ROLE_LABELS: Record<string, string> = { mandatory: "Mandatory", optional: "Optional", rematch: "Rematch" };
-const SEASON_LABELS: Record<string, string> = { spring: "Spring", summer: "Summer", fall: "Autumn", winter: "Winter" };
+/** What a wild table's condition rows are called, by condition kind (the bundle's `conditions[].kind`). */
+const CONDITION_LABELS: Record<string, string> = { season: "Season" };
+const ITEM_SOURCE_LABELS: Record<MsItemSourceKind, string> = {
+  ground: "On the ground",
+  wild: "Held by wild Pokémon",
+  reward: "Trainer rewards",
+  mart: "Poké Marts",
+};
+
+/** A wild table's tabs as chosen: the method (`enc_type`) and a label for each kind of condition. */
+export type WildChoice = { method: string; conditions: Record<string, string> };
+
+function readTypes(bundle: MastersheetBundle): void {
+  typeIndexByName = new Map(bundle.types.map((type) => [normalizeName(type.name), type.id]));
+  typeColors = new Map(bundle.types.flatMap((type) => (type.color ? [[normalizeName(type.name), type.color] as const] : [])));
+}
 
 export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerController {
-  let doc = context.document;
-  typeIndexByName = new Map(typeNamesForProject(context.project).map((name, index) => [normalizeName(name), index]));
-  let pageIndex = new Map(doc.pages.map((page, index) => [page.id, index]));
-  let highlights = highlightIndex(doc);
-  let search = buildSearchIndex(doc);
-  const encounterState = new Map<number, { method: string; season: string }>();
+  let bundle = context.bundle;
+  let sheet = bundle.sheet;
+  readTypes(bundle);
+  let pageIndex = new Map(sheet.pages.map((page, index) => [page.id, index]));
+  let highlights = highlightIndex(bundle.highlights);
+  let search = buildSearchIndex(bundle);
+  const encounterState = new Map<number, WildChoice>();
   let observer: IntersectionObserver | undefined;
 
   root.innerHTML = `
     <div class="msv">
       <header class="msv-bar">
         <button class="msv-hex -nav" type="button" data-toggle-outline aria-expanded="false" aria-controls="msv-outline"><span>Contents</span></button>
-        <span class="msv-bar__title">${esc(doc.title)}</span>
+        <span class="msv-bar__title">${esc(sheet.title)}</span>
       </header>
       <aside class="msv-outline" id="msv-outline" aria-label="Contents">
-        <a class="msv-brand" href="#/${esc(doc.pages[0]?.id ?? "")}"><span class="msv-brand__title">${esc(doc.title)}</span><span class="msv-brand__sub">Mastersheet</span></a>
+        <a class="msv-brand" href="#/${esc(sheet.pages[0]?.id ?? "")}"><span class="msv-brand__title">${esc(sheet.title)}</span><span class="msv-brand__sub">Mastersheet</span></a>
         <div class="msv-search"><input type="search" placeholder="Search this sheet" aria-label="Search this mastersheet's trainers, Pokémon and areas" autocomplete="off" spellcheck="false" /></div>
         <nav class="msv-nav" aria-label="Splits and areas"></nav>
         ${context.onOpenAnotherRom ? `<div class="msv-outline__foot"><button class="msv-hex -nav" type="button" data-open-another-rom><span>Open another ROM</span></button></div>` : ""}
@@ -145,7 +149,14 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     </div>
   `;
   const shell = root.querySelector<HTMLElement>(".msv")!;
-  void installMoveFrames(context.project, shell);
+  void installMoveFrames(shell, context.assets, bundle.types.map((type) => type.id));
+  /** False once the game's fonts turned out not to load; the game font then shows as Barlow. */
+  let gameFonts = true;
+  applyViewerSettings(shell);
+  void loadGameFonts(context.assets).then((loaded) => {
+    gameFonts = loaded;
+    applyViewerSettings(shell, gameFonts);
+  });
   const nav = root.querySelector<HTMLElement>(".msv-nav")!;
   const main = root.querySelector<HTMLElement>(".msv-main")!;
   const bar = root.querySelector<HTMLElement>(".msv-main__bar")!;
@@ -162,36 +173,16 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   /** History entries this page pushed for open details, so Close can step back over them. */
   let pushedDetails = 0;
   let currentPage = "";
-  let catalog = createMastersheetCatalog(context.project, doc);
 
-  /*
-   * Vanilla White 2's numbers, for showing what a BW2 hack changed. They load after the viewer opens; a detail open
-   * by then is drawn again with them.
-   */
-  let vanilla: VanillaData | undefined;
-  if (context.project.session.baseRom === "BW2") {
-    void loadVanillaWhite2Stats().then((table) => {
-      vanilla = table;
-      const current = drawerStack[drawerStack.length - 1];
-      if (!drawer.hidden && current && (current.kind === "move" || current.kind === "pokemon")) {
-        drawerBody.innerHTML = renderDetail(current);
-        hydrateAssets(drawerBody);
-      }
-    }).catch((error: unknown) => console.warn("Vanilla White 2 stats couldn't be loaded.", error));
-  }
-
-  /** A Pokémon's vanilla base stats, by its species' name and form number in this ROM. */
-  const vanillaStatsFor = (personalId: number) => {
-    if (!vanilla) return undefined;
-    const names = context.project.texts.banks.pokedex ?? [];
-    const owner = findPokemonPersonalFormOwner(context.project, personalId) ?? { speciesId: personalId, formIndex: 0 };
-    const name = String(names[owner.speciesId] ?? "");
-    return name ? vanillaPokemonStats(vanilla, name, owner.formIndex) : undefined;
-  };
-  const tableById = (id: number) => doc.encounters[id] ?? catalog.encounter(id);
+  const tableById = (id: number): BundleEncounterTable | undefined => bundle.encounters[id];
+  /** The tables a zone uses: the bundle also has any a page shows that no zone does. */
+  const wildTableIds = () => Object.values(bundle.encounters).filter((table) => table.zones.length).map((table) => table.id);
   const dex = { category: "all" as DexCategory, query: "" };
   let dexIndex: DexEntry[] | undefined;
-  let wildIndex: Map<number, Array<{ tableId: number; methods: Set<string>; min: number; max: number }>> | undefined;
+  /** Wild tables by Pokémon, with the name the table gives it. */
+  let wildIndex: Map<number, Array<{ tableId: number; name: string; methods: Set<string>; min: number; max: number }>> | undefined;
+  /** Abilities by name, for trainer Pokémon (they name theirs) and for ?d=ability-<name> links. */
+  let abilityByName: Map<string, number> | undefined;
   root.querySelector<HTMLButtonElement>("[data-open-another-rom]")?.addEventListener("click", () => context.onOpenAnotherRom?.());
 
   // ---------- Routing ----------
@@ -219,17 +210,22 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   }
   let currentAnchor: string | undefined;
   let scrollSaveTimer = 0;
+  const { signal } = context;
+  signal?.addEventListener("abort", () => {
+    window.clearTimeout(scrollSaveTimer);
+    observer?.disconnect();
+  });
   window.addEventListener("scroll", () => {
     window.clearTimeout(scrollSaveTimer);
     scrollSaveTimer = window.setTimeout(() => {
       const state = (history.state ?? {}) as Record<string, unknown>;
       history.replaceState({ ...state, scrollY: window.scrollY }, "");
     }, 250);
-  }, { passive: true });
+  }, { passive: true, signal });
 
   const route = () => {
     const { page, anchor, detail } = parseHash();
-    const target = pageIndex.has(page) ? page : doc.pages[0]?.id ?? "";
+    const target = pageIndex.has(page) ? page : sheet.pages[0]?.id ?? "";
     const savedScroll = (history.state as { scrollY?: number } | null)?.scrollY;
     if (target !== currentPage) {
       currentPage = target;
@@ -265,16 +261,16 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
       lastNavHtml = "";
       return;
     }
-    const intro = doc.pages.filter((page) => page.kind === "intro" && !page.splitId);
+    const intro = sheet.pages.filter((page) => page.kind === "intro" && !page.splitId);
     const editing = Boolean(context.editing?.active());
     // In edit mode the outline lists empty splits too, so areas can be added to them.
     const html = `
       ${intro.map((page) => navLink(page)).join("")}
-      ${(editing ? doc.allSplits : doc.splits).map((split, splitIndex) => {
-        // BW2 splits are the eight Gym Leaders in order: the first eight wear their badge case portraits.
-        const leader = context.project.session.baseRom === "BW2" && splitIndex < 8 ? splitIndex : undefined;
-        const splitIntro = doc.pages.find((page) => page.splitId === split.id && page.kind === "intro");
-        const pages = split.pageIds.map((id) => doc.pages[pageIndex.get(id)!]!);
+      ${(editing && context.editing ? context.editing.splits() : sheet.splits).map((split) => {
+        // A split can wear a Gym Leader's badge case portrait (BW2's first eight).
+        const leader = split.leader;
+        const splitIntro = sheet.pages.find((page) => page.splitId === split.id && page.kind === "intro");
+        const pages = split.pageIds.map((id) => sheet.pages[pageIndex.get(id)!]!);
         const open = pages.some((page) => page.id === currentPage) || splitIntro?.id === currentPage;
         return `
           <section class="msv-split${open ? " -current" : ""}" data-split="${esc(split.id)}">
@@ -305,7 +301,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   let rendered: { pageId: string; head: string; blocks: string[]; tail: string } | undefined;
 
   const renderPage = (pageId: string, patch = false) => {
-    const page = doc.pages[pageIndex.get(pageId)!];
+    const page = sheet.pages[pageIndex.get(pageId)!];
     if (!page) {
       observer?.disconnect();
       rendered = undefined;
@@ -314,9 +310,9 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
       return;
     }
     const index = pageIndex.get(pageId)!;
-    const split = doc.splits.find((candidate) => candidate.id === page.splitId) ?? doc.allSplits.find((candidate) => candidate.id === page.splitId);
-    const previous = doc.pages[index - 1];
-    const next = doc.pages[index + 1];
+    const split = sheet.splits.find((candidate) => candidate.id === page.splitId) ?? context.editing?.splits().find((candidate) => candidate.id === page.splitId);
+    const previous = sheet.pages[index - 1];
+    const next = sheet.pages[index + 1];
     const head = `
         <header class="msv-titlebar -page -run">
           <h1>${esc(page.title)}</h1>
@@ -325,7 +321,8 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         </header>`;
     const blocks = page.blocks.map((block) => renderBlock(block, page).trim());
     const tail = `
-        ${doc.pages.length === 1 && !page.blocks.length && !context.editing?.active() ? `<p class="msv-empty">This mastersheet has nothing in it yet. Write it in Pokeweb's Mastersheet editor; splits start with "#" and areas with "##".</p>` : ""}
+        ${sheet.pages.length === 1 && !page.blocks.length && !context.editing?.active() ? `<p class="msv-empty">
+This mastersheet has nothing in it yet. Write it in Pokeweb's Mastersheet editor; splits start with "#" and areas with "##".</p>` : ""}
         <nav class="msv-pager" aria-label="Pages">
           ${previous ? `<a class="msv-hex -nav -pager" href="#/${esc(previous.id)}" rel="prev"><span><small>Previous</small>${esc(previous.title)}</span></a>` : "<span></span>"}
           ${next ? `<a class="msv-hex -nav -pager" href="#/${esc(next.id)}" rel="next"><span><small>Next</small>${esc(next.title)}</span></a>` : "<span></span>"}
@@ -403,7 +400,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
             <h3 class="msv-band -bag"><span>${esc(block.title || "Items")}</span>${hatch()}</h3>
             ${block.description ? `<p class="msv-pickups__lead">${esc(block.description)}</p>` : ""}
             <ul class="msv-bag-grid">${block.entries.map((entry) => `
-              <li class="msv-bag -static">
+              <li class="msv-bag">
                 <span class="msv-bag__face" aria-hidden="true"></span>
                 <span class="msv-bag__plate">${entry.tmType ? asset(assetKeys.tm(entry.tmType), "", "msv-item-icon") : entry.itemId !== undefined ? asset(assetKeys.item(entry.itemId), "", "msv-item-icon") : ""}</span>
                 <span class="msv-bag__text"><span class="msv-bag__desc">${esc(entry.note?.trim() || entry.name)}</span></span>
@@ -425,9 +422,9 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   };
 
   const renderEncounter = (tableId: number, page: MsPage): string => {
-    const table = doc.encounters[tableId];
+    const table = bundle.encounters[tableId];
     if (!table) return `<p class="msv-empty">Encounter table ${tableId} isn't in this ROM.</p>`;
-    const zone = encounterMapZone(table, page);
+    const zone = encounterMapZone(table.zones, page.title);
     return `
       <section class="msv-wild" id="e-${tableId}" data-table="${tableId}">
         <div class="msv-wild__layout${zone ? " -with-map" : ""}">
@@ -442,31 +439,24 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     `;
   };
 
-  /** The map beside a wild Pokémon table, showing where it applies: the table's zone named like the page, else its first zone. */
-  const encounterMapZone = (table: MsEncounterTable, page: MsPage): { zoneId: number; name: string } | undefined => {
-    const title = normalizeName(page.title);
-    return table.zones.find((zone) => normalizeName(zone.name) === title) ?? table.zones[0];
-  };
-
-  const wildInner = (table: MsEncounterTable): string => {
-    const state = encounterState.get(table.id) ?? { season: table.seasons[0]?.season ?? "spring", method: table.seasons[0]?.methods[0]?.kind ?? "grass" };
-    const season = table.seasons.find((entry) => entry.season === state.season) ?? table.seasons[0];
-    if (!season) return `<h3 class="msv-band -mon"><span>Wild Pokémon</span>${hatch()}</h3><p class="msv-empty">No wild Pokémon here.</p>`;
-    const method = season.methods.find((entry) => entry.kind === state.method) ?? season.methods[0]!;
-    const rows = aggregateSlots(method.slots);
+  const wildInner = (table: BundleEncounterTable): string => {
+    if (!table.groups.length) return `<h3 class="msv-band -mon"><span>Wild Pokémon</span>${hatch()}</h3><p class="msv-empty">No wild Pokémon here.</p>`;
+    const { kinds, conditions, methods, method, slots } = wildChoice(table, encounterState.get(table.id));
+    const rows = aggregateSlots(slots);
     return `
       <h3 class="msv-band -mon"><span>Wild Pokémon</span>${hatch()}</h3>
       ${uniqueNames(table.zones.map((zone) => zone.name)).length > 1 ? `<p class="msv-wild__where">Used on ${esc(uniqueNames(table.zones.map((zone) => zone.name)).join(", "))}</p>` : ""}
       <div class="msv-tabs">
-        <div class="msv-folders" role="tablist" aria-label="Encounter method">${season.methods.map((entry) => `<button type="button" class="msv-folder" role="tab" aria-selected="${entry.kind === method.kind}" data-method="${entry.kind}"><span>${esc(entry.label)}</span></button>`).join("")}</div>
-        ${table.seasons.length > 1 ? `<div class="msv-tabs__group -seasons" aria-label="Season">${table.seasons.map((entry) => `<button type="button" class="msv-hex -tab -season" aria-pressed="${entry.season === season.season}" data-season="${entry.season}"><span>${esc(SEASON_LABELS[entry.season] ?? entry.season)}</span></button>`).join("")}</div>` : ""}
+        <div class="msv-folders" role="tablist" aria-label="Encounter method">${methods.map((entry) => `<button type="button" class="msv-folder" role="tab" aria-selected="${entry.enc_type === method?.enc_type}" data-method="${esc(entry.enc_type)}"><span>${esc(entry.label)}</span></button>`).join("")}</div>
+        ${[...kinds].map(([kind, labels]) => `<div class="msv-tabs__group -conditions" aria-label="${esc(CONDITION_LABELS[kind] ?? titleCase(kind))}">${labels.map((label) => `<button type="button" class="msv-hex -tab -condition" aria-pressed="${label === conditions[kind]}" data-condition="${esc(kind)}" data-value="${esc(label)}"><span>${esc(label)}</span></button>`).join("")}</div>`).join("")}
       </div>
+      ${method ? "" : `<p class="msv-empty">No wild Pokémon then.</p>`}
       <table class="msv-wild__table">
         <thead><tr><th scope="col">Pokémon</th><th scope="col">Type</th><th scope="col" class="-num">Level</th><th scope="col" class="-num">Chance</th></tr></thead>
         <tbody>${rows.map((row) => `
           <tr>
             <th scope="row"><button type="button" class="msv-mon-link" data-open="pokemon-${row.personalId}">${asset(assetKeys.icon(row.species, row.form), "", "msv-icon")}<span>${esc(row.name)}</span></button></th>
-            <td>${typeChips(doc.pokemon[row.personalId]?.types ?? [])}</td>
+            <td>${typeChips(bundle.pokemon[row.personalId]?.types ?? [])}</td>
             <td class="-num -level">${row.minLevel === row.maxLevel ? row.minLevel : `${row.minLevel}–${row.maxLevel}`}</td>
             <td class="-num">${row.chance}%</td>
           </tr>`).join("")}
@@ -485,8 +475,9 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
 
   const renderGiftRow = (entries: Extract<MsBlock, { kind: "gifts" }>["entries"]): string => `
     <ol class="msv-party -gifts">${entries.map((entry) => {
-      const mon = entry.personalId !== undefined ? doc.pokemon[entry.personalId] : undefined;
-      const name = mon?.name ?? entry.name;
+      const mon = entry.personalId !== undefined ? bundle.pokemon[entry.personalId] : undefined;
+      // The sheet's name for it (the builder resolved it from the species).
+      const name = entry.name;
       const note = entry.note?.trim() ?? "";
       const open = mon ? ` data-open="pokemon-${mon.personalId}"` : "";
       return `
@@ -499,7 +490,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     }).join("")}</ol>`;
 
   const renderTrainer = (block: Extract<MsBlock, { kind: "trainer" }>): string => {
-    const trainer = doc.trainers[block.trainerId];
+    const trainer = bundle.trainers[block.trainerId];
     if (!trainer) return `<p class="msv-empty">Trainer ${block.trainerId} isn't in this ROM.</p>`;
     const scene = trainer.placements[0];
     const role = ROLE_LABELS[block.role];
@@ -507,7 +498,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     return `
       <article class="msv-trainer${block.role === "mandatory" ? " -mandatory" : ""}" id="t-${trainer.id}">
         <header class="msv-titlebar -fight">
-          <h3><span class="msv-trainer__class">${esc(trainer.className)}</span> ${esc(trainer.name)}</h3>
+          <h3><span class="msv-trainer__class">${esc(trainer.className)}</span> <span class="msv-trainer__name">${esc(trainer.name)}</span></h3>
           ${pokeballs(trainer.party.length)}
           <p class="msv-trainer__tags">
             ${role ? `<span class="msv-tag -${block.role}">${role}</span>` : ""}
@@ -528,8 +519,8 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     `;
   };
 
-  const renderMon = (mon: MsPartyMon): string => {
-    const pokemon = doc.pokemon[mon.personalId];
+  const renderMon = (mon: BundlePartyMon): string => {
+    const pokemon = bundle.pokemon[mon.personalId];
     const ability = displayName(mon.ability);
     return `
       <li class="msv-mon">
@@ -546,14 +537,15 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
             : `<span class="msv-mon__fact msv-held" title="Held item: ${esc(mon.item.name)}"><span>${esc(mon.item.name)}</span></span>`
           : `<span class="msv-mon__fact msv-held -none" title="No held item"><span>No item</span></span>`}
         <span class="msv-mon__fact msv-mon__nature" title="Nature: ${esc(mon.nature)}">${esc(mon.nature)}</span>
-        <ul class="msv-moves">${Array.from({ length: 4 }, (_, index) => mon.moves[index]).map((ref) => {
-          if (!ref) return `<li><span class="msv-hex -move -empty msv-move" style="${moveFrameStyle("none")}"><span>—</span></span></li>`;
-          const move = doc.moves[ref.id];
-          const type = (move?.type ?? "").toLowerCase();
-          const mark = highlightOf(highlights, ref.name);
+        <ul class="msv-moves">${Array.from({ length: 4 }, (_, index) => mon.moves[index]).map((id) => {
+          if (id === undefined) return `<li><span class="msv-hex -move -empty msv-move" style="${moveFrameStyle("none")}"><span>—</span></span></li>`;
+          const move = bundle.moves[id];
+          const name = move?.name ?? `Move ${id}`;
+          const mark = highlightOf(highlights, name);
           const label = mark === "new" ? "New in this hack" : mark ? "Changed in this hack" : "";
           const typeIndex = typeIndexByName.get(normalizeName(move?.type ?? ""));
-          return `<li><button type="button" class="msv-hex -move msv-move${mark ? ` -${mark}` : ""}" style="--type:${TYPE_COLORS[type] ?? "#a0a0a0"};${moveFrameStyle(typeIndex === undefined ? "none" : String(typeIndex))}" data-open="move-${ref.id}" title="${esc([ref.name, move?.type, label].filter(Boolean).join(", "))}"><span>${esc(ref.name)}</span></button></li>`;
+          return `<li><button type="button" class="msv-hex -move msv-move${mark ? ` -${mark}` : ""}" style="${typeStyle(move?.type ?? "")};${moveFrameStyle(typeIndex === undefined ? "none" : String(typeIndex))}" data-open="move-${id}" title="${esc([name, move?.type, label].filter(Boolean).join(", "))}"><span>${esc(name)}</span></button></li>`;
+
         }).join("")}</ul>
       </li>
     `;
@@ -656,40 +648,47 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   const monLink = (personalId: number, name: string, species: number, form: number) =>
     `<button type="button" class="msv-mon-link" data-open="pokemon-${personalId}">${asset(assetKeys.icon(species, form), "", "msv-icon")}<span>${esc(name)}</span></button>`;
 
+  /** A Pokémon by personal ID, linked as `monLink` shows it. */
+  const monLinkFor = (personalId: number) => {
+    const mon = bundle.pokemon[personalId];
+    return monLink(personalId, displayName(mon?.name ?? `#${personalId}`), mon?.species ?? personalId, mon?.form ?? 0);
+  };
+
   /** The Mega forms a Pokémon changes into (side "to"), or, for a Mega form, what changes into it ("from"). */
-  const megaSection = (title: string, routes: MsMegaEvolution[], side: "to" | "from") => {
+  const megaSection = (title: string, routes: BundleMegaEvolution[], side: "to" | "from") => {
     if (!routes.length) return "";
-    const rows = routes.map((route) => {
-      const mon = route[side];
-      return `<li>${monLink(mon.personalId, displayName(mon.name), mon.species, mon.form)}<span>${esc(route.trigger)}</span></li>`;
-    });
+    const rows = routes.map((route) => `<li>${monLinkFor(route[side])}<span>${esc(route.trigger)}</span></li>`);
     return `<section><h3 class="msv-band"><span>${title}</span>${hatch()}</h3><ul class="msv-evolutions">${rows.join("")}</ul></section>`;
   };
 
   const renderDetail = (detail: Detail): string => {
-    const { project } = context;
     if (detail.kind === "pokemon") {
-      const info = getMastersheetPokemonDetail(project, Number(detail.id));
-      const mon = doc.pokemon[Number(detail.id)];
+      const personalId = Number(detail.id);
+      const info = bundle.pokemon[personalId];
       if (!info) return `<p class="msv-empty">This Pokémon couldn't be read.</p>`;
-      const found = whereFound(Number(detail.id));
+      const found = whereFound(personalId);
+      const abilities = info.abilities.map((entry) => ({ ...(bundle.abilities[entry.id] ?? { name: `Ability ${entry.id}`, description: "" }), hidden: entry.slot === "hidden" }));
       return `
         <div class="msv-detail -pokemon">
           <header class="msv-titlebar -mon"><h2>${esc(info.name)}</h2>${hatch()}</header>
           <div class="msv-detail__hero">
-            ${asset(assetKeys.pokemon(mon?.species ?? info.species, mon?.form ?? info.form), "", "msv-front -large")}
+            ${asset(assetKeys.pokemon(info.species, info.form), "", "msv-front -large")}
             ${typeChips(info.types)}
           </div>
-          <section><h3 class="msv-band"><span>Base stats</span>${hatch()}</h3>${statBars(info.stats, vanillaStatsFor(info.personalId))}</section>
-          <section><h3 class="msv-band"><span>Abilities</span>${hatch()}</h3><ul class="msv-abilities">${info.abilities.map((ability) => `<li><strong class="${markClass(highlights, ability.name).trim()}">${esc(displayName(ability.name))}</strong>${ability.hidden ? `<span class="msv-tag">Hidden</span>` : ""}<p>${esc(ability.description)}</p></li>`).join("")}</ul></section>
-          ${info.evolutions.length ? `<section><h3 class="msv-band"><span>Evolves into</span>${hatch()}</h3><ul class="msv-evolutions">${info.evolutions.map((evolution) => `<li>${monLink(evolution.targetId, evolution.target, evolution.species, evolution.form)}<span>${esc(evolution.method)}</span></li>`).join("")}</ul></section>` : ""}
-          ${megaSection("Mega Evolution", info.megaEvolutions, "to")}
-          ${megaSection("Mega Evolves from", info.megaEvolvesFrom, "from")}
+          <section><h3 class="msv-band"><span>Base stats</span>${hatch()}</h3>${statBars(info.stats, info.vanilla?.stats)}</section>
+          <section><h3 class="msv-band"><span>Abilities</span>${hatch()}</h3><ul class="msv-abilities">${abilities.map((ability) => `<li><strong class="${markClass(highlights, ability.name).trim()}">${esc(displayName(ability.name))}</strong>${ability.hidden ? `<span class="msv-tag">Hidden</span>` : ""}<p>${esc(ability.description)}</p></li>`).join("")}</ul></section>
+          ${info.evolutions.length ? `<section><h3 class="msv-band"><span>Evolves into</span>${hatch()}</h3><ul class="msv-evolutions">${info.evolutions.map((evolution) => `<li>${monLinkFor(evolution.targetId)}<span>${esc(evolution.method)}</span></li>`).join("")}</ul></section>` : ""}
+          ${megaSection("Mega Evolution", bundle.megaEvolutions.filter((route) => route.from === personalId), "to")}
+          ${megaSection("Mega Evolves from", bundle.megaEvolutions.filter((route) => route.to === personalId), "from")}
           ${found.length ? `<section><h3 class="msv-band -mon"><span>Locations</span>${hatch()}</h3><ul class="msv-found">${found.map((entry) => `<li><a href="${hrefFor(entry.page, entry.anchor)}">${esc(entry.label)}</a><span>${esc(entry.detail)}</span></li>`).join("")}</ul></section>` : ""}
-          ${renderWildElsewhere(Number(detail.id))}
+          ${renderWildElsewhere(personalId)}
           <section><h3 class="msv-band"><span>Level-up moves</span>${hatch()}</h3>
             <table class="msv-learnset"><thead><tr><th scope="col" class="-num">Lv</th><th scope="col">Move</th><th scope="col">Type</th><th scope="col" class="-num">Power</th><th scope="col" class="-num">Acc</th></tr></thead>
-            <tbody>${info.learnset.map((entry) => `<tr><td class="-num">${entry.level}</td><th scope="row"><button type="button" class="msv-plain${markClass(highlights, entry.move.name)}" data-open="move-${entry.move.id}">${esc(entry.move.name)}</button></th><td>${typeChips([entry.move.type])}</td><td class="-num">${entry.move.power || "—"}</td><td class="-num">${entry.move.accuracy || "—"}</td></tr>`).join("")}</tbody></table>
+            <tbody>${info.learnset.map(([level, moveId]) => {
+              const move = bundle.moves[moveId];
+              const name = move?.name ?? `Move ${moveId}`;
+              return `<tr><td class="-num">${level}</td><th scope="row"><button type="button" class="msv-plain${markClass(highlights, name)}" data-open="move-${moveId}">${esc(name)}</button></th><td>${typeChips(move ? [move.type] : [])}</td><td class="-num">${move?.power || "—"}</td><td class="-num">${move?.accuracy || "—"}</td></tr>`;
+            }).join("")}</tbody></table>
           </section>
           <dl class="msv-detail__facts">
             <div><dt>Height</dt><dd>${info.height.toFixed(1)} m</dd></div>
@@ -700,10 +699,10 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         </div>`;
     }
     if (detail.kind === "move") {
-      const move = getMastersheetMoveDetail(project, Number(detail.id));
+      const move = bundle.moves[Number(detail.id)];
       if (!move) return `<p class="msv-empty">This move couldn't be read.</p>`;
       const mark = highlightOf(highlights, move.name);
-      const was = vanilla && vanillaMove(vanilla, move.name);
+      const was = move.vanilla;
       const accuracy = (value: number) => (value === 0 || value > 100 ? "—" : `${value}%`);
       const effects = moveEffectRows(move);
       return `
@@ -739,19 +738,20 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         </div>`;
     }
     if (detail.kind === "item") {
-      const item = getMastersheetItemDetail(project, Number(detail.id));
+      const itemId = Number(detail.id);
+      const item = bundle.items[itemId];
       if (!item) return `<p class="msv-empty">This item couldn't be read.</p>`;
       return `
         <div class="msv-detail -item">
           <header class="msv-titlebar -bag"><h2>${esc(item.name)}</h2>${hatch()}</header>
-          <div class="msv-detail__hero -item"><span class="msv-bag__plate">${asset(assetKeys.item(item.id), "", "msv-item-icon -large")}</span></div>
+          <div class="msv-detail__hero -item"><span class="msv-bag__plate">${asset(assetKeys.item(itemId), "", "msv-item-icon -large")}</span></div>
           ${item.description ? `<p class="msv-detail__desc">${esc(item.description)}</p>` : ""}
-          ${renderItemSources(item.id)}
+          ${renderItemSources(itemId)}
         </div>`;
     }
     if (detail.kind === "ability") {
       const name = decodeURIComponent(detail.id);
-      const ability = getMastersheetAbilityDetail(project, name);
+      const ability = abilityNamed(name);
       return `
         <div class="msv-detail -ability">
           <header class="msv-titlebar"><h2>${esc(displayName(ability?.name ?? name))}</h2>${hatch()}</header>
@@ -759,8 +759,8 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         </div>`;
     }
     const zoneId = Number(detail.id);
-    const zone = Object.values(doc.encounters).flatMap((table) => table.zones).find((entry) => entry.zoneId === zoneId)
-      ?? Object.values(doc.trainers).flatMap((trainer) => trainer.placements).map((placement) => ({ zoneId: placement.zoneId, name: placement.zoneName })).find((entry) => entry.zoneId === zoneId);
+    const zone = Object.values(bundle.encounters).flatMap((table) => table.zones).find((entry) => entry.zoneId === zoneId)
+      ?? Object.values(bundle.trainers).flatMap((trainer) => trainer.placements).map((placement) => ({ zoneId: placement.zoneId, name: placement.zoneName })).find((entry) => entry.zoneId === zoneId);
     return `
       <div class="msv-detail -map">
         <header class="msv-titlebar -mon"><h2>${esc(zone?.name ?? `Zone ${zoneId}`)}</h2>${hatch()}</header>
@@ -768,23 +768,37 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
       </div>`;
   };
 
+  /** An ability by its name, as a trainer's Pokémon names it. */
+  const abilityNamed = (name: string) => {
+    if (!abilityByName) {
+      abilityByName = new Map();
+      for (const [id, ability] of Object.entries(bundle.abilities)) {
+        const key = normalizeName(ability.name);
+        if (key && !abilityByName.has(key)) abilityByName.set(key, Number(id));
+      }
+    }
+    const id = abilityByName.get(normalizeName(name));
+    return id === undefined ? undefined : bundle.abilities[id];
+  };
+
   // ---------- Item locations ----------
 
-  let itemSources: Map<number, MsItemSource[]> | undefined;
   /** Sheet pages by area name, and the page each trainer is on, so item sources can link into the sheet. */
-  const pageByName = new Map(doc.pages.filter((page) => page.kind === "area").map((page) => [normalizeName(page.title), page.id]));
-  const pageByTrainer = new Map(doc.pages.flatMap((page) => page.blocks.flatMap((block) => block.kind === "trainer" ? [[block.trainerId, page.id] as const] : [])));
+  const sheetPlaces = () => ({
+    byName: new Map(sheet.pages.filter((page) => page.kind === "area").map((page) => [normalizeName(page.title), page.id])),
+    byTrainer: new Map(sheet.pages.flatMap((page) => page.blocks.flatMap((block) => block.kind === "trainer" ? [[block.trainerId, page.id] as const] : []))),
+  });
+  let places = sheetPlaces();
 
   const renderItemSources = (itemId: number): string => {
-    itemSources ??= getMastersheetItemSources(context.project);
-    const sources = itemSources.get(itemId) ?? [];
+    const sources = bundle.items[itemId]?.sources ?? [];
     if (!sources.length) return `<section><h3 class="msv-band -bag"><span>Where to find it</span>${hatch()}</h3><p class="msv-empty">Not found on the ground, held by wild Pokémon, given by trainers or sold in this game.</p></section>`;
     const kinds: MsItemSourceKind[] = ["ground", "wild", "reward", "mart"];
     return kinds.map((kind) => {
       const list = sources.filter((source) => source.kind === kind);
       if (!list.length) return "";
       return `<section><h3 class="msv-band -bag"><span>${ITEM_SOURCE_LABELS[kind]}</span>${hatch()}</h3><ul class="msv-found">${list.map((source) => {
-        const page = source.zoneName ? pageByName.get(normalizeName(source.zoneName)) : source.trainerId !== undefined ? pageByTrainer.get(source.trainerId) : undefined;
+        const page = source.zoneName ? places.byName.get(normalizeName(source.zoneName)) : source.trainerId !== undefined ? places.byTrainer.get(source.trainerId) : undefined;
         const count = source.count > 1 ? `<span class="msv-found__count">×${source.count}</span>` : "";
         if (source.personalId !== undefined) return `<li><button type="button" class="msv-plain msv-found__link" data-open="pokemon-${source.personalId}">${esc(source.place)}</button></li>`;
         if (page) return `<li><a href="${hrefFor(page, source.trainerId !== undefined ? `t-${source.trainerId}` : undefined)}">${esc(source.place)}</a>${count}<span>In this sheet</span></li>`;
@@ -795,38 +809,35 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
 
   // ---------- Dex: look anything up, like the old ddex panel ----------
 
-  /** Every Pokémon, move, item and ability the ROM names, plus the sheet's pages and every wild area in the game. */
+  /** What the bundle's dex lists (every Pokémon, move, item and ability the game names), the sheet's pages and every wild area in the game. */
   const buildDexIndex = (): DexEntry[] => {
-    const { project } = context;
     const entries: DexEntry[] = [];
-    const named = (bank: string[] | undefined, kind: DexEntry["kind"], limit = Infinity) => {
-      (bank ?? []).forEach((raw, id) => {
-        const name = displayName(String(raw ?? "").trim());
-        if (id === 0 || id >= limit || !name || name === "-" || /^\?+$/u.test(name)) return;
-        entries.push({ kind, id: String(id), name, terms: normalizeName(name) });
-      });
+    const named = (ids: number[], kind: DexEntry["kind"], nameOf: (id: number) => string | undefined) => {
+      for (const id of ids) {
+        const name = displayName(nameOf(id) ?? "");
+        if (name) entries.push({ kind, id: String(id), name, terms: normalizeName(name) });
+      }
     };
     // Species and their forms, named and pictured as the species and form they are (a form's own record number isn't
-    // a sprite); records a trainer or table in this sheet uses are listed even if nothing else leads to them.
-    const pokemonIds = new Set([...mastersheetDexPokemonIds(project), ...Object.keys(doc.pokemon).map(Number)]);
-    for (const id of [...pokemonIds].sort((a, b) => a - b)) {
-      const ref = mastersheetPokemonRef(project, id);
-      const name = displayName(ref.name);
-      if (!name || name.startsWith("#")) continue;
+    // a sprite).
+    for (const id of bundle.dex.pokemon) {
+      const mon = bundle.pokemon[id];
+      if (!mon) continue;
+      const name = displayName(mon.name);
       // "Venusaur-Mega" is also found as "Mega Venusaur".
       const [base, ...suffix] = name.split("-");
-      const terms = normalizeName(name) + (ref.form && suffix.length ? ` ${normalizeName(`${suffix.join(" ")} ${base}`)}` : "");
-      entries.push({ kind: "pokemon", id: String(id), name, terms, icon: { species: ref.species, form: ref.form } });
+      const terms = normalizeName(name) + (mon.form && suffix.length ? ` ${normalizeName(`${suffix.join(" ")} ${base}`)}` : "");
+      entries.push({ kind: "pokemon", id: String(id), name, terms, icon: { species: mon.species, form: mon.form } });
     }
-    named(project.texts.banks.moves, "move");
-    named(project.texts.banks.items, "item");
-    named(project.texts.banks.abilities, "ability");
-    for (const page of doc.pages) {
+    named(bundle.dex.moves, "move", (id) => bundle.moves[id]?.name);
+    named(bundle.dex.items, "item", (id) => bundle.items[id]?.name);
+    named(bundle.dex.abilities, "ability", (id) => bundle.abilities[id]?.name);
+    for (const page of sheet.pages) {
       if (page.kind === "area") entries.push({ kind: "area", id: page.id, page: page.id, name: page.title, note: "In this sheet", terms: normalizeName(page.title) });
     }
-    for (const tableId of catalog.wildTableIds()) {
+    for (const tableId of wildTableIds()) {
       const table = tableById(tableId);
-      if (!table?.seasons.length) continue;
+      if (!table?.groups.length) continue;
       const name = uniqueNames(table.zones.map((zone) => zone.name)).join(", ") || table.name;
       entries.push({ kind: "area", id: String(tableId), name, note: "Wild Pokémon", terms: normalizeName(name) });
     }
@@ -842,14 +853,13 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   };
 
   const dexRow = (entry: DexEntry): string => {
-    const { project } = context;
     switch (entry.kind) {
       case "pokemon": {
-        const mon = catalog.pokemon(Number(entry.id));
+        const mon = bundle.pokemon[Number(entry.id)];
         return `<li><button type="button" class="msv-dex__row" data-open="pokemon-${entry.id}">${asset(assetKeys.icon(entry.icon?.species ?? Number(entry.id), entry.icon?.form ?? 0), "", "msv-icon")}<span class="msv-dex__name">${esc(entry.name)}</span>${typeChips(mon?.types ?? [])}</button></li>`;
       }
       case "move": {
-        const move = getMastersheetMove(project, Number(entry.id));
+        const move = bundle.moves[Number(entry.id)];
         return `<li><button type="button" class="msv-dex__row" data-open="move-${entry.id}"><span class="msv-dex__name${markClass(highlights, entry.name)}">${esc(entry.name)}</span>${typeChips(move ? [move.type] : [])}${move ? categoryChip(move.category) : ""}<span class="msv-dex__note">${move?.power ? esc(String(move.power)) : ""}</span></button></li>`;
       }
       case "item":
@@ -887,7 +897,6 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   /** The viewer's settings (settings.ts). Each setting is a section; its choices are toggle buttons. */
   const renderSettings = (): string => {
     const settings = viewerSettings();
-    const gameFonts = gameFontsAvailable();
     const choice = (setting: string, value: string, on: boolean, label: string, className = "", disabled = false) =>
       `<button type="button" class="msv-hex -tab${className}" aria-pressed="${on}" data-setting="${setting}" data-value="${value}"${disabled ? " disabled" : ""}><span>${esc(label)}</span></button>`;
     return `
@@ -900,7 +909,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
             ${choice("font", "barlow", settings.font === "barlow" || (!gameFonts && settings.font === "game"), "Barlow", " -barlow")}
             ${choice("font", "menlo", settings.font === "menlo", "Menlo", " -menlo")}
           </div>
-          ${gameFonts ? "" : `<p class="msv-setting__note">This ROM's font couldn't be read, so the game font shows as Barlow.</p>`}
+          ${gameFonts ? "" : `<p class="msv-setting__note">The game's font couldn't be loaded, so it shows as Barlow.</p>`}
         </section>
         <section class="msv-setting">
           <h3 class="msv-band -mon"><span>Text size</span>${hatch()}</h3>
@@ -931,19 +940,16 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
   const wildTablesFor = (personalId: number) => {
     if (!wildIndex) {
       wildIndex = new Map();
-      for (const tableId of catalog.wildTableIds()) {
-        const table = tableById(tableId);
-        for (const season of table?.seasons ?? []) {
-          for (const method of season.methods) {
-            for (const slot of method.slots) {
-              const list = wildIndex.get(slot.personalId) ?? [];
-              let entry = list.find((candidate) => candidate.tableId === tableId);
-              if (!entry) list.push(entry = { tableId, methods: new Set(), min: slot.minLevel, max: slot.maxLevel });
-              entry.methods.add(method.label);
-              entry.min = Math.min(entry.min, slot.minLevel);
-              entry.max = Math.max(entry.max, slot.maxLevel);
-              wildIndex.set(slot.personalId, list);
-            }
+      for (const tableId of wildTableIds()) {
+        for (const group of tableById(tableId)?.groups ?? []) {
+          for (const slot of group.slots) {
+            const list = wildIndex.get(slot.personalId) ?? [];
+            let entry = list.find((candidate) => candidate.tableId === tableId);
+            if (!entry) list.push(entry = { tableId, name: slot.name, methods: new Set(), min: slot.minLevel, max: slot.maxLevel });
+            entry.methods.add(group.label);
+            entry.min = Math.min(entry.min, slot.minLevel);
+            entry.max = Math.max(entry.max, slot.maxLevel);
+            wildIndex.set(slot.personalId, list);
           }
         }
       }
@@ -953,9 +959,9 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
 
   /** Wild areas in the game that the sheet doesn't cover. */
   const renderWildElsewhere = (personalId: number): string => {
-    const inSheet = new Set(doc.pages.flatMap((page) => page.blocks.flatMap((block) => block.kind === "encounter" ? [block.tableId] : [])));
+    const inSheet = new Set(sheet.pages.flatMap((page) => page.blocks.flatMap((block) => block.kind === "encounter" ? [block.tableId] : [])));
     const elsewhere = evolutionLine(personalId).flatMap((id) =>
-      wildTablesFor(id).filter((entry) => !inSheet.has(entry.tableId)).map((entry) => ({ ...entry, who: id === personalId ? "" : `${pokemonName(id)}: ` })));
+      wildTablesFor(id).filter((entry) => !inSheet.has(entry.tableId)).map((entry) => ({ ...entry, who: id === personalId ? "" : `${entry.name}: ` })));
     if (!elsewhere.length) return "";
     return `<section><h3 class="msv-band"><span>Wild Encounters</span>${hatch()}</h3><ul class="msv-found">${elsewhere.map((entry) => {
       const table = tableById(entry.tableId);
@@ -964,59 +970,54 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     }).join("")}</ul></section>`;
   };
 
-  /** Species that evolve into each species, from the ROM's evolution data: built once, when first asked. */
+  /** The Pokémon that evolve into each one, from the bundle's evolutions: built once, when first asked. */
   let preEvolutionIndex: Map<number, number[]> | undefined;
 
   /** A Pokémon and the ones it evolves from, nearest first (Charizard, Charmeleon, Charmander). */
   const evolutionLine = (personalId: number): number[] => {
     if (!preEvolutionIndex) {
       preEvolutionIndex = new Map();
-      const count = context.project.narcs.evolutions?.fileCount ?? 0;
-      for (let source = 1; source < count; source++) {
-        const raw = decodeRecord(context.project, "evolutions", source).raw ?? {};
-        for (let n = 0; n < 7; n++) {
-          const target = Number(raw[`target_${n}`] ?? 0);
-          if (target > 0 && Number(raw[`method_${n}`] ?? 0) > 0 && target !== source) {
-            preEvolutionIndex.set(target, [...(preEvolutionIndex.get(target) ?? []), source]);
-          }
+      for (const [source, mon] of Object.entries(bundle.pokemon)) {
+        for (const evolution of mon.evolutions) {
+          if (evolution.targetId === Number(source)) continue;
+          const sources = preEvolutionIndex.get(evolution.targetId) ?? [];
+          if (!sources.includes(Number(source))) preEvolutionIndex.set(evolution.targetId, [...sources, Number(source)]);
         }
       }
     }
     // A Mega form is found wherever the Pokémon that Mega Evolves into it is.
-    const line = [personalId, ...mastersheetMegaEvolutions(context.project, personalId).from.map((route) => route.from.personalId)];
+    const line = [personalId, ...bundle.megaEvolutions.filter((route) => route.to === personalId).map((route) => route.from)];
     for (let index = 0; index < line.length; index++) {
       for (const source of preEvolutionIndex.get(line[index]!) ?? []) if (!line.includes(source)) line.push(source);
     }
     return line;
   };
 
-  const pokemonName = (personalId: number) => doc.pokemon[personalId]?.name ?? displayName(mastersheetPokemonRef(context.project, personalId).name);
-
-  /** Pages where a Pokémon, or one it evolves from, is wild or a gift. */
+  /** Pages where a Pokémon, or one it evolves from (named as the page names it), is wild or a gift. */
   const whereFound = (personalId: number) => evolutionLine(personalId).flatMap((id) =>
-    whereFoundOne(id).map((entry) => (id === personalId ? entry : { ...entry, detail: `${pokemonName(id)}: ${entry.detail}` })));
+    whereFoundOne(id).map(({ name, ...entry }) => (id === personalId ? entry : { ...entry, detail: `${name}: ${entry.detail}` })));
 
-  /** Pages where a Pokémon is wild or a gift. */
-  const whereFoundOne = (personalId: number): Array<{ page: string; anchor?: string; label: string; detail: string }> => {
-    const out: Array<{ page: string; anchor?: string; label: string; detail: string }> = [];
-    for (const page of doc.pages) {
+  /** Pages where a Pokémon is wild or a gift, and the name the page gives it. */
+  const whereFoundOne = (personalId: number): Array<{ page: string; anchor?: string; label: string; detail: string; name: string }> => {
+    const out: Array<{ page: string; anchor?: string; label: string; detail: string; name: string }> = [];
+    for (const page of sheet.pages) {
       for (const block of page.blocks) {
         if (block.kind === "encounter") {
-          const table = doc.encounters[block.tableId];
           const methods = new Set<string>();
           const levels: number[] = [];
-          for (const season of table?.seasons ?? []) {
-            for (const method of season.methods) {
-              for (const slot of method.slots) {
-                if (slot.personalId !== personalId) continue;
-                methods.add(method.label);
-                levels.push(slot.minLevel, slot.maxLevel);
-              }
+          let name = "";
+          for (const group of bundle.encounters[block.tableId]?.groups ?? []) {
+            for (const slot of group.slots) {
+              if (slot.personalId !== personalId) continue;
+              methods.add(group.label);
+              levels.push(slot.minLevel, slot.maxLevel);
+              name ||= slot.name;
             }
           }
-          if (methods.size) out.push({ page: page.id, anchor: `e-${block.tableId}`, label: page.title, detail: `${[...methods].join(", ")}, Lv ${Math.min(...levels)}–${Math.max(...levels)}` });
+          if (methods.size) out.push({ page: page.id, anchor: `e-${block.tableId}`, label: page.title, detail: `${[...methods].join(", ")}, Lv ${Math.min(...levels)}–${Math.max(...levels)}`, name });
         }
-        if (block.kind === "gifts" && block.entries.some((entry) => entry.personalId === personalId)) out.push({ page: page.id, label: page.title, detail: block.title || "Gift" });
+        const gift = block.kind === "gifts" ? block.entries.find((entry) => entry.personalId === personalId) : undefined;
+        if (block.kind === "gifts" && gift) out.push({ page: page.id, label: page.title, detail: block.title || "Gift", name: gift.name });
       }
     }
     return out;
@@ -1043,41 +1044,31 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     for (const image of images) observer.observe(image);
   };
 
+  /** An image there isn't: its place shows what it shows without one. */
+  const missing = (image: HTMLImageElement) => {
+    const place = image.closest(".msv-asset");
+    place?.classList.remove("-loading");
+    place?.classList.add("-missing");
+    // A type, category or mark goes back to its word.
+    image.closest(".msv-type, .msv-category, .msv-mark, .msv-side-tab")?.classList.remove("-icon");
+    image.remove();
+  };
+
   const loadImage = (image: HTMLImageElement) => {
     const key = image.dataset.asset!;
     image.closest(".msv-asset")?.classList.add("-loading");
     context.assets.url(key).then((url) => {
-      if (image.closest(".msv-side-tab")) {
-        image.addEventListener("load", () => image.closest(".msv-side-tab")?.classList.add("-icon"), { once: true });
-      }
-      if (image.closest(".msv-battle-sprite")) {
-        image.addEventListener("load", () => {
-          image.style.width = `${image.naturalWidth * 2}px`;
-          image.style.height = `${image.naturalHeight * 2}px`;
-        }, { once: true });
-      }
-      if (image.closest(".msv-type, .msv-category, .msv-mark")) {
-        // Menu icons and the hack marks: drawn at 2×, replacing the words shown until they load.
-        image.addEventListener("load", () => {
-          image.style.width = `${image.naturalWidth * 2}px`;
-          image.style.height = `${image.naturalHeight * 2}px`;
-          image.closest(".msv-type, .msv-category, .msv-mark")?.classList.add("-icon");
-        }, { once: true });
-      }
-      if (image.closest(".msv-front")) {
-        // 2× (3× in the drawer) keeps every pixel square. The stylesheet only shrinks the rare sprite too big for its slot.
-        image.addEventListener("load", () => {
-          const scale = image.closest(".-large") ? 3 : 2;
-          image.style.width = `${image.naturalWidth * scale}px`;
-          image.style.height = `${image.naturalHeight * scale}px`;
-        }, { once: true });
-      }
+      image.addEventListener("load", () => {
+        // The image's own size; the stylesheet says how large to draw it (--msv-sprite-scale, --msv-ui-scale).
+        image.style.setProperty("--w", String(image.naturalWidth));
+        image.style.setProperty("--h", String(image.naturalHeight));
+        // An icon takes the place of the word shown until now.
+        image.closest(".msv-type, .msv-category, .msv-mark, .msv-side-tab")?.classList.add("-icon");
+      }, { once: true });
+      image.addEventListener("error", () => missing(image), { once: true });
       image.src = url;
       image.closest(".msv-asset")?.classList.remove("-loading");
-    }, () => {
-      image.closest(".msv-asset")?.classList.replace("-loading", "-missing");
-      image.remove();
-    });
+    }, () => missing(image));
   };
 
   // ---------- Events ----------
@@ -1120,6 +1111,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     if (setting && !setting.disabled) {
       if (setting.dataset.setting === "font") updateViewerSettings({ font: setting.dataset.value as ViewerFont });
       if (setting.dataset.setting === "textSize") updateViewerSettings({ textSize: setting.dataset.value as ViewerTextSize });
+      applyViewerSettings(shell, gameFonts);
       drawerBody.innerHTML = renderSettings();
       drawerBody.querySelector<HTMLElement>(`[data-setting="${setting.dataset.setting}"][data-value="${setting.dataset.value}"]`)?.focus({ preventScroll: true });
       return;
@@ -1131,18 +1123,23 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
       refreshDexResults();
       return;
     }
-    const methodButton = target.closest<HTMLButtonElement>("[data-method],[data-season]");
-    if (methodButton) {
-      const section = methodButton.closest<HTMLElement>("[data-table]")!;
+    const tabButton = target.closest<HTMLButtonElement>("[data-method],[data-condition]");
+    if (tabButton) {
+      const section = tabButton.closest<HTMLElement>("[data-table]")!;
       const table = tableById(Number(section.dataset.table))!;
-      const state = encounterState.get(table.id) ?? { season: table.seasons[0]!.season, method: table.seasons[0]!.methods[0]!.kind };
-      if (methodButton.dataset.method) state.method = methodButton.dataset.method;
-      if (methodButton.dataset.season) state.season = methodButton.dataset.season;
+      // Keep what the tabs show now, and change the one clicked.
+      const shown = wildChoice(table, encounterState.get(table.id));
+      const state: WildChoice = { method: shown.method?.enc_type ?? "", conditions: { ...shown.conditions } };
+      if (tabButton.dataset.method) state.method = tabButton.dataset.method;
+      if (tabButton.dataset.condition) state.conditions[tabButton.dataset.condition] = tabButton.dataset.value ?? "";
       encounterState.set(table.id, state);
       const data = section.querySelector<HTMLElement>(".msv-wild__data")!;
       data.innerHTML = wildInner(table);
       hydrateAssets(data);
-      section.querySelector<HTMLElement>(methodButton.dataset.method ? `[data-method="${state.method}"]` : `[data-season="${state.season}"]`)?.focus();
+      const focus = tabButton.dataset.method
+        ? `[data-method="${CSS.escape(state.method)}"]`
+        : `[data-condition="${CSS.escape(tabButton.dataset.condition!)}"][data-value="${CSS.escape(tabButton.dataset.value ?? "")}"]`;
+      section.querySelector<HTMLElement>(focus)?.focus();
       return;
     }
     if (target.closest("[data-drawer-close]")) {
@@ -1188,13 +1185,17 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     dexTimer = window.setTimeout(refreshDexResults, 100);
   });
   document.addEventListener("keydown", (event) => {
-    const typing = event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]");
+    // Not while typing, wherever that is (inside a shadow root, event.target is only its host), nor while the page
+    // around the sheet has it hidden.
+    const target = event.composedPath()[0];
+    const typing = target instanceof Element && target.closest("input, textarea, select, [contenteditable]");
+    if (!shell.offsetParent && !shell.getClientRects().length) return;
     if (event.key !== "/" || typing || event.metaKey || event.ctrlKey || event.altKey) return;
     event.preventDefault();
     const current = drawerStack[drawerStack.length - 1];
     if (current?.kind === "dex") drawerBody.querySelector<HTMLInputElement>(".msv-dex__field input")?.focus();
     else openDetail({ kind: "dex", id: dex.category }, true);
-  });
+  }, { signal });
   let searchTimer = 0;
   searchInput.addEventListener("input", () => {
     window.clearTimeout(searchTimer);
@@ -1206,31 +1207,36 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     // Stepping back to the detail before this one: the panel steps back with it.
     if (detail && sameDetail(drawerStack[drawerStack.length - 2], detail)) drawerStack.pop();
     route();
-  });
-  window.addEventListener("hashchange", route);
+  }, { signal });
+  window.addEventListener("hashchange", route, { signal });
 
   route();
   hydrateAssets(dexTab);
   hydrateAssets(settingsTab);
   if (editTab) hydrateAssets(editTab);
 
-  const pageForLine = (line: number) => doc.pages.find((page) => line >= page.src.start && line < page.src.end);
+  const pageForLine = (line: number) => sheet.pages.find((page) => line >= page.src.start && line < page.src.end);
 
   return {
     update(next, options = {}) {
       const previousIndex = pageIndex.get(currentPage) ?? 0;
-      doc = next;
-      pageIndex = new Map(doc.pages.map((page, index) => [page.id, index]));
-      highlights = highlightIndex(doc);
-      search = buildSearchIndex(doc);
-      catalog = createMastersheetCatalog(context.project, doc);
+      bundle = next;
+      sheet = next.sheet;
+      readTypes(bundle);
+      pageIndex = new Map(sheet.pages.map((page, index) => [page.id, index]));
+      highlights = highlightIndex(bundle.highlights);
+      search = buildSearchIndex(bundle);
+      places = sheetPlaces();
       dexIndex = undefined;
+      wildIndex = undefined;
+      abilityByName = undefined;
+      preEvolutionIndex = undefined;
       // The page being edited can be renamed (its ID follows its title): follow it by the edited line.
       const byLine = options.line !== undefined ? pageForLine(options.line)?.id : undefined;
       const target = (options.page && pageIndex.has(options.page) ? options.page : undefined)
         ?? (pageIndex.has(currentPage) ? currentPage : undefined)
         ?? byLine
-        ?? doc.pages[Math.min(previousIndex, doc.pages.length - 1)]?.id
+        ?? sheet.pages[Math.min(previousIndex, sheet.pages.length - 1)]?.id
         ?? "";
       if (target !== currentPage) {
         currentPage = target;
@@ -1242,9 +1248,16 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
         renderPage(target, true);
       }
       renderNav();
+      const current = drawerStack[drawerStack.length - 1];
+      if (options.redrawDetail && !drawer.hidden && current && current.kind !== "dex" && current.kind !== "settings" && current.kind !== "edit") {
+        const scroll = drawerBody.scrollTop;
+        drawerBody.innerHTML = renderDetail(current);
+        drawerBody.scrollTop = scroll;
+        hydrateAssets(drawerBody);
+      }
     },
-    document: () => doc,
-    currentPage: () => doc.pages[pageIndex.get(currentPage) ?? -1],
+    bundle: () => bundle,
+    currentPage: () => sheet.pages[pageIndex.get(currentPage) ?? -1],
     goToPage(pageId, anchor, replace = false) {
       const href = hrefFor(pageId, anchor, shownDetail?.kind === "edit" ? undefined : parseHash().detail);
       if (!replace) {
@@ -1270,7 +1283,7 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
     },
     hydrate: hydrateAssets,
     redrawBlock(start) {
-      const page = doc.pages[pageIndex.get(currentPage) ?? -1];
+      const page = sheet.pages[pageIndex.get(currentPage) ?? -1];
       const article = pageHost.querySelector<HTMLElement>(":scope > .msv-page");
       if (!page || !article || rendered?.pageId !== page.id) return false;
       const elements = [...article.querySelectorAll<HTMLElement>(":scope > [data-block]")];
@@ -1292,6 +1305,33 @@ export function mountViewer(root: HTMLElement, context: ViewerContext): ViewerCo
 }
 
 // ---------- Helpers ----------
+
+/**
+ * What a wild table's tabs show: a row of folders for its methods, and a row of toggles for each kind of condition
+ * its groups have (Gen 5's seasons). Each condition is as chosen, else its first choice; the methods are those there
+ * are under the chosen conditions, and the method is the one chosen if it's there, else the first.
+ */
+export function wildChoice(table: BundleEncounterTable, state: WildChoice | undefined) {
+  const kinds = new Map<string, string[]>();
+  for (const group of table.groups) {
+    for (const condition of group.conditions) {
+      const labels = kinds.get(condition.kind) ?? [];
+      if (!labels.includes(condition.label)) labels.push(condition.label);
+      kinds.set(condition.kind, labels);
+    }
+  }
+  const conditions: Record<string, string> = {};
+  for (const [kind, labels] of kinds) {
+    const wanted = state?.conditions[kind];
+    conditions[kind] = wanted !== undefined && labels.includes(wanted) ? wanted : labels[0]!;
+  }
+  // A group that doesn't name a kind of condition holds under all of them (HGSS surfing is the same day and night).
+  const groups = table.groups.filter((group) => group.conditions.every((condition) => conditions[condition.kind] === condition.label));
+  const methods = groups.filter((group, index) => groups.findIndex((other) => other.enc_type === group.enc_type) === index);
+  const method = methods.find((group) => group.enc_type === state?.method) ?? methods[0];
+  return { kinds, conditions, methods, method, slots: method ? groups.filter((group) => group.enc_type === method.enc_type).flatMap((group) => group.slots) : [] };
+}
+
 
 function asset(key: string, alt: string, className: string): string {
   return `<span class="msv-asset ${className}"><img data-asset="${esc(key)}" alt="${esc(alt)}" decoding="async"></span>`;
@@ -1318,13 +1358,22 @@ function moveFrameStyle(type: string): string {
   return `--msv-move-l:var(--msv-move-${type}-l);--msv-move-m:var(--msv-move-${type}-m);--msv-move-r:var(--msv-move-${type}-r)`;
 }
 
+/**
+ * A type's colour, from the stylesheet's --msv-type-<name>. A hack's type the stylesheet doesn't know takes the bundle's
+ * colour for it, else grey.
+ */
+function typeStyle(type: string): string {
+  const name = normalizeName(type);
+  return `--type:var(--msv-type-${name || "none"}, ${esc(typeColors.get(name) ?? "#a0a0a0")})`;
+}
+
 /** Types as the game draws them: its own type icons from the ROM, with a coloured plate as the fallback. */
 function typeChips(types: string[]): string {
   return `<span class="msv-types">${types.filter(Boolean).map((type) => {
     const key = type.toLowerCase();
     const index = typeIndexByName.get(normalizeName(type));
     const icon = index !== undefined ? `<img data-asset="${esc(assetKeys.type(index))}" alt="${esc(type)}" decoding="async">` : "";
-    return `<span class="msv-type${LIGHT_INK_TYPES.has(key) ? " -light-ink" : ""}" style="--type:${TYPE_COLORS[key] ?? "#a0a0a0"}" title="${esc(type)}">${icon}<span class="msv-type__text"${icon ? ' aria-hidden="true"' : ""}>${esc(type)}</span></span>`;
+    return `<span class="msv-type${LIGHT_INK_TYPES.has(key) ? " -light-ink" : ""}" style="${typeStyle(type)}" title="${esc(type)}">${icon}<span class="msv-type__text"${icon ? ' aria-hidden="true"' : ""}>${esc(type)}</span></span>`;
   }).join("")}</span>`;
 }
 
@@ -1354,8 +1403,7 @@ function statBars(stats: BaseStats, was?: BaseStats): string {
   const sum = (values: BaseStats) => keys.reduce((total, [, key]) => total + values[key], 0);
   const changed = was && keys.some(([, key]) => stats[key] !== was[key]);
   const change = (now: number, before: number) => (changed ? delta(now, before, String) || `<span class="msv-delta"></span>` : "");
-  // Bars are measured against 180 and snap to 2 px steps, the DS pixel grid.
-  return `<dl class="msv-stats${changed ? " -deltas" : ""}">${keys.map(([label, key]) => `<div><dt>${label}</dt><dd><span class="msv-stats__value">${stats[key]}</span><span class="msv-stats__bar" aria-hidden="true"><span style="width:${Math.min(100, Math.round(stats[key] / 1.8 / 2) * 2)}%"></span></span>${changed ? change(stats[key], was[key]) : ""}</dd></div>`).join("")}<div class="-total"><dt>Total</dt><dd><span class="msv-stats__value">${sum(stats)}</span>${changed ? `<span class="msv-stats__spacer"></span>${change(sum(stats), sum(was))}` : ""}</dd></div></dl>`;
+  return `<dl class="msv-stats${changed ? " -deltas" : ""}">${keys.map(([label, key]) => `<div><dt>${label}</dt><dd><span class="msv-stats__value">${stats[key]}</span><span class="msv-stats__bar" aria-hidden="true"><span class="msv-stats__fill" style="--stat:${stats[key]}"></span></span>${changed ? change(stats[key], was[key]) : ""}</dd></div>`).join("")}<div class="-total"><dt>Total</dt><dd><span class="msv-stats__value">${sum(stats)}</span>${changed ? `<span class="msv-stats__spacer"></span>${change(sum(stats), sum(was))}` : ""}</dd></div></dl>`;
 }
 
 /**
@@ -1369,7 +1417,7 @@ function delta(now: number, before: number, format: (value: number) => string): 
 }
 
 /** The move's added effects as label and value rows, the ones it has. */
-function moveEffectRows(move: MsMoveDetail): Array<[string, string]> {
+function moveEffectRows(move: BundleMove): Array<[string, string]> {
   const rows: Array<[string, string]> = [];
   const range = (span: { min: number; max: number }) => (span.min === span.max ? String(span.max) : `${span.min}–${span.max}`);
   if (move.effect) rows.push(["Effect", move.effect]);
@@ -1405,7 +1453,7 @@ function uniqueNames(names: string[]): string[] {
 }
 
 /** One row per species: chances add up, levels span every slot. */
-function aggregateSlots(slots: MsEncounterTable["seasons"][number]["methods"][number]["slots"]) {
+function aggregateSlots(slots: MsEncounterSlot[]) {
   const rows = new Map<number, { personalId: number; species: number; form: number; name: string; minLevel: number; maxLevel: number; chance: number }>();
   for (const slot of slots) {
     const row = rows.get(slot.personalId);
@@ -1422,10 +1470,10 @@ function aggregateSlots(slots: MsEncounterTable["seasons"][number]["methods"][nu
 
 type HighlightKind = "changed" | "minor" | "new";
 
-function highlightIndex(doc: MastersheetDocument): Map<string, HighlightKind> {
+function highlightIndex(highlights: MsHighlights): Map<string, HighlightKind> {
   const index = new Map<string, HighlightKind>();
   for (const kind of ["minor", "changed", "new"] as const) {
-    for (const name of Object.keys(doc.highlights[kind] ?? {})) index.set(normalizeName(name), kind);
+    for (const name of Object.keys(highlights[kind] ?? {})) index.set(normalizeName(name), kind);
   }
   return index;
 }
@@ -1441,15 +1489,16 @@ function markClass(index: Map<string, HighlightKind>, name: string): string {
 
 type SearchEntry = { label: string; where: string; page: string; anchor?: string; terms: string };
 
-function buildSearchIndex(doc: MastersheetDocument): SearchEntry[] {
+function buildSearchIndex(bundle: MastersheetBundle): SearchEntry[] {
   const entries: SearchEntry[] = [];
-  for (const page of doc.pages) {
-    const split = doc.splits.find((candidate) => candidate.id === page.splitId);
+  const { pages, splits } = bundle.sheet;
+  for (const page of pages) {
+    const split = splits.find((candidate) => candidate.id === page.splitId);
     const kind = page.kind === "intro" ? (split ? "Split" : "Introduction") : split?.title ?? "Area";
     entries.push({ label: page.title, where: kind, page: page.id, terms: normalizeName(page.title) });
     for (const block of page.blocks) {
       if (block.kind === "trainer") {
-        const trainer = doc.trainers[block.trainerId];
+        const trainer = bundle.trainers[block.trainerId];
         if (!trainer) continue;
         entries.push({
           label: `${trainer.className} ${trainer.name}`,
@@ -1460,8 +1509,9 @@ function buildSearchIndex(doc: MastersheetDocument): SearchEntry[] {
         });
       }
       if (block.kind === "encounter") {
-        const table = doc.encounters[block.tableId];
-        const names = uniqueNames((table?.seasons ?? []).flatMap((season) => season.methods.flatMap((method) => method.slots.map((slot) => slot.name))));
+        const table = bundle.encounters[block.tableId];
+        const names = uniqueNames((table?.groups ?? []).flatMap((group) => group.slots.map((slot) => slot.name)));
+
         for (const name of names) entries.push({ label: `Wild ${name}`, where: page.title, page: page.id, anchor: `e-${block.tableId}`, terms: normalizeName(name) });
       }
       if (block.kind === "items" || block.kind === "gifts") {

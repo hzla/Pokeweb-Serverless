@@ -1,11 +1,13 @@
 import { buildMastersheetDocument, createMastersheetBuildCache, type MastersheetDocument } from "../pokeweb/mastersheetDocument";
+import { createMastersheetBundleBuilder, type MastersheetBundle, type MastersheetBundleBuilder } from "../pokeweb/mastersheetBundle";
 import type { SourceChange, SourceRange } from "../pokeweb/mastersheetEdits";
 import type { ProjectState } from "../pokeweb/projectStore";
+import type { VanillaData } from "../pokeweb/vanillaWhite2Stats";
 
 /**
- * One editing session of a mastersheet: its source (the master copy), undo and redo, and the document the viewer
- * shows, rebuilt after every change. Builds share one cache, so a rebuild only re-reads what changed (a few ms on
- * Cascade White, against about 230 ms from scratch).
+ * One editing session of a mastersheet: its source (the master copy), undo and redo, and the document the editor
+ * works on, rebuilt after every change. Builds share one cache, so a rebuild only re-reads what changed (a few ms on
+ * Cascade White, against about 230 ms from scratch). The viewer draws the bundle made from the document (`bundle()`).
  */
 
 export type SessionChangeReason = "edit" | "undo" | "redo" | "replace";
@@ -21,6 +23,9 @@ export class MastersheetSession {
   /** The source as last saved (to the project or the ROM). */
   savedSource: string;
   private readonly cache = createMastersheetBuildCache();
+  /** Made on the first `bundle()`: reading the game's data for it takes a few hundred ms. */
+  private bundler?: MastersheetBundleBuilder;
+  private vanilla?: VanillaData;
   private past: Array<{ source: string; range?: SourceRange }> = [];
   private future: Array<{ source: string; range?: SourceRange }> = [];
   private lastCoalesce?: { key: string; at: number };
@@ -118,6 +123,18 @@ export class MastersheetSession {
     this.savedSource = source;
     this.document = this.build();
     this.emit("replace");
+  }
+
+  /** What the viewer draws: the bundle for the current document (mastersheetBundle.ts). */
+  bundle(): MastersheetBundle {
+    this.bundler ??= createMastersheetBundleBuilder(this.project, { vanilla: this.vanilla });
+    return this.bundler.build(this.document);
+  }
+
+  /** Vanilla White 2's numbers, for a BW2 hack: the bundle then shows what the hack changed. */
+  setVanilla(vanilla: VanillaData): void {
+    this.vanilla = vanilla;
+    this.bundler?.setVanilla(vanilla);
   }
 
   markSaved(source = this.source): void {

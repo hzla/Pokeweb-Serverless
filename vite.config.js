@@ -12,6 +12,27 @@ import { gen5AccentText } from "./src/styles/gen5/accentText.js";
 
 const compressTemplate = promisify(deflate);
 
+/** The built mastersheet renderer, for exported mastersheets to carry (src/mastersheetViewer/exportSite.ts). */
+function mastersheetLibraryPlugin() {
+  const id = "virtual:mastersheet-library";
+  return {
+    name: "pokeweb-mastersheet-library",
+    resolveId: (source) => (source === id ? "\0" + id : undefined),
+    async load(source) {
+      if (source !== "\0" + id) return;
+      const { buildMastersheet, mastersheetSources } = await import("./packages/mastersheet/build.js");
+      for (const file of await mastersheetSources()) this.addWatchFile(file);
+      const files = await buildMastersheet(["iife"]);
+      const text = {}, base64 = {};
+      for (const [name, content] of Object.entries(files)) {
+        if (typeof content === "string") text[name] = content;
+        else base64[name] = content.toString("base64");
+      }
+      return { code: `export const text = ${JSON.stringify(text)};\nexport const base64 = ${JSON.stringify(base64)};`, map: { mappings: "" } };
+    },
+  };
+}
+
 function abilityRuntimeTemplatePlugin() {
   return {
     name: "pokeweb-ability-runtime-templates",
@@ -55,6 +76,7 @@ export default defineConfig(({ mode }) => {
     css: { postcss: { plugins: [gen5TypeScale(), gen5AccentText()] } },
     plugins: [
       abilityRuntimeTemplatePlugin(),
+      mastersheetLibraryPlugin(),
       {
         name: "pokeweb-generated-json-sourcemaps",
         apply: "serve",

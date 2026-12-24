@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { noticeFrameVars } from "../mastersheetViewer/noticeFrames";
+import { noticeFrameVars } from "../../packages/mastersheet/src/noticeFrames";
 
 const svg = (vars: Record<string, string>) => decodeURIComponent(vars["--notice-frame"]!.slice('url("data:image/svg+xml,'.length, -2));
 const fills = (vars: Record<string, string>) => [...svg(vars).matchAll(/fill="(#[0-9a-f]{6})"/gu)].map((match) => match[1]);

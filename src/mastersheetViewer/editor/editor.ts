@@ -26,16 +26,17 @@ import {
   type SourceChange,
   type SourceRange,
 } from "../../pokeweb/mastersheetEdits";
+import { bundleSplits } from "../../pokeweb/mastersheetBundle";
 import { setMastersheetMarkdown } from "../../pokeweb/mastersheetModel";
 import { writeMastersheetIntoRom } from "../../pokeweb/mastersheetRomFile";
 import { announceMastersheet, listenForMastersheet } from "../../pokeweb/mastersheetSync";
 import type { ProjectState } from "../../pokeweb/projectStore";
 import { cleanDisplayText } from "../../pokeweb/text";
 import { tmTypePalette } from "../../pokeweb/tmModel";
-import type { ViewerController, ViewerEditingHooks } from "../app";
-import type { AssetProvider } from "../assets";
+import type { ViewerController, ViewerEditingHooks } from "../../../packages/mastersheet/src/app";
+import type { AssetProvider } from "../../../packages/mastersheet/src/assetKeys";
 import type { MastersheetSession } from "../session";
-import { noticeFrameVars, SIGN_COLOURS } from "../noticeFrames";
+import { noticeFrameVars, SIGN_COLOURS } from "../../../packages/mastersheet/src/noticeFrames";
 import { fillBanner, fillChange, fillState, ghostCard, ghostItem, ghostItemGroup, renderCoverage, type Candidate } from "./fill";
 import { decorateBlock, decorateTableBand, inlineMarkdown, isEmptyDraft, linkHtml, plainText, readField, tableCard, trainerCard } from "./inplace";
 import { pickerPlaceholder, renderPicker, searchTrainers, type EditorHost, type PickerContext, type PickerKind } from "./pickers";
@@ -231,7 +232,7 @@ export function createEditor(options: EditorOptions): { hooks: ViewerEditingHook
         closeAdd();
       }
     }
-    controller?.update(current.document, { line: range?.start });
+    controller?.update(current.bundle(), { line: range?.start });
     if (by !== "template") templatePane?.sync(current.source);
     templatePane?.setProblems(current.document.warnings);
     if (panel === "problems" || (panel === "coverage" && by !== "inplace")) refreshPanel();
@@ -378,7 +379,7 @@ export function createEditor(options: EditorOptions): { hooks: ViewerEditingHook
       removeFill();
     }
     renderBar();
-    controller?.update(session.document);
+    controller?.update(session.bundle());
     controller?.refreshNav();
   };
 
@@ -1603,7 +1604,8 @@ export function createEditor(options: EditorOptions): { hooks: ViewerEditingHook
   }
 
   const placeMenu = (element: HTMLElement, anchor: HTMLElement | undefined) => {
-    document.body.append(element);
+    // Inside the sheet, whose colours and fonts are set on its outermost element.
+    controller?.elements.shell.append(element);
     const box = anchor?.getBoundingClientRect() ?? { left: window.innerWidth / 2, right: window.innerWidth / 2, top: window.innerHeight / 3, bottom: window.innerHeight / 3 };
     const width = element.offsetWidth;
     const height = element.offsetHeight;
@@ -2004,7 +2006,7 @@ export function createEditor(options: EditorOptions): { hooks: ViewerEditingHook
           openLinkPopover(link, link.closest<HTMLElement>("[data-rich]")!);
           return;
         }
-        if (target.closest("[data-method], [data-season]") && editing?.draft.kind === "encounter") {
+        if (target.closest("[data-method], [data-condition]") && editing?.draft.kind === "encounter") {
           const tableId = Number(editing.draft.ref);
           window.setTimeout(() => {
             const element = editingElement();
@@ -2355,6 +2357,7 @@ export function createEditor(options: EditorOptions): { hooks: ViewerEditingHook
     pageRendered: (hostElement, current) => decorate(hostElement, current),
     heldBlock: () => (editing && held ? editing.start : undefined),
     navRendered: (nav) => decorateNav(nav),
+    splits: () => bundleSplits(project, session.document.allSplits),
     renderPanel: (id) => (id === "coverage" ? renderCoverage(host) : renderProblems()),
     panelRendered: (panelBody) => controller?.hydrate(panelBody),
     keepPanel: () => true,
@@ -2370,7 +2373,7 @@ export function createEditor(options: EditorOptions): { hooks: ViewerEditingHook
       attachEvents(current);
       renderBar();
       if (active) {
-        current.update(session.document);
+        current.update(session.bundle());
         current.refreshNav();
       }
     },
