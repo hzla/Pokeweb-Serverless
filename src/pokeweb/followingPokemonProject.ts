@@ -61,7 +61,7 @@ export type FollowerAssetWorkspace = {
   bundledResources?: { path: string; firstResourceId: number; crc32: number };
   surfAdjustments?: FollowerSurfAdjustments;
 };
-export type FollowerCompatibility = { compatible: boolean; message: string; checks: Array<{ name: string; passed: boolean }>; installation?: FollowerAlphaInstall };
+export type FollowerCompatibility = { compatible: boolean; message: string; checks: Array<{ name: string; passed: boolean }>; installation?: FollowerAlphaInstall; positioningOnly?: boolean };
 type FollowerFiles = Pick<NintendoDSRom, "filenames" | "files">;
 /** Detached source files needed by the follower editor; never retains the full ROM. */
 export type FollowerRom = FollowerFiles & Pick<NintendoDSRom, "idCode" | "arm9RamAddress" | "arm9OverlayTable"> & {
@@ -224,7 +224,10 @@ export async function checkFollowerCompatibility(project: ProjectState, rom?: Fo
   }
   // A whole-ROM fingerprint changes for harmless text, script, or file-order edits.
   // The binary contract and the archives we actually extend define compatibility.
-  const installed = await readFollowerAlphaInstall(project, rom);
+  const changed: string[] = [];
+  const installed = await verifyFollowerInstall(project, rom, changed);
+  if (changed.length) return { compatible: false, checks, installation: installed, positioningOnly: true,
+    message: `Positioning only. Modified files: ${changed.join(", ")}.` };
   if (installed?.externalRuntime) return { compatible: false, checks, installation: installed, message: "This follower runtime is managed outside Pokeweb. Its dialogue, gifts and positioning remain editable." };
   const variant = requestedVariant ?? (installed?.variant ?? (installed ? "full" : "base"));
   const mountSite = (id: string) => id.startsWith("mounted-surf-") || id.startsWith("land-mount-") || id.startsWith("land-rider-") || id.startsWith("surf-");
@@ -351,7 +354,7 @@ export async function prepareFollowerWorkspace(project: ProjectState, rom?: Foll
   const existing = readFollowerWorkspace(project, rom);
   if (existing && (existing.bundledResources || readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH))) return existing;
   const compatibility = await checkFollowerCompatibility(project, rom);
-  if (!compatibility.compatible && !compatibility.installation?.externalRuntime) throw new Error(compatibility.message);
+  if (!compatibility.compatible && !compatibility.positioningOnly && !compatibility.installation?.externalRuntime) throw new Error(compatibility.message);
   const archive = (path: string) => {
     const id = rom.filenames.idOf(path); if (id === undefined) throw new Error(`Missing ${path}`);
     return getRomFileBytes(project, rom, id);
@@ -404,8 +407,8 @@ export function replaceFollowerAssets(project: ProjectState, rom: FollowerFiles,
   commitWorkspace(project, rom, workspace, resources, `Replaced ${updates.length} follower appearance${updates.length === 1 ? "" : "s"}.`);
   return workspace;
 }
-/** Author positions without recompiling a DLL. An installed current runtime
- * receives the updated ROM archive and receipt in the same staged edit. */
+/** Author positions without recompiling a DLL. Runtimes with a verified
+ * positioning archive receive the new archive and receipt in the same edit. */
 export async function updateFollowerPositioning(project: ProjectState, rom: FollowerRom, update:
   { landKey: string; gaps: [number, number, number, number]; rider: FollowerRiderAdjustments } |
   { surfKey: string; rider: FollowerRiderAdjustments }): Promise<FollowerAssetWorkspace> {
@@ -426,10 +429,10 @@ export async function updateFollowerPositioning(project: ProjectState, rom: Foll
   const surfRegistry = readFollowingFile(project, rom, FOLLOWER_SURF_REGISTRY_PATH) ??
     new Uint8Array(await (await fetch(profile === "white2upgrade" ? upgradeSurfRegistryUrl : surfRegistryUrl)).arrayBuffer());
   validateSurfAdjustments(surfRegistry, workspace.surfAdjustments ?? {});
-  const installed = await readFollowerAlphaInstall(project, rom);
+  const installed = await verifyFollowerInstall(project, rom, []);
   const staged = structuredClone({ ...project, originalRomBytes: undefined }) as ProjectState;
   commitWorkspace(staged, rom, workspace, {}, "Updated follower appearance positioning.");
-  if (installed && !installed.removed && (installed.externalRuntime || installed.version === runtimeFor(profile).version)) {
+  if (installed && !installed.removed && (installed.positioningSha256 || installed.externalRuntime || installed.version === runtimeFor(profile).version)) {
     const registry = readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH);
     const riding = (installed.variant ?? "full") === "full";
     const anchors = riding ? readFollowingFile(project, rom, FOLLOWER_LAND_ANCHORS_PATH) : undefined;
@@ -766,7 +769,12 @@ export async function loadBundledFollowerSpriteBank(project: ProjectState, rom: 
     readArchive(FOLLOWER_DESCRIPTOR_PATH), readArchive(FOLLOWER_RESOURCE_PATH), gen5, gen5Manifest, later);
 }
 export async function readFollowerAlphaInstall(project: ProjectState, rom?: FollowerRom): Promise<FollowerAlphaInstall | undefined> {
-  rom ??= await followerRom(project);
+  return verifyFollowerInstall(project, rom ?? await followerRom(project));
+}
+
+// Only the positioning editor can retain externally changed art and text.
+// Never adopt their new hashes or authorize a runtime update with this result.
+async function verifyFollowerInstall(project: ProjectState, rom: FollowerRom, positioningChanges?: string[]): Promise<FollowerAlphaInstall | undefined> {
   const bytes = readFollowingFile(project, rom, FOLLOWER_INSTALL_PATH);
   if (!bytes) return;
   const state = JSON.parse(new TextDecoder().decode(bytes)) as FollowerAlphaInstall;
@@ -797,6 +805,11 @@ export async function readFollowerAlphaInstall(project: ProjectState, rom?: Foll
   const previous = externalPrevious || runtimeManifest.previousVersions.find(version => (version.variant ?? "full") === variant && version.version === state.version && (state.removed ? removedHash : version.fieldSha256) === state.moduleSha256);
   const extendedPrevious = !current && previous && "coreSha256" in previous ? previous : undefined;
   const extended = current || !!extendedPrevious;
+  const retainForPositioning = (path: string) => {
+    if (!positioningChanges || !extended || !state.positioningSha256 || state.removed || external) return false;
+    positioningChanges.push(path);
+    return true;
+  };
   if ((state.schemaVersion !== 1 && state.schemaVersion !== 2) || (state.schemaVersion === 2 && !state.variant) || !fingerprint || (!current && !previous) || !ownsTarget(profile, state.targetSha256) || typeof state.enabled !== "boolean" || (state.removed && state.enabled) ||
       !dll || await followerRomSha256(dll) !== state.moduleSha256 || !config || followerCrc32(config) !== state.configCrc32)
     throw new Error("Follower installation files have changed. Refusing to overwrite owned data.");
@@ -825,9 +838,12 @@ export async function readFollowerAlphaInstall(project: ProjectState, rom?: Foll
       if (state.battleModuleSha256 !== expectedBattle || !battle || await followerRomSha256(battle) !== expectedBattle)
         throw new Error("Follower Battle module has changed or is missing. Refusing to overwrite owned data.");
     }
-    if (!registry || !descriptor || !resources || await followerRomSha256(registry) !== state.registrySha256 ||
-        await followerRomSha256(descriptor) !== state.descriptorsSha256 || await followerRomSha256(resources) !== state.resourcesSha256)
-      throw new Error("Follower runtime assets have changed or are missing. Refusing to overwrite owned data.");
+    if (!registry || await followerRomSha256(registry) !== state.registrySha256)
+      throw new Error(`Follower registry changed or missing (${FOLLOWER_RUNTIME_REGISTRY_PATH}).`);
+    if (!descriptor || await followerRomSha256(descriptor) !== state.descriptorsSha256)
+      throw new Error(`Follower descriptors changed or missing (${FOLLOWER_DESCRIPTOR_PATH}).`);
+    if (!resources || !state.resourcesSha256 || (await followerRomSha256(resources) !== state.resourcesSha256 && !retainForPositioning(FOLLOWER_RESOURCE_PATH)))
+      throw new Error(`Overworld sprites changed or missing (${FOLLOWER_RESOURCE_PATH}). Refusing to overwrite owned data.`);
     if (extendedPrevious && "registrySha256" in extendedPrevious && (state.registrySha256 !== extendedPrevious.registrySha256 || state.descriptorsSha256 !== extendedPrevious.descriptorsSha256 || state.resourcesSha256 !== extendedPrevious.resourcesSha256))
       throw new Error("Follower runtime asset version does not match its installation receipt.");
   } else {
@@ -846,19 +862,19 @@ export async function readFollowerAlphaInstall(project: ProjectState, rom?: Foll
     if (state.effectsSha256 !== expectedEffects || !effects || await followerRomSha256(effects) !== state.effectsSha256)
       throw new Error("Follower effect assets have changed. Refusing to overwrite owned data.");
   }
-  const expectedInteractions = current ? activeInteractions.dataSha256 : previous && "interactionsSha256" in previous ? previous.interactionsSha256 : undefined;
-  const expectedEmotes = current ? activeInteractions.emotesSha256 : previous && "emotesSha256" in previous ? previous.emotesSha256 : undefined;
+  const expectedInteractions = current ? activeInteractions.dataSha256 : previous?.interactionsSha256 ?? state.interactionsSha256;
+  const expectedEmotes = current ? activeInteractions.emotesSha256 : previous?.emotesSha256 ?? state.emotesSha256;
   if (expectedInteractions || expectedEmotes) {
     const data = readFollowingFile(project, rom, FOLLOWER_INTERACTIONS_PATH), emotes = readFollowingFile(project, rom, FOLLOWER_EMOTES_PATH);
     if (!data || !emotes || state.interactionsSha256 !== expectedInteractions || state.emotesSha256 !== expectedEmotes ||
-        await followerRomSha256(data) !== state.interactionsSha256 || await followerRomSha256(emotes) !== state.emotesSha256)
+        (await followerRomSha256(data) !== state.interactionsSha256 && !retainForPositioning(FOLLOWER_INTERACTIONS_PATH)) || await followerRomSha256(emotes) !== state.emotesSha256)
       throw new Error("Follower interaction assets have changed. Refusing to overwrite owned data.");
     if (data.length > 8192) throw new Error("Follower conversations exceed the 8 KiB runtime buffer.");
     validateFollowerInteractions(data, emotes);
   }
   if (current || state.dialoguesSha256 !== undefined) {
     const dialogueBytes = readFollowingFile(project, rom, FOLLOWER_DIALOGUE_NARC_PATH);
-    if (!dialogueBytes || !state.dialoguesSha256 || await followerRomSha256(dialogueBytes) !== state.dialoguesSha256) throw new Error("Follower contextual dialogue archive has changed or is missing. Refusing to overwrite owned data.");
+    if (!dialogueBytes || !state.dialoguesSha256 || (await followerRomSha256(dialogueBytes) !== state.dialoguesSha256 && !retainForPositioning(FOLLOWER_DIALOGUE_NARC_PATH))) throw new Error("Follower contextual dialogue archive has changed or is missing. Refusing to overwrite owned data.");
     decodeFollowerDialogueNarc(dialogueBytes);
   }
   if (state.itemsSha256 !== undefined) {
@@ -896,7 +912,7 @@ export async function readFollowerAlphaInstall(project: ProjectState, rom?: Foll
     const registry = readFollowingFile(project, rom, FOLLOWER_RUNTIME_REGISTRY_PATH);
     const descriptor = readFollowingFile(project, rom, FOLLOWER_DESCRIPTOR_PATH);
     if (!rider || !anchors || !registry || !descriptor || !state.landRiderSha256 || !state.landAnchorsSha256 ||
-        await followerRomSha256(rider) !== state.landRiderSha256 || await followerRomSha256(anchors) !== state.landAnchorsSha256 ||
+        (await followerRomSha256(rider) !== state.landRiderSha256 && !retainForPositioning(FOLLOWER_LAND_RIDER_PATH)) || await followerRomSha256(anchors) !== state.landAnchorsSha256 ||
         (current && state.landRiderSha256 !== landRiderManifest.sha256))
       throw new Error("Follower land mount assets have changed or are missing.");
     const files = new NARC(rider).files;

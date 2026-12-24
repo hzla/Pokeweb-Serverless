@@ -43,6 +43,7 @@ describe("dependency installation transaction", () => {
     const result = await installCodeInjectionPatch(p, candidate => {
       expect(candidate.codeInjection?.pmc).toEqual(runtime);
       expect(candidate.originalRomBytes).toBe(source);
+      candidate.session.fairy = true;
       candidate.fileSystem!.additions!["patches/requested.dll"] = new Uint8Array([5]);
       return "installed";
     });
@@ -50,6 +51,7 @@ describe("dependency installation transaction", () => {
     expect(pmc.installBundledPmc).toHaveBeenCalledOnce();
     expect(p.arm9[0]).toBe(3);
     expect(p.arm9Dirty).toBe(true);
+    expect(p.session.fairy).toBe(true);
     expect(p.fileSystem!.additions!["patches/requested.dll"]).toEqual(new Uint8Array([5]));
     expect(p.fileSystem!.additions!["keep.bin"]).toEqual(new Uint8Array([2]));
   });
@@ -75,6 +77,8 @@ describe("dependency installation transaction", () => {
     const p = project(), before = structuredClone(p);
     if (failure === "dependency") vi.mocked(pmc.installBundledPmc).mockRejectedValue(new Error("incompatible dependency"));
     const install = vi.fn((candidate: ProjectState) => {
+      candidate.session.fairy = true;
+      candidate.session.fileIds.moves = 123;
       candidate.fileSystem!.additions!["keep.bin"][0] = 99;
       candidate.texts.banks.test = ["changed"];
       throw new Error("patch staging failed");

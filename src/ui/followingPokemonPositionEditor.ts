@@ -3,7 +3,7 @@ import { NARC } from "../nds/narc";
 import { decodeBtxImage, type BtxImage } from "../pokeweb/btxModel";
 import { FOLLOWER_DIRECTIONS, followerDefaultDirectionalGaps, followerKey, followerLandAnchorDefaults, followerPreview, type FollowerAssetEntry } from "../pokeweb/followingPokemonModel";
 import { followerSurfKey, type FollowerRiderAdjustments } from "../pokeweb/followingPokemonPositioning";
-import { followerProfile, followerPositioningGapLimit, readFollowingFile, updateFollowerPositioning, type FollowerAssetWorkspace, type FollowerRom } from "../pokeweb/followingPokemonProject";
+import { FOLLOWER_LAND_RIDER_PATH, followerProfile, followerPositioningGapLimit, readFollowingFile, updateFollowerPositioning, type FollowerAssetWorkspace, type FollowerRom } from "../pokeweb/followingPokemonProject";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { pokemonSpeciesLabel } from "../pokeweb/pokemonLabels";
 import { escapeHtml } from "./dom";
@@ -141,8 +141,12 @@ export function createFollowerPositionEditor(args: {
   }
   async function loadLandRider(): Promise<void> {
     if (landRiderFrames.length) return;
-    const response = await fetch(landRiderUrl); if (!response.ok) throw new Error("Land rider artwork is unavailable.");
-    const frames = new NARC(new Uint8Array(await response.arrayBuffer())).files;
+    const installed = readFollowingFile(project, rom, FOLLOWER_LAND_RIDER_PATH);
+    let frames = installed && new NARC(installed).files;
+    if (frames?.length !== 24) {
+      const response = await fetch(landRiderUrl); if (!response.ok) throw new Error("Land rider artwork is unavailable.");
+      frames = new NARC(new Uint8Array(await response.arrayBuffer())).files;
+    }
     landRiderFrames = [0, 1].map(sex => Array.from({ length: 12 }, (_, i) => frameCanvas(decodeBtxImage(frames[sex * 12 + i], 0, 0, "linear"))));
   }
   async function loadSurf(): Promise<void> {

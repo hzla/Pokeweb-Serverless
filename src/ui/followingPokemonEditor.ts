@@ -165,7 +165,7 @@ export function renderFollowingPokemonEditor(project: ProjectState, root: HTMLEl
       ${FOLLOWER_OVERWORLD_CREDITS.map(([category, creators]) => `<p><strong>${escapeHtml(category)}</strong> — ${escapeHtml(creators)}</p>`).join("")}</footer>`;
   root.append(panel);
   let rom: FollowerRom | undefined, workspace: FollowerAssetWorkspace | undefined, previewWorkspace: FollowerAssetWorkspace | undefined, selected = "", stock: Uint8Array[] | undefined;
-  let positionEnabled = false, artworkReplacementAvailable = false;
+  let positionEnabled = false, artworkReplacementAvailable = false, positioningOnly = false;
   let timer: ReturnType<typeof setInterval> | undefined;
   const error = panel.querySelector<HTMLElement>("[data-fw-error]")!;
   const prepare = panel.querySelector<HTMLButtonElement>("[data-fw-prepare]")!;
@@ -481,15 +481,15 @@ export function renderFollowingPokemonEditor(project: ProjectState, root: HTMLEl
     const count = workspace.registry.entries.filter(e => e.placeholder).length;
     assets.innerHTML = `<p>Editable catalog: ${workspace.registry.entries.length} appearances · ${count} fallback appearances · ${Object.keys(workspace.imports).length} replacements</p>
       <p>Bundled artwork fills the species missing from the retail game. Fallback appearances include shiny variants using normal colors and forms sharing base artwork.</p>
-      <p>${artworkReplacementAvailable ? "After replacing graphics, click Apply follower artwork (or install the follower system), then export the ROM and cold boot the game." : "Applying custom replacements is not yet supported for this ROM profile or externally managed runtime."}</p>
+      <p ${positioningOnly ? "hidden" : ""}>${artworkReplacementAvailable ? "After replacing graphics, click Apply follower artwork (or install the follower system), then export the ROM and cold boot the game." : "Applying custom replacements is not yet supported for this ROM profile or externally managed runtime."}</p>
       <label>Species number <input data-fw-filter type="number" min="1" max="1023" placeholder="All species" style="width:8rem"></label>
       <label><input data-fw-missing type="checkbox"> Fallback artwork only</label>
       <select data-fw-select aria-label="Follower appearance" style="display:block;max-width:100%;margin:0.75rem 0"></select>
       <p data-fw-detail></p><div data-fw-preview style="display:flex;gap:1rem;flex-wrap:wrap"></div>
       <label><input type="checkbox" data-fw-walking checked> Walk animation</label>
-      <p>PNG layout: rows up, down, left, right; columns idle and step. Use 64×128 for 32-pixel frames or 128×256 for 64-pixel frames. Maximum 15 opaque DS colors plus transparency.</p>
-      <div class="code-injection-actions"><button class="btn" data-fw-import>Replace selected PNG</button><button class="btn" data-fw-export>Export selected PNG</button>
-      <button class="btn" data-fw-pack-export>Export asset pack</button><button class="btn" data-fw-pack-import>Import asset pack</button></div>
+      <p ${positioningOnly ? "hidden" : ""}>PNG layout: rows up, down, left, right; columns idle and step. Use 64×128 for 32-pixel frames or 128×256 for 64-pixel frames. Maximum 15 opaque DS colors plus transparency.</p>
+      <div class="code-injection-actions"><button class="btn" data-fw-import ${positioningOnly ? "disabled" : ""}>Replace selected PNG</button><button class="btn" data-fw-export>Export selected PNG</button>
+      <button class="btn" data-fw-pack-export>Export asset pack</button><button class="btn" data-fw-pack-import ${positioningOnly ? "disabled" : ""}>Import asset pack</button></div>
       <input type="file" data-fw-png hidden accept="image/png"><input type="file" data-fw-zip hidden accept=".zip">
       <div data-fw-position-editor></div>`;
     const select = assets.querySelector<HTMLSelectElement>("[data-fw-select]")!;
@@ -650,7 +650,8 @@ export function renderFollowingPokemonEditor(project: ProjectState, root: HTMLEl
     prepare.disabled = true;
     try {
       workspace = await prepareFollowerWorkspace(project, rom); previewWorkspace = workspace; rom ??= await followerRom(project);
-      onDirty(); renderAssets(); await renderDialogues(); await renderItems();
+      onDirty(); renderAssets();
+      if (!positioningOnly) { await renderDialogues(); await renderItems(); }
     }
     catch (reason) { fail(reason); prepare.disabled = false; }
   });
@@ -666,16 +667,27 @@ export function renderFollowingPokemonEditor(project: ProjectState, root: HTMLEl
       }
       loadRuntimePreviewWorkspace();
       if (!panel.isConnected) return;
-      if (workspace) renderAssets();
       const report = await checkFollowerCompatibility(project, rom);
       if (!panel.isConnected) return;
+      if (report.positioningOnly && report.installation) {
+        positioningOnly = true;
+        riding.checked = (report.installation.variant ?? "full") === "full";
+        riding.disabled = true;
+        ridingStatus.textContent = report.message;
+        install.textContent = "Runtime update locked";
+        prepare.textContent = "Edit positioning";
+        prepare.disabled = !!workspace;
+        panel.querySelector<HTMLElement>(".following-interaction-workspace")!.hidden = true;
+        renderAssets();
+        return;
+      }
       if (!report.compatible && !report.installation?.externalRuntime) {
         const failed = report.checks.filter(check => !check.passed).slice(0, 3).map(check => check.name);
         error.textContent = `${report.message}${failed.length ? ` Failed: ${failed.join(", ")}.` : ""}`;
       }
       prepare.disabled = !!workspace || (!report.compatible && !report.installation?.externalRuntime);
       if (!await refreshRuntime(report.installation)) { install.disabled = !report.compatible; await renderDialogues(); await renderItems(); }
-      else if (workspace) renderAssets();
+      if (workspace) renderAssets();
     } catch (reason) { fail(reason); }
   })();
 }

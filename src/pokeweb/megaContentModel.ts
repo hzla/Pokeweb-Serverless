@@ -236,27 +236,40 @@ const MEGA_RING = {
 const BW2_ITEM_POCKET_TABLE: Partial<Record<string, number>> = { B2: 0x0208f4d0, W2: 0x0208f4fc };
 const KEY_ITEMS_POCKET = 4;
 
+/** Some translations replace the unused name with one full-width question mark.
+ * Only accept that spelling on the unchanged retail slot with no description. */
+export function isMegaRingSlotAvailable(name: string, record?: Uint8Array, description?: string, pocket = 0): boolean {
+  if (!name || name === PLACEHOLDER || name === MEGA_RING.name) return true;
+  return (name === "\\xFF1F" || name === "？") && description === "" && pocket === 0 && record?.length === 36 &&
+    record.every((byte, i) => byte === (i === 13 ? 2 : i === 15 ? 4 : 0));
+}
+
 function installMegaRing(project: ProjectState, romBytes: Uint8Array, files: Record<string, Uint8Array>): void {
   const textBanks = itemFamily(project).textBanks;
   const names = getTextBank(project, "message_texts", textBanks.names);
+  const descriptions = getTextBank(project, "message_texts", textBanks.descriptions);
   const current = names[MEGA_RING_ITEM]?.[1]?.trim() ?? "";
-  if (current && current !== PLACEHOLDER && current !== MEGA_RING.name) {
+  const items = project.narcs.items!;
+  const pocketTable = BW2_ITEM_POCKET_TABLE[project.session.baseVersion];
+  const pocketIndex = pocketTable === undefined ? undefined :
+    pocketTable - new NintendoDSRom(romBytes, { fileData: "view" }).arm9RamAddress + MEGA_RING_ITEM;
+  if (pocketIndex !== undefined && project.arm9[pocketIndex] === undefined) throw new Error("Reload the ROM before installing the Mega Ring.");
+  const original = items.dirty.has(MEGA_RING_ITEM) ? undefined : items.rawFiles[MEGA_RING_ITEM];
+  if (!isMegaRingSlotAvailable(current, original, descriptions[MEGA_RING_ITEM]?.[1], pocketIndex === undefined ? 0 : project.arm9[pocketIndex])) {
     throw new Error(`Item ${MEGA_RING_ITEM} is already "${current}"; the Mega Ring needs that ID.`);
   }
   const record = stoneRecord(project);
   record[8] = 0x3f; record[9] = 0x02; // natural gift type none (31), important, field pocket Key Items (4)
   record[13] = 0; record[15] = 23; // item class 0, sort index 23
-  project.narcs.items!.rawFiles[MEGA_RING_ITEM] = record;
-  project.narcs.items!.records.delete(MEGA_RING_ITEM);
+  items.rawFiles[MEGA_RING_ITEM] = record;
+  items.records.delete(MEGA_RING_ITEM);
   markDirty(project, "items", MEGA_RING_ITEM);
-  const pocketTable = BW2_ITEM_POCKET_TABLE[project.session.baseVersion];
-  if (pocketTable !== undefined) {
-    if (!project.arm9.length) throw new Error("Reload the ROM before installing the Mega Ring.");
-    project.arm9[pocketTable - new NintendoDSRom(romBytes, { fileData: "view" }).arm9RamAddress + MEGA_RING_ITEM] = KEY_ITEMS_POCKET;
+  if (pocketIndex !== undefined) {
+    project.arm9[pocketIndex] = KEY_ITEMS_POCKET;
     project.arm9Dirty = true;
   }
   names[MEGA_RING_ITEM][1] = MEGA_RING.name;
-  getTextBank(project, "message_texts", textBanks.descriptions)[MEGA_RING_ITEM][1] = MEGA_RING.description;
+  descriptions[MEGA_RING_ITEM][1] = MEGA_RING.description;
   getTextBank(project, "message_texts", textBanks.plurals)[MEGA_RING_ITEM][1] = MEGA_RING.plural;
   getTextBank(project, "message_texts", textBanks.articles)[MEGA_RING_ITEM][1] = expandedItemArticle(MEGA_RING.name);
   for (const bank of Object.values(textBanks)) commitTextBank(project, "message_texts", bank);
@@ -325,6 +338,39 @@ export const GMAX_MEGAS: ReadonlyArray<{ key: string; species: number; baseName:
   { key: "GMAX_MEGA_SNORLAX_1", species: 143, baseName: "Snorlax", stone: "Snorlaxite" },
   { key: "GMAX_MEGA_GARBODOR_1", species: 569, baseName: "Garbodor", stone: "Garbodorite" },
 ];
+
+/** Raw ROMs carry routes and item names but no editor package metadata.
+ * Require the complete set of standard stone routes before offering package updates. */
+export function hydrateMegaContentFromRoutes(project: ProjectState): void {
+  const config = project.codeInjection?.megaEvolution;
+  const { items, moves } = project.texts.banks;
+  if (!config || config.content || config.ringItem !== MEGA_RING_ITEM || !config.universalStones ||
+      items?.[MEGA_RING_ITEM] !== MEGA_RING.name || config.routes.length < MEGA_CONTENT.stones.length) return;
+  const first = config.universalStones;
+  if (UNIVERSAL_STONES.some((stone, i) => items[first + i] !== stone.name) ||
+      MEGA_CONTENT.stones.some(stone => items[stone.id] !== stone.name)) return;
+
+  const routes = config.routes.filter(route => route.sourceForm === 0 && route.targetForm > 0);
+  const forms: NonNullable<MegaEvolutionConfig["content"]>["forms"] = [];
+  const stones = [...MEGA_CONTENT.stones.map(stone => stone.id), ...UNIVERSAL_STONES.map((_, i) => first + i)];
+  for (const { key, name, species, stone, move } of MEGA_CONTENT.forms) {
+    const route = routes.find(r => r.species === species && (move
+      ? r.moveTrigger && normalize(moves?.[r.trigger] ?? "") === normalize(move.name)
+      : !r.moveTrigger && r.trigger === stone));
+    if (!route) {
+      if (move) continue; // Dragon Ascent requires Move Expansion.
+      return;
+    }
+    forms.push({ key, name, species, form: route.targetForm });
+  }
+  for (const { key, species, baseName, stone, iconOf } of GMAX_MEGAS) {
+    const route = routes.find(r => r.species === species && !r.moveTrigger && items[r.trigger] === stone);
+    if (!route) continue;
+    forms.push({ key, name: `Mega ${baseName}${iconOf ? " G" : ""}`, species, form: route.targetForm });
+    stones.push(route.trigger);
+  }
+  config.content = { version: MEGA_CONTENT_VERSION, forms, stones };
+}
 
 /** Free item slots for the added stones: the rest of the package's range (740-780), then the custom stones' range. */
 const EXTRA_STONE_RANGES: Array<[number, number]> = [[740, 780], [CUSTOM_MEGA_STONE_IDS.first, CUSTOM_MEGA_STONE_IDS.last]];
@@ -582,7 +628,7 @@ export async function stageMegaContent(project: ProjectState, options: MegaConte
   return report;
 }
 
-/** The PWAN runtime for GIF imports, then the package through the given staged installer. */
+/** Publish the dependencies and the package together, including when an item conflict is found late. */
 export async function installMegaContent(
   project: ProjectState,
   install: (stage: (staged: ProjectState) => Promise<MegaContentReport>) => Promise<MegaContentReport>,
@@ -590,6 +636,10 @@ export async function installMegaContent(
 ): Promise<MegaContentReport> {
   const status = getMegaContentStatus(project);
   if (!status.ready) throw new Error(status.message);
+  return install(staged => stageMegaContentWithDependencies(staged, options));
+}
+
+async function stageMegaContentWithDependencies(project: ProjectState, options: MegaContentOptions): Promise<MegaContentReport> {
   if (!hasPwanRuntimeDll(project)) await installPwanRuntime(project);
   // Fairy Type Support first, so the Fairy Megas get their type (and Move Expansion its Fairy moves); then Move
   // Expansion, so the content adds Mega Rayquaza (Dragon Ascent) and, on Black 2 / White 2, routes the animation.
@@ -603,6 +653,6 @@ export async function installMegaContent(
   } else if (moveState !== "patched") {
     moveExpansion = "unavailable";
   }
-  const report = await install((staged) => stageMegaContent(staged, options));
+  const report = await stageMegaContent(project, options);
   return { ...report, moveExpansion, fairyTypeInstalled: fairyBefore === "unpatched" && detectFairyTypePatch(project) === "patched" };
 }

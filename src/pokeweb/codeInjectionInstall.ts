@@ -69,7 +69,8 @@ export function stageInstalledCodeInjectionDlls<T>(project: ProjectState, change
 
 function stageCodeInjectionChange<T>(project: ProjectState, change: (staged: ProjectState) => T | Promise<T>, ensurePmc: boolean, romBytes?: Uint8Array): Promise<T> {
   return withProjectMutationLock(project, async () => {
-    const keys = ["arm9", "overlays", "narcs", "texts", "fileSystem", "codeInjection", "patches", "actionChangelog",
+    // Dependency installers can change the Fairy flag and register newly loaded archives.
+    const keys = ["session", "arm9", "overlays", "narcs", "texts", "fileSystem", "codeInjection", "patches", "actionChangelog",
       "koMoveLearnsetSource", "pwanAnimations", "trainerPwanAnimations", "overworldWeather", "cgearButtons", "systemShops", "customUi", "flyDestinations"] as const;
     // Keep the immutable source ROM shared: cloning it would copy hundreds of MiB.
     const staged: ProjectState = { ...project };

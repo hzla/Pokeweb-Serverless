@@ -241,7 +241,7 @@ describe("walking alpha ownership",()=>{
     expect(view.getUint32(16,true)).toBe(1009);expect(view.getUint32(20,true)).toBe(975);
     expect(view.getUint32(24,true)).toBe(followerCrc32(registry));
   });
-  it("toggles only fingerprinted owned config and retains unrelated artwork",async()=>{
+  async function installedFixture() {
     const {project,rom}=fixture(),{config,registry}=nativeConfig(),descriptorArchive=new NARC(),resourceArchive=new NARC();
     descriptorArchive.files=[new Uint8Array(4+1009*28)];new DataView(descriptorArchive.files[0].buffer).setUint32(0,1009,true);
     resourceArchive.files=Array.from({length:975},()=>new Uint8Array());
@@ -270,6 +270,45 @@ describe("walking alpha ownership",()=>{
       [FOLLOWER_POSITIONING_PATH]:positioning,
       [FOLLOWER_EFFECTS_PATH]:new Uint8Array(readFileSync(new URL('../assets/following/hgss-effects.narc',import.meta.url))),
     });
+    return { project, rom, registry, surfRegistry, config, state };
+  }
+  it("saves only positioning when an installed ROM has custom artwork and translated dialogue", async () => {
+    const { project, rom, registry, surfRegistry, state } = await installedFixture();
+    const source = Object.assign(rom, { idCode: "IRDO", revision: 0 });
+    const files = project.fileSystem!.additions!;
+    const sprites = new NARC(files[FOLLOWER_RESOURCE_PATH]);
+    sprites.files[209] = bytes;
+    files[FOLLOWER_RESOURCE_PATH] = sprites.save();
+    files[FOLLOWER_DIALOGUE_NARC_PATH] = encodeFollowerDialogueNarc([{ zone: 0, text: "你好" }]);
+    const riders = new NARC(files[FOLLOWER_LAND_RIDER_PATH]);
+    riders.files[0][100] ^= 1;
+    files[FOLLOWER_LAND_RIDER_PATH] = riders.save();
+    const changed = [FOLLOWER_RESOURCE_PATH, FOLLOWER_DIALOGUE_NARC_PATH, FOLLOWER_LAND_RIDER_PATH];
+    const report = await checkFollowerCompatibility(project, source);
+    expect(report).toMatchObject({ compatible: false, positioningOnly: true });
+    for (const path of changed) expect(report.message).toContain(path);
+    const save = () => updateFollowerPositioning(project, source, {
+      landKey: "1:0:0:0", gaps: [0, 0, 9, 9], rider: [[0, 0], [0, 0], [0, 0], [0, 0]],
+    });
+    await save();
+    const saved = project.fileSystem!.additions!;
+    expect(Array.from(decodeFollowerPositioningNarc(saved[FOLLOWER_POSITIONING_PATH], registry, surfRegistry).land.slice(0, 4))).toEqual([0, 0, 9, 9]);
+    for (const path of changed) expect(saved[path]).toEqual(files[path]);
+    expect(JSON.parse(new TextDecoder().decode(saved[FOLLOWER_INSTALL_PATH]))).toEqual({
+      ...state, positioningSha256: await followerRomSha256(saved[FOLLOWER_POSITIONING_PATH]),
+    });
+    await expect(installFollowerAlpha(project, source)).rejects.toThrow(/a\/0\/4\/8/);
+    await expect(writeFollowerDialogueRules(project, [], source)).rejects.toThrow(/a\/0\/4\/8/);
+    for (const path of [FOLLOWER_POSITIONING_PATH, FOLLOWER_LAND_ANCHORS_PATH, FOLLOWER_RUNTIME_REGISTRY_PATH,
+      FOLLOWER_DESCRIPTOR_PATH, FOLLOWER_CORE_DLL_PATH, FOLLOWER_NATIVE_PATH, FOLLOWER_SURF_REGISTRY_PATH]) {
+      saved[path][16] ^= 1;
+      await expect(save(), path).rejects.toThrow();
+      expect(project.fileSystem!.additions).toBe(saved);
+      saved[path][16] ^= 1;
+    }
+  });
+  it("toggles only fingerprinted owned config and retains unrelated artwork",async()=>{
+    const { project, rom, registry, surfRegistry, config } = await installedFixture();
     expect((await readFollowerAlphaInstall(project))?.enabled).toBe(true);
     const authored = readFollowerWorkspace(project,rom)!;
     authored.registry.entries[0].key.shiny = false;

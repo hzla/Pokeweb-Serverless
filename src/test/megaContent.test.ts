@@ -2,8 +2,9 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
-import { GMAX_MEGAS, MEGA_CONTENT, MEGA_RING_ITEM, UNIVERSAL_STONES } from "../pokeweb/megaContentModel";
+import { GMAX_MEGAS, hydrateMegaContentFromRoutes, isMegaRingSlotAvailable, MEGA_CONTENT, MEGA_RING_ITEM, UNIVERSAL_STONES } from "../pokeweb/megaContentModel";
 import { megaClassOf } from "../pokeweb/megaEvolutionModel";
+import type { ProjectState } from "../pokeweb/projectStore";
 import { detectSaveFormat, retailPocketItems } from "../pokeweb/itemSaveFormat";
 import { rawSaveBytesFromDesmumeDsv } from "../pokeweb/testBattle";
 
@@ -40,6 +41,34 @@ describe("Mega content package", () => {
     expect(stones.get(659)?.name).toBe("Charizardite X");
   });
 
+  it("recognizes a reloaded package only with all its standard stones and routes", () => {
+    const items: string[] = [];
+    items[MEGA_RING_ITEM] = "Mega Ring";
+    for (const stone of MEGA_CONTENT.stones) items[stone.id] = stone.name;
+    UNIVERSAL_STONES.forEach((stone, i) => items[740 + i] = stone.name);
+    const routes = MEGA_CONTENT.forms.flatMap(({ species, stone }) =>
+      stone ? [{ species, trigger: stone, sourceForm: 0, targetForm: 1 }] : []);
+    items[762] = GMAX_MEGAS[0].stone;
+    routes.push({ species: GMAX_MEGAS[0].species, trigger: 762, sourceForm: 0, targetForm: 2 });
+    const project = { texts: { banks: { items } }, codeInjection: {
+      megaEvolution: { routes, ringItem: MEGA_RING_ITEM, universalStones: 740 },
+    } } as unknown as ProjectState;
+    const config = project.codeInjection!.megaEvolution!;
+    routes[0].sourceForm = 1;
+    hydrateMegaContentFromRoutes(project);
+    expect(config.content).toBeUndefined();
+    routes[0].sourceForm = 0;
+    const original = items[659];
+    items[659] = "Custom";
+    hydrateMegaContentFromRoutes(project);
+    expect(config.content).toBeUndefined();
+    items[659] = original;
+    hydrateMegaContentFromRoutes(project);
+    expect(config.content?.forms).toHaveLength(71);
+    expect(config.content?.forms.at(-1)).toMatchObject({ key: GMAX_MEGAS[0].key, form: 2 });
+    expect(config.content?.stones.at(-1)).toBe(762);
+  });
+
   it("ships every file it references", () => {
     const referenced = [
       MEGA_CONTENT.animation.script, ...Object.values(MEGA_CONTENT.animation.particles), MEGA_CONTENT.genericStoneIcon,
@@ -55,6 +84,23 @@ describe("Mega content package", () => {
 });
 
 describe("Mega Ring", () => {
+  it("recognizes a translated placeholder only on the unused retail record", () => {
+    const record = new Uint8Array(36);
+    record[13] = 2;
+    record[15] = 4;
+    for (const name of ["", "???", "Mega Ring", "？", "\\xFF1F"]) {
+      expect(isMegaRingSlotAvailable(name, record, "")).toBe(true);
+    }
+    for (const name of ["?", "Custom Ring", "钥匙", "\\xFF1F Ring"]) {
+      expect(isMegaRingSlotAvailable(name, record, "")).toBe(false);
+    }
+    expect(isMegaRingSlotAvailable("\\xFF1F", record, "A custom item.")).toBe(false);
+    expect(isMegaRingSlotAvailable("\\xFF1F", record, "", 4)).toBe(false);
+    expect(isMegaRingSlotAvailable("\\xFF1F", undefined, "")).toBe(false);
+    record[2] = 1;
+    expect(isMegaRingSlotAvailable("\\xFF1F", record, "")).toBe(false);
+  });
+
   it("is in the Key Items of the bundled Black / White and Black 2 / White 2 test saves", () => {
     for (const [name, family] of [["test.sav", "BW2"], ["white.dsv", "BW1"]] as const) {
       const raw = rawSaveBytesFromDesmumeDsv(new Uint8Array(readFileSync(new URL(`../assets/testbattle/${name}`, import.meta.url))));

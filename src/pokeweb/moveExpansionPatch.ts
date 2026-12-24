@@ -8,6 +8,7 @@ import { recordGenericChange } from "./actionChangelog";
 import { BW2_NARCS, BW_NARCS, HEADER_NARCS, isGen5BaseRom, type Gen5BaseRom, type NarcName } from "./constants";
 import { loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { loadActiveRomBytes } from "./persistence";
+import { decodeGen5TextBank, encodeGen5TextBank } from "./text";
 import { commitTextBank, getTextBank, parseTextEntryId } from "./textModel";
 import { createNarcStore, markDirty, type NarcStore, type ProjectState } from "./projectStore";
 import { getRomFileBytes, replaceRomFile } from "./fileSystemModel";
@@ -279,6 +280,7 @@ export async function installMoveExpansion(
     : { changed: false, overlay: routingPatch.overlay };
 
   const stores = await ensureExpansionStores(project, Boolean(animationBundle));
+  prepareMoveText(project);
   const originalMoveCount = stores.moves.rawFiles.length;
   const moveSummary = expandMoveData(project, stores.moves);
   const animationSummary = expandMoveAnimations(project, stores.moves, stores.moveAnimations, moveSummary.seededIds);
@@ -864,14 +866,68 @@ function encodeExpansionMove(source: ExpansionMove, fairyInstalled: boolean): Ui
   return out;
 }
 
+// Some translated BW2 ROMs append move 506 (Hex) at the end of both name
+// blocks, spilling four words over the next member's header. The intact
+// block length and first entry offset give us the two lost header fields.
+function recoverMoveNamePair(names: Uint8Array, next: Uint8Array) {
+  const row = 20 + 506 * 8;
+  if (names.length < 20 + FIRST_RESERVED_MOVE_ID * 8 || next.length < 28 ||
+      readU16(names, 0) !== 1 || readU16(names, 2) !== FIRST_RESERVED_MOVE_ID || readU32(names, 12) !== 16 ||
+      readU32(names, 4) !== names.length - 18 || readU32(names, 16) !== names.length - 18 ||
+      readU32(names, row) !== names.length - 18 || readU16(names, row + 4) !== 5 ||
+      readU32(next, 8) !== 0 || readU32(next, 12) !== 16 || readU32(next, 16) !== next.length - 16) return;
+  const count = (readU32(next, 20) - 4) / 8;
+  if (!Number.isInteger(count) || count < 1 || count > 0xffff || 20 + count * 8 > next.length) return;
+
+  const joined = new Uint8Array(names.length + 8);
+  joined.set(names);
+  joined.set(next.subarray(0, 8), names.length);
+  writeU32(joined, 4, joined.length - 16);
+  writeU32(joined, 16, joined.length - 16);
+  const restored = next.slice();
+  writeU16(restored, 0, 1);
+  writeU16(restored, 2, count);
+  writeU32(restored, 4, readU32(next, 16));
+  const entries = decodeGen5TextBank(joined);
+  const encoded = encodeGen5TextBank(entries);
+  const at = 16 + readU32(encoded, row);
+  if (readU16(encoded, row + 4) !== 5 || !bytesEqual(encoded.subarray(at, at + 10), joined.subarray(-10))) return;
+  return { joined, entries, restored, adjacent: decodeGen5TextBank(restored) };
+}
+
+/** Validate all four inputs before adding any move or animation records. */
+export function prepareMoveText(project: ProjectState): void {
+  const { name, uppercase, description, battle } = MOVE_TEXT_BANKS[project.session.baseRom as Gen5BaseRom];
+  const bank = (id: number) => getTextBank(project, "message_texts", id);
+  const missing = [name, uppercase, description, battle].find(id => !bank(id).length);
+  if (missing === undefined) return;
+  const store = project.narcs.message_texts!;
+  const files = store.rawFiles;
+  if (project.session.baseRom === "BW2" && bank(description).length && bank(battle).length &&
+      [name, name + 1, uppercase, uppercase + 1].every(id => files[id]?.length && !store.dirty.has(id) && !bank(id).length) &&
+      bytesEqual(files[name].subarray(-2), files[uppercase].subarray(-2)) &&
+      bytesEqual(files[name + 1].subarray(0, 8), files[uppercase + 1].subarray(0, 8))) {
+    const pairs = [name, uppercase].map(id => recoverMoveNamePair(files[id], files[id + 1]));
+    if (pairs[0] && pairs[1]) {
+      for (const [id, pair] of [[name, pairs[0]], [uppercase, pairs[1]]] as const) {
+        // Preserve adjacent banks byte for byte apart from the restored headers.
+        project.texts.messageTexts![id] = pair.entries;
+        project.texts.messageTexts![id + 1] = pair.adjacent;
+        files[id] = pair.joined;
+        files[id + 1] = pair.restored;
+        markDirty(project, "message_texts", id);
+        markDirty(project, "message_texts", id + 1);
+      }
+      return;
+    }
+  }
+  throw new Error(`Move Expansion requires message text bank ${missing}.`);
+}
+
 function expandMoveText(project: ProjectState, originalMoveCount: number, seededIds: Set<number>): number {
   const config = MOVE_TEXT_BANKS[project.session.baseRom as Gen5BaseRom];
   const roles = [config.name, config.uppercase, config.description, config.battle];
   const banks = new Map(roles.map((bankId) => [bankId, getTextBank(project, "message_texts", bankId)] as const));
-  for (const [bankId, bank] of banks) {
-    if (bank.length === 0) throw new Error(`Move Expansion requires message text bank ${bankId}.`);
-  }
-
   const nameBank = banks.get(config.name)!;
   const uppercaseBank = banks.get(config.uppercase)!;
   const descriptionBank = banks.get(config.description)!;

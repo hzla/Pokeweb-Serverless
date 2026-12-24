@@ -17,12 +17,14 @@ import {
   firstDirectMoveAnimationId,
   parseMoveExpansionAnimationBundle,
   planMoveExpansionRouting,
+  prepareMoveText,
   repairMoveExpansionOverlayLoadSize,
   usesFrostMoveExpansionLayout,
   hasExpandedMoveFlagLayout,
 } from "../pokeweb/moveExpansionPatch";
 import { decompileMoveAnimationBytes, getMoveAnimationTargetInfo, parseMoveAnimationScript, remapMoveAnimationAssets, remapMoveAnimationParticleIds } from "../pokeweb/moveAnimationModel";
 import { parseSpaArchive } from "../pokeweb/nitroSpa";
+import { decodeGen5TextBank, encodeGen5TextBank, type Gen5TextEntry } from "../pokeweb/text";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 import { describe, expect, it, vi } from "vitest";
 
@@ -49,6 +51,54 @@ const ORIGINAL_COMMAND_HOOK = [0x33, 0x1c, 0x01, 0x90];
 const COMMAND_CONTEXT = [0x08, 0x98, 0x39, 0x1c, 0x00, 0x90, 0x09, 0x98, ...ORIGINAL_COMMAND_HOOK, 0x08, 0xa8, 0x00, 0x7a, 0x02, 0x90];
 const ORIGINAL_SECONDARY_LOADER_HOOK = [0x84, 0x42, 0x10, 0x4b];
 const ORIGINAL_BW_VISUAL_HOOK = [0x31, 0x1c, 0x1a, 0x40];
+
+describe("BW2 translated move names", () => {
+  function splitBanks() {
+    const rawFiles: Uint8Array[] = [];
+    const names = encodeGen5TextBank(Array.from({ length: 560 }, (_, i): Gen5TextEntry =>
+      [`0_${i}`, i === 506 ? "祸不单行" : `Move ${i}`, 0]));
+    const row = 20 + 506 * 8;
+    const offset = 16 + readU32(names, row);
+    const split = new Uint8Array(names.length + 2);
+    split.set(names);
+    writeU32(split, row, names.length - 16);
+    split.set(names.subarray(offset, offset + 2), names.length);
+    const next = encodeGen5TextBank([["0_0", "一般", 0], ["0_1", "格斗", 0]]);
+    for (const id of [403, 488]) {
+      rawFiles[id] = split.slice();
+      rawFiles[id + 1] = next.slice();
+      rawFiles[id + 1].set(names.subarray(offset + 2, offset + 10));
+    }
+    rawFiles[16] = rawFiles[402] = names;
+    const project = { session: { baseRom: "BW2" }, texts: { banks: {} },
+      narcs: { message_texts: { rawFiles, dirty: new Set() } } } as unknown as ProjectState;
+    return { project, rawFiles, next };
+  }
+
+  it("recovers the complete move and restores both adjacent headers", () => {
+    const { project, rawFiles, next } = splitBanks();
+    expect(() => decodeGen5TextBank(rawFiles[403])).toThrow(/0_506/);
+    prepareMoveText(project);
+    for (const id of [403, 488]) {
+      expect(decodeGen5TextBank(rawFiles[id])[506][1]).toBe("祸不单行");
+      expect(project.texts.messageTexts![id][507][1]).toBe("Move 507");
+      expect(rawFiles[id + 1]).toEqual(next);
+      expect(project.texts.messageTexts![id + 1][1][1]).toBe("格斗");
+    }
+    expect(project.narcs.message_texts!.dirty).toEqual(new Set([403, 404, 488, 489]));
+  });
+
+  it.each(["different spill", "invalid next table", "invalid text", "edited bank"])("rejects %s without committing either pair", reason => {
+    const { project, rawFiles } = splitBanks();
+    if (reason === "different spill") rawFiles[489][1] ^= 1;
+    if (reason === "invalid next table") writeU32(rawFiles[489], 20, 19);
+    if (reason === "invalid text") for (const id of [404, 489]) rawFiles[id][7] ^= 1;
+    if (reason === "edited bank") project.narcs.message_texts!.dirty.add(404);
+    const before = structuredClone(project.narcs);
+    expect(() => prepareMoveText(project)).toThrow(/403/);
+    expect(project.narcs).toEqual(before);
+  });
+});
 
 describe("Move Expansion patch", () => {
   it("keeps migrated Pokeweb Live animations addressable without changing the battle animation slots", () => {

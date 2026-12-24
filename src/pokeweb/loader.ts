@@ -203,6 +203,10 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   loadArm9Tables(project, rom.arm9RamAddress);
 
   if (project.narcs.scripts) cacheBw2ScriptRuntimeContext(project, rom);
+  if (project.codeInjection?.megaEvolution?.routes.length) {
+    const { hydrateMegaContentFromRoutes } = await import("./megaContentModel");
+    readOptionalNativeData(() => hydrateMegaContentFromRoutes(project));
+  }
   return project;
 }
 
