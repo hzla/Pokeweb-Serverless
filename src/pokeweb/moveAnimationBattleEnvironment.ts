@@ -91,17 +91,10 @@ export function loadMoveAnimationActorSprites(
 ): Pick<MoveAnimationBattleEnvironment, "userSprite" | "targetSprite" | "userAnimation" | "targetAnimation"> {
   const user = selection.userSpeciesId ?? MOVE_PREVIEW_SPECIES_ID;
   const target = selection.targetSpeciesId ?? MOVE_PREVIEW_SPECIES_ID;
-  const load = (speciesId: number, side: "front" | "back") => {
-    const animation = loadPokemonBattleSpriteAnimation(project, speciesId, side);
-    const image = animation?.kind === "pwan"
-      ? animation.frameAtTick(0).parts[0]!.image
-      : getPokemonSpriteImage(project, resolvePokemonSpriteId(project, speciesId), { kind: "sprite", side, gender: "male" }, "normal");
-    return { animation, image };
-  };
   // The renderer's source slots are physical near/back and far/front. It
   // assigns them to logical user/target roles when swappedSides is enabled.
-  const near = load(selection.swappedSides ? target : user, "back");
-  const far = load(selection.swappedSides ? user : target, "front");
+  const near = loadMoveAnimationActor(project, selection.swappedSides ? target : user, "back");
+  const far = loadMoveAnimationActor(project, selection.swappedSides ? user : target, "front");
   return { userSprite: near.image, targetSprite: far.image, userAnimation: near.animation, targetAnimation: far.animation };
 }
 
@@ -113,4 +106,12 @@ export function selectMovePreviewBattleVariant<T extends BattleVariant>(
   return variants.find((variant) => variant.tableIndex === tableIndex && variant.seasonIndex === seasonIndex)
     ?? variants.find((variant) => variant.tableIndex === tableIndex && variant.seasonIndex === 0)
     ?? variants.find((variant) => variant.tableIndex === tableIndex);
+}
+
+export function loadMoveAnimationActor(project: ProjectState, speciesId: number, side: "front" | "back", form = 0) {
+  const animation = loadPokemonBattleSpriteAnimation(project, speciesId, side, form);
+  const image = animation?.kind === "pwan"
+    ? animation.frameAtTick(0).parts[0]!.image
+    : getPokemonSpriteImage(project, resolvePokemonSpriteId(project, speciesId, form), { kind: "sprite", side, gender: "male" }, "normal");
+  return { animation, image };
 }

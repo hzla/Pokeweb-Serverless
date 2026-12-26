@@ -135,6 +135,12 @@ describe("gen5BattleSpriteSimulator", () => {
     expect(halfway.shadow.positionOffset).toEqual([0.5, 0, -1]);
   });
 
+  it("hides a battler under a particle effect and draws it again on release", () => {
+    const timeline = [event("ChangeVisibility", [14, 1]), event("ChangeVisibility", [14, 0], 4)];
+    expect(simulateGen5BattleSprites(timeline, 1).user.visible).toBe(false);
+    expect(simulateGen5BattleSprites(timeline, 5).user.visible).toBe(true);
+  });
+
   it("tracks palette, mosaic, visibility, shadow, and deletion state", () => {
     const timeline = [
       event("ChangeColor", [14, 0, 2, 0, 31, 0, 0]),

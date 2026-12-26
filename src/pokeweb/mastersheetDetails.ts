@@ -7,7 +7,7 @@ import { isAddedSpecies } from "./speciesExpansionIds";
 import { getTrainerCount } from "./trainerModel";
 import type { ProjectState } from "./projectStore";
 import { decodeRecord } from "./projectStore";
-import { bankText, normalizeName, titleCase, type MsMove } from "./mastersheetDocument";
+import { bankText, normalizeName, titleCase, type MsMove, type MsPartyMon } from "./mastersheetDocument";
 import type { MsAbilityDetail, MsItemSource, MsItemSourceKind, MsMoveDetail, MsMoveStatChange } from "../../packages/mastersheet/src/bundle";
 import { cleanDisplayText } from "./text";
 import { EFFECT_CATEGORIES, PROPERTIES, STATS, TARGETS } from "./constants";
@@ -165,6 +165,24 @@ export function mastersheetMegaEvolutions(project: ProjectState, personalId: num
   const into = pick((route) => route.species === self.species && route.sourceForm === self.form);
   const from = self.form > 0 ? pick((route) => route.species === self.species && route.targetForm === self.form) : [];
   return { into, from };
+}
+
+/**
+ * The personal record of the Mega form a trainer's Pokémon changes into, picked the way the game does (RouteFor in
+ * runtime/mega-evolution/src/mega.c): the first route its held stone, or a move it knows, sets off.
+ */
+export function mastersheetPartyMega(project: ProjectState, mon: Pick<MsPartyMon, "species" | "form" | "item" | "moves">): number | undefined {
+  const config = project.codeInjection?.megaEvolution;
+  // With autoFoes off only the player Mega Evolves
+  if (!config?.autoFoes) return undefined;
+  const { routes, universalStones } = config;
+  const itemId = mon.item?.id;
+  const route = routes.find((candidate) => {
+    if (candidate.species !== mon.species || candidate.sourceForm !== mon.form) return false;
+    if (candidate.moveTrigger ? mon.moves.some((move) => move.id === candidate.trigger) : candidate.trigger === itemId) return true;
+    return Boolean(universalStones && candidate.megaClass && itemId === universalStones + candidate.megaClass - 1);
+  });
+  return route?.targetForm ? formPersonalId(project, route.species, route.targetForm) : undefined;
 }
 
 export function getMastersheetPokemonDetail(project: ProjectState, personalId: number): MsPokemonDetail | undefined {

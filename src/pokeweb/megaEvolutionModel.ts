@@ -46,6 +46,8 @@ export type MegaEvolutionConfig = {
   /** The animation BtlvScu_StartMoveEffect plays for the transformation (0: the native form change). */
   animationMove: number;
   revealFrame: number;
+  /** Editor-only selection history. The runtime reads just animationMove and revealFrame. */
+  bw2Animation?: { effectId: number; revision?: number; previous?: { animationMove: number; revealFrame: number } };
   autoFoes: boolean;
   /** The key item the player needs in the bag to Mega Evolve (the Mega Ring); 0 or absent: none needed. */
   ringItem?: number;
@@ -73,6 +75,7 @@ const DLL_URLS: Record<MegaEvolutionVersion, URL> = {
 };
 
 type GameManifest = {
+  runtimeVersion?: number;
   fileName: string; sha256: string; size: number; tableOffset: number;
   targets: Array<{ kind: string; segment: string; address: string }>;
 };
@@ -154,7 +157,7 @@ export function getMegaEvolutionStatus(project: ProjectState): MegaEvolutionStat
   status.supported = true;
   status.installed = isMegaEvolutionInstalled(project);
   status.routes = project.codeInjection?.megaEvolution?.routes.length ?? 0;
-  status.updateAvailable = status.installed && project.codeInjection?.megaEvolution?.version !== manifest.version;
+  status.updateAvailable = status.installed && project.codeInjection?.megaEvolution?.version !== (games[version]!.runtimeVersion ?? manifest.version);
   status.canUninstall = status.installed && canRemoveStagedCodeInjectionDll(project, dllPath(version));
   if (detectWhite2UpgradeDlls(project) || detectBlack2UpgradeDlls(project)) {
     return { ...status, message: "This ROM already includes a Mega Evolution runtime." };
@@ -365,10 +368,10 @@ export async function stageMegaEvolution(project: ProjectState): Promise<{ dll: 
   stageCodeInjectionDll(project, game.fileName, bytes, "patches", project.originalRomBytes);
   project.codeInjection ??= {};
   const previous = project.codeInjection.megaEvolution;
-  project.codeInjection.megaEvolution = { ...DEFAULT_CONFIG, ...previous, routes: previous?.routes ?? [], version: manifest.version };
+  project.codeInjection.megaEvolution = { ...DEFAULT_CONFIG, ...previous, routes: previous?.routes ?? [], version: game.runtimeVersion ?? manifest.version };
   materializeMegaEvolutionTable(project);
   recordGenericChange(project, "code_injection",
-    `Mega Evolution v${manifest.version} (by Dararo; battle UI and animation by Hibiki): ${project.codeInjection.megaEvolution.routes.length} routes, Generation 7 turn order.`,
+    `Mega Evolution v${project.codeInjection.megaEvolution.version} (by Dararo; battle UI and animation by Hibiki): ${project.codeInjection.megaEvolution.routes.length} routes, Generation 7 turn order.`,
     "Mega Evolution", { key: "code-injection:mega-evolution" });
   return { dll: game.fileName };
 }

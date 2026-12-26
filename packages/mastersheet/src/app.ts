@@ -521,10 +521,14 @@ This mastersheet has nothing in it yet. Write it in Pokeweb's Mastersheet editor
 
   const renderMon = (mon: BundlePartyMon): string => {
     const pokemon = bundle.pokemon[mon.personalId];
+    // The sprite is what it looks like in battle, so it shows (and opens) the Mega form. The rest is its own.
+    const mega = mon.mega === undefined ? undefined : bundle.pokemon[mon.mega];
+    const front = mega ?? mon;
+    const frontName = mega ? displayName(mega.name) : mon.name;
     const ability = displayName(mon.ability);
     return `
       <li class="msv-mon">
-        <button type="button" class="msv-mon__sprite" data-open="pokemon-${mon.personalId}" aria-label="${esc(mon.name)} details">${asset(assetKeys.pokemon(mon.species, mon.form), "", "msv-front")}</button>
+        <button type="button" class="msv-mon__sprite" data-open="pokemon-${front.personalId}" aria-label="${esc(frontName)} details"${mega ? ` title="Mega Evolves into ${esc(frontName)}"` : ""}>${asset(assetKeys.pokemon(front.species, front.form), "", "msv-front")}</button>
         <p class="msv-mon__id">
           <button type="button" class="msv-mon__name" data-open="pokemon-${mon.personalId}" title="${esc(mon.name)}">${esc(mon.name)}</button>
           <span class="msv-mon__level">Lv ${mon.level}</span>

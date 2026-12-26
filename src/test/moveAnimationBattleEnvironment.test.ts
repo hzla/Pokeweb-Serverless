@@ -4,6 +4,7 @@ import {
   MOVE_PREVIEW_PLATFORM_INDEX,
   MOVE_PREVIEW_SPECIES_ID,
   selectMovePreviewBattleVariant,
+  loadMoveAnimationActor,
   loadMoveAnimationActorSprites,
 } from "../pokeweb/moveAnimationBattleEnvironment";
 import * as spriteModel from "../pokeweb/pokemonSpriteModel";
@@ -21,12 +22,23 @@ describe("move animation battle environment", () => {
     const normal = loadMoveAnimationActorSprites(project, { userSpeciesId: 25, targetSpeciesId: 4 });
     expect([...normal.userSprite.pixels]).toEqual([25, 1, 0, 255]);
     expect([...normal.targetSprite.pixels]).toEqual([4, 2, 0, 255]);
-    expect(animation).toHaveBeenCalledWith(project, 25, "back");
-    expect(animation).toHaveBeenCalledWith(project, 4, "front");
+    expect(animation).toHaveBeenCalledWith(project, 25, "back", 0);
+    expect(animation).toHaveBeenCalledWith(project, 4, "front", 0);
     const swapped = loadMoveAnimationActorSprites(project, { userSpeciesId: 25, targetSpeciesId: 4, swappedSides: true });
     expect([...swapped.userSprite.pixels]).toEqual([4, 1, 0, 255]);
     expect([...swapped.targetSprite.pixels]).toEqual([25, 2, 0, 255]);
     expect(image).toHaveBeenCalledTimes(4);
+  });
+
+  it("resolves the selected form for both the rig and its fallback image", () => {
+    const project = {} as ProjectState;
+    const resolve = vi.spyOn(spriteModel, "resolvePokemonSpriteId").mockReturnValue(809);
+    const animation = vi.spyOn(animationModel, "loadPokemonBattleSpriteAnimation").mockReturnValue(undefined);
+    const image = vi.spyOn(spriteModel, "getPokemonSpriteImage").mockReturnValue({ width: 1, height: 1, pixels: new Uint8ClampedArray(4) });
+    loadMoveAnimationActor(project, 448, "front", 1);
+    expect(animation).toHaveBeenCalledWith(project, 448, "front", 1);
+    expect(resolve).toHaveBeenCalledWith(project, 448, 1);
+    expect(image).toHaveBeenCalledWith(project, 809, { kind: "sprite", side: "front", gender: "male" }, "normal");
   });
 
   it("uses PWAN's actual first image without requiring a native still", () => {

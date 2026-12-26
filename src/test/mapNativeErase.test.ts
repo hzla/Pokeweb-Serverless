@@ -7,7 +7,8 @@ import { NintendoDSRom } from "../nds/rom";
 import { readGen5MapBin } from "../pokeweb/gen5MapImportFormats";
 import { nativeFaces, type BrushVertex } from "../pokeweb/mapBrushGeometry";
 import { permission } from "../pokeweb/mapBrushStroke";
-import { cutRect, eraseNativeArt, nativeLedgesAt, nativeTreeAt, surroundingGround } from "../pokeweb/mapNativeErase";
+import { MAP_FENCE_TYPES } from "../pokeweb/mapFences";
+import { cutBarrierFaces, cutFenceFaces, cutFenceShadows, cutRect, eraseNativeArt, isNativeFenceMaterial, nativeLedgesAt, nativeTreeAt, surroundingGround } from "../pokeweb/mapNativeErase";
 import { romFixtureExists } from "./romFixtures";
 
 const texcoord = (u: number, v: number) => (((u * 16) & 0xffff) | (((v * 16) & 0xffff) << 16)) >>> 0;
@@ -81,6 +82,48 @@ describe("native art erasing", () => {
     expect(right.rects[0]).toEqual({ x0: -120, x1: -88, z0: 64, z1: 80 });
     expect(nativeLedgesAt(per, new Set([0])).ledges).toBe(0);
   });
+
+  /** An upright fence panel along x, standing on the line at `z`. */
+  const panel = (x0: number, x1: number, z: number, y0 = 2, y1 = y0): BrushVertex[] =>
+    [[x0, y0], [x1, y1], [x1, y1 + 18], [x0, y0 + 18]].map(([x, y]) => ({ position: [x, y, z] as const, texcoord: texcoord(x, 0) }));
+  const tile = (x: number, z: number) => (Math.floor(z / 16) + 16) * 32 + Math.floor(x / 16) + 16;
+  const along = (faces: BrushVertex[][]) => faces.map(face => [Math.min(...face.map(v => v.position[0])), Math.max(...face.map(v => v.position[0]))]).sort((a, b) => a[0] - b[0]);
+
+  it("knows every fence the fence brush draws", () => {
+    for (const { materials } of MAP_FENCE_TYPES) for (const name of materials) expect(isNativeFenceMaterial(name), name).toBe(true);
+    expect(isNativeFenceMaterial("saku_001")).toBe(true);
+    expect(isNativeFenceMaterial("kusa_ec1")).toBe(false);
+  });
+
+  it("cuts a fence only along its run, with its top and its shadow", () => {
+    const faces = [panel(0, 80, 8), quad(0, 3, 80, 13, 20)];
+    const cut = cutFenceFaces(faces, new Set([tile(40, 8)]));
+    expect(cut.kept.map(along)).toEqual([[[0, 32], [48, 80]], [[0, 32], [48, 80]]]);
+    expect([...cut.tiles]).toEqual([[tile(40, 8), 2]]);
+    const building = quad(0, -40, 80, 14, 2);
+    expect(cutFenceShadows([quad(0, 5, 80, 11, 2), building], cut).map(along)).toEqual([[[0, 32], [48, 80]], [[0, 80]]]);
+    // The row beside the fence holds none of it.
+    expect(cutFenceFaces(faces, new Set([tile(40, 24)])).tiles.size).toBe(0);
+  });
+
+  it("cuts sloping fences, giving the fence's foot at each tile", () => {
+    const cut = cutFenceFaces([panel(0, 64, 8, 0, 64)], new Set([tile(40, 8)]));
+    expect(along(cut.kept[0])).toEqual([[0, 32], [48, 64]]);
+    expect([...cut.tiles.values()]).toEqual([32]);
+  });
+
+  it("keeps a post between two tiles until the fence on both sides is gone", () => {
+    const post = panel(14, 18, 8), faces = [panel(0, 16, 8), panel(16, 32, 8), post];
+    expect(cutFenceFaces(faces, new Set([tile(8, 8)])).kept).toEqual([[], [faces[1]], [post]]);
+    expect(cutFenceFaces(faces, new Set([tile(8, 8), tile(24, 8)])).kept).toEqual([[], [], []]);
+  });
+
+  it("removes a caution barrier whole from either of its tiles, and not its neighbour", () => {
+    const barrier = (x: number) => [panel(x + 5, x + 27, 8), quad(x + 5, 6, x + 27, 10, 11)];
+    const cut = cutBarrierFaces([...barrier(0), ...barrier(48)], new Set([tile(20, 8)]));
+    expect(cut.kept.map(pieces => pieces.length)).toEqual([0, 0, 1, 1]);
+    expect([...cut.tiles.keys()]).toEqual([tile(8, 8), tile(20, 8)]);
+  });
 });
 
 const romPath = resolve(process.cwd(), "../cleanwhite2.nds");
@@ -110,5 +153,23 @@ describe.skipIf(!romFixtureExists(romPath))("native ledge erasing on White 2", (
     // The map's other ledge keeps its art.
     expect(after.length).toBeGreaterThan(0);
     expect([...Array(1024).keys()].filter(index => isLedge(per, index) && !art.ledgeTiles.has(index)).length).toBeGreaterThan(0);
+  });
+});
+
+describe.skipIf(!romFixtureExists(romPath))("native fence erasing on White 2", () => {
+  it("erases every fence kind from the maps that use it, and one tile without touching the rest of the run", () => {
+    const rom = new NintendoDSRom(new Uint8Array(readFileSync(romPath)), { fileData: "view" }), maps = new NARC(rom.getFileByName("a/0/0/8")).files;
+    for (const { label, materials, donors: [donor] } of MAP_FENCE_TYPES) {
+      const model = readGen5MapBin(maps[donor.map]!).files[0]!;
+      const vertices = (file: Uint8Array) => nativeFaces(file, materials, "test").flatMap(part => part.faces).flat().filter(v => Math.abs(v.position[0]) < 256 && Math.abs(v.position[2]) < 256);
+      expect(vertices(eraseNativeArt(model, new Set(Array(1024).keys())).file), label).toEqual([]);
+      const middle = donor.start + Math.floor(donor.length / 2), index = donor.axis === "x" ? donor.across * 32 + middle : middle * 32 + donor.across;
+      const one = eraseNativeArt(model, new Set([index]));
+      expect([...one.fenceTiles.keys()], label).toEqual([index]);
+      const run = donor.axis === "x" ? 0 : 2, lo = (middle - 16) * 16, [x0, x1, z0, z1] = donor.box;
+      const inRun = vertices(one.file).filter(({ position: [x, , z] }) => x >= x0 - 1 && x <= x1 + 1 && z >= z0 - 1 && z <= z1 + 1).map(v => v.position[run]);
+      expect(inRun.some(at => at > lo + 0.1 && at < lo + 15.9), label).toBe(false);
+      expect(inRun.some(at => at <= lo) && inRun.some(at => at >= lo + 16), label).toBe(true);
+    }
   });
 });

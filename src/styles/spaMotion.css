@@ -1,0 +1,46 @@
+/* Editable particle motion */
+.move-spa-editor .spa-motion {
+  display: grid;
+  grid-template-columns: 106px minmax(48px, 1fr) 74px;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.move-spa-editor .move-spa-subsection .spa-motion {
+  margin: 4px 10px 8px;
+}
+
+.move-spa-editor .spa-motion input[type="range"] {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--amber, #ffbc59);
+  cursor: ew-resize;
+}
+
+.move-spa-editor .spa-motion select,
+.move-spa-editor .spa-motion input[type="number"],
+.move-spa-editor [data-spa-select="preview"] {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 29px;
+  padding: 3px 6px;
+  border-radius: var(--radius);
+  background: var(--field, #282d3b);
+  border: 1px solid var(--field-line, #3b4254);
+  color: var(--text, #eef2fb);
+  font: inherit;
+  font-size: 13px;
+}
+
+.move-spa-editor .spa-motion input[type="number"] {
+  width: 100%;
+  text-align: right;
+}
+
+.move-spa-editor .spa-motion select {
+  grid-column: 2 / -1;
+}

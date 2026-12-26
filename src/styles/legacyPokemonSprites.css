@@ -163,14 +163,7 @@
 }
 
 .gif-segmented-buttons .btn.-active {
-  background: #e8edf4;
-  border-color: #e8edf4;
-  color: #242638;
-}
-
-.gif-segmented-buttons .btn.-active:hover {
-  background: #f8ffff;
-  color: #242638;
+  --g5-face: var(--g5-menu-on);
 }
 
 .gif-speed-field span {

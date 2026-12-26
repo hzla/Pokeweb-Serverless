@@ -1,6 +1,7 @@
 import { simulateBattleCamera, type BattleCameraState } from "../pokeweb/battleCameraSimulator";
 import { TARGET_BATTLE_ANCHOR, USER_BATTLE_ANCHOR } from "../pokeweb/battlePreviewAnchors";
 import {
+  GEN5_BATTLE_VERTICAL_FOV,
   GEN5_SPRITE_PIXELS_PER_WORLD_UNIT,
   GEN5_PLATFORM_SCALE,
   GEN5_SINGLE_TARGET_POKEMON_POSITION,
@@ -28,6 +29,7 @@ type ThreeModule = typeof import("three");
 
 export type MoveAnimationPreviewController = {
   setAudioSuppressed: (suppressed: boolean) => void;
+  setFrameCount: (count: number) => void;
   /** Jumps to a frame and pauses playback. */
   seek: (frame: number) => void;
   pause: () => void;
@@ -36,7 +38,9 @@ export type MoveAnimationPreviewController = {
 };
 
 type MoveAnimationPreviewOptions = {
+  framesPerSecond?: 30 | 60;
   initialPlaying?: boolean;
+  onParticleFrame?: (canvas: HTMLElement, particles: SplFrameParticle[], camera: import("three").PerspectiveCamera) => void;
   /** Called when a timeline row is clicked (after the preview seeks to it). */
   onTimelineSelect?: (event: MoveAnimationPreview["timeline"][number], index: number) => void;
   onPhaseChange?: (phaseIndex: number) => void;
@@ -94,25 +98,7 @@ export async function installMoveAnimationPreview(
   const canvasHost = host.querySelector<HTMLElement>(".move-animation-preview-canvas");
   canvasHost?.append(backgroundCanvas, rendererHost);
 
-  const renderer = acquireRenderer(THREE, "stage");
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-  renderer.setClearColor(0x000000, 0);
-  rendererHost.append(renderer.domElement);
-
-  const scene = new THREE.Scene();
-  const swappedSides = previewSwappedSides(preview);
-  const initialCameraState = simulateBattleCamera(preview.timeline, 0, swappedSides);
-  const camera = new THREE.PerspectiveCamera(initialCameraState.fov, 1, 0.1, 500);
-  applyCameraState(camera, initialCameraState);
-  scene.add(new THREE.AmbientLight(0xffffff, 1));
-  const stage = makeStage(THREE, preview);
-  scene.add(stage.group);
-
-  const effectRoot = new THREE.Group();
-  scene.add(effectRoot);
-  const effects = createEffects(THREE, preview, effectRoot, camera, stage.actors);
-  const background = createBackgroundController(THREE, preview, backgroundCanvas);
-
+  const view = createMoveAnimationStage(THREE, preview, backgroundCanvas, rendererHost);
   let frame = 0;
   let speed = 1;
   let playing = initialPlaying;
@@ -122,7 +108,9 @@ export async function installMoveAnimationPreview(
   let disposed = false;
   let audioEnableSerial = 0;
   let audioSuppressed = false;
-  const timelineAudio = options.audio ? createMoveAnimationTimelineAudio(options.audio.project, preview.timeline) : undefined;
+  const timelineAudio = options.audio ? createMoveAnimationTimelineAudio(
+    options.audio.project, preview.timeline, options.framesPerSecond, preview.battleEnvironment?.userSpeciesId,
+  ) : undefined;
 
   const playButton = host.querySelector<HTMLButtonElement>(".move-preview-play");
   const restartButton = host.querySelector<HTMLButtonElement>(".move-preview-restart");
@@ -240,10 +228,7 @@ export async function installMoveAnimationPreview(
     const rect = rendererHost.getBoundingClientRect();
     const width = Math.max(1, Math.floor(rect.width));
     const height = Math.max(1, Math.floor(rect.height));
-    renderer.setSize(width, height, false);
-    background.resize(width, height);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+    view.resize(width, height);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(rendererHost);
@@ -256,10 +241,7 @@ export async function installMoveAnimationPreview(
     window.cancelAnimationFrame(raf);
     observer.disconnect();
     timelineAudio?.destroy();
-    effects.destroy();
-    background.destroy();
-    stage.destroy();
-    releaseRenderer("stage", renderer);
+    view.destroy();
     host.innerHTML = "";
   };
   const tick = (now: number) => {
@@ -273,7 +255,7 @@ export async function installMoveAnimationPreview(
     lastTime = now;
     if (playing) {
       const previousFrame = frame;
-      const nextFrame = frame + elapsed * 30 * speed;
+      const nextFrame = frame + elapsed * (options.framesPerSecond ?? 30) * speed;
       if (nextFrame >= preview.frameCount) {
         if (loop) {
           setFrame(0);
@@ -289,11 +271,8 @@ export async function installMoveAnimationPreview(
         if (!audioSuppressed) timelineAudio?.advance(previousFrame, nextFrame, speed);
       }
     }
-    const cameraState = simulateBattleCamera(preview.timeline, frame, swappedSides);
-    background.update(frame, cameraState);
-    applyCameraState(camera, cameraState);
-    effects.update(frame);
-    renderer.render(scene, camera);
+    const particles = view.draw(frame);
+    if (canvasHost && particles) options.onParticleFrame?.(canvasHost, particles, view.camera);
     raf = window.requestAnimationFrame(tick);
   };
   setFrame(0);
@@ -305,6 +284,12 @@ export async function installMoveAnimationPreview(
       if (suppressed) timelineAudio?.stop();
       else if (playing && audioInput?.checked) timelineAudio?.startAtFrame(frame, speed);
     },
+    setFrameCount: (count) => {
+      if (count === preview.frameCount) return;
+      preview.frameCount = count;
+      if (frameSlider) frameSlider.max = String(count);
+      setFrame(frame);
+    },
     seek: (nextFrame) => {
       pause();
       setFrame(nextFrame);
@@ -313,6 +298,70 @@ export async function installMoveAnimationPreview(
     togglePlaying,
     destroy,
   };
+}
+
+/** Shared editor and frame-by-frame comparison renderer. */
+export function createMoveAnimationStage(
+  THREE: ThreeModule,
+  preview: MoveAnimationPreview,
+  backgroundCanvas: HTMLCanvasElement,
+  rendererHost: HTMLElement,
+) {
+  const renderer = acquireRenderer(THREE, "stage");
+  renderer.setPixelRatio(preview.mega ? 1 : Math.min(2, window.devicePixelRatio || 1));
+  renderer.setClearColor(0x000000, 0);
+  const sampling = preview.mega ? "pixelated" : "";
+  renderer.domElement.style.imageRendering = sampling;
+  backgroundCanvas.style.imageRendering = sampling;
+  rendererHost.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const swappedSides = previewSwappedSides(preview);
+  const initialCameraState = simulateBattleCamera(preview.timeline, 0, swappedSides);
+  const camera = new THREE.PerspectiveCamera(initialCameraState.fov, 1, 0.1, 500);
+  applyCameraState(camera, initialCameraState);
+  scene.add(new THREE.AmbientLight(0xffffff, 1));
+  const stage = makeStage(THREE, preview);
+  if (!preview.isolatedEmitter) scene.add(stage.group);
+
+  const effectRoot = new THREE.Group();
+  scene.add(effectRoot);
+  const effects = createEffects(THREE, preview, effectRoot, camera, stage.actors);
+  const background = createBackgroundController(THREE, preview, backgroundCanvas);
+
+  let lastFrame = -1;
+  const resize = (width: number, height: number) => {
+    if (preview.mega) {
+      width = 256;
+      height = 192;
+      lastFrame = -1;
+    }
+    renderer.setSize(width, height, false);
+    background.resize(width, height);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  };
+  const draw = (frame: number) => {
+    if (preview.mega) {
+      frame = Math.round(frame);
+      if (frame === lastFrame) return;
+      lastFrame = frame;
+    }
+    const cameraState = simulateBattleCamera(preview.timeline, preview.mega ? Math.max(1, frame) : frame, swappedSides);
+    if (preview.mega) cameraState.fov = GEN5_BATTLE_VERTICAL_FOV;
+    background.update(frame, cameraState);
+    applyCameraState(camera, cameraState);
+    const particles = effects.update(frame);
+    renderer.render(scene, camera);
+    return particles;
+  };
+  const destroy = () => {
+    effects.destroy();
+    background.destroy();
+    stage.destroy();
+    releaseRenderer("stage", renderer);
+  };
+  return { resize, draw, destroy, camera };
 }
 
 export function renderMoveBackgroundPreviewCanvas(canvas: HTMLCanvasElement, background: NonNullable<MoveAnimationPreview["backgrounds"] extends Map<number, infer T> ? T : never>): void {
@@ -399,6 +448,7 @@ type StageActor = {
 
 type StageActors = {
   user: StageActor;
+  evolved?: StageActor;
   target: StageActor;
 };
 
@@ -442,7 +492,14 @@ function makeStage(THREE: ThreeModule, preview: MoveAnimationPreview): { group: 
   if (user.shadow) group.add(user.shadow);
   if (target.shadow) group.add(target.shadow);
   group.add(user.sprite, target.sprite);
-  const actors = { user, target };
+  const actors: StageActors = { user, target };
+  const form = preview.mega?.form;
+  if (form) {
+    const made = makeActor(THREE, "USER", userPosition[0], userPosition[2], userScale, 0x6fc9ff, form.image, userPosition[1]);
+    actors.evolved = makeStageActor(THREE, made, userPosition, form.image, usesGen5Actors, form.animation, userScale);
+    group.add(actors.evolved.sprite);
+    if (actors.evolved.shadow) group.add(actors.evolved.shadow);
+  }
   return {
     group,
     actors,
@@ -602,7 +659,7 @@ function applyCameraState(camera: import("three").PerspectiveCamera, state: Batt
 }
 
 type EffectRenderer = {
-  update: (frame: number) => void;
+  update: (frame: number) => SplFrameParticle[];
   destroy: () => void;
 };
 
@@ -632,9 +689,10 @@ function createEffects(
   const circle = circleTexture(THREE);
   const geometry = new THREE.PlaneGeometry(1, 1);
 
+  const eventsById = new Map(preview.timeline.map(event => [event.id, event]));
   const getTexture = (particle: SplFrameParticle): import("three").CanvasTexture => {
     if (particle.textureKind === "circle") return circle;
-    const event = preview.timeline.find((timelineEvent) => timelineEvent.id === particle.eventId);
+    const event = eventsById.get(particle.eventId);
     const archive = event?.spaId === undefined ? undefined : preview.spaArchives.get(event.spaId);
     const texture = archive?.textures[particle.textureIndex] ?? archive?.textures[0];
     if (!texture) return fallback;
@@ -643,6 +701,7 @@ function createEffects(
     const cached = textureCache.get(key);
     if (cached) return cached;
     const decoded = textureFromSpa(THREE, texture, mapping);
+    if (preview.mega || preview.orbitGuide) decoded.colorSpace = THREE.SRGBColorSpace;
     textureCache.set(key, decoded);
     return decoded;
   };
@@ -667,17 +726,37 @@ function createEffects(
   const update = (frame: number) => {
     updateActors(preview, actors, frame);
     const particles = simulateSplPreview(preview, frame);
+    if (preview.mega || preview.orbitGuide) {
+      // SPL billboards straddle the shell. Use view-space depth so rear
+      // segments disappear behind it and the near arcs cross its surface.
+      const m = camera.matrixWorldInverse.elements;
+      const depth = ({ position: [x, y, z] }: SplFrameParticle) => m[2] * x + m[6] * y + m[10] * z;
+      particles.sort((a, b) => depth(a) - depth(b));
+    }
     for (let index = 0; index < particles.length; index += 1) {
       const particle = particles[index];
       const effect = effects[index] ?? ensureSprite();
       const texture = getTexture(particle);
       effect.mesh.visible = particle.alpha > 0.01;
-      effect.mesh.renderOrder = index * 10 + particle.renderLayer;
-      applyParticleTransform(THREE, effect.mesh, particle, camera, Boolean(preview.battleEnvironment));
+      effect.mesh.renderOrder = (preview.mega ? 1 : 0) + index * 10 + particle.renderLayer;
+      applyParticleTransform(THREE, effect.mesh, particle, camera, Boolean(preview.battleEnvironment || preview.isolatedEmitter));
       effect.material.map = texture;
       effect.material.color.setRGB(particle.color[0], particle.color[1], particle.color[2]);
+      if (preview.mega || preview.orbitGuide) {
+        effect.material.color.convertSRGBToLinear();
+        if (particle.screenWash) {
+          // DoSPAAnimation2 uses a screen plane. Project the origin, then
+          // draw at 32 px per unit regardless of the transforming side.
+          const ndc = new THREE.Vector3(...particle.position).project(camera);
+          const unitsPerPixel = 2 * Math.tan(camera.fov * Math.PI / 360) / 192;
+          const center = new THREE.Vector3(ndc.x * 128 * unitsPerPixel, ndc.y * 96 * unitsPerPixel, -1);
+          effect.mesh.matrix.copy(camera.matrixWorld).multiply(new THREE.Matrix4().makeTranslation(...center.toArray()))
+            .scale(new THREE.Vector3(particle.sourceScaleX * 32 * unitsPerPixel, particle.sourceScaleY * 32 * unitsPerPixel, 1));
+          effect.mesh.renderOrder = 100000;
+        }
+      }
       effect.material.opacity = particle.alpha;
-      effect.material.needsUpdate = true;
+      if (!preview.mega) effect.material.needsUpdate = true;
     }
     for (let index = particles.length; index < effects.length; index += 1) effects[index].mesh.visible = false;
     const cells = visibleCellEffects(preview, frame);
@@ -719,6 +798,7 @@ function createEffects(
       sprite.sprite.visible = cap.state.visible && cap.state.alpha > 0.01;
     }
     for (let index = caps.length; index < capSprites.length; index += 1) capSprites[index].sprite.visible = false;
+    return particles;
   };
 
   const ensureCellSprite = (): EffectSprite => {
@@ -795,10 +875,20 @@ function updateActors(preview: MoveAnimationPreview, actors: StageActors, frame:
     previewSwappedSides(preview),
   );
   for (const target of ["user", "target"] as const) {
-    const actor = actors[target];
+    let actor = actors[target];
+    if (target === "user" && actors.evolved && preview.mega) {
+      const evolved = frame >= preview.mega.refresh + preview.mega.refreshDuration;
+      const inactive = evolved ? actor : actors.evolved;
+      inactive.sprite.visible = false;
+      if (inactive.shadow) inactive.shadow.visible = false;
+      if (evolved) actor = actors.evolved;
+    }
     const offset = actorMotionOffset(preview, target, frame);
     const visual = actorVisualState(preview, target, frame);
     const spriteState = gen5State[target];
+    if (actor === actors.evolved && preview.mega) {
+      spriteState.animationTick = Math.max(0, spriteState.animationTick - preview.mega.refresh - preview.mega.refreshDuration);
+    }
     actor.sprite.position.set(
       actor.base[0] + offset[0] + spriteState.positionOffset[0],
       actor.base[1] + offset[1] + spriteState.positionOffset[1],
@@ -1282,6 +1372,19 @@ function createBackgroundController(THREE: ThreeModule, preview: MoveAnimationPr
 
   const draw = (frame: number, cameraState: BattleCameraState) => {
     if (!context) return;
+    if (preview.isolatedEmitter) {
+      const key = `solo:${width}:${height}`;
+      if (key !== lastKey) {
+        lastKey = key;
+        context.fillStyle = "#141927";
+        context.fillRect(0, 0, width, height);
+        context.fillStyle = "#252c3d";
+        for (let x = 0; x < 16; x++) for (let y = x % 2; y < 12; y += 2) {
+          context.fillRect(x * width / 16, y * height / 12, width / 16, height / 12);
+        }
+      }
+      return;
+    }
     const state = backgroundStateAt(preview, frame, loadEvents, moveEvents, fadeEvents, alphaEvents, visibilityEvents, paletteAnimationEvents, distortionEvents);
     const key = `${width}:${height}:${frame}:${state.backgroundId}:${state.backgroundEffect ?? ""}:${state.backgroundFrameIndex ?? ""}:${state.paletteFrameIndex ?? ""}:${state.scrollX}:${state.scrollY}:${state.opacity.toFixed(3)}:${state.tintColor.join(",")}:${state.tintAmount.toFixed(3)}:${state.overlayColor.join(",")}:${state.overlayAmount.toFixed(3)}:${state.visible}:${state.distortion ? `${state.distortion.amplitude}:${state.distortion.speed}:${state.distortion.localFrame}` : ""}:${cameraState.backdropZoom.toFixed(3)}:${cameraState.backdropFocus.join(",")}:${cameraState.backdropOffset.join(",")}:${cameraState.shake.join(",")}`;
     if (key === lastKey) return;
@@ -1355,7 +1458,7 @@ function createBattleEnvironmentCanvasRenderer(THREE: ThreeModule, preview: Move
   const renderer = acquireRenderer(THREE, "environment");
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.setClearColor(0x202431, 1);
-  renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(preview.mega ? 1 : Math.min(2, window.devicePixelRatio || 1));
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(38, 4 / 3, 0.1, 2048);
   const models: BattleModelThreeObject[] = [];
@@ -1460,7 +1563,7 @@ function backgroundStateAt(
     fade && revealFade && layers.showFrame !== undefined && fade === revealFade
       ? preRevealPaletteFadeAt(fade, frame, layers.showFrame)
       : fade
-        ? paletteFadeAt(fade, frame)
+        ? paletteFadeAt(fade, frame, Boolean(preview.mega || preview.orbitGuide))
         : { color: [0, 0, 0] as [number, number, number], amount: 0 };
   const overlay =
     revealFade && layers.showFrame !== undefined && frame < layers.showFrame
@@ -1577,9 +1680,17 @@ function lastEventAt(events: MoveAnimationPreview["timeline"], frame: number): M
   return undefined;
 }
 
-function paletteFadeAt(event: MoveAnimationPreview["timeline"][number], frame: number): { color: [number, number, number]; amount: number } {
+function paletteFadeAt(event: MoveAnimationPreview["timeline"][number], frame: number, displayTicks = false): { color: [number, number, number]; amount: number } {
   const start = event.params[1] ?? 0;
   const end = event.params[2] ?? 0;
+  if (displayTicks) {
+    // BW2 advances EVY one step per (delay + 1) display ticks. The
+    // background palette continues to recover after the SPL flash ends.
+    const interval = 1 + Math.max(0, event.params[3] ?? 0);
+    const steps = Math.max(0, Math.floor((frame - event.frame - 2) / interval));
+    const evy = start + Math.sign(end - start) * Math.min(steps, Math.abs(end - start));
+    return { color: commandRgbToRgb(event.params), amount: Math.max(0, Math.min(1, evy / 16)) };
+  }
   const duration = Math.max(1, event.params[3] ?? 0, Math.abs(end - start));
   const rate = Math.min(1, Math.max(0, (frame - event.frame) / duration));
   const evy = start + (end - start) * rate;

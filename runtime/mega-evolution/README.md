@@ -10,7 +10,7 @@ overlay 93: PMC loads it with the battle and drops it afterwards, so its state s
 
 - **Dararo**: the original Mega Evolution implementation (White2Upgrade).
 - **Hibiki**: the battle UI (the move-screen MEGA button and its graphics, `src/button_assets.h`) and the
-  transformation animation.
+  original transformation animation.
 
 This runtime ports their work from White2Upgrade's `w2u_mega.cpp` onto the native hook points that pokebw2's decomp
 identifies, without White2Upgrade's other systems.
@@ -41,7 +41,7 @@ identifies, without White2Upgrade's other systems.
   record, or, failing that, from the base form's personal data and the Pokémon's ability slot.
 - Mega Stones can't be removed, swapped, stolen or knocked off the species they are for.
 - The transformation plays `animationMove` through `BtlvScu_StartMoveEffect` (with battle animations on) and swaps
-  in the Mega sprite at `revealFrame` (244 for Hibiki's animation). With `animationMove` 0, or animations off, the
+  in the Mega sprite at `revealFrame` (198 for the hybrid BW2 sequence, 244 for the original). With `animationMove` 0, or animations off, the
   sprite changes at once.
 
 ## Hooks (overlay 167)
@@ -172,14 +172,12 @@ icons and animation):
 - New forms copy the base Pokémon's sprites and icon. Import replacement GIFs in Animated Sprites.
 - Battle messages (bank 18, player / wild / foe triplets): "reacting to [trainer]'s Mega Ring", "has Mega Evolved",
   the fervent wish.
-- Hibiki's transformation animation (White2Upgrade's script 622 and SPAs 765, 767, 770, 771, 783). Without Move
-  Expansion the script is appended to the battle-effect archive `a/0/6/6` (115 members retail, so member 115) and
-  played as effect ID 0x231 + member (676): the retail effect VM reads `a/0/6/6` for IDs from 0x231. With Move
-  Expansion it goes past member 1,000 of `a/0/6/5` and plays as its ID + 115 (the expansion's routing). Projects
-  whose Mega Pokémon were installed without the animation get it from the card's Update button
-  (`stageMegaAnimation`).
-- **Moves → Mega Animation** edits the configured script and its referenced SPAs. **Install Transformation Animation**
-  adds the script and particles to a runtime-only project.
+- A shared transformation effect. Black 2 / White 2 use a wide battle camera, a pulsing pink shell, two cracks,
+  a final expansion and a white-to-color reveal. Black / White keep Hibiki's original animation.
+- **Moves → Mega Animation** edits the selected script and its particles. **Install Transformation Animation**
+  adds them to a runtime-only project. **Upgrade Mega Animation** stages the BW2 runtime if needed
+  and switches the active effect and its reveal cue together. **Restore Previous Animation** switches them back. The project keeps the previous
+  selection. An exported ROM stores only the active selection. Ordinary updates preserve assigned effects.
 - Mega Rayquaza (Dragon Ascent from Move Expansion, which the install adds first when the ROM doesn't have it;
   skipped if Move Expansion can't be installed).
 - One route per Mega.
@@ -197,14 +195,10 @@ icons and animation):
   - **Adding them later:** on an installed project, checking the box turns the button into Update Mega Evolution,
     which adds the missing ones (`stageMegaExtras`).
 
-Verified in desmond (`emulator_content.ts`, White 2 and Black 2): the install adds 70 forms and 70 stones without
-Move Expansion (Mega Rayquaza skipped) and 71 with it; Charizard holding Charizardite X becomes Mega Charizard X
-(Fire/Dragon, Tough Claws, stats) with its PWAN sprite, the "reacting to Red's Mega Ring" message and Hibiki's
-animation (with and without Move Expansion); with `--foe`, the trainer's Charizard holding Charizardite Y Mega Evolves on its own
-(Drought, stats). In desmond the intact sphere of the animation shows dark for a moment in both games; check it on
-hardware or melonDS before tuning the SPAs. The install takes about 15-30 seconds.
+The BW2 installer adds 70 forms and 70 stones without Move Expansion and 71 forms with it.
+Mega Rayquaza requires Dragon Ascent.
 
-Black / White take the same package and the same install. What differs: the battle messages go to Black / White's
+On Black / White, the battle messages go to the
 "set" message bank 14 (bank 18's counterpart, same entries and codes); item text uses Black / White's item banks
 (`itemFamily`); the animation script is remapped for Black / White (the Black 2 / White 2-only background commands are
 dropped) and always goes to the battle-effect archive `a/0/6/7` (effect ID 0x231 + member): Black / White's Move
@@ -230,11 +224,78 @@ install names its forms the same way (`Charizard-Mega-X`). Verified in desmond: 
 Pikachuite (item 781) Mega Evolves with the animation and the "Pikachuite is reacting" message, and changes type,
 ability and stats.
 
-Not included yet: the Mega glyph over the Pokémon (Hibiki's animation no longer draws the Mega symbol itself;
-White2Upgrade's MegaB2W2 extras draw it, White 2 only), the Mega cry and HP-bar icon, the battle summary's Mega
-ability.
+### Transformation assets
 
-The Mega Ring: White2Upgrade's key item at ID 124 (an unused retail slot in all four games, so a retail save holds
+The BW2 move script loads five native SPA archives. Perspective particles follow the transforming battler.
+A screen-aligned particle supplies the flash. The script briefly hides the HP gauges and controls the field
+and sprite palettes. The runtime refreshes the sprite under the shell. The crest uses an indexed texture
+animation.
+
+The hybrid BW2 effect requires Mega DLL version 8. During the move the form-change wait hook adjusts
+live SPL billboards. The word at offset `0x54` of each guided SPA resource header is `0x4D47A100 + kind`.
+Kinds 0–5 use four texture slices per plate. Kind 13 projects 16 groups of eight brush marks on the
+rotating shell. Emit it before both pearl layers so SPL draws the fading marks over the shell. Kind 15
+joins 48 segments around the descending orbit. Kind 26 clips the rear of the ground ring against the
+shell and follows its pulse. Kind 14 remains available for restored animations.
+
+Kinds 16–25 share a clock from shell closure through rupture. Emit them together so the shell, fissures,
+light shafts and fragments stay aligned. The radius jumps on each of two cracks and a smaller final push.
+The pulse continues between impacts. The first impact covers the sprite refresh. The generator and the
+BW2 DLLs share the timing and crack geometry in `content/fractures.json`. Rebuild both the animation
+archive and the DLLs after changing that file.
+
+At rupture the script shows the refreshed sprite in white, then restores its original palette.
+Kinds 27–31 supply the flare, peeling arcs, sparks, shell flakes and halo. Kind 33 starts one tick
+earlier and covers both platforms with a pink-white flash. The runtime assigns separate polygon IDs
+to the large translucent layers so they can overlap. Kinds 32 and 34 share the same rising curves for
+the two trails and their bright tips.
+
+SPL owns emission, drawing and cleanup. The game uses the stock particle pools and does not play recorded frames.
+
+The **Mega Animation** editor previews the tagged BW2 effect at 256 × 192 and 60 ticks per second.
+It runs the particle controller from `src/mega_particles.h` as WebAssembly for the effect's single-burst
+emitters. The move simulator supplies the script, SPA resources and ordinary particles, including
+pending editor changes. The attacker uses the first configured route from its base form. If there is
+no matching route, the preview keeps the base sprite. Swap sides to check the front view.
+
+The preview models the singles camera, VM delays and sprite refresh. Battle lighting, sprite poses,
+translucent polygon ordering and untagged random particles can differ from the game. Check the result
+in a test battle. Ordinary moves and BW1 effects use the existing simulator.
+
+After changing the controller or its tables, run `python3 runtime/mega-evolution/build_preview.py`
+to rebuild `src/assets/mega/megaParticles.wasm`. Use Clang with a WebAssembly target and `wasm-ld`.
+Set `WASM_CC` to the compiler path if needed. Rebuild the BW2 DLLs separately for in-game changes.
+
+Singles and rotation use the wide shot. Doubles and triples pan for 18 ticks as particles load.
+The opening script uses the battle rule and the evolving battler's live view position to select
+the shot. It translates the eye and aim together, then returns to the battle camera after the crest.
+The positions assume stock BW2 platform layouts. Check unusual sprite bounds in a test battle.
+
+The script plays one native `PlayPokemonCry` cue as color returns after the burst. The bundled
+forms use the species' original cry at about one semitone below normal pitch. With audio enabled,
+the editor plays the attacker's base cry from the project's SDAT. The HP-bar icon and summary
+behavior are unchanged.
+
+On BW2 without Move Expansion, the installer appends the script to the battle-effect archive `a/0/6/6`
+and selects `0x231 + member`. With Move Expansion it uses a member at or above 1,000 in `a/0/6/5`
+and selects `member + 115`. Identical assets are reused. The installer remaps script references to the
+allocated particle IDs and leaves existing scripts and particle data intact.
+
+Run `npx vite-node runtime/mega-evolution/content/build_animation.ts` from the repository root to rebuild
+`src/assets/mega/megaAnimationBW2.zip` and `src/assets/data/megaAnimationBW2.json`. The generator uses
+the indexed crest from `content/megasymbol.spa`, the original package's emitter template and sound cues,
+and the texture definitions in the generator. The asset timings use 30 fps storyboard frames and convert to
+60 Hz simulation ticks. The move script waits and runtime reveal cue use native ticks directly.
+
+For a direct-start BW2 singles test with distinct Lucario and Mega Lucario sprites, supply a clean ROM,
+an unused output directory, a side (`near` or `far`) and two Mega Lucario GIFs. Add `--expanded` for
+Move Expansion. The fixture reopens the generated ROM and checks the selected archive and particle IDs.
+
+    npx vite-node runtime/mega-evolution/animation_fixture.ts clean.nds output near front.gif back.gif [--expanded]
+
+### Mega Ring and stones
+
+The Mega Ring uses White2Upgrade's key item at ID 124 (an unused retail slot in all four games, so a retail save holds
 it), its data (Key Items, important, sort index 23), text and icon (the package's generic stone icon is its icon). On
 Black 2 / White 2 the ARM9 pocket table (`sItemPockets`, B2 0x0208f4d0 / W2 0x0208f4fc) also gets Key Items for it,
 since the game and the item expansion's bag validator read native pockets from there. A project with Mega Pokémon

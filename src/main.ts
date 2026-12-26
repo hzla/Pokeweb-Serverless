@@ -8,6 +8,7 @@ import { renderObedienceCapsEditor } from "./ui/obedienceCapsEditor";
 import "./styles/cgearButtons.css";
 import "./styles/systemShops.css";
 import { renderSystemShopsEditor } from "./ui/systemShopsEditor";
+import { UnsupportedRomError, assertRomImportAllowed } from "./pokeweb/romImportGuard";
 import { ProjectDocumentError } from "./pokeweb/projectDocument";
 import { defaults as defaultCGearButtons } from "./cgearButtons/document";
 import { renderCGearButtonsEditor, stopCGearButtonsEditor } from "./ui/cgearButtonsEditor";
@@ -145,7 +146,7 @@ import { commitButtonAttributes, downloadRevisionText, isCommitShortcut, promptV
 import { bytesBlob, downloadBlob, escapeHtml } from "./ui/dom";
 import { DISCORD_INVITE_URL, NARC_LABELS, renderHome, type UploadSource } from "./ui/homeEditor";
 import { showRomLoadProgressOverlay, waitForNextPaint } from "./ui/romLoadProgress";
-import { readRomFileGameCode, rejectBoundlessBlackRom } from "./ui/romImportGuard";
+import { rejectUnsupportedRom, rejectUnsupportedRomFile } from "./ui/romImportGuard";
 import { homeTabFromHash, homeTabOrDefault, homeTabUrl, type HomeTab } from "./ui/homeTabs";
 // Loaded last so the shared Unova controls win over every legacy stylesheet.
 import "./styles/unova.css";
@@ -556,9 +557,14 @@ export async function startEditor(): Promise<void> {
       hasExportBase = project ? await activeRomMatchesProject(project) : await hasActiveRomBytes();
       if (!project && hasExportBase) project = await restoreProjectFromCachedRom();
     } catch (error) {
-      // Never overwrite an unreadable/newer saved document with a clean ROM.
-      renderProjectRestoreError(error);
-      return;
+      if (!(error instanceof UnsupportedRomError)) {
+        // Never overwrite an unreadable/newer saved document with a clean ROM.
+        renderProjectRestoreError(error);
+        return;
+      }
+      rejectUnsupportedRom(error, "restore");
+      project = undefined;
+      hasExportBase = false;
     }
   }
   if (project && hasExportBase) {
@@ -596,7 +602,7 @@ export async function startEditor(): Promise<void> {
 
 async function loadCodexDevProject(onProgress: (message: string) => void): Promise<ProjectState | undefined> {
   const source = await openDevRomFile();
-  if (rejectBoundlessBlackRom(source.gameCode, source.cancel)) return undefined;
+  if (rejectUnsupportedRom(source, "restore")) return undefined;
   onProgress("Reading configured development ROM");
   const localRom = await source.read();
   const loadedProject = await loadProjectFromRomBytes(localRom.bytes, localRom.fileName, {}, onProgress);
@@ -636,9 +642,9 @@ function renderCodexDevBootError(error: unknown): void {
 async function restoreProjectFromCachedRom(): Promise<ProjectState | undefined> {
   try {
     const metadata = await loadActiveRomMetadata();
-    if (metadata?.idCode && rejectBoundlessBlackRom(metadata.idCode)) return undefined;
+    if (metadata?.idCode && rejectUnsupportedRom(metadata.idCode)) return undefined;
     const bytes = await loadActiveRomBytes();
-    if (!bytes || rejectBoundlessBlackRom(readAscii(bytes, 12, 4))) return undefined;
+    if (!bytes || await rejectUnsupportedRomFile(bytes, "restore")) return undefined;
     const restored = await loadProjectFromRomBytes(bytes, metadata?.fileName ?? "cached-rom.nds", {
       fairy: metadata?.fairy,
       selectedNarcs: metadata?.selectedNarcs as NarcName[] | undefined,
@@ -1807,7 +1813,7 @@ function renderMovesMenu(): string {
         ${navItem("moves", "Move data")}
         ${(project?.session.baseRom === "BW" || project?.session.baseRom === "BW2") ? navItem("fieldRecipes", "Field conditions") : ""}
         ${navItem("moveAnimation", "Animations")}
-        ${project && listedMegaEvolutionDll(project) ? navItem("megaAnimation", "Mega Animation") : ""}
+        ${project && canUseAiFeatures() && listedMegaEvolutionDll(project) ? navItem("megaAnimation", "Mega Animation") : ""}
         ${navItem("tms", "TMs")}
         ${navItem("tutorMoves", "Tutors")}
         ${navItem("moveEffectHandlers", "Effect handlers")}
@@ -1949,7 +1955,7 @@ async function refreshRomFromLocalPath(button: HTMLButtonElement): Promise<void>
     showRomLoadProgressOverlay(romPath.split(/[\\/]/u).pop() ?? "local ROM").setError(errorMessage(error));
     return;
   }
-  if (rejectBoundlessBlackRom(source.gameCode, source.cancel)) return;
+  if (rejectUnsupportedRom(source)) return;
   if (project !== previousProject) {
     source.cancel();
     return;
@@ -2029,6 +2035,7 @@ async function resolveExternal(head: Revision, recovered?: Uint8Array): Promise<
   const original = await requestOriginalExport(head.id);
   if (typeof original === "string") return original;
   const bytes = new Uint8Array(await original.arrayBuffer());
+  await assertRomImportAllowed(bytes);
   return (await importHistory(new NintendoDSRom(bytes, { fileData: "view" })))?.bytes ?? bytes;
 }
 
@@ -2041,6 +2048,7 @@ async function importExternalEdits(file: File): Promise<void> {
   appRoot.inert = true;
   const status = showRomStatus("Comparing external edits…");
   try {
+    if (await rejectUnsupportedRomFile(file)) return;
     await finishActiveProjectSaves();
     const source = current.originalRomBytes ?? await loadActiveRomBytes();
     if (!source) throw new Error("Reconnect the source ROM first.");
@@ -2676,7 +2684,7 @@ function renderSourceRomRecovery(root: HTMLElement, currentProject: ProjectState
     if (!file) return;
     input.disabled = true;
     try {
-      if (rejectBoundlessBlackRom(await readRomFileGameCode(file))) return;
+      if (await rejectUnsupportedRomFile(file)) return;
       status.textContent = "Checking source ROM…";
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (project !== currentProject) throw new Error("The active project changed; select the ROM again.");
@@ -2764,7 +2772,7 @@ function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grotto
   if (nextRoute === "academy") return hasExportBase && project.session.baseRom === "BW2";
   if (nextRoute === "bw2Scripts") return hasExportBase && project.session.baseRom === "BW2" && !isGen4Project(project) && Boolean(project.narcs.scripts);
   if (nextRoute === "changelog") return true;
-  if (nextRoute === "megaAnimation") return listedMegaEvolutionDll(project);
+  if (nextRoute === "megaAnimation") return canUseAiFeatures() && listedMegaEvolutionDll(project);
   if (nextRoute === "cgearButtons") return (project.session.baseRom === "BW" || project.session.baseRom === "BW2") && hasExportBase;
   if (nextRoute === "flagReference") return project.session.baseRom === "BW" || project.session.baseRom === "BW2";
   if (nextRoute === "obedienceCaps") return hasExportBase && supportsObedienceCaps(project);

@@ -6,6 +6,9 @@
 #include "mega.h"
 #include "hooks.h"
 #include "button_assets.h"
+#ifndef PW_BW1
+#include "mega_particles.h"
+#endif
 
 #define MON_IDS 24
 #define NO_FORM 0
@@ -648,6 +651,11 @@ BOOL HOOK_WAIT_FORM_CHANGE(BtlvCore *core) {
         return BtlvScu_WaitChangeSprite(CORE_SCU(core));
     }
     done = !sVisual.scriptStarted || BtlvScu_WaitMoveEffect(CORE_SCU(core));
+#ifndef PW_BW1
+    if (!done) {
+        AnimateMegaParticles();
+    }
+#endif
     if (!sVisual.refreshed && (done || sVisual.frames >= gPwMegaConfig.revealFrame)) {
         BtlvEffect_ChangeSprite(GetSrcData(sVisual.mon), sVisual.viewPos);
         sVisual.refreshed = TRUE;

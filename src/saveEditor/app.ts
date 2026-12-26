@@ -4,7 +4,6 @@
  * is read-only. Export downloads a new file straight away; the original is never changed.
  */
 import { h } from "./ui";
-import { readAscii } from "../nds/binary";
 import { buildSaveContainer, editedSaveName, openSaveContainer, type SaveContainer } from "../pokeweb/save/container";
 import { GAME_NAMES, SaveDocument } from "../pokeweb/save/document";
 import { detectProfile, type Profile } from "../pokeweb/save/profile";
@@ -12,7 +11,7 @@ import { RomContext } from "../pokeweb/save/romContext";
 import { convertSaveLayout } from "../pokeweb/save/conversion";
 import { getItemExpansionStatus, itemSaveRules } from "../pokeweb/itemExpansionModel";
 import { Trainer } from "../pokeweb/save/trainer";
-import { readRomFileGameCode, rejectBoundlessBlackRom } from "../ui/romImportGuard";
+import { rejectUnsupportedRomFile } from "../ui/romImportGuard";
 import { clearImageCache } from "./images";
 import { clearRememberedRom, loadRememberedRom, loadPokewebRom, rememberRom } from "./romStore";
 import { pokemonView } from "./pokemonView";
@@ -138,7 +137,7 @@ export class SaveEditorApp {
 
   private async useFile(file: File): Promise<void> {
     const isRom = /\.nds$/iu.test(file.name);
-    if (isRom && rejectBoundlessBlackRom(await readRomFileGameCode(file))) return;
+    if (isRom && await rejectUnsupportedRomFile(file)) return;
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (isRom) {
       this.rom = undefined;
@@ -154,8 +153,9 @@ export class SaveEditorApp {
   }
 
   private async tryOpen(): Promise<void> {
-    if (!this.rom && this.pendingRom && rejectBoundlessBlackRom(readAscii(this.pendingRom.bytes, 12, 4))) {
-      this.pendingRom = undefined;
+    const pending = this.pendingRom;
+    if (!this.rom && pending && await rejectUnsupportedRomFile(pending.bytes)) {
+      if (pending === this.pendingRom) this.pendingRom = undefined;
       return;
     }
     this.message = "";

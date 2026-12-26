@@ -103,7 +103,7 @@ it("opens and edits an existing ROM's Mega table and preserves its other routes 
   const routes = Array.from({ length: 31 }, (_, i) => ({
     species: i + 1, trigger: 639, sourceForm: 0, targetForm: 1, megaClass: i % 6,
   }));
-  const original = { ...config, version: manifest.version, universalStones: 740,
+  const original = { ...config, version: manifest.games.B2.runtimeVersion, universalStones: 740,
     routes: [...routes, { species: 647, trigger: 548, sourceForm: 0, targetForm: 1, moveTrigger: true, megaClass: 0 }] };
   const path = "patches/PokewebMegaB2.dll";
   const bytes = writeMegaEvolutionTable(dll("B2"), original);

@@ -13,7 +13,7 @@ import { isVerifiedItemMoveParamFollower } from "./itemEffectsModel";
 import type { ProjectState } from "./projectStore";
 import { parseRpm, writeRpm } from "./rpm";
 
-export const CURRENT_ABILITY_RUNTIME_VERSION = 24;
+export const CURRENT_ABILITY_RUNTIME_VERSION = 25;
 
 const verified = new WeakMap<ProjectState, {
     overlay: Uint8Array;
@@ -77,6 +77,9 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
     if (metadata.PokewebAbilityMoveFlagConditions !== undefined && metadata.PokewebAbilityMoveFlagConditions !== 1)
         throw Error("Unrecognized ability move flag condition runtime.");
     const moveFlagConditions = metadata.PokewebAbilityMoveFlagConditions === 1;
+    if (metadata.PokewebAbilityLeanTraps !== undefined && metadata.PokewebAbilityLeanTraps !== 1)
+        throw Error("Unrecognized ability trapping format.");
+    const leanTraps = metadata.PokewebAbilityLeanTraps === 1;
     if(metadata.PokewebAbilityEnvironment!==undefined&&metadata.PokewebAbilityEnvironment!==1)throw Error("Unrecognized ability environment runtime.");
     const environment=metadata.PokewebAbilityEnvironment===1;
     if(!compactExecution&&metadata.PokewebAbilityWorkSlots!==undefined)throw Error("Invalid ability working-memory metadata.");
@@ -131,6 +134,7 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
         shareNativeHandlers,
         trapConditions,
         moveFlagConditions,
+        leanTraps,
     };
     if (!equalBytes(bytes, writeRpm(buildAbilityDll(c, rules, installedOptions), { ident: "DLXF" })) &&
         !equalBytes(bytes, writeRpm(buildAbilityDll(c, rules, { ...installedOptions, previewHook: true }), { ident: "DLXF" })))
@@ -161,6 +165,7 @@ export function rememberBuiltAbilityFlagUpdate(c: AbilityRuntimeContext, rules: 
 }
 
 const runtimeVersionMarkers = [
+    ["PokewebAbilityLeanTraps", 1, 25],
     ["PokewebAbilityMoveFlagConditions", 1, 24],
     ["PokewebAbilityTrapConditions", 1, 23],
     ["PokewebAbilitySharedHandlers", 1, 22],

@@ -70,6 +70,31 @@ describe("filtered ability dispatch", () => {
       expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules: entries, runtimeVersion: version });
     }
   });
+  it.each(["BW1", "BW2"])("leaves the recipe engine out of trapping DLLs that don't use it in %s and still verifies v24", (game) => {
+    const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
+    const context = getAbilityRuntimeContext(project);
+    const partyMenu = context.resolver.resolve("IsMonTrapped").address;
+    const usesRecipes = (dll: ReturnType<typeof buildAbilityDll>) => dll.symbols.some(s => s.name === "AbilityRecipeApi");
+    const attack = rule({ kind: "attack", value: 1.5 });
+    const shadowTag = rule({ kind: "nativeAbility:23", value: -1, conditions: { kind: "type", subject: "opponent", value: 7, negate: true } });
+    const magnetPull = rule({ kind: "nativeAbility:42", value: -1, parameters: { trapType: 8 } });
+    const flagPower = rule({ kind: "ability:power", value: 1.3, conditions: { kind: "moveFlag", value: 7 } });
+
+    for (const entries of [new Map([[23, attack]]), new Map([[23, shadowTag]]), new Map([[165, magnetPull]]), new Map([[23, shadowTag], [42, magnetPull], [165, flagPower]])]) {
+      const current = buildAbilityDll(context, entries), previous = buildAbilityDll(context, entries, { leanTraps: false });
+      expect([usesRecipes(current), usesRecipes(previous)]).toEqual([false, true]);
+      expect(previous.code.length - current.code.length).toBeGreaterThan(10 * 1024);
+      for (const [dll, version] of [[current, CURRENT_ABILITY_RUNTIME_VERSION], [previous, 24]] as const) {
+        expect(dll.relocations.filter(r => r.target.module === context.overlayModule && r.target.address === partyMenu)).toHaveLength(1);
+        project.fileSystem = { additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(dll, { ident: "DLXF" }) }, replacements: {} };
+        expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules: entries, runtimeVersion: version });
+      }
+      delete project.fileSystem;
+    }
+    // a recipe effect on any ability brings the engine back
+    const recipe = rule({ kind: "abilityRecipe:statAction", value: 1 });
+    expect(usesRecipes(buildAbilityDll(context, new Map([[23, shadowTag], [165, recipe]])))).toBe(true);
+  });
   it("aligns callback table pointers after local event lists and still verifies older DLLs", () => {
     const { project } = makeItemEffectsProject(0, 0, true, true);
     const conditioned = rule({ kind: "attack", value: 1.5, conditions: { kind: "hp", comparison: "lte", percent: 50 } });

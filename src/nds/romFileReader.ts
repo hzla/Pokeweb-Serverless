@@ -1,9 +1,12 @@
 import { readAscii, readU16, readU32 } from "./binary";
+import { decompressCode } from "./codeCompression";
 import { Folder } from "./fnt";
 
+export type RomRangeReader = (offset: number, length: number) => Uint8Array | Promise<Uint8Array>;
 export type NitroFsRom = { gameCode: string; revision: number; readFile(path: string): Promise<Uint8Array> };
 export type NitroFsRomReader = NitroFsRom & {
   hasFile(path: string): boolean;
+  readArm9Overlay(id: number): Promise<Uint8Array | undefined>;
   /** Read only the named members of a NARC: its header, their FAT entries and their bytes. */
   readArchiveMembers(path: string, indices: readonly number[]): Promise<Map<number, Uint8Array>>;
 };
@@ -12,11 +15,22 @@ const MAX_MEMBER_BYTES = 4 * 1024 * 1024;
 
 /** Read only the header, file tables and requested archives. The ROM stays in the Blob. */
 export async function openNitroFsRom(blob: Blob): Promise<NitroFsRomReader> {
-  const read = async (at: number, size: number, limit: number): Promise<Uint8Array> => {
-    if (!Number.isSafeInteger(at) || !Number.isSafeInteger(size) || at < 0 || size < 0 || size > limit || at + size > blob.size) throw new Error("ROM resource lies outside the file or exceeds the size limit.");
+  const read = async (at: number, size: number) => {
+    if (at + size > blob.size) throw new Error("ROM resource lies outside the file or exceeds the size limit.");
     return new Uint8Array(await blob.slice(at, at + size).arrayBuffer());
   };
-  const header = await read(0, 0x200, 0x200);
+  return openNitroFsFromRanges(await read(0, 0x200), read);
+}
+
+/** Share the same bounded reader between browser files, in-memory ROMs and the local file bridge. */
+export async function openNitroFsFromRanges(header: Uint8Array, readRange: RomRangeReader): Promise<NitroFsRomReader> {
+  if (header.length < 0x200) throw new Error("Truncated ROM header.");
+  const read = async (at: number, size: number, limit: number): Promise<Uint8Array> => {
+    if (!Number.isSafeInteger(at) || !Number.isSafeInteger(size) || at < 0 || size < 0 || size > limit) throw new Error("ROM resource lies outside the file or exceeds the size limit.");
+    const bytes = await readRange(at, size);
+    if (bytes.length !== size) throw new Error("Truncated ROM resource.");
+    return bytes;
+  };
   const [fnt, fat] = await Promise.all([
     read(readU32(header, 0x40), readU32(header, 0x44), 1024 * 1024),
     read(readU32(header, 0x48), readU32(header, 0x4c), 1024 * 1024),
@@ -45,8 +59,8 @@ export async function openNitroFsRom(blob: Blob): Promise<NitroFsRomReader> {
     throw new Error("Unterminated ROM directory.");
   };
   const filenames = folder(0);
-  const extent = (path: string): { start: number; end: number } => {
-    const id = filenames.idOf(path);
+  const extent = (path: string | number): { start: number; end: number } => {
+    const id = typeof path === "number" ? path : filenames.idOf(path);
     if (id === undefined || id * 8 + 8 > fat.length) throw new Error(`Missing ROM resource: ${path}`);
     const start = readU32(fat, id * 8), end = readU32(fat, id * 8 + 4);
     if (end < start) throw new Error(`Invalid ROM resource: ${path}`);
@@ -55,6 +69,16 @@ export async function openNitroFsRom(blob: Blob): Promise<NitroFsRomReader> {
   return {
     gameCode: readAscii(header, 12, 4), revision: header[30],
     hasFile: (path) => filenames.idOf(path) !== undefined,
+    async readArm9Overlay(id) {
+      const table = await read(readU32(header, 0x50), readU32(header, 0x54), 4096 * 32);
+      for (let row = 0; row + 32 <= table.length; row += 32) {
+        if (readU32(table, row) !== id) continue;
+        const { start, end } = extent(readU32(table, row + 24));
+        const bytes = await read(start, end - start, MAX_MEMBER_BYTES);
+        return (table[row + 31] & 1) ? decompressCode(bytes, MAX_MEMBER_BYTES) : bytes;
+      }
+      return undefined;
+    },
     async readFile(path) {
       const { start, end } = extent(path);
       return read(start, end - start, MAX_ARCHIVE_BYTES);

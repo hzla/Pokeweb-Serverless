@@ -3,7 +3,7 @@ import { align, ensure, nitroBlocks, readDictionary, writeDictionary, writeNitro
 
 export type ImportTexture = { name: string; width: number; height: number; rgba: Uint8Array };
 export type EncodedTexture = { name: string; paletteName?: string; width: number; height: number; params: number; pixels: Uint8Array; palette: Uint8Array; quantized: boolean };
-export type EncodedPalette = {name:string;bytes:Uint8Array};
+export type EncodedPalette = {name:string;bytes:Uint8Array; fourColor?: boolean };
 const rgb = (v: number) => [v & 31, (v >>> 5) & 31, (v >>> 10) & 31];
 /** Weighted median-cut in the DS's native RGB555 color space. */
 export function paletteColors(histogram: Map<number, number>, limit: number): number[] {
@@ -71,6 +71,8 @@ export function appendNitroTextures(template: Uint8Array, images: EncodedTexture
   const texData: Uint8Array[] = [bank(20, 12)], paletteData: Uint8Array[] = [bank(56, 48)];
   const compressed = bank(36, 28), compressedIndices = old.slice(readU32(old, 40), readU32(old, 40) + compressed.length / 2);
   let texLength = texData[0].length, paletteLength = paletteData[0].length;
+  const added = new Map<string, Uint8Array>();
+  const fourColor = (params: number) => ((params >>> 26) & 7) === 2;
   for (const image of images) {
     const paletteName = image.paletteName ?? image.name;
     const existing = textures.find(t => t.name === image.name), existingPalette = palettes.find(p => p.name === paletteName);
@@ -79,7 +81,10 @@ export function appendNitroTextures(template: Uint8Array, images: EncodedTexture
       const params = readU32(existing.data, 0), pixelOffset = (params & 0xffff) * 8;
       ensure((params & 0xffff0000) === image.params && image.pixels.every((v, i) => texData[0][pixelOffset + i] === v), "Imported texture name collides with different native pixels.");
     }
-    if (existingPalette) {
+    // Another image in this batch may have just brought the same palette.
+    const shared = added.get(paletteName);
+    if (shared) ensure(image.palette.every((v, i) => shared[i] === v), "Imported palette name collides with different native colors.");
+    else if (existingPalette) {
       const paletteOffset = readU16(existingPalette.data, 0) * 8;
       ensure(image.palette.every((v, i) => paletteData[0][paletteOffset + i] === v), "Imported palette name collides with different native colors.");
     }
@@ -87,14 +92,16 @@ export function appendNitroTextures(template: Uint8Array, images: EncodedTexture
     const tex = new Uint8Array(8), pal = new Uint8Array(4);
     writeU32(tex, 0, image.params | (texLength / 8)); writeU32(tex, 4, (image.width | image.height << 11 | 0x80000000) >>> 0);
     // The dictionary stores offsets in 8-byte units, but the runtime halves
-    // them for every format except 4-color textures (which we do not emit).
+    // them for every palette not flagged as 4-color (the entry's second half).
     // Align each palette to 16 bytes or hardware reads the preceding colors.
     if (!existingPalette) {
       const padding = align(paletteLength, 16) - paletteLength;
       if (padding) { paletteData.push(new Uint8Array(padding)); paletteLength += padding; }
       writeU16(pal, 0, paletteLength / 8);
+      writeU16(pal, 2, fourColor(image.params) ? 1 : 0);
       palettes.push({ name: paletteName, data: pal });
       paletteData.push(image.palette); paletteLength += image.palette.length;
+      added.set(paletteName, image.palette);
     }
     textures.push({ name: image.name, data: tex });
     texData.push(image.pixels); texLength += image.pixels.length;
@@ -102,7 +109,7 @@ export function appendNitroTextures(template: Uint8Array, images: EncodedTexture
   for(const palette of extraPalettes){
     ensure(!palettes.some(p=>p.name===palette.name)&&palette.bytes.length%8===0,'Invalid or duplicate extra palette.');
     const padding=align(paletteLength,16)-paletteLength;if(padding){paletteData.push(new Uint8Array(padding));paletteLength+=padding;}
-    const pal=new Uint8Array(4);writeU16(pal,0,paletteLength/8);palettes.push({name:palette.name,data:pal});paletteData.push(palette.bytes);paletteLength+=palette.bytes.length;
+    const pal=new Uint8Array(4);writeU16(pal,0,paletteLength/8);writeU16(pal,2,palette.fourColor?1:0);palettes.push({name:palette.name,data:pal});paletteData.push(palette.bytes);paletteLength+=palette.bytes.length;
   }
   ensure(texLength + compressed.length * 1.5 <= 256 * 1024 && paletteLength <= 32 * 1024, "Imported textures exceed the DS texture/palette memory budget. Reduce texture sizes or colors.");
   const td = writeDictionary(textures, 8), pd = writeDictionary(palettes, 4);

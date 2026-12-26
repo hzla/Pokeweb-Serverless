@@ -107,6 +107,11 @@ export function getMoveAnimationCommandDefinitions(): MoveAnimationCommandDefini
   return COMMANDS.map((command) => ({ ...command, params: command.params.slice() }));
 }
 
+/** Branch operands count bytes after the instruction, including packed RGB555 words. */
+export function moveAnimationCommandBytes(command: ParsedMoveAnimationCommand): number {
+  return 2 + 4 * storedParamCountForCommand(COMMANDS_BY_OPCODE.get(command.opcode)!);
+}
+
 export function formatMoveAnimationScriptParameters(scriptText: string, mode: MoveAnimationParamDisplayMode): string {
   return scriptText
     .split(/\r?\n/u)

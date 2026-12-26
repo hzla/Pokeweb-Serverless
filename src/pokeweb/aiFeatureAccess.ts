@@ -1,5 +1,5 @@
 /**
- * Experimental features (Map Studio, Mega Evolution, Regional Forms, Species Expansion, UI screens,
+ * Experimental features (Map Studio, Mega Evolution, guided particles, Regional Forms, Species Expansion, UI screens,
  * cutscenes, field tours and the Balance Report) are developed with AI assistance. They are available locally and on
  * the hosted site once a visitor opens it with `?okWithAI=true`: the unlock is kept in the browser's storage until its
  * site data is cleared (`?okWithAI=0` or `?okWithAI=false` locks them again).
@@ -59,6 +59,12 @@ export function hasAiFeaturesUnlock(search = currentSearch(), storage = currentS
 export function canUseAiFeatures(hostname = currentHostname()): boolean {
   const param = paramValue(currentSearch());
   return param === undefined ? isLocalPokewebHost(hostname) || storedUnlock(currentStorage()) : param === "true";
+}
+
+/** Shared animation models also run in the offline ROM build tools, without a browser. */
+export function requireAnimationAccess(): void {
+  if (typeof window === "undefined" && typeof location === "undefined") return;
+  if (!canUseAiFeatures()) throw new Error("Experimental animations are locked.");
 }
 
 /**

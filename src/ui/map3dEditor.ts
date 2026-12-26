@@ -47,6 +47,7 @@ import { MAP_STAMP_CATEGORIES, mapStampTypes, stampSize, type MapStampCategory, 
 import type { StampSkipReason } from "../pokeweb/mapStamps";
 import type { ThickGrassKind, ThickGrassSkipReason } from "../pokeweb/mapThickGrass";
 import { mapFenceTypes, type FenceSkipReason, type MapFenceType } from "../pokeweb/mapFences";
+import type { MapBuildingType } from "../pokeweb/mapBuildingCatalog";
 import { mapPropTypes, type MapPropType, type PropSkipReason } from "../pokeweb/mapProps";
 import type { MapHeightEdit } from "../pokeweb/mapHeightEdit";
 import { openTestBattleEmulator } from '../pokeweb/testBattleEmulatorLauncher';
@@ -108,7 +109,6 @@ const PROP_SKIP_LABELS: Record<PropSkipReason, string> = {
   ...TREE_SKIP_LABELS,
   occupied: "overlapping another model",
   "changed-prop": "model changed since it was placed",
-  interior: "an indoor map (models come from outdoor bundles)",
 };
 const FENCE_SKIP_LABELS: Record<FenceSkipReason, string> = {
   ...TREE_SKIP_LABELS,
@@ -129,9 +129,18 @@ const STAMP_SKIP_LABELS: Record<StampSkipReason, string> = {
 };
 /** What a drag does with the Paint or Erase tool: paint grass, plant a tree, draw a ledge, place an object, or erase brush art. */
 type BrushMode = "paint" | "tree" | "ledge" | "stamp" | "thick" | "fence" | "prop" | "erase";
+/** How much room a building model takes and whether it stops the player. */
+function footprintNote(prop: MapPropType) {
+  const [width, depth] = stampSize(prop);
+  if (!prop.blocked.join("").includes("#")) return "doesn't block movement";
+  return `${width}×${depth} ${width * depth === 1 ? "tile" : "tiles"}, blocks movement`;
+}
 /** A swatch in the paint palette. */
 type PaintBrush = { id: string; category: MapStampCategory; label: string; mode: Exclude<BrushMode, "erase">; grass?: MapGrassKind; tree?: MapTreeType; stamp?: MapStampType; thick?: ThickGrassKind; fence?: MapFenceType; prop?: MapPropType; note: string };
 const PAINT_BRUSH_KEY = "pokeweb.maps3d.paintBrush";
+const BUILDINGS_GROUP = "Buildings";
+/** Search results shown at a time; each one is a rendered model. */
+const BUILDING_PAGE = 16;
 const PALETTE_COLLAPSED_KEY = "pokeweb.maps3d.paletteCollapsed";
 const PAINT_BLOCKED_KEY = "pokeweb.maps3d.paintBlockedScenery";
 const GAME_NOCLIP_KEY = "pokeweb.maps3d.gameTestWalkThroughWalls";
@@ -323,11 +332,8 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     ...treeTypes.map((tree): PaintBrush => ({ id: `tree-${tree.id}`, category: "Vegetation", label: tree.label, mode: "tree", tree, note: `${tree.size}×${tree.size} tiles, blocks movement. Click or drag to plant.` })),
     ...mapFenceTypes(project.session.baseRom).map((fence): PaintBrush => ({ id: `fence-${fence.id}`, category: "Fencing", label: fence.label, mode: "fence", fence,
       note: `Blocks movement. Drag any path: turns become corners, and it joins fences of the same kind next to it.${fence.turnedEnds ? " Drag over a fence to change its ends." : ""}` })),
-    ...mapPropTypes(project.session.baseRom).map((prop): PaintBrush => {
-      const [width, depth] = stampSize(prop);
-      return { id: `prop-${prop.id}`, category: prop.category, label: prop.label, mode: "prop", prop,
-        note: `Building model, ${width}×${depth} ${width * depth === 1 ? "tile" : "tiles"}, blocks movement. Click to place${prop.rotatable ? "; turn it with T" : ""}.` };
-    }),
+    ...mapPropTypes(project.session.baseRom).map((prop): PaintBrush => ({ id: `prop-${prop.id}`, category: prop.category, label: prop.label, mode: "prop", prop,
+      note: `Building model, ${footprintNote(prop)}. Click to place${prop.rotatable ? "; turn it with T" : ""}.` })),
     { id: "ledge", category: "Misc", label: "Ledge", mode: "ledge", note: "One-way hop. Hold and drag along a column (left/right) or a row (up/down)." },
     ...mapStampTypes(project.session.baseRom).map((stamp): PaintBrush => {
       const [width, depth] = stampSize(stamp);
@@ -336,6 +342,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         note: `${width}×${depth} ${width * depth === 1 ? "tile" : "tiles"}${blocks ? ", blocks movement" : ""}. Click to place${stamp.rotatable ? "; turn it with T" : ""}.` };
     }),
   ] : [];
+  const searchesBuildings = paintBrushes.length > 0 && project.session.baseRom === "BW2";
   let paintBrush = paintBrushes.find(brush => brush.id === readStoredText(PAINT_BRUSH_KEY)) ?? paintBrushes[0];
   /** Palette categories the user folded away, remembered between sessions. */
   const collapsedGroups = new Set((readStoredText(PALETTE_COLLAPSED_KEY) ?? "").split(",").filter(Boolean));
@@ -343,17 +350,29 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   let stampRotation: StampRotation = 0;
   const railButton = (tool: string, label: string, key: string, title: string, icon: string, disabled = false) =>
     `<button class="mx-rail-tool" type="button" data-map-tool="${tool}" aria-pressed="${tool === "select"}" aria-label="${label} (${key})" title="${label} (${key}) — ${title}"${disabled ? " disabled" : ""}>${icon}<span>${label}</span></button>`;
+  const groupHeading = (name: string, id: string, open: boolean, count: string) => `<h3><button class="mx-group-toggle" type="button" data-brush-group="${name}" aria-expanded="${open}" aria-controls="${id}"><svg class="mx-group-chevron" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M3 2l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>${name}<span class="mx-group-count">${count}</span></button></h3>`;
+  const swatchMarkup = (brush: PaintBrush) =>
+    `<button class="mx-brush" type="button" data-brush="${brush.id}" aria-pressed="false" title="${escapeHtml(brush.label)}"><span class="mx-brush-art">${brush.mode === "tree" ? TOOL_ICONS.treeAdd : brush.mode === "ledge" ? TOOL_ICONS.ledgeAdd : brush.mode === "stamp" || brush.mode === "prop" ? TOOL_ICONS.stampAdd : brush.mode === "fence" ? TOOL_ICONS.fenceAdd : TOOL_ICONS.grassAdd}</span><span class="mx-brush-label">${escapeHtml(brush.label)}</span></button>`;
+  const buildingSearchMarkup = () => {
+    const open = !collapsedGroups.has(BUILDINGS_GROUP), id = "map3d-paint-building-search";
+    return `<section class="mx-brush-group" aria-label="${BUILDINGS_GROUP}">${groupHeading(BUILDINGS_GROUP, id, open, `<span id="map3d-paint-building-count"></span>`)}<div class="mx-building-search" id="${id}"${open ? "" : " hidden"}>
+          <input class="mx-input" id="map3d-paint-building-query" type="search" autocomplete="off" spellcheck="false" placeholder="striaton arch, red house…" aria-label="Search buildings by place, kind or color" />
+          <p class="mx-note" id="map3d-paint-building-status" role="status"></p>
+          <div class="mx-brushes" id="map3d-paint-building-results"></div>
+          <button class="btn sm -ghost" type="button" id="map3d-paint-building-more" hidden>Show more</button>
+        </div></section>`;
+  };
   const paletteMarkup = () => {
     const groups = MAP_STAMP_CATEGORIES.map(category => {
       const brushes = paintBrushes.filter(brush => brush.category === category);
       const open = !collapsedGroups.has(category), id = `map3d-brushes-${category.toLowerCase()}`;
-      return brushes.length ? `<section class="mx-brush-group" aria-label="${category}"><h3><button class="mx-group-toggle" type="button" data-brush-group="${category}" aria-expanded="${open}" aria-controls="${id}"><svg class="mx-group-chevron" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M3 2l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>${category}<span class="mx-group-count">${brushes.length}</span></button></h3><div class="mx-brushes" id="${id}"${open ? "" : " hidden"}>${brushes.map(brush =>
-        `<button class="mx-brush" type="button" data-brush="${brush.id}" aria-pressed="false" title="${escapeHtml(brush.label)}"><span class="mx-brush-art">${brush.mode === "tree" ? TOOL_ICONS.treeAdd : brush.mode === "ledge" ? TOOL_ICONS.ledgeAdd : brush.mode === "stamp" || brush.mode === "prop" ? TOOL_ICONS.stampAdd : brush.mode === "fence" ? TOOL_ICONS.fenceAdd : TOOL_ICONS.grassAdd}</span><span class="mx-brush-label">${escapeHtml(brush.label)}</span></button>`).join("")}</div></section>` : "";
+      return brushes.length ? `<section class="mx-brush-group" aria-label="${category}">${groupHeading(category, id, open, String(brushes.length))}<div class="mx-brushes" id="${id}"${open ? "" : " hidden"}>${brushes.map(swatchMarkup).join("")}</div></section>` : "";
     }).join("");
     const arrows: [LedgeDirection, string, string][] = [["up", "↑", "Hop up"], ["left", "←", "Hop left"], ["right", "→", "Hop right"], ["down", "↓", "Hop down"]];
     return `<aside class="mx-palette" id="map3d-palette" aria-label="Paint palette">
       <header class="mx-palette-head"><span>Paint</span><span class="mx-palette-season" id="map3d-palette-season"></span></header>
       <div class="mx-palette-body">
+        ${searchesBuildings ? buildingSearchMarkup() : ""}
         ${groups}
       </div>
       <section class="mx-brush-options" aria-label="Brush options">
@@ -362,7 +381,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           <label class="mx-row" data-brush-option="surface"><span class="mx-label">Surface</span><select id="map3d-grass-surface" class="mx-select -compact" aria-label="Grass surface"><option value="auto">Auto</option><option value="upper">Upper (bridge)</option><option value="lower">Lower</option></select></label>
           <label class="mx-menu-check" data-brush-option="blocked" title="Also paint on tiles the player can't walk on, such as raised or fenced-off scenery. Their collision is left as it is."><input type="checkbox" id="map3d-paint-blocked" ${readStoredText(PAINT_BLOCKED_KEY) === "on" ? "checked" : ""} /> Paint on blocked scenery</label>
           <label class="mx-row" data-brush-option="ends" title="How a fence looks where it stops. Drag over a fence you drew to give it the other ends."><span class="mx-label">Ends</span><select id="map3d-fence-ends" class="mx-select -compact" aria-label="Fence ends"><option value="corner">Corner start</option><option value="straight"${readStoredText(FENCE_ENDS_KEY) === "straight" ? " selected" : ""}>Straight</option></select></label>
-          <label class="mx-menu-check" data-brush-option="native"><input type="checkbox" id="map3d-erase-native" ${readStoredText(ERASE_NATIVE_KEY) === "on" ? "checked" : ""} /> Also erase native elements</label>
+          <label class="mx-menu-check" data-brush-option="native" title="Also cut the map's own grass, trees, ledges and fences out of the terrain. Fences and grass go tile by tile, trees and ledges whole."><input type="checkbox" id="map3d-erase-native" ${readStoredText(ERASE_NATIVE_KEY) === "on" ? "checked" : ""} /> Also erase native elements</label>
           <div class="mx-row" data-brush-option="direction"><span class="mx-label">Hop</span><div class="mx-arrows" role="group" aria-label="Hop direction">${arrows.map(([value, glyph, label]) => `<button class="mx-tool -small" type="button" data-ledge-direction="${value}" aria-pressed="${value === "left"}" aria-label="${label}" title="${label}">${glyph}</button>`).join("")}</div></div>
           <div class="mx-row" data-brush-option="rotate"><span class="mx-label">Turn</span><div class="mx-turn" role="group" aria-label="Turn the object"><button class="mx-tool -small" type="button" data-stamp-turn="-1" aria-label="Turn left" title="Turn left (Shift+T)">⟲</button><output id="map3d-stamp-turn" aria-live="polite">0°</output><button class="mx-tool -small" type="button" data-stamp-turn="1" aria-label="Turn right" title="Turn right (T)">⟳</button></div></div>
       </section>
@@ -853,6 +872,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       };
       renderSceneData(state, data);
       if (paintBrushes.length) void refreshSwatchArt();
+      if (searchesBuildings && !buildingQuery?.value.trim()) void searchBuildings();
       state.fieldCamera ??= new Map3dCameraEditor(project, root.querySelector<HTMLElement>("#map3d-camera-inspector")!, state, onDirty,project.session.baseVersion==='W2'&&project.romInfo.idCode==='IRDO'?testCameraInGame:undefined, {
         recorded: (label, undo, redo) => history.push({ label, undo, redo }),
         modeChanged: refreshCameraModes,
@@ -1191,7 +1211,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
 
   /** Mark the chosen swatch and show its options; Erase uses the grass surface option too. */
   function syncPalette() {
-    for (const swatch of swatches) swatch.setAttribute("aria-pressed", String(swatch.dataset.brush === paintBrush?.id && grassMode !== "erase"));
+    for (const swatch of [...swatches, ...buildingSwatches()]) swatch.setAttribute("aria-pressed", String(swatch.dataset.brush === paintBrush?.id && grassMode !== "erase"));
     for (const arrow of ledgeArrows) arrow.setAttribute("aria-pressed", String(arrow.dataset.ledgeDirection === ledgeDirectionValue));
     const name = root.querySelector<HTMLElement>("#map3d-brush-name"), note = root.querySelector<HTMLElement>("#map3d-brush-note");
     const erasing = grassMode === "erase";
@@ -1225,7 +1245,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   }
 
   function choosePaintBrush(id: string) {
-    const next = paintBrushes.find(brush => brush.id === id);
+    const next = paintBrushes.find(brush => brush.id === id) ?? buildingBrushes.get(id);
     if (!next) return;
     paintBrush = next;
     writeStoredText(PAINT_BRUSH_KEY, next.id);
@@ -1285,6 +1305,101 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       if (art && url) art.innerHTML = `<img src="${url}" alt="" draggable="false" />`;
     }
   }
+
+  // ---------- Building search ----------
+
+  /** The brush of each building shown so far, by id. */
+  const buildingBrushes = new Map<string, PaintBrush>();
+  const buildingQuery = root.querySelector<HTMLInputElement>("#map3d-paint-building-query"), buildingResults = root.querySelector<HTMLElement>("#map3d-paint-building-results");
+  const buildingStatus = root.querySelector<HTMLElement>("#map3d-paint-building-status"), buildingMore = root.querySelector<HTMLButtonElement>("#map3d-paint-building-more");
+  let buildingMatches: MapBuildingType[] = [], buildingToken = 0, buildingTimer: number | undefined;
+  function buildingSwatches() {
+    return root.querySelectorAll<HTMLButtonElement>("#map3d-paint-building-results [data-brush]");
+  }
+
+  function buildingBrush(building: MapBuildingType): PaintBrush {
+    const existing = buildingBrushes.get(building.id);
+    if (existing) return existing;
+    const { locations, placed } = building, shown = locations.slice(0, 3).join(", ") + (locations.length > 3 ? ` and ${locations.length - 3} more` : "");
+    const where = !locations.length ? " Not placed anywhere in the original game." : placed ? ` Found in ${shown}.` : ` Loaded, but not placed, in ${shown}.`;
+    const brush: PaintBrush = { id: building.id, category: "Misc", label: building.label, mode: "prop", prop: building, note: `${building.donor.interior ? "Indoor model" : "Building model"}, ${footprintNote(building)}.${where} Click to place; turn it with T.` };
+    buildingBrushes.set(building.id, brush);
+    return brush;
+  }
+
+  /** Fill the results for the search box. An empty box lists what the game uses on the open map's location. */
+  async function searchBuildings() {
+    if (!buildingQuery || !buildingResults || !buildingStatus) return;
+    const token = ++buildingToken, query = buildingQuery.value.trim();
+    const catalog = await import("../pokeweb/mapBuildingCatalog");
+    if (token !== buildingToken || !root.isConnected) return;
+    const count = root.querySelector<HTMLElement>("#map3d-paint-building-count");
+    if (count) count.textContent = String(catalog.MAP_BUILDING_TYPES.length);
+    if (query) {
+      const { types, exact } = catalog.searchMapBuildings(query);
+      buildingMatches = types;
+      buildingStatus.textContent = !types.length ? "No buildings match. Try a place, a kind of building or a color."
+        : exact ? counted(types.length, "building", "buildings") : `Nothing matches every word. Closest: ${counted(types.length, "building", "buildings")}`;
+    } else {
+      const location = activeData ? zones.find(zone => zone.zoneId === activeData!.zoneId)?.locationName ?? "" : "";
+      buildingMatches = catalog.mapBuildingsIn(location);
+      buildingStatus.textContent = buildingMatches.length ? `In ${location}` : "Search by place, kind or color.";
+    }
+    buildingResults.replaceChildren();
+    showMoreBuildings();
+  }
+
+  function showMoreBuildings() {
+    if (!buildingResults || !buildingMore) return;
+    const from = buildingResults.childElementCount, brushes = buildingMatches.slice(from, from + BUILDING_PAGE).map(buildingBrush);
+    buildingResults.insertAdjacentHTML("beforeend", brushes.map(brush => swatchMarkup(brush)).join(""));
+    buildingMore.hidden = from + brushes.length >= buildingMatches.length;
+    syncPalette();
+    refreshImportButtons();
+    void drawBuildings(brushes, buildingToken);
+  }
+
+  async function drawBuildings(brushes: readonly PaintBrush[], token: number) {
+    const preview = await import("../pokeweb/mapBrushPreview");
+    for (const brush of brushes) {
+      let url = thumbnailCache.get(brush.id);
+      if (!url) {
+        try {
+          const art = await preview.propPreview(project, brush.prop!);
+          url = art && thumbnailRenderer?.render(art, "building");
+        } catch {
+          url = undefined; // Keep the icon when the source ROM is unavailable.
+        }
+        // Let typing and scrolling through between models.
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      if (token !== buildingToken || !root.isConnected) return;
+      if (!url) continue;
+      thumbnailCache.set(brush.id, url);
+      const art = buildingResults?.querySelector<HTMLElement>(`[data-brush="${brush.id}"] .mx-brush-art`);
+      if (art) art.innerHTML = `<img src="${url}" alt="" draggable="false" />`;
+    }
+  }
+
+  buildingQuery?.addEventListener("input", () => {
+    window.clearTimeout(buildingTimer);
+    // eslint-disable-next-line no-restricted-properties -- debounce typing: each search draws a page of models.
+    buildingTimer = window.setTimeout(() => { void searchBuildings(); }, 120);
+  });
+  buildingMore?.addEventListener("click", showMoreBuildings);
+  buildingResults?.addEventListener("click", event => {
+    const swatch = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-brush]");
+    if (swatch) choosePaintBrush(swatch.dataset.brush!);
+  });
+  /** Pick up the building used last time; the catalog loads after the palette is drawn. */
+  async function restoreBuildingBrush() {
+    const { MAP_BUILDING_PREFIX, mapBuildingType } = await import("../pokeweb/mapBuildingCatalog");
+    const stored = readStoredText(PAINT_BRUSH_KEY), building = stored?.startsWith(MAP_BUILDING_PREFIX) ? mapBuildingType(stored) : undefined;
+    if (!building || !root.isConnected || grassMode) return;
+    paintBrush = buildingBrush(building);
+    syncPalette();
+  }
+  if (searchesBuildings) void restoreBuildingBrush();
 
   async function finishGrassStroke(tiles: Map3dTile[]) {
     const data = activeData, mode = grassMode;
@@ -1360,7 +1475,8 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         const stroke = await placeMapProps(project, data, tiles, prop.id, rotation, { isCurrent, allowBlocked: allowBlocked() });
         return {
           stroke, label: `Place ${name}`, undo: () => undoMapProps(project, stroke), redo: () => redoMapProps(project, stroke),
-          status: (stroke.count ? `Placed ${name}${stroke.count > 1 ? ` × ${stroke.count}` : ""}.` : "Nothing placed.") + skippedNote(stroke, PROP_SKIP_LABELS),
+          status: (stroke.count ? `Placed ${name}${stroke.count > 1 ? ` × ${stroke.count}` : ""}.` : "Nothing placed.") + skippedNote(stroke, PROP_SKIP_LABELS)
+            + (stroke.heavy ? " This area now loads more building data than any in the original game, so test it before adding more." : ""),
         };
       });
     }
@@ -1461,6 +1577,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           if (native.trees) done.push(noun(native.trees, "of the map's trees", "of the map's trees"));
           if (native.grassTiles) done.push(noun(native.grassTiles, "of the map's grass tiles", "of the map's grass tiles"));
           if (native.ledges) done.push(noun(native.ledges, "of the map's ledges", "of the map's ledges"));
+          if (native.fenceTiles) done.push(noun(native.fenceTiles, "of the map's fence tiles", "of the map's fence tiles"));
         }
       }
       if (undoers.length) {
@@ -1500,7 +1617,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     const busy = grassBusy || importing || exporting || testingMap || !!pendingImport;
     const grassDisabled = !activeData?.chunks.some(chunk => chunk.permissions) || busy || preparingWarp;
     for (const button of toolButtons) if (button.dataset.mapTool === "paint" || button.dataset.mapTool === "erase") button.disabled = grassDisabled;
-    for (const swatch of swatches) swatch.disabled = grassDisabled;
+    for (const swatch of [...swatches, ...buildingSwatches()]) swatch.disabled = grassDisabled;
     if (grassSurface) grassSurface.disabled = busy;
     if (importButton) importButton.disabled = !activeData || grassBusy || importing || exporting || !!pendingImport;
     if (nativeImportButton) nativeImportButton.disabled = !activeData || grassBusy || importing || exporting || !!pendingImport;

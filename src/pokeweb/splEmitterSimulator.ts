@@ -1,4 +1,7 @@
 import type { MoveAnimationPreview, MoveAnimationTimelineEvent } from "./moveAnimationPreviewModel";
+import { orbitViewRotation, type OrbitGuide } from "./guidedParticlePreview";
+import { megaParticleTag } from "./guidedParticles";
+export { megaParticleTag } from "./guidedParticles";
 import type { SpaArchive, SpaBehavior, SpaChildResource, SpaResource } from "./nitroSpa";
 import { CENTER_BATTLE_ANCHOR, copyBattleAnchor, TARGET_BATTLE_ANCHOR, USER_BATTLE_ANCHOR } from "./battlePreviewAnchors";
 import {
@@ -44,6 +47,7 @@ export type SplFrameParticle = {
   textureFlipT: boolean;
   textureKind?: "spa" | "circle";
   beamTrail?: boolean;
+  screenWash?: boolean;
   renderLayer: number;
   drawType: number;
   sourceDrawType: number;
@@ -95,10 +99,31 @@ type SimParticle = {
   child?: SpaChildResource;
 };
 
+export type SplParticlePose = Pick<SimParticle,
+  "position" | "rotation" | "baseScale" | "animScale" | "textureIndex" | "baseAlpha" | "animAlpha" | "color">;
+
 export function simulateSplPreview(preview: MoveAnimationPreview, frame: number): SplFrameParticle[] {
   const out: Array<{ eventIndex: number; particleIndex: number; particle: SplFrameParticle }> = [];
   const targetFrame = Math.max(0, Math.round(frame));
   const anchors = battleAnchorsForPreview(preview);
+  const mega = preview.mega;
+  let view: number[] | undefined;
+  // In game the last Emit (the dome) starts the whole formation. Keep the
+  // streams on that clock even if the author adds waits between Emit commands.
+  const targets = new Map<number, { position: Vec3; age: number; life: number }>();
+  if (preview.orbitGuide) for (const e of preview.timeline) {
+    if (e.spaId === undefined || e.resourceId === undefined || e.frame > targetFrame) continue;
+    const r = preview.spaArchives.get(e.spaId)?.resources[e.resourceId];
+    if (r?.tide?.layer === 7) {
+      const age = targetFrame - e.frame - r.startDelayFrames + 1;
+      const life = Math.round(r.particleLifeFrames * eventParams(e).lifeMultiplier);
+      if (age > 0 && age <= life) {
+        const position = add(scriptEmitterOriginAt(e, 0, anchors), scaleVec(r.emitterBasePos, anchors.positionScale));
+        targets.set(e.spaId, { position, age, life });
+      }
+    }
+  }
+  const splTick = (tick: number) => mega && tick > mega.refresh ? Math.max(mega.refresh, tick - mega.refreshDuration) : tick;
   for (let eventIndex = 0; eventIndex < preview.timeline.length; eventIndex += 1) {
     const event = preview.timeline[eventIndex];
     if (!isSpaEvent(event) || event.spaId === undefined || event.resourceId === undefined) continue;
@@ -108,12 +133,19 @@ export function simulateSplPreview(preview: MoveAnimationPreview, frame: number)
     if (!archive || !resource) continue;
     const particleLifeFrames = Math.max(resource.particleLifeFrames, resource.childResource?.lifeFrames ?? 0);
     const lastUsefulFrame = event.frame + eventParams(event).lifeMultiplier * resource.emitterLifeFrames + particleLifeFrames + resource.startDelayFrames + 8;
-    if (targetFrame > lastUsefulFrame) continue;
-    const particles = simulateEvent(event, archive, resource, targetFrame - event.frame, anchors);
+    const elapsed = splTick(targetFrame) - splTick(event.frame);
+    if (event.frame + elapsed > lastUsefulFrame || elapsed < resource.startDelayFrames) continue;
+    if ((resource.orbit || resource.tide) && preview.orbitGuide) view ??= orbitViewRotation(preview, targetFrame);
+    const target = resource.tide ? targets.get(event.spaId) : undefined;
+    if (resource.tide && (!target || elapsed - resource.startDelayFrames >= particleLifeFrames * eventParams(event).lifeMultiplier)) continue;
+    const particles = simulateEvent(event, archive, resource, elapsed, anchors, mega, preview.orbitGuide, view, target);
     particles.forEach((particle, particleIndex) => out.push({ eventIndex, particleIndex, particle }));
   }
+  // Each SPL manager draws its active emitters in reverse creation order.
+  const bank = (i: number) => mega?.managerOrder.get(preview.timeline[i].spaId!) ?? 0;
   return out
-    .sort((left, right) => right.eventIndex - left.eventIndex || left.particleIndex - right.particleIndex)
+    .sort((left, right) => (mega ? bank(left.eventIndex) - bank(right.eventIndex) : 0)
+      || right.eventIndex - left.eventIndex || left.particleIndex - right.particleIndex)
     .map((entry) => entry.particle);
 }
 
@@ -136,10 +168,16 @@ export function splEmitterDurationFrames(event: MoveAnimationTimelineEvent, reso
   return Math.max(1, resource.startDelayFrames + lastEmitterFrame + parentLife + childLife);
 }
 
-function simulateEvent(event: MoveAnimationTimelineEvent, archive: SpaArchive, resource: SpaResource, localFrame: number, anchors: BattleAnchorSet): SplFrameParticle[] {
+function simulateEvent(event: MoveAnimationTimelineEvent, archive: SpaArchive, resource: SpaResource, localFrame: number, anchors: BattleAnchorSet,
+  mega?: MoveAnimationPreview["mega"], orbitGuide?: OrbitGuide, view?: number[], target?: { position: Vec3; age: number; life: number }): SplFrameParticle[] {
   const params = eventParams(event);
   const rng = new DeterministicRng(hashString(`${event.id}:${event.spaId}:${event.resourceId}`));
   const emitter = new SplEmitter(resource, archive, params, event, rng, anchors);
+  if ((resource.orbit || resource.tide) && orbitGuide && view) {
+    return emitter.formationFrame(orbitGuide, view, localFrame - resource.startDelayFrames + 1, target);
+  }
+  const tag = mega && megaParticleTag(resource);
+  if (mega && tag !== undefined) return emitter.guidedFrame(mega, tag, localFrame - resource.startDelayFrames);
   for (let frame = 0; frame <= localFrame && !emitter.dead; frame += 1) emitter.step();
   return emitter.render();
 }
@@ -175,6 +213,35 @@ class SplEmitter {
       ? legacyProjectileInitialVelocity(event, anchors)
       : [0, 0, 0];
     [this.crossAxis1, this.crossAxis2] = event.particle?.screenPlane ? screenPlaneAxes() : orthogonalAxes(resource.emissionAxis, this.axis);
+  }
+
+  formationFrame(guide: OrbitGuide, view: number[], age: number, target?: { position: Vec3; age: number; life: number }): SplFrameParticle[] {
+    const life = Math.round(this.resource.particleLifeFrames * this.params.lifeMultiplier);
+    if (age < 1 || age > life) return [];
+    this.emit(this.resource.emissionCount);
+    for (const p of this.particles) {
+      p.ageFrames = age - 1;
+      this.applyAnimations(p);
+    }
+    // SPL ages each batch locally. The dome supplies the independent formation clock.
+    if (!guide(this.resource.tide ?? this.resource.orbit!, this.resource.baseAlpha, target?.age ?? age,
+      target?.life ?? life, view, this.particles, this.position, target?.position)) return [];
+    if (this.resource.tide) this.particles = this.particles.filter(p => p.baseAlpha > 0);
+    return this.render(true);
+  }
+
+  guidedFrame(mega: NonNullable<MoveAnimationPreview["mega"]>, tag: number, age: number): SplFrameParticle[] {
+    // The tagged banks emit a single list. Seek by SPL age, without replaying
+    // hundreds of frames of motion that the native hook overwrites anyway.
+    if (age < 1 || age > this.resource.particleLifeFrames * this.params.lifeMultiplier) return [];
+    this.emit(this.resource.emissionCount);
+    mega.guide(tag, this.resource, age, this.particles);
+    this.particles = this.particles.filter(p => p.baseAlpha > 0);
+    const particles = this.render(true);
+    if (this.event.command === "DoSPAAnimation2") {
+      for (const p of particles) p.screenWash = true;
+    }
+    return particles;
   }
 
   step(): void {
@@ -229,7 +296,7 @@ class SplEmitter {
     if (this.ageFrames > this.resource.emitterLifeFrames * this.params.lifeMultiplier && this.particles.length === 0) this.dead = true;
   }
 
-  render(): SplFrameParticle[] {
+  render(guided = false): SplFrameParticle[] {
     const rendered = this.particles
       .map((particle, index) => ({ particle, index }))
       .filter(({ particle }) => particle.child || !this.resource.hideParent)
@@ -280,7 +347,8 @@ class SplEmitter {
           scaleX: Math.max(0.05, scaleX),
           scaleY: Math.max(0.05, scaleY),
           sourceScale: sourceScale * SPL_SOURCE_QUAD_DIAMETER,
-          sourceScaleX,
+          // A guided plate reverses winding on the rear hemisphere.
+          sourceScaleX: guided && animScale < 0 ? -sourceScaleX : sourceScaleX,
           sourceScaleY,
           aspectRatio: Math.max(0.1, this.resource.aspectRatio || 1),
           tiltScale: particleForeshortening(this.event, particle, this.resource, advancedPlacement),
@@ -1186,7 +1254,7 @@ function hgBattleAnchor(code: number | undefined, anchors: BattleAnchorSet): Vec
 }
 
 function battleAnchorsForPreview(preview: MoveAnimationPreview): BattleAnchorSet {
-  if (!preview.battleEnvironment) {
+  if (!preview.battleEnvironment && !preview.isolatedEmitter) {
     return {
       user: copyBattleAnchor(USER_BATTLE_ANCHOR),
       target: copyBattleAnchor(TARGET_BATTLE_ANCHOR),
@@ -1196,7 +1264,7 @@ function battleAnchorsForPreview(preview: MoveAnimationPreview): BattleAnchorSet
       usesGen5SourceSpace: false,
     };
   }
-  const swappedSides = preview.battleEnvironment.swappedSides;
+  const swappedSides = preview.battleEnvironment?.swappedSides;
   const user: Vec3 = [...(swappedSides ? GEN5_SINGLE_TARGET_POKEMON_POSITION : GEN5_SINGLE_USER_POKEMON_POSITION)];
   const target: Vec3 = [...(swappedSides ? GEN5_SINGLE_USER_POKEMON_POSITION : GEN5_SINGLE_TARGET_POKEMON_POSITION)];
   return {

@@ -124,9 +124,18 @@ export type NativeTextureBinding = { textureName?: string; paletteName?: string;
 export function addNativeTextures(bytes: Uint8Array, donor: Bank, bindings: readonly NativeTextureBinding[]) {
   const bank = readNitroResources(bytes), images: EncodedTexture[] = [], palettes: EncodedPalette[] = [];
   const seen = new Set<string>();
+  // Textures of different formats can share a palette: copy as much of it as the largest needs.
+  const paletteLengths = new Map<string, number>();
+  for (const { textureName, paletteName, sourceTextureName } of bindings) {
+    const format = donor.textures.find(t => t.name === (sourceTextureName ?? textureName))?.params.format() ?? 0;
+    if (paletteName) paletteLengths.set(paletteName, Math.max(paletteLengths.get(paletteName) ?? 0, PALETTE_BYTES[format] ?? 0));
+  }
+  const addPalette = (name: string, bytes: Uint8Array, fourColor: boolean) => {
+    if (!palettes.some(entry => entry.name === name) && !images.some(image => image.paletteName === name)) palettes.push({ name, bytes, fourColor });
+  };
   for (const { textureName: name, paletteName, sourceTextureName, sourcePaletteName } of bindings) {
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
+    if (!name || seen.has(`${name}/${paletteName ?? ""}`)) continue;
+    seen.add(`${name}/${paletteName ?? ""}`);
     const source = donor.textures.find(t => t.name === (sourceTextureName ?? name));
     ensure(source, `The source ROM is missing the native texture ${name}.`);
     const { params } = source, width = params.width(), height = params.height(), format = params.format();
@@ -134,16 +143,24 @@ export function addNativeTextures(bytes: Uint8Array, donor: Bank, bindings: read
     const sourcePalette = paletteName ? donor.palettes.find(p => p.name === (sourcePaletteName ?? paletteName)) : undefined;
     const length = PALETTE_BYTES[format];
     ensure(!length || sourcePalette, `The source ROM is missing the native palette ${paletteName}.`);
-    const paletteBytes = sourcePalette && length ? sourcePalette.block.slice(sourcePalette.offset, sourcePalette.offset + length) : new Uint8Array();
-    // A 256-colour palette can end before 256 colours when the texture uses fewer.
-    ensure(!length || paletteBytes.length === length || (format === 4 && paletteBytes.length >= 2 && paletteBytes.length % 2 === 0), `Truncated native palette ${paletteName}.`);
+    const wanted = Math.max(length ?? 0, paletteName ? paletteLengths.get(paletteName) ?? 0 : 0);
+    const stored = sourcePalette && length ? sourcePalette.block.slice(sourcePalette.offset, sourcePalette.offset + wanted) : new Uint8Array();
+    // A pack's last palette can end early when its texture uses fewer colours. The colours it lacks are never drawn.
+    ensure(!length || (stored.length >= 2 && stored.length % 2 === 0), `Truncated native palette ${paletteName}.`);
+    const paletteBytes = format === 4 || stored.length === wanted ? stored : new Uint8Array(wanted);
+    if (paletteBytes !== stored) paletteBytes.set(stored);
     const texture = bank.textures.find(t => t.name === name), palette = paletteName ? bank.palettes.find(p => p.name === paletteName) : undefined;
     if (texture) {
       ensure(texture.params.width() === width && texture.params.height() === height && texture.params.format() === format, `Existing texture ${name} is incompatible with the native art.`);
       if (!palette && paletteName && length) {
         ensure(equalMapBytes(texture.data1, source.data1), `Existing texture ${name} has no compatible palette.`);
-        palettes.push({ name: paletteName, bytes: paletteBytes });
+        addPalette(paletteName, paletteBytes, format === 2);
       }
+      continue;
+    }
+    // One texture drawn with several palettes (a building's animation): the art once, then each palette.
+    if (images.some(image => image.name === name)) {
+      if (!palette && paletteName && length) addPalette(paletteName, paletteBytes, format === 2);
       continue;
     }
     const code = (size: number) => Math.log2(size / 8);

@@ -1,5 +1,4 @@
 [
-  "runtime/ability-effects/build.py",
   "runtime/anim-streams/build.py",
   "runtime/autorun/build.py",
   "runtime/autosave/build.py",

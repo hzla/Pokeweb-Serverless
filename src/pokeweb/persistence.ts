@@ -15,7 +15,6 @@ import { ProjectSaveQueue, createProjectSaveScheduler, type ProjectSaveScheduler
 import { createProjectDocument, readProjectDocument, type ProjectDocument } from "./projectDocument";
 import { openProjectSession, refreshProjectSessionIndexes } from "./projectSession";
 import { cacheBw2ScriptRuntimeContext } from "./bw2ScriptOverlayContext";
-import { readAscii } from "../nds/binary";
 import { assertRomImportAllowed } from "./romImportGuard";
 import { hydrateReadableOverlays, overlayRamAddress, readOptionalNativeData } from "./nativeRomData";
 import { parseTms } from "./tmModel";
@@ -94,8 +93,9 @@ export async function loadActiveProject(): Promise<ProjectState | undefined> {
   if (stored === undefined) return undefined;
   const { document, originalRomBytes } = readProjectDocument(stored);
   const project = openProjectSession(document);
-  assertRomImportAllowed(project.romInfo.idCode);
+  await assertRomImportAllowed(project.romInfo.idCode);
   if (originalRomBytes) {
+    await assertRomImportAllowed(originalRomBytes);
     await saveActiveRomBytes(originalRomBytes, activeRomMetadataFromProject(project));
   }
   await hydratePersistedProject(project, originalRomBytes);
@@ -147,9 +147,13 @@ export async function saveActiveRomBytes(bytes: Uint8Array, metadata?: ActiveRom
 
 /** Reattach a missing export base without discarding the saved project's edits. */
 export async function reconnectActiveRom(project: ProjectState, bytes: Uint8Array, fileName: string): Promise<void> {
-  assertRomImportAllowed(readAscii(bytes, 12, 4));
+  await assertRomImportAllowed(bytes);
   const rom = new NintendoDSRom(bytes, { fileData: "view" });
-  bytes = (await importHistory(rom))?.bytes ?? bytes;
+  const development = await importHistory(rom);
+  if (development) {
+    bytes = development.bytes;
+    await assertRomImportAllowed(bytes);
+  }
   if (rom.idCode !== project.romInfo.idCode || rom.name !== project.romInfo.title ||
       bytes.length !== project.romInfo.size || fileName !== project.romInfo.fileName)
     throw new Error(`Choose the same source ROM, ${project.romInfo.fileName}, to keep this project's edits.`);
@@ -306,6 +310,7 @@ async function hydratePersistedProject(project: ProjectState, availableSource?: 
   if (!await activeRomMatchesProject(project)) return;
   const romBytes = availableSource ?? await loadActiveRomBytes();
   if (!romBytes) return;
+  if (!availableSource) await assertRomImportAllowed(romBytes);
   const rom = new NintendoDSRom(romBytes, { fileData: "view" });
   // Recovery context belongs to an unavailable source. Rebuild it from the
   // verified source now, including for legacy saves that serialized caches.

@@ -1,6 +1,7 @@
 import { readU16, toS16 } from "../nds/binary";
 import { recordGenericChange } from "./actionChangelog";
 import { equalMapBytes, readGen5MapBin } from "./gen5MapImportFormats";
+import { gen5HeightAt } from "./gen5MapHeightGeneration";
 import type { Gen5PermissionTileLike } from "./gen5PermissionModel";
 import { packGameFreakContainer, type Map3dSceneData, type Map3dTile } from "./map3dModel";
 import { countDisplayList, decodeFaces, encodeFaceCommands, shapeMaterials, type BrushVertex } from "./mapBrushGeometry";
@@ -12,18 +13,31 @@ import { ensure, materialRecords } from "./nitroResourceWriter";
 import { markDirty, type ProjectState } from "./projectStore";
 
 /**
- * Erasing the map's own grass, trees and ledges. Native art is part of the terrain's display lists, often one long
+ * Erasing the map's own grass, trees, ledges and fences. Native art is part of the terrain's display lists, often one long
  * face across many tiles (a grass rectangle, a row of tree cards, a ledge's lip), so erasing cuts the faces: what lies
  * inside the erased area goes, the rest is kept with its texture coordinates interpolated. The ground under the art is
  * already there (a ledge is a lip on flat ground; its jump tiles do the hopping). The game keeps no record of what a
  * tree, grass or ledge tile replaced, so those tiles take the most common plain ground value around them. Shapes the
- * brushes added are left to their own erasers.
+ * brushes added are left to their own erasers. Fences are cut tile by tile along their run, whatever its slope.
  */
 const TILE = 16;
 const TREE_MATERIAL = /^ki\d/;
 const GRASS_MATERIALS = new Set(["kusa_ec1", "kusa_ec2", "kusa_ec3", "kusa_ec1s", "kusa_ec2s"]);
 const GRASS_CLASSES = new Set([4, 5, 6]);
 const LEDGE_MATERIAL = /^dansa/;
+/** The materials of every fence the fence brush draws, with the copies some maps draw under a numbered name. */
+const FENCE_MATERIAL = /^(c01saku|saku01a|out07saku|out09_tesuri|fence_01|c8_fence_b2?|t2_saku01|c12_tesuri|c12_tesuri02|saku|c13_saku01)(_\d|_lm\d)?$/;
+/** Caution barriers stand alone, each across two tiles, so one goes whole. */
+const BARRIER_MATERIAL = "saku_001";
+export const isNativeFenceMaterial = (name: string) => FENCE_MATERIAL.test(name) || name === BARRIER_MATERIAL;
+/** The ground shadow some fences have: strips centred on the fence's line, in materials buildings use too. */
+const SHADOW_MATERIAL = /^kage_out(_?\d)?$/;
+const FENCE_SHADOW_WIDTH = 13;
+/** Fence faces no longer than this are posts and end caps, which go whole; what a cut leaves of a longer face goes too if it is under `FENCE_SLIVER`. */
+const FENCE_POST = 6;
+const FENCE_SLIVER = 5;
+/** How far a tile's walking height may be from the foot of a fence for the fence to be what blocks it. */
+const FENCE_FOOT = TILE;
 /** Shapes the tree, ledge, fence, stamp and thick grass brushes add (t1_, l2_, …): their own erasers handle them. */
 const BRUSH_SHAPE = /^[tlfswk][12]_/;
 /** Ledge jump classes: 114 and 115 hop right and left (the ledge runs along z), 116 and 117 hop up and down. */
@@ -182,22 +196,135 @@ export function nativeLedgesAt(per: Uint8Array, tiles: ReadonlySet<number>): { t
   return { tiles: found, rects, ledges };
 }
 
-// ---------- One terrain model ----------
+// ---------- Finding native fences ----------
 
-export type NativeArtErase = { file: Uint8Array; treeTiles: Set<number>; trees: number; grassTiles: Set<number>; ledgeTiles: Set<number>; ledges: number };
+const bottom = (face: Face) => Math.min(...face.map(v => v.position[1]));
+const tileAt = (x: number, z: number) => x < 0 || z < 0 || x > 31 || z > 31 ? undefined : z * 32 + x;
+/** The tile columns or rows a coordinate lies in: two when it is on the line between them. */
+const linesAt = (value: number) => {
+  const line = value / TILE + 16, near = Math.round(line);
+  return Math.abs(line - near) * TILE < 0.6 ? [near - 1, near] : [Math.floor(line)];
+};
+const linesBetween = (lo: number, hi: number) => {
+  const first = Math.floor((lo + 0.6) / TILE) + 16, last = Math.ceil((hi - 0.6) / TILE) + 15;
+  return last < first ? linesAt((lo + hi) / 2) : Array.from({ length: last - first + 1 }, (_, i) => first + i);
+};
+
+/** Where a tile lost a stretch of fence: the axis it ran along, its centre line across that axis, and its foot. */
+type LostFence = { index: number; axis: 0 | 2; across: number; foot: number };
+type FenceCut = { kept: Face[][]; tiles: Map<number, number>; lost: LostFence[]; barriers: Rect[] };
+const run = (face: Face) => {
+  const b = bounds(face), axis = b.x1 - b.x0 >= b.z1 - b.z0 ? 0 as const : 2 as const;
+  return axis === 0 ? { b, axis, lo: b.x0, hi: b.x1, across: (b.z0 + b.z1) / 2, width: b.z1 - b.z0 } : { b, axis, lo: b.z0, hi: b.z1, across: (b.x0 + b.x1) / 2, width: b.x1 - b.x0 };
+};
+/** A long face without the given tiles of its length, and without slivers the cuts leave. */
+function cutAlong(face: Face, axis: 0 | 2, alongs: Iterable<number>): Face[] {
+  let pieces: Face[] = [face], cut = false;
+  for (const along of alongs) {
+    const lo = (along - 16) * TILE;
+    pieces = pieces.flatMap(piece => [...clipBetween(piece, axis, -Infinity, lo), ...clipBetween(piece, axis, lo + TILE, Infinity)]);
+    cut = true;
+  }
+  return cut ? pieces.filter(piece => { const { lo, hi } = axisSpan(piece, axis); return hi - lo >= FENCE_SLIVER; }) : pieces;
+}
+const axisSpan = (face: Face, axis: 0 | 2) => { const b = bounds(face); return axis === 0 ? { lo: b.x0, hi: b.x1 } : { lo: b.z0, hi: b.z1 }; };
 
 /**
- * Cut native trees covering any of the tiles, native grass on the tiles, and native ledges touching the tiles out of
+ * Cut the erased tiles' stretch out of a chunk's fence faces. A run stands in the row of tiles its centre line is in,
+ * so it is cut only along its length and nothing beside it is left behind. A post between two tiles stays while the
+ * fence on either side does. `tiles` holds each tile that lost its fence, with the height of the fence's foot there.
+ */
+export function cutFenceFaces(faces: readonly Face[], erased: ReadonlySet<number>): FenceCut {
+  const tiles = new Map<number, number>(), lost: LostFence[] = [];
+  const lose = (index: number, pieces: Face[]) => { if (pieces.length) tiles.set(index, Math.min(tiles.get(index) ?? Infinity, ...pieces.map(bottom))); };
+  const runs = faces.map(face => {
+    const { b, axis, lo, hi, across } = run(face);
+    if (hi - lo <= FENCE_POST) return { b, axis, across, post: true, cells: [] };
+    const cells = linesBetween(lo, hi).flatMap(along => linesAt(across).flatMap(line => {
+      const index = axis === 0 ? tileAt(along, line) : tileAt(line, along);
+      return index === undefined ? [] : [{ index, along }];
+    }));
+    return { b, axis, across, post: false, cells };
+  });
+  const fenced = new Set(runs.flatMap(run => run.cells.map(cell => cell.index)));
+  const kept = faces.map((face, i) => {
+    const { b, axis, across, post, cells } = runs[i];
+    if (post) {
+      const touching = (lo: number, hi: number) => [...new Set([...linesAt(lo), ...linesBetween(lo, hi), ...linesAt(hi)])];
+      const around = touching(b.z0, b.z1).flatMap(z => touching(b.x0, b.x1).flatMap(x => tileAt(x, z) ?? []));
+      const own = around.filter(index => fenced.has(index));
+      const holders = own.length ? own : linesAt((b.z0 + b.z1) / 2).flatMap(z => linesAt((b.x0 + b.x1) / 2).flatMap(x => tileAt(x, z) ?? []));
+      if (!holders.length || !holders.every(index => erased.has(index))) return [face];
+      if (!own.length) for (const index of holders) lose(index, [face]);
+      return [];
+    }
+    const alongs = new Set(cells.filter(cell => erased.has(cell.index)).map(cell => cell.along));
+    for (const along of alongs) {
+      const lo = (along - 16) * TILE, gone = clipBetween(face, axis, lo, lo + TILE);
+      if (gone.length) for (const { index } of cells.filter(cell => cell.along === along)) {
+        lose(index, gone);
+        lost.push({ index, axis, across, foot: Math.min(...gone.map(bottom)) });
+      }
+    }
+    return cutAlong(face, axis, alongs);
+  });
+  return { kept, tiles, lost, barriers: [] };
+}
+
+/** Cut the shadows lying under fence that was erased out of a chunk's shadow faces. */
+export function cutFenceShadows(faces: readonly Face[], { lost, barriers }: Pick<FenceCut, "lost" | "barriers">): Face[][] {
+  return faces.map(face => {
+    const { b, axis, lo, hi, across, width } = run(face);
+    if (width > FENCE_SHADOW_WIDTH) return [face];
+    if (barriers.some(r => b.x0 >= r.x0 - 4 && b.x1 <= r.x1 + 4 && b.z0 >= r.z0 - 4 && b.z1 <= r.z1 + 4)) return [];
+    const under = (index: number | undefined, y: number) => lost.some(gone => gone.index === index && gone.axis === axis && Math.abs(gone.across - across) < 3 && y <= gone.foot + 4 && y >= gone.foot - TILE);
+    return cutAlong(face, axis, linesBetween(lo, hi).filter(along => {
+      const at = (along - 16) * TILE, inside = clipBetween(face, axis, at, at + TILE);
+      return inside.length && linesAt(across).some(line => under(axis === 0 ? tileAt(along, line) : tileAt(line, along), Math.min(...inside.map(bottom))));
+    }));
+  });
+}
+
+/** Remove whole caution barriers standing on any of the tiles: faces that touch belong to one barrier. */
+export function cutBarrierFaces(faces: readonly Face[], erased: ReadonlySet<number>): FenceCut {
+  const boxes = faces.map(bounds), group = faces.map((_, i) => i);
+  const root = (i: number): number => group[i] === i ? i : (group[i] = root(group[i]));
+  boxes.forEach((a, i) => boxes.slice(0, i).forEach((b, j) => {
+    if (a.x0 <= b.x1 + 0.1 && b.x0 <= a.x1 + 0.1 && a.z0 <= b.z1 + 0.1 && b.z0 <= a.z1 + 0.1) group[root(i)] = root(j);
+  }));
+  const barriers = new Map<number, number[]>();
+  faces.forEach((_, i) => barriers.set(root(i), [...barriers.get(root(i)) ?? [], i]));
+  const tiles = new Map<number, number>(), gone = new Set<number>(), cut: Rect[] = [];
+  for (const members of barriers.values()) {
+    const b = members.map(i => boxes[i]).reduce((a, c) => ({ x0: Math.min(a.x0, c.x0), x1: Math.max(a.x1, c.x1), z0: Math.min(a.z0, c.z0), z1: Math.max(a.z1, c.z1) }));
+    const cells = linesBetween(b.z0, b.z1).flatMap(z => linesBetween(b.x0, b.x1).flatMap(x => tileAt(x, z) ?? []));
+    if (!cells.some(index => erased.has(index))) continue;
+    cut.push(b);
+    for (const i of members) gone.add(i);
+    for (const index of cells) tiles.set(index, Math.min(...members.map(i => bottom(faces[i]))));
+  }
+  return { kept: faces.map((face, i) => gone.has(i) ? [] : [face]), tiles, lost: [], barriers: cut };
+}
+
+// ---------- One terrain model ----------
+
+export type NativeArtErase = { file: Uint8Array; treeTiles: Set<number>; trees: number; grassTiles: Set<number>; ledgeTiles: Set<number>; ledges: number;
+  /** Tiles that lost their fence, with the height of the fence's foot. */
+  fenceTiles: Map<number, number> };
+
+/**
+ * Cut native trees covering any of the tiles, native grass and fences on the tiles, and native ledges touching the tiles out of
  * a terrain model. Ledges are found from the chunk's collision (`per`); without it none are erased.
  */
 export function eraseNativeArt(modelFile: Uint8Array, tiles: ReadonlySet<number>, per?: Uint8Array): NativeArtErase {
   const layout = terrainModelLayout(modelFile, "eraser"), records = materialRecords(modelFile);
   const draws = shapeMaterials(modelFile).draws;
-  const shapeFaces = new Map<number, { kind: "tree" | "grass" | "ledge"; size: number; faces: BrushVertex[][] }>();
+  const shapeFaces = new Map<number, { kind: "tree" | "grass" | "ledge" | "fence" | "barrier" | "shadow"; size: number; faces: BrushVertex[][] }>();
   const ledgesHere = per ? nativeLedgesAt(per, tiles) : { tiles: new Set<number>(), rects: [], ledges: 0 };
   for (const { shape, material } of draws) {
     const name = records[material]?.name ?? "";
-    const kind = TREE_MATERIAL.test(name) ? "tree" : GRASS_MATERIALS.has(name) ? "grass" : LEDGE_MATERIAL.test(name) && ledgesHere.ledges ? "ledge" : undefined;
+    const kind = TREE_MATERIAL.test(name) ? "tree" : GRASS_MATERIALS.has(name) ? "grass" : LEDGE_MATERIAL.test(name) && ledgesHere.ledges ? "ledge"
+      : name === BARRIER_MATERIAL ? "barrier" : isNativeFenceMaterial(name) ? "fence" : SHADOW_MATERIAL.test(name) ? "shadow" : undefined;
     if (!kind || shapeFaces.has(shape) || BRUSH_SHAPE.test(layout.shapes[shape]?.name ?? "")) continue;
     shapeFaces.set(shape, { kind, size: /^ki\d\d[a-d]x?1$/.test(name) ? 3 * TILE : 2 * TILE, faces: decodeFaces(layout.shapes[shape].list, layout.scale) });
   }
@@ -220,11 +347,33 @@ export function eraseNativeArt(modelFile: Uint8Array, tiles: ReadonlySet<number>
   // Grass: the erased tiles' squares, which native grass draws two units further along z.
   const grassRects = [...tiles].map(index => { const r = tileRect(index); return { index, rect: { ...r, z0: r.z0 + GRASS_Z_OFFSET, z1: r.z1 + GRASS_Z_OFFSET } }; });
   const grassTiles = new Set<number>();
+  // Fences: all of a chunk's fence faces are read together, since a post and its rail can be separate shapes.
+  const fenceTiles = new Map<number, number>(), fenceKept = new Map<number, Face[][]>();
+  const cutFence = (kind: "fence" | "barrier" | "shadow", cut: (faces: Face[]) => Face[][]) => {
+    const parts = [...shapeFaces].filter(([, entry]) => entry.kind === kind);
+    const kept = cut(parts.flatMap(([, entry]) => entry.faces));
+    let at = 0;
+    for (const [shape, { faces }] of parts) fenceKept.set(shape, kept.slice(at, at += faces.length));
+  };
+  const lost: LostFence[] = [], barriers: Rect[] = [];
+  for (const [kind, cut] of [["fence", cutFenceFaces], ["barrier", cutBarrierFaces]] as const) cutFence(kind, faces => {
+    const result = cut(faces, tiles);
+    for (const [index, foot] of result.tiles) fenceTiles.set(index, Math.min(fenceTiles.get(index) ?? Infinity, foot));
+    lost.push(...result.lost);
+    barriers.push(...result.barriers);
+    return result.kept;
+  });
+  cutFence("shadow", faces => cutFenceShadows(faces, { lost, barriers }));
   const lists = new Map<string, Uint8Array>();
   let delta = { vertices: 0, polygons: 0, quads: 0 };
   for (const [shape, { kind, faces }] of shapeFaces) {
     let changed = false;
-    const kept = faces.flatMap(face => {
+    const kept = faces.flatMap((face, i) => {
+      const fence = fenceKept.get(shape)?.[i];
+      if (fence) {
+        if (fence.length !== 1 || fence[0] !== face) changed = true;
+        return fence;
+      }
       if (kind === "tree") {
         if (ownedBy(face)) { changed = true; return []; }
         let pieces: Face[] = [face];
@@ -253,7 +402,7 @@ export function eraseNativeArt(modelFile: Uint8Array, tiles: ReadonlySet<number>
     delta = { vertices: delta.vertices + after.vertices - before.vertices, polygons: delta.polygons + after.polygons - before.polygons, quads: delta.quads + after.quads - before.quads };
     lists.set(source.name, list);
   }
-  const ledgeResult = { ledgeTiles: ledgesHere.tiles, ledges: ledgesHere.ledges };
+  const ledgeResult = { fenceTiles, ledgeTiles: ledgesHere.tiles, ledges: ledgesHere.ledges };
   if (!lists.size) return { file: modelFile, treeTiles, trees: trees.length, grassTiles, ...ledgeResult };
   ensure(readU16(layout.original, 38) + delta.polygons <= 2048 && readU16(layout.original, 36) + delta.vertices <= 6144,
     "Cutting this art would pass the DS geometry limit for the chunk. Erase a whole patch at once, or a smaller area.");
@@ -285,11 +434,22 @@ export function surroundingGround(per: Uint8Array, erased: ReadonlySet<number>):
   return { tileClass: 0, flags: 0 };
 }
 
-function restoreTiles(per: Uint8Array, treeTiles: ReadonlySet<number>, grassTiles: ReadonlySet<number>, ledgeTiles: ReadonlySet<number>) {
-  const erased = new Set([...treeTiles, ...grassTiles, ...ledgeTiles]);
+/**
+ * Whether a fence is what blocks this tile. A fence blocks its tile as class 1; the layer below a bridge, and the
+ * walls and roofs some fences stand on, walk at another height and keep their tiles.
+ */
+function blockedByFence(per: Uint8Array, index: number, foot: number, game: "BW" | "BW2") {
+  const tile = permission(per, index);
+  if (tile.tileClass !== 1 || !(tile.flags & 1)) return false;
+  try { return Math.abs(gen5HeightAt(per, index, 0.5, 0.5, game) * TILE - foot) <= FENCE_FOOT; } catch { return false; }
+}
+
+function restoreTiles(per: Uint8Array, { treeTiles, grassTiles, ledgeTiles, fenceTiles }: NativeArtErase, game: "BW" | "BW2") {
+  const erased = new Set([...treeTiles, ...grassTiles, ...ledgeTiles, ...fenceTiles.keys()]);
   const changed = [...erased].filter(index => {
     const tile = permission(per, index);
-    return (treeTiles.has(index) && isTreeTile(tile)) || (grassTiles.has(index) && isGrassTile(tile)) || (ledgeTiles.has(index) && isLedgeClass(tile.tileClass));
+    return (treeTiles.has(index) && isTreeTile(tile)) || (grassTiles.has(index) && isGrassTile(tile)) || (ledgeTiles.has(index) && isLedgeClass(tile.tileClass))
+      || (fenceTiles.has(index) && blockedByFence(per, index, fenceTiles.get(index)!, game));
   });
   if (!changed.length) return 0;
   const ground = surroundingGround(per, erased);
@@ -300,11 +460,11 @@ function restoreTiles(per: Uint8Array, treeTiles: ReadonlySet<number>, grassTile
 // ---------- Strokes ----------
 
 type MapChange = { id: number; before: Uint8Array; after: Uint8Array };
-export type NativeEraseStroke = { maps: MapChange[]; trees: number; grassTiles: number; ledges: number };
+export type NativeEraseStroke = { maps: MapChange[]; trees: number; grassTiles: number; ledges: number; fenceTiles: number };
 
-/** Erase the map's own trees, grass and ledges under the tiles, in every seasonal variant of each chunk. */
+/** Erase the map's own trees, grass, ledges and fences under the tiles, in every seasonal variant of each chunk. */
 export async function eraseNativeMapArt(project: ProjectState, scene: Map3dSceneData, tiles: readonly Map3dTile[], { isCurrent = () => true }: { isCurrent?: () => boolean } = {}): Promise<NativeEraseStroke> {
-  const result: NativeEraseStroke = { maps: [], trees: 0, grassTiles: 0, ledges: 0 };
+  const result: NativeEraseStroke = { maps: [], trees: 0, grassTiles: 0, ledges: 0, fenceTiles: 0 };
   if (!tiles.length) return result;
   const context = await mapBrushContext(project, scene, isCurrent, "eraser");
   ensure(isCurrent(), "The map changed while erasing. Try again.");
@@ -327,12 +487,12 @@ export async function eraseNativeMapArt(project: ProjectState, scene: Map3dScene
     const files = map.files.slice();
     files[0] = art.file;
     files[1] = files[1].slice();
-    restoreTiles(files[1], art.treeTiles, art.grassTiles, art.ledgeTiles);
-    if (map.placements === 3) { files[2] = files[2].slice(); restoreTiles(files[2], art.treeTiles, art.grassTiles, art.ledgeTiles); }
+    restoreTiles(files[1], art, context.game);
+    if (map.placements === 3) { files[2] = files[2].slice(); restoreTiles(files[2], art, context.game); }
     const after = packGameFreakContainer(map.signature, files);
     if (equalMapBytes(after, bytes)) continue;
     result.maps.push({ id, before: bytes.slice(), after });
-    if (active) { result.trees += art.trees; result.grassTiles += art.grassTiles.size; result.ledges += art.ledges; }
+    if (active) { result.trees += art.trees; result.grassTiles += art.grassTiles.size; result.ledges += art.ledges; result.fenceTiles += art.fenceTiles.size; }
   }
   if (result.maps.length) writeNativeErase(project, result, false);
   return result;
@@ -349,6 +509,7 @@ function writeNativeErase(project: ProjectState, stroke: NativeEraseStroke, undo
     stroke.trees && `${stroke.trees} tree${stroke.trees === 1 ? "" : "s"}`,
     stroke.grassTiles && `${stroke.grassTiles} grass tile${stroke.grassTiles === 1 ? "" : "s"}`,
     stroke.ledges && `${stroke.ledges} ledge${stroke.ledges === 1 ? "" : "s"}`,
+    stroke.fenceTiles && `${stroke.fenceTiles} fence tile${stroke.fenceTiles === 1 ? "" : "s"}`,
   ].filter(Boolean).join(", ") || "native art";
   recordGenericChange(project, "maps3d", undo ? `Restored the map's own ${parts}.` : `Erased the map's own ${parts}.`, "Erase Native Art");
 }

@@ -1,6 +1,8 @@
+import { prepareMegaPreview } from "../pokeweb/megaParticlePreview";
+import { canUseAiFeatures } from "../pokeweb/aiFeatureAccess";
 import { NintendoDSRom } from "../nds/rom";
 import { installCodeInjectionPatch, loadCodeInjectionNarcs } from "../pokeweb/codeInjectionInstall";
-import { stageMegaAnimation } from "../pokeweb/megaContentModel";
+import { hasCurrentMegaAnimation, stageMegaAnimation, stageMegaAnimationUpgrade, stageRestoreMegaAnimation } from "../pokeweb/megaContentModel";
 import { isMegaEvolutionInstalled, megaEvolutionAnimationEffectId } from "../pokeweb/megaEvolutionModel";
 import { activeRomMatchesProject, loadActiveRomBytes } from "../pokeweb/persistence";
 import { getMoveCount, getMoveRecord, titleize } from "../pokeweb/moveItemModel";
@@ -33,7 +35,9 @@ import {
   getMoveAnimationParamSemantic,
   parseMoveAnimationEditorParam,
 } from "../pokeweb/moveAnimationParamSemantics";
-import { copyMoveSpaArchive } from "../pokeweb/moveSpaModel";
+import { guidedVersion } from "../pokeweb/guidedParticleRuntime";
+import { loadOriginPulse, originPulseScript } from "../pokeweb/originPulsePreset";
+import { copyMoveSpaArchive, ensureMoveSpaStore } from "../pokeweb/moveSpaModel";
 import {
   loadMoveAnimationBattleEnvironment,
   MOVE_PREVIEW_BACKGROUND_INDEX,
@@ -79,11 +83,14 @@ const MOVE_ANIMATION_POKEMON_STORAGE_KEYS = {
   target: "pokeweb.moveAnimation.targetSpeciesId",
 };
 
-function initializePreviewPokemonSelect(select: HTMLSelectElement | undefined, role: "user" | "target"): number {
+function initializePreviewPokemonSelect(select: HTMLSelectElement | undefined, role: "user" | "target", megaSpecies?: Set<number>): number {
   if (!select) return MOVE_PREVIEW_SPECIES_ID;
+  const options = new Set(Array.from(select.options, option => option.value));
+  const fallback = megaSpecies?.has(448) ? 448 : megaSpecies?.values().next().value;
+  if (fallback && options.has(String(fallback))) select.value = String(fallback);
   try {
     const saved = localStorage.getItem(MOVE_ANIMATION_POKEMON_STORAGE_KEYS[role]);
-    if (saved && Array.from(select.options).some(option => option.value === saved)) select.value = saved;
+    if (saved && options.has(saved) && (!megaSpecies?.size || megaSpecies.has(Number(saved)))) select.value = saved;
   } catch {
     // Storage can be unavailable; the ROM's default selection still works.
   }
@@ -270,6 +277,10 @@ const sessions = new WeakMap<HTMLElement, DetailSession>();
 export async function renderMegaAnimationPage(project: ProjectState, root: HTMLElement, options: Pick<MoveAnimationPageOptions, "onDirty"> = {}): Promise<void> {
   sessions.get(root)?.destroy();
   sessions.delete(root);
+  if (!canUseAiFeatures()) {
+    root.replaceChildren();
+    return;
+  }
   root.innerHTML = `<div class="move-anim-data -solo" id="move-anim-data">
     <section class="md-detail ma-detail" id="moves" data-ma-detail><div class="ma-empty">Loading Mega Animation…</div></section>
   </div>`;
@@ -310,6 +321,34 @@ export async function renderMegaAnimationPage(project: ProjectState, root: HTMLE
     const state = megaPageStates.get(project) ?? { search: "", editedOnly: false, tab: "script", rawNumbers: false };
     megaPageStates.set(project, state);
     const session = installMoveAnimationDetail(project, detail, { megaEffectId: effectId }, state, { scenes: new Map() }, options);
+    const actions = detail.querySelector<HTMLElement>(".ma-actions");
+    const config = project.codeInjection?.megaEvolution;
+    const current = config && config.animationMove === effectId && hasCurrentMegaAnimation(config);
+    const restore = current && config?.bw2Animation?.previous;
+    if (actions && config && project.session.baseRom === "BW2" && isMegaEvolutionInstalled(project) && (!current || restore)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn sm -ghost";
+      button.textContent = restore ? "Restore Previous Animation" : "Upgrade Mega Animation";
+      button.addEventListener("click", async () => {
+        const status = actions.querySelector<HTMLElement>(".ma-status")!;
+        if (session.isDirty()) {
+          status.textContent = "Apply or revert your edits first.";
+          return;
+        }
+        detail.inert = true;
+        try {
+          await installCodeInjectionPatch(project, restore ? stageRestoreMegaAnimation : stageMegaAnimationUpgrade);
+          options.onDirty?.();
+          if (detail.isConnected) await renderMegaAnimationPage(project, root, options);
+        } catch (error) {
+          status.textContent = errorText(error);
+        } finally {
+          detail.inert = false;
+        }
+      });
+      actions.querySelector(".ma-status")!.after(button);
+    }
     sessions.set(root, session);
   } catch (error) {
     detail.innerHTML = `<div class="ma-empty">${escapeHtml(errorText(error))}</div>`;
@@ -494,6 +533,7 @@ function renderDetailShell(project: ProjectState, selection: AnimationSelection,
           <summary class="btn sm -default" aria-label="More actions" title="More actions">More</summary>
           <div class="ma-more-pop" role="menu">
             ${mega ? "" : `<button type="button" role="menuitem" data-ma-action="test" ${canTest ? "" : "disabled"}>Test in game</button>`}
+            ${!mega && canUseAiFeatures() && guidedVersion(project) ? '<button type="button" role="menuitem" data-ma-action="origin-pulse">Preview Origin Pulse</button>' : ""}
             <button type="button" role="menuitem" data-ma-action="copy">Copy from another move…</button>
             <hr>
             <button type="button" role="menuitem" data-ma-action="import">Import binary…</button>
@@ -634,13 +674,16 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
   const savedSwappedSides = loadMoveAnimationSwapSidesPreference();
   let audioEnabled = loadMoveAnimationAudioPreference();
   if (swapSidesInput) swapSidesInput.checked = savedSwappedSides;
+  const megaSpecies = mega && project.session.baseRom === "BW2"
+    ? new Set(project.codeInjection?.megaEvolution?.routes.filter(route => route.sourceForm === 0).map(route => route.species))
+    : undefined;
   let environment: MoveAnimationBattleEnvironmentSelection = {
     backgroundIndex: MOVE_PREVIEW_BACKGROUND_INDEX,
     backgroundSeasonIndex: 0,
     platformIndex: MOVE_PREVIEW_PLATFORM_INDEX,
     platformSeasonIndex: 0,
     swappedSides: savedSwappedSides,
-    userSpeciesId: initializePreviewPokemonSelect(userPokemonSelect, "user"),
+    userSpeciesId: initializePreviewPokemonSelect(userPokemonSelect, "user", megaSpecies),
     targetSpeciesId: initializePreviewPokemonSelect(targetPokemonSelect, "target"),
   };
   const refreshSceneSummary = () => {
@@ -767,11 +810,14 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
       } catch (error) {
         preview.warnings.push({ message: `Battle scene: ${errorText(error)}` });
       }
+      if (mega) await prepareMegaPreview(project, preview);
       if (requestId !== previewRequestId || signal.aborted) return;
       previewController?.destroy();
       previewController = undefined;
       const controller = await installMoveAnimationPreview(previewHost, preview, {
         initialPlaying,
+        // BW2 advances the transformation VM once per display update in singles.
+        framesPerSecond: (mega || preview.orbitGuide) && project.session.baseRom === "BW2" ? 60 : 30,
         onPhaseChange: (phaseIndex) => {
           previewPhaseIndex = phaseIndex;
           void buildPreview(true, false);
@@ -833,6 +879,19 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
   const spaEditor: MoveSpaEditorController | undefined = spaHost
     ? installMoveSpaEditor(spaHost, project, script, {
         layout: "split",
+        loadBattleEnvironment: () => loadScene(context, project, environment),
+        loadMovePreview: mega ? undefined : (text, archives) => buildMoveAnimationPreview(project, moveId, text, {
+          phaseIndex: previewPhaseIndex,
+          loadSpaArchive: async (_, id) => archives.get(id) ?? loadMoveSpaArchive(project, id),
+        }),
+        editScript: mega || !editor ? undefined : (edit) => {
+          const next = edit(editor.getValue());
+          compileMoveAnimation(project, moveId, next);
+          editor.setValue(next);
+          refreshDirty();
+          schedulePreviewRefresh();
+          return next;
+        },
         onDirty: options.onDirty,
         onPreviewChange: schedulePreviewRefresh,
         onDirtyChange: (dirty) => {
@@ -927,11 +986,13 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
     if (!editor || !isDirty()) return;
     try {
       const scriptText = editor.getValue();
+      // Never publish an Emit reference if its controller or archive failed to install.
+      if (!mega && spaDirty && scriptText !== lastGood) compileMoveAnimation(project, moveId, scriptText);
+      const savedSpa = spaDirty ? await spaEditor?.saveDirty(scriptText) : 0;
       if (scriptText !== lastGood) {
         saveScript(scriptText);
         lastGood = scriptText;
       }
-      const savedSpa = spaDirty ? await spaEditor?.saveDirty() : 0;
       detail.querySelector(".ma-notice")?.remove();
       editor.setInvalid(false);
       options.onDirty?.();
@@ -947,6 +1008,7 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
     editor.setValue(lastGood);
     editor.setInvalid(false);
     await spaEditor?.discardEdits();
+    await spaEditor?.ensureReferences(lastGood);
     setStatus("Reverted");
     refreshDirty();
     schedulePreviewRefresh();
@@ -995,8 +1057,32 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
       setCopyBusy(false);
     }
   };
+  const previewOriginPulse = async (button: HTMLButtonElement) => {
+    if (mega || !editor || !spaEditor || !canUseAiFeatures() || !guidedVersion(project)) return;
+    if (isDirty()) return setStatus("Apply or revert your edits before loading Origin Pulse.", true);
+    button.disabled = true;
+    try {
+      const [archive, store] = await Promise.all([loadOriginPulse(), ensureMoveSpaStore(project)]);
+      if (signal.aborted || isDirty()) return;
+      const id = store.rawFiles.length;
+      const next = formatMoveAnimationScriptParameters(originPulseScript(id), paramDisplayMode);
+      compileMoveAnimation(project, moveId, next);
+      spaEditor.stagePreset(id, archive, next);
+      editor.setValue(next);
+      refreshDirty();
+      previewPhaseIndex = 0;
+      setTab("script");
+      await buildPreview(true, false);
+      setStatus("Origin Pulse · Apply replaces this animation and installs Guided Particles.");
+    } catch (error) {
+      setStatus(errorText(error), true);
+    } finally {
+      button.disabled = false;
+    }
+  };
   const testInGame = async (button: HTMLButtonElement) => {
     if (!editor || !options.onTestMove) return;
+    if (spaDirty) return setStatus("Apply particle edits before testing in game.", true);
     try {
       button.disabled = true;
       setStatus("Building test…");
@@ -1038,6 +1124,7 @@ function installMoveAnimationDetail(project: ProjectState, detail: HTMLElement, 
     else if (action === "revert") void revert();
     else if (action === "docs") toggleDocs();
     else if (action === "test") void testInGame(button);
+    else if (action === "origin-pulse") void previewOriginPulse(button);
     else if (action === "copy" && copyBar) {
       copyBar.hidden = false;
       copyBar.querySelector<HTMLElement>("[contenteditable]")?.focus();

@@ -64,6 +64,7 @@ type AbilityModuleOptions = {
     shareNativeHandlers?: boolean;
     trapConditions?: boolean;
     moveFlagConditions?: boolean;
+    leanTraps?: boolean;
 
     // The ability and item DLLs can share the move-parameter lookup.
     ownsMoveParamHook?: boolean;
@@ -121,6 +122,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     shareNativeHandlers = alignRuleRecords,
     trapConditions = shareNativeHandlers,
     moveFlagConditions = trapConditions,
+    leanTraps = moveFlagConditions,
 }: AbilityModuleOptions = {}): RpmModule {
     if (shareNativeHandlers && !alignRuleRecords) throw Error("Shared native handlers require aligned ability records.");
     actionResults = actionResults && battleMessages && customFlags;
@@ -207,7 +209,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     const setterIds = [...entries.values()].flatMap(rule => rule.effects.filter(e => e.kind === "abilityRecipe:fieldEntry").map(e => e.parameters?.condition ?? 1)).filter(isCustomField);
     const rpm = createAbilityRuntimeModule({
         setsCustomFields: setterIds.length > 0,
-        actions, scoped, weatherGuard, traps, shadowTag, recipes, library, priority,
+        actions, scoped, weatherGuard, traps, shadowTag, leanTraps, recipes, library, priority,
         needsFormConversion: useFormConversion, needsZenModeMessages: useZenModeMessages,
         needsFieldConditions: usesFieldConditions, needsEffectConditions: usesEffectConditions,
         needsStatStageConditions: usesStatStageConditions,
@@ -277,6 +279,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if (shareNativeHandlers) rpm.metadata.PokewebAbilitySharedHandlers = 1;
     if (trapConditions) rpm.metadata.PokewebAbilityTrapConditions = 1;
     if (moveFlagConditions) rpm.metadata.PokewebAbilityMoveFlagConditions = 1;
+    if (leanTraps) rpm.metadata.PokewebAbilityLeanTraps = 1;
     if(nativeFlags)rpm.metadata.PokewebAbilityNativeMoveFlags=1;
     if (modern) {
         rpm.metadata.PokewebAbilityMoveClasses = 1;

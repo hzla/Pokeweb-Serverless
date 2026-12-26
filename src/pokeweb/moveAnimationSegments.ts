@@ -222,7 +222,8 @@ function findCleanupStart(points: MoveAnimationCommandPoint[]): number {
 function isRestoreCommand(point: MoveAnimationCommandPoint): boolean {
   if (point.command === "MoveCamera") return (point.params[1] ?? -1) === 8;
   if (point.command === "FreezeSprite") return (point.params[1] ?? 0) === 1;
-  if (point.command === "ChangeVisibility" || point.command === "PokemonShadowVanish") return (point.params[1] ?? 0) === 1 || (point.params[1] ?? 0) === 5;
+  if (point.command === "ChangeVisibility") return [0, 4, 5].includes(point.params[1] ?? 0);
+  if (point.command === "PokemonShadowVanish") return (point.params[1] ?? 0) === 1 || (point.params[1] ?? 0) === 5;
   if (point.command === "DistortSprite") return (point.params[2] ?? 0) === 4096 && (point.params[3] ?? 0) === 4096;
   return false;
 }

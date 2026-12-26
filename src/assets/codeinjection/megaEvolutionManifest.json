@@ -4,8 +4,8 @@
   "games": {
     "W2": {
       "fileName": "PokewebMegaW2.dll",
-      "size": 11888,
-      "sha256": "c5683fe73feef7bad23860be3c7e73a042857a76932229ab39bb188ad8df35c2",
+      "size": 23776,
+      "sha256": "94e1f4dfa84d1cf167718c8745ef5f99cab68bed60eea8739edb7475b266874e",
       "targets": [
         {
           "kind": "THUMB_BRANCH",
@@ -54,12 +54,13 @@
         }
       ],
       "literals": [],
-      "tableOffset": 7480
+      "tableOffset": 18436,
+      "runtimeVersion": 8
     },
     "B2": {
       "fileName": "PokewebMegaB2.dll",
-      "size": 11888,
-      "sha256": "e3c053897ebdda5a66d1dc4b711c8e70422def7aa16ba515e50d03ac95c75f9d",
+      "size": 23776,
+      "sha256": "64222adf03d93adf00f9dbff7d6de1b8df562e52c0508b69ee6f62e2d2134df6",
       "targets": [
         {
           "kind": "THUMB_BRANCH",
@@ -108,7 +109,8 @@
         }
       ],
       "literals": [],
-      "tableOffset": 7480
+      "tableOffset": 18436,
+      "runtimeVersion": 8
     },
     "B": {
       "fileName": "PokewebMegaB.dll",

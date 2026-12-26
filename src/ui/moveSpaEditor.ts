@@ -1,3 +1,12 @@
+import "../styles/spaMotion.css";
+import { orbitHandles } from "./orbitHandles";
+import { DEFAULT_ORBIT, TIDE_LAYERS, checkParticleArchiveAccess } from "../pokeweb/guidedParticles";
+import { canUseAiFeatures } from "../pokeweb/aiFeatureAccess";
+import { syncFormation, upgradeOriginPulseTiming } from "../pokeweb/originPulsePreset";
+import { guidedVersion } from "../pokeweb/guidedParticleRuntime";
+import { prepareOrbitPreview } from "../pokeweb/guidedParticlePreview";
+import { appendOrbit, insertOrbit, loadOrbitPreset, type OrbitTarget } from "../pokeweb/orbitPreset";
+import type { MoveAnimationBattleEnvironment } from "../pokeweb/moveAnimationBattleEnvironment";
 import { parseMoveAnimationScript } from "../pokeweb/moveAnimationModel";
 import type { MoveAnimationPreview } from "../pokeweb/moveAnimationPreviewModel";
 import { loadMoveSpaArchive } from "../pokeweb/moveAnimationPreviewModel";
@@ -259,12 +268,13 @@ const FIELD_HELP: Record<string, SpaFieldHelp> = {
 };
 
 export type MoveSpaEditorController = {
+  stagePreset: (id: number, archive: SpaArchive, script: string) => void;
   ensureReferences: (scriptText: string) => Promise<void>;
   setSpaIds: (spaIds: number[], selectedSpaId?: number) => Promise<void>;
   getArchiveOverride: (spaId: number) => SpaArchive | undefined;
   hasDirtyArchives: () => boolean;
   /** Saves every edited archive. Resolves to the number saved. */
-  saveDirty: () => Promise<number>;
+  saveDirty: (script?: string) => Promise<number>;
   /** Drops unsaved edits and reloads the referenced archives. */
   discardEdits: () => Promise<void>;
   /** Split layout only: the emitter preview runs while the editor is on screen. */
@@ -272,6 +282,9 @@ export type MoveSpaEditorController = {
 };
 
 type MoveSpaEditorOptions = {
+  loadMovePreview?: (script: string, archives: ReadonlyMap<number, SpaArchive>) => Promise<MoveAnimationPreview>;
+  loadBattleEnvironment?: () => Promise<MoveAnimationBattleEnvironment>;
+  editScript?: (edit: (text: string) => string) => string;
   onDirty?: () => void;
   onPreviewChange?: () => void;
   /** "split" shows the fields beside an always-on emitter preview and leaves saving to the host page. */
@@ -280,8 +293,9 @@ type MoveSpaEditorOptions = {
 };
 
 export type MoveSpaEditorDataSource = {
+  guided?: boolean;
   loadArchive: (spaId: number) => Promise<SpaArchive> | SpaArchive;
-  updateArchive: (spaId: number, archive: SpaArchive) => Promise<Uint8Array> | Uint8Array;
+  updateArchive: (spaId: number, archive: SpaArchive, createOnly?: boolean) => Promise<Uint8Array> | Uint8Array;
   exportArchive: (spaId: number, archiveOverride?: SpaArchive) => Promise<Uint8Array> | Uint8Array;
   referencedSpaIds?: (scriptText: string) => number[];
   emptyLabel?: string;
@@ -295,6 +309,7 @@ type State = {
   spaIds: number[];
   archives: Map<number, SpaArchive>;
   dirtySpaIds: Set<number>;
+  pendingPreset?: number;
   selectedSpaId?: number;
   selectedResourceIndex: number;
   selectedTextureIndex: number;
@@ -307,7 +322,9 @@ type State = {
   openSections: Set<string>;
   previewController?: MoveAnimationPreviewController;
   previewRequestId: number;
-  previewRefreshTimer?: number;
+  previewTarget?: OrbitTarget | "SOLO" | "MOVE";
+  movePreview?: MoveAnimationPreview;
+  timingRequest: number;
   /** Whether the host is visible; split layouts start hidden until the page says otherwise. */
   active: boolean;
   options: MoveSpaEditorOptions;
@@ -322,8 +339,9 @@ export function installMoveSpaEditor(host: HTMLElement, project: ProjectState, s
     host,
     scriptText,
     {
+      guided: Boolean(options.editScript && guidedVersion(project)),
       loadArchive: (spaId) => loadMoveSpaArchive(project, spaId),
-      updateArchive: (spaId, archive) => updateMoveSpaArchive(project, spaId, archive),
+      updateArchive: (spaId, archive, createOnly) => updateMoveSpaArchive(project, spaId, archive, createOnly),
       exportArchive: (spaId, archive) => exportMoveSpaArchive(project, spaId, archive),
       referencedSpaIds,
       emptyLabel: "No SPA commands are referenced by the current script.",
@@ -340,6 +358,11 @@ export function installMoveSpaEditorWithSource(
   source: MoveSpaEditorDataSource,
   options: MoveSpaEditorOptions = {},
 ): MoveSpaEditorController {
+  const experimental = canUseAiFeatures();
+  if (!experimental) {
+    source = { ...source, guided: false };
+    options = { ...options, loadMovePreview: undefined, loadBattleEnvironment: undefined };
+  }
   const state: State = {
     source,
     host,
@@ -353,9 +376,10 @@ export function installMoveSpaEditorWithSource(
     loading: false,
     saving: false,
     scriptText,
-    openSections: new Set(options.layout === "split" ? ["emitter"] : ["emitter", "particle", "textures"]),
+    openSections: new Set(options.layout === "split" ? (experimental ? ["behaviors", "orbit"] : ["emitter"]) : ["emitter", "particle", "textures", "orbit"]),
     active: options.layout !== "split",
     previewRequestId: 0,
+    timingRequest: 0,
     options,
   };
 
@@ -409,21 +433,47 @@ export function installMoveSpaEditorWithSource(
     },
     getArchiveOverride: (spaId) => state.archives.get(spaId),
     hasDirtyArchives: () => state.dirtySpaIds.size > 0,
-    saveDirty: () => saveDirtyArchives(state),
+    stagePreset: (id, archive, script) => {
+      if (!state.source.guided || !canUseAiFeatures()) throw new Error("Guided particles are unavailable.");
+      if (state.saving || state.loading || state.dirtySpaIds.size) throw new Error("Finish editing the current particles first.");
+      state.archives.set(id, cloneArchive(archive));
+      state.pendingPreset = id;
+      state.scriptText = script;
+      state.spaIds = [id];
+      state.selectedSpaId = id;
+      const selected = archive.resources.find(r => r.tide?.layer === 3) ?? archive.resources[0];
+      state.selectedResourceIndex = selected.index;
+      state.selectedTextureIndex = selected.textureIndex;
+      state.previewTarget = "MOVE";
+      state.error = undefined;
+      state.openSections.add("orbit");
+      markDirty(state);
+      render(state);
+    },
+    saveDirty: (script) => saveDirtyArchives(state, script),
     setActive: (active) => {
       if (state.active === active) return;
       state.active = active;
       if (!emitterPreviewVisible(state)) {
-        window.clearTimeout(state.previewRefreshTimer);
         destroyEmitterPreview(state);
       } else if (!state.previewController) void mountEmitterPreview(state);
     },
     discardEdits: async () => {
       if (!state.dirtySpaIds.size) return;
+      if (state.pendingPreset !== undefined) {
+        state.archives.delete(state.pendingPreset);
+        state.spaIds = state.spaIds.filter(id => id !== state.pendingPreset);
+        if (state.selectedSpaId === state.pendingPreset) state.selectedSpaId = undefined;
+        state.pendingPreset = undefined;
+      }
       const selected = state.selectedSpaId;
       state.dirtySpaIds.clear();
       for (const spaId of [...state.archives.keys()]) state.archives.set(spaId, cloneArchive(await state.source.loadArchive(spaId)));
       state.selectedSpaId = selected;
+      state.selectedResourceIndex = 0;
+      state.selectedTextureIndex = currentResource(state)?.textureIndex ?? 0;
+      state.previewTarget = undefined;
+      state.error = undefined;
       state.status = undefined;
       options.onDirtyChange?.(false);
       options.onPreviewChange?.();
@@ -432,16 +482,20 @@ export function installMoveSpaEditorWithSource(
   };
 }
 
-async function saveDirtyArchives(state: State): Promise<number> {
+async function saveDirtyArchives(state: State, script = state.scriptText): Promise<number> {
   const ids = [...state.dirtySpaIds];
   if (!ids.length) return 0;
+  if (state.pendingPreset !== undefined && !referencedSpaIds(script).includes(state.pendingPreset)) {
+    throw new Error("Restore the preset's SPA reference or use Revert.");
+  }
   state.saving = true;
   state.error = undefined;
   try {
     for (const spaId of ids) {
       const archive = state.archives.get(spaId);
       if (!archive) continue;
-      await state.source.updateArchive(spaId, archive);
+      await state.source.updateArchive(spaId, archive, spaId === state.pendingPreset);
+      if (spaId === state.pendingPreset) state.pendingPreset = undefined;
       state.dirtySpaIds.delete(spaId);
     }
     state.status = ids.length === 1 ? `Saved SPA ${ids[0]}` : `Saved ${ids.length} SPA files`;
@@ -458,10 +512,12 @@ async function saveDirtyArchives(state: State): Promise<number> {
 }
 
 async function ensureReferences(state: State, scriptText: string, preserveExisting: boolean): Promise<void> {
+  const changed = state.scriptText !== scriptText;
   state.scriptText = scriptText;
   state.explicitSpaIds = undefined;
   const spaIds = (state.source.referencedSpaIds ?? referencedSpaIds)(scriptText);
   await ensureSpaIds(state, spaIds, preserveExisting);
+  if (changed && state.active) render(state);
 }
 
 async function ensureSpaIds(state: State, spaIds: number[], preserveExisting: boolean, selectedSpaId?: number): Promise<void> {
@@ -524,6 +580,21 @@ async function handleAction(state: State, action: string, options: MoveSpaEditor
   const archive = currentArchive(state);
   const resource = currentResource(state);
   if (action === "reload") {
+    if (state.pendingPreset !== undefined) {
+      state.error = "Use Revert to discard the preset and its script.";
+      render(state);
+      return;
+    }
+    for (const id of state.dirtySpaIds) {
+      const bank = state.archives.get(id);
+      if (!bank?.resources.some(r => r.orbit)) continue;
+      const original = await state.source.loadArchive(id);
+      if (bank.resources.some(r => r.orbit && !original.resources[r.index] && scriptTarget(state, r, id))) {
+        state.error = "Use Revert to undo both the new Orbit and its Emit command.";
+        render(state);
+        return;
+      }
+    }
     if (state.dirtySpaIds.size > 0 && !window.confirm("Discard unsaved SPA edits and reload referenced SPA files?")) return;
     state.archives.clear();
     state.dirtySpaIds.clear();
@@ -588,7 +659,66 @@ async function handleAction(state: State, action: string, options: MoveSpaEditor
     removeSelectedTexture(state, archive);
     return;
   }
+  if (action === "upgrade-guided" && state.source.guided && canUseAiFeatures() && !state.saving) {
+    const upgraded = upgradeOriginPulseTiming(archive);
+    for (const r of upgraded.resources) if (r.orbit || r.tide) r.selfMaintaining = true;
+    state.archives.set(state.selectedSpaId, upgraded);
+    markDirty(state);
+    render(state);
+    return;
+  }
+  if (action === "add-orbit" && state.source.guided && canUseAiFeatures() && !state.saving) {
+    const spaId = state.selectedSpaId;
+    state.saving = true;
+    try {
+      const preset = await loadOrbitPreset();
+      if (currentArchive(state) !== archive || state.selectedSpaId !== spaId) return;
+      const orbit = appendOrbit(archive, preset);
+      if (state.previewTarget === "MOVE") state.previewTarget = undefined;
+      state.selectedResourceIndex = orbit.index;
+      state.selectedTextureIndex = orbit.textureIndex;
+      state.openSections.add("orbit");
+      state.error = undefined;
+      markDirty(state);
+    } catch (error) {
+      state.error = error instanceof Error ? error.message : String(error);
+    } finally {
+      state.saving = false;
+      render(state);
+    }
+    return;
+  }
   if (!resource) return;
+  if (action.startsWith("insert-orbit:") && resource.orbit && options.editScript) {
+    const target = action.endsWith("ATTACKER") ? "ATTACKER" : "DEFENDER";
+    const spa = state.selectedSpaId;
+    try {
+      state.scriptText = options.editScript(script => insertOrbit(script, spa, resource.index, target));
+      state.previewTarget = state.options.loadMovePreview ? "MOVE" : target;
+      state.error = undefined;
+    } catch (error) {
+      state.error = error instanceof Error ? error.message : String(error);
+    }
+    render(state);
+    return;
+  }
+  if (action.startsWith("seek:") && canUseAiFeatures()) {
+    const fraction = Number(action.slice(5));
+    const event = selectedSpawn(state);
+    const last = Math.max(0, resource.particleLifeFrames - (resource.orbit ? 1 : 2));
+    state.previewController?.seek((event?.frame ?? 0) + resource.startDelayFrames + Math.round(last * fraction));
+    return;
+  }
+  if (action === "reset-orbit" && resource.orbit) {
+    Object.assign(resource.orbit, DEFAULT_ORBIT);
+    for (const input of state.host.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-spa-field^="orbit."]')) {
+      input.value = String(getPathValue(resource, input.dataset.spaField!));
+    }
+    markDirty(state);
+    refreshFileLabel(state);
+    refreshEmitterPreview(state);
+    return;
+  }
   if (action === "assign-texture-resource") {
     resource.textureIndex = state.selectedTextureIndex;
     markDirty(state);
@@ -630,7 +760,11 @@ async function handleAction(state: State, action: string, options: MoveSpaEditor
   if (action === "remove-tex") resource.texAnim = undefined;
   if (action === "add-child") resource.childResource = defaultChildResource(resource.textureIndex);
   if (action === "remove-child") resource.childResource = undefined;
-  if (action.startsWith("add-behavior:")) resource.behaviors.push(defaultBehavior(action.slice("add-behavior:".length)));
+  if (action.startsWith("add-behavior:")) {
+    const type = action.slice("add-behavior:".length);
+    if (resource.behaviors.some(behavior => behavior.type === type)) return;
+    resource.behaviors.push(defaultBehavior(type));
+  }
   if (action.startsWith("remove-behavior:")) resource.behaviors.splice(Number(action.slice("remove-behavior:".length)), 1);
 
   markDirty(state);
@@ -639,6 +773,10 @@ async function handleAction(state: State, action: string, options: MoveSpaEditor
 
 function handleFieldEvent(state: State, event: Event): void {
   const input = event.target as HTMLInputElement | HTMLSelectElement;
+  if (input instanceof HTMLInputElement && input.dataset.orbitHandles !== undefined) {
+    if (event.type === "change" && input.checked) void handleAction(state, "seek:0.5", state.options);
+    return;
+  }
   if (input instanceof HTMLInputElement && input.dataset.spaImportFile !== undefined) {
     const file = input.files?.[0];
     if (file) void importSelectedArchive(state, file);
@@ -664,7 +802,15 @@ function handleFieldEvent(state: State, event: Event): void {
   }
   if (!input.dataset.spaField && !input.dataset.spaSelect) return;
 
+  if (input.dataset.spaSelect === "preview") {
+    if (event.type === "change") {
+      state.previewTarget = input.value as State["previewTarget"];
+      render(state);
+    }
+    return;
+  }
   if (input.dataset.spaSelect === "archive") {
+    state.previewTarget = undefined;
     state.selectedSpaId = Number(input.value);
     state.selectedResourceIndex = 0;
     state.selectedTextureIndex = 0;
@@ -673,6 +819,8 @@ function handleFieldEvent(state: State, event: Event): void {
   }
   if (input.dataset.spaSelect === "resource") {
     state.selectedResourceIndex = Number(input.value);
+    state.previewTarget = undefined;
+    state.selectedTextureIndex = currentResource(state)?.textureIndex ?? 0;
     render(state);
     return;
   }
@@ -687,22 +835,41 @@ function handleFieldEvent(state: State, event: Event): void {
   if (!target || !field) return;
   const subject = targetObject(state, target, Number(input.dataset.behaviorIndex ?? 0));
   if (!subject) return;
-  setPathValue(subject, field, readInputValue(input));
+  const motion = input.closest<HTMLElement>(".spa-motion");
+  let value = readInputValue(input);
+  if (motion && input instanceof HTMLInputElement && (input.type === "number" || input.type === "range")) {
+    // A partial minus sign, decimal point or blank is not a new value.
+    if (!input.value && event.type !== "change") return;
+    const scale = Number(input.dataset.scale ?? 1);
+    const step = input.step === "any" ? 0 : Number(input.step);
+    const raw = input.value ? Number(input.value) : Number(getPathValue(subject, field)) / scale;
+    const normalized = formatFieldNumber(Math.max(Number(input.min), Math.min(Number(input.max), step ? Math.round(raw / step) * step : raw)));
+    for (const other of motion.querySelectorAll<HTMLInputElement>("input")) {
+      if (other !== input || event.type === "change") other.value = String(normalized);
+    }
+    value = normalized * scale;
+  }
+  setPathValue(subject, field, value);
+  const tide = currentResource(state)?.tide;
+  if (tide && field.startsWith("tide.")) syncFormation(currentArchive(state)!, tide, field.slice(5));
   markDirty(state);
   updateDerivedFlags(state);
   // Selects and checkboxes can add or remove sections; typed values only need the preview refreshed,
   // so the field keeps focus while the user types.
-  const structural = input instanceof HTMLSelectElement || input.type === "checkbox";
+  const structural = !motion && !input.closest(".spa-motion-brush") && (input instanceof HTMLSelectElement || input.type === "checkbox");
   if (structural) {
     if (event.type === "change") render(state);
     return;
   }
-  if (event.type === "change" && input instanceof HTMLInputElement && input.type === "number") {
+  if (!motion && event.type === "change" && input instanceof HTMLInputElement && input.type === "number") {
     const stored = getPathValue(subject, field);
     if (typeof stored === "number" && stored !== Number(input.value)) input.value = String(formatFieldNumber(stored));
   }
   refreshFileLabel(state);
-  scheduleEmitterPreview(state);
+  refreshEmitterPreview(state);
+  if (state.movePreview && ["particleLifeFrames", "startDelayFrames", "emitterLifeFrames", "emissionIntervalFrames", "lifeFrames", "variance.lifeTime"].includes(field)) {
+    void retimeMove(state);
+  }
 }
 
 function getPathValue(target: unknown, path: string): unknown {
@@ -724,13 +891,48 @@ function emitterPreviewVisible(state: State): boolean {
   return state.active && (state.options.layout === "split" || state.subTab === "preview");
 }
 
-function scheduleEmitterPreview(state: State): void {
-  if (!emitterPreviewVisible(state)) return;
-  window.clearTimeout(state.previewRefreshTimer);
-  state.previewRefreshTimer = window.setTimeout(() => {
-    destroyEmitterPreview(state);
-    void mountEmitterPreview(state);
-  }, 300);
+// The stage reads this archive every draw, including while paused. A field
+// edit must not replace the canvas, lose playback speed, or reset the scrubber.
+function refreshEmitterPreview(state: State): void {
+  const resource = currentResource(state);
+  if (!resource) return;
+  const summary = state.host.querySelector<HTMLElement>("[data-spa-preview-summary]");
+  if (summary) summary.textContent = previewSummary(resource);
+  if (!state.movePreview) state.previewController?.setFrameCount(emitterPreviewFrameCount(resource));
+}
+
+function selectedSpawn(state: State) {
+  return state.movePreview?.timeline.find(e => e.spaId === state.selectedSpaId && e.resourceId === state.selectedResourceIndex);
+}
+
+// Timing fields affect subsequent waits and camera cues. Reuse the stage and
+// its event IDs so textures, playback and the scrub position survive the edit.
+async function retimeMove(state: State) {
+  const preview = state.movePreview;
+  if (!preview || !state.options.loadMovePreview) return;
+  const id = ++state.timingRequest;
+  try {
+    const next = await state.options.loadMovePreview(state.scriptText, state.archives);
+    if (preview !== state.movePreview || id !== state.timingRequest) return;
+    next.timeline.forEach((event, i) => {
+      const existing = preview.timeline[i];
+      if (!existing) return;
+      existing.frame = event.frame;
+      existing.taskDuration = event.taskDuration;
+    });
+    state.previewController?.setFrameCount(next.frameCount);
+  } catch (error) {
+    if (preview !== state.movePreview || id !== state.timingRequest) return;
+    state.error = error instanceof Error ? error.message : String(error);
+    render(state);
+  }
+}
+
+function previewSummary(resource: SpaResource) {
+  if (resource.tide) return `Origin Pulse · ${resource.emissionCount} particles`;
+  return resource.orbit
+    ? `${resource.orbit.start} → ${resource.orbit.end} px · ${resource.orbit.turns} turns · ${resource.particleLifeFrames} frames`
+    : `${resource.emissionCount} per emission · ${resource.emitterLifeFrames} emitter frames · ${resource.particleLifeFrames} particle frames`;
 }
 
 /** Display-only rounding; untouched fields keep their stored precision. */
@@ -746,6 +948,7 @@ function render(state: State): void {
   const resource = currentResource(state);
   const fileLabel = fileLabelFor(state);
   const canUseSelected = archive !== undefined && state.selectedSpaId !== undefined;
+  const needsUpgrade = state.source.guided && archive?.resources.some(r => (r.orbit || r.tide) && !r.selfMaintaining);
   const split = state.options.layout === "split";
   state.host.innerHTML = `
     <div class="move-spa-editor">
@@ -756,6 +959,8 @@ function render(state: State): void {
         </div>
         <div class="move-spa-header-actions">
           ${split ? "" : `<button class="script-btn" data-spa-action="save" type="button" ${canUseSelected && state.dirtySpaIds.has(state.selectedSpaId!) && !state.saving ? "" : "disabled"}>Save SPA Edits</button>`}
+          ${needsUpgrade ? addButton("upgrade-guided", "Upgrade guided particles") : ""}
+          ${state.source.guided && canUseSelected ? addButton("add-orbit", "+ Orbit") : ""}
           <button class="script-btn" data-spa-action="import" type="button" ${canUseSelected ? "" : "disabled"}>Import SPA</button>
           <button class="script-btn" data-spa-action="export" type="button" ${canUseSelected ? "" : "disabled"}>Export SPA</button>
           <button class="script-btn" data-spa-action="reload" type="button">Reload</button>
@@ -767,7 +972,7 @@ function render(state: State): void {
       ${renderSelectors(state, archive)}
       ${archive && resource
         ? split
-          ? `<div class="move-spa-split">${renderResourceEditor(archive, resource, state.selectedTextureIndex, state.textureImportFormat)}${renderEmitterPreviewPane(state, archive, resource)}</div>`
+          ? `<div class="move-spa-split">${renderResourceEditor(state, archive, resource, state.selectedTextureIndex, state.textureImportFormat)}${renderEmitterPreviewPane(state, resource)}</div>`
           : renderActiveSubTab(state, archive, resource)
         : renderEmptyState(state)}
     </div>
@@ -786,8 +991,8 @@ function renderSubTabs(state: State): string {
 }
 
 function renderActiveSubTab(state: State, archive: SpaArchive, resource: SpaResource): string {
-  if (state.subTab === "preview") return renderEmitterPreviewPane(state, archive, resource);
-  return renderResourceEditor(archive, resource, state.selectedTextureIndex, state.textureImportFormat);
+  if (state.subTab === "preview") return renderEmitterPreviewPane(state, resource);
+  return renderResourceEditor(state, archive, resource, state.selectedTextureIndex, state.textureImportFormat);
 }
 
 function syncOpenSections(state: State): void {
@@ -812,7 +1017,7 @@ function renderSelectors(state: State, archive?: SpaArchive): string {
     (archive?.resources.length ?? 0) > 1
       ? `<label>${fieldHelpButton("Emitter", "selector", "resource")}
         <select data-spa-select="resource">
-          ${(archive?.resources ?? []).map((resource) => `<option value="${resource.index}" ${resource.index === state.selectedResourceIndex ? "selected" : ""}>${resource.index}</option>`).join("")}
+          ${(archive?.resources ?? []).map((resource) => `<option value="${resource.index}" ${resource.index === state.selectedResourceIndex ? "selected" : ""}>${resource.index}${resource.tide ? " · " + TIDE_LAYERS[resource.tide.layer] : resource.orbit ? " · Orbit" : ""}</option>`).join("")}
         </select>
       </label>`
       : "",
@@ -826,21 +1031,45 @@ function renderEmptyState(state: State): string {
   return `<div class="move-spa-empty">Choose a SPA archive to edit particle resources.</div>`;
 }
 
-function renderEmitterPreviewPane(state: State, archive: SpaArchive, resource: SpaResource): string {
-  const spaId = state.selectedSpaId ?? 0;
-  const duration = emitterPreviewFrameCount(resource);
+function scriptTarget(state: State, resource: SpaResource, spaId = state.selectedSpaId) {
+  try {
+    const script = parseMoveAnimationScript(state.scriptText);
+    const emit = [...script.scripts.values()].flat().find(c =>
+      c.name === "DoSPAAnimation" && c.params[0] === spaId && c.params[1] === resource.index);
+    if (emit) return emit.params[2] === 9 ? "ATTACKER" : emit.params[2] === 11 ? "DEFENDER" : "OTHER";
+  } catch { /* An unfinished script can still use the isolated preview. */ }
+}
+
+function previewTarget(state: State, resource: SpaResource) {
+  if (resource.tide && state.options.loadMovePreview) return "MOVE";
+  if (!state.options.loadBattleEnvironment) return "SOLO";
+  return state.previewTarget ?? (scriptTarget(state, resource) === "ATTACKER" ? "ATTACKER" : "DEFENDER");
+}
+
+function renderEmitterPreviewPane(state: State, resource: SpaResource): string {
+  const target = previewTarget(state, resource);
   return `
     <div class="move-spa-editor-body -preview">
       <div class="move-spa-preview-summary">
         <div>
-          <strong>SPA ${spaId} Emitter ${resource.index}</strong>
-          <span>${resource.emissionCount} particle${resource.emissionCount === 1 ? "" : "s"} per emission, ${resource.emitterLifeFrames} emitter frame${resource.emitterLifeFrames === 1 ? "" : "s"}, ${resource.particleLifeFrames} particle frame${resource.particleLifeFrames === 1 ? "" : "s"}</span>
+          <strong>${resource.tide ? TIDE_LAYERS[resource.tide.layer] : resource.orbit ? "Orbit" : "Emitter " + resource.index}</strong>
+          <span data-spa-preview-summary>${previewSummary(resource)}</span>
         </div>
-        <span>${archive.textures.length} texture${archive.textures.length === 1 ? "" : "s"} · ${duration} preview frames</span>
+        ${resource.orbit && target !== "SOLO" ? '<label class="spa-preview-mode"><input type="checkbox" data-orbit-handles>Edit path</label>' : ""}
+        ${resource.tide && target === "MOVE" ? "<span>Full move</span>" : state.options.loadBattleEnvironment ? `<label class="spa-preview-mode">Preview <select data-spa-select="preview">
+          ${state.options.loadMovePreview ? `<option value="MOVE" ${target === "MOVE" ? "selected" : ""}>Full move</option>` : ""}
+          ${["DEFENDER", "ATTACKER", "SOLO"].map(t => `<option value="${t}" ${t === target ? "selected" : ""}>${title(t.toLowerCase())}</option>`).join("")}
+        </select></label>` : ""}
       </div>
       <div class="move-spa-emitter-preview-host">
         <div class="move-animation-preview-loading">Building emitter preview...</div>
       </div>
+      ${canUseAiFeatures() ? `<div class="move-spa-button-row spa-seek">
+        ${resource.tide
+          ? [["Charge", 41], ["Orbs", 115], ["Blast", 193], ["Impact", 215], ["Dome", 305], ["Foam", 331]]
+              .map(([label, f]) => addButton("seek:" + Number(f) / 364, String(label))).join("")
+          : addButton("seek:0", "Start") + addButton("seek:0.25", "25%") + addButton("seek:0.5", "Middle") + addButton("seek:0.75", "75%") + addButton("seek:1", "End")}
+      </div>` : ""}
     </div>
   `;
 }
@@ -852,14 +1081,63 @@ async function mountEmitterPreview(state: State): Promise<void> {
   const spaId = state.selectedSpaId;
   const host = state.host.querySelector<HTMLElement>(".move-spa-emitter-preview-host");
   if (!archive || !resource || spaId === undefined || !host) return;
-  const preview = buildEmitterPreview(spaId, archive, resource);
   try {
-    const controller = await installMoveAnimationPreview(host, preview, { initialPlaying: true });
+    const target = previewTarget(state, resource);
+    const preview = target === "MOVE" && state.options.loadMovePreview
+      ? await state.options.loadMovePreview(state.scriptText, state.archives)
+      : buildEmitterPreview(spaId, archive, resource);
+    if (target !== "SOLO" && state.options.loadBattleEnvironment) {
+      try {
+        preview.battleEnvironment = await state.options.loadBattleEnvironment();
+        if (target !== "MOVE") {
+          const event = preview.timeline[0];
+          delete event.particle;
+          event.params = [spaId, resource.index, target === "ATTACKER" ? 9 : 11, 8, 0, 0, 0, 4096, 4096, 4096, 4096];
+        }
+      } catch {
+        if (requestId !== state.previewRequestId) return;
+        const select = state.host.querySelector<HTMLSelectElement>('[data-spa-select="preview"]');
+        if (select && target !== "MOVE") select.value = "SOLO";
+      }
+    }
+    if (target !== "MOVE" && state.options.loadBattleEnvironment && !preview.battleEnvironment) {
+      preview.isolatedEmitter = true;
+      const particle = preview.timeline[0].particle!;
+      particle.origin = particle.destination = [0, 2.6 - resource.emitterBasePos[1], 0];
+    }
+    if (target !== "MOVE" && (resource.orbit || resource.tide) && !preview.orbitGuide) await prepareOrbitPreview(preview);
+    if (requestId !== state.previewRequestId || !emitterPreviewVisible(state)) return;
+    const toggle = state.host.querySelector<HTMLInputElement>("[data-orbit-handles]");
+    const onParticleFrame = toggle && resource.orbit && preview.battleEnvironment
+      ? orbitHandles(preview, spaId, resource.index, resource.orbit, toggle,
+          handle => void handleAction(state, handle === "start" ? "seek:0" : "seek:1", state.options),
+          (handle, radius, tilt) => {
+            for (const [field, value] of [[handle, radius], ["tilt", tilt]] as const) {
+              const slider = state.host.querySelector<HTMLInputElement>(`input[type="range"][data-spa-field="orbit.${field}"]`);
+              if (!slider || Number(slider.value) === value) continue;
+              slider.value = String(value);
+              slider.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+          })
+      : undefined;
+    if (toggle) toggle.disabled = !onParticleFrame;
+    const controller = await installMoveAnimationPreview(host, preview, {
+      initialPlaying: true, framesPerSecond: preview.orbitGuide ? 60 : 30, onParticleFrame,
+    });
     if (requestId !== state.previewRequestId || !emitterPreviewVisible(state)) {
       controller.destroy();
       return;
     }
     state.previewController = controller;
+    if (target === "MOVE") {
+      state.movePreview = preview;
+      if (!selectedSpawn(state)) {
+        if (toggle) toggle.disabled = true;
+        const seek = state.host.querySelector<HTMLElement>(".spa-seek");
+        if (seek) seek.textContent = "Emitter unused in this phase";
+      }
+    }
+    refreshEmitterPreview(state);
   } catch (error) {
     if (requestId === state.previewRequestId) host.innerHTML = `<div class="move-spa-error">${escapeHtml(error instanceof Error ? error.message : String(error))}</div>`;
   }
@@ -869,6 +1147,7 @@ function destroyEmitterPreview(state: State): void {
   state.previewRequestId += 1;
   state.previewController?.destroy();
   state.previewController = undefined;
+  state.movePreview = undefined;
 }
 
 function buildEmitterPreview(spaId: number, archive: SpaArchive, resource: SpaResource): MoveAnimationPreview {
@@ -906,12 +1185,40 @@ function buildEmitterPreview(spaId: number, archive: SpaArchive, resource: SpaRe
 
 function emitterPreviewFrameCount(resource: SpaResource): number {
   const particleLife = Math.max(resource.particleLifeFrames, resource.childResource?.lifeFrames ?? 0);
-  return Math.max(60, resource.startDelayFrames + resource.emitterLifeFrames + particleLife + 20);
+  const span = (resource.emitterLifeFrames - 1) + particleLife;
+  return resource.startDelayFrames + span + Math.max(4, Math.min(12, Math.round(span * 0.1)));
 }
 
-function renderResourceEditor(archive: SpaArchive, resource: SpaResource, selectedTextureIndex: number, textureImportFormat: SpaTextureImportFormat): string {
+function renderResourceEditor(state: State, archive: SpaArchive, resource: SpaResource, selectedTextureIndex: number, textureImportFormat: SpaTextureImportFormat): string {
+  if (resource.tide) {
+    const t = resource.tide;
+    return `<div class="move-spa-editor-body">
+      ${detailSection("orbit", "Origin Pulse · " + TIDE_LAYERS[t.layer], `
+        <div class="move-spa-groups">
+          ${t.layer <= 6 ? fieldGroup("Launch · linked layers", `
+            ${motionField("Ring radius · px", "tide.radius", t.radius, 12, 60)}
+            ${motionField("Beam arc · px", "tide.arc", t.arc, -16, 16)}
+            ${motionField("Spin / 3 s", "tide.turns", t.turns, -3, 3, 0.25)}
+          `) : t.layer <= 8 ? fieldGroup("Impact · linked layers", motionField("Dome radius · px", "tide.radius", t.radius, 20, 72)) : ""}
+          ${fieldGroup("Layer", `
+            ${motionField(t.layer === 5 ? "Beam width" : "Brush size", "tide.size", t.size, 32, 100)}
+            ${motionField("Opacity · %", "baseAlpha", resource.baseAlpha, 0, 100, 1, undefined, 0.01)}
+            <div class="move-spa-grid spa-motion-brush">
+              ${textureIndexField("Texture", "resource", "textureIndex", resource.textureIndex, archive)}
+              ${colorField("Tint", "resource", "color", resource.color)}
+            </div>
+          `)}
+        </div>`)}
+      ${renderTextures(archive, resource, selectedTextureIndex, textureImportFormat)}
+    </div>`;
+  }
+  if (resource.orbit) return `<div class="move-spa-editor-body">
+    ${renderOrbit(state, archive, resource)}
+    ${renderTextures(archive, resource, selectedTextureIndex, textureImportFormat)}
+  </div>`;
   return `
     <div class="move-spa-editor-body">
+      ${renderBehaviors(resource)}
       ${detailSection("emitter", "Emitter Settings", `
         <div class="move-spa-groups">
           ${fieldGroup("Spawn Shape", `
@@ -1005,7 +1312,6 @@ function renderResourceEditor(archive: SpaArchive, resource: SpaResource, select
       `)}
       ${renderAnimations(resource, archive)}
       ${renderChildResource(resource, archive)}
-      ${renderBehaviors(resource)}
       ${renderTextures(archive, resource, selectedTextureIndex, textureImportFormat)}
     </div>
   `;
@@ -1083,20 +1389,75 @@ function renderChildResource(resource: SpaResource, archive: SpaArchive): string
   );
 }
 
-function renderBehaviors(resource: SpaResource): string {
-  return detailSection(
-    "behaviors",
-    "Behaviors",
-    `
-      <div class="move-spa-button-row">
-        ${["gravity", "random", "magnet", "spin", "collision", "convergence"].map((type) => `<button class="script-btn" data-spa-action="add-behavior:${type}" type="button">Add ${title(type)}</button>`).join("")}
-      </div>
-      ${resource.behaviors.map((behavior, index) => renderBehavior(behavior, index)).join("") || `<div class="move-spa-empty -compact">No behaviors.</div>`}
-    `,
-  );
+function motionField(label: string, field: string, value: number, min: number, max: number, step = 1, index?: number, scale = 1) {
+  const target = index === undefined ? "resource" : "behavior";
+  const attrs = `data-spa-target="${target}" data-spa-field="${field}" data-scale="${scale}" ${index === undefined ? "" : `data-behavior-index="${index}"`}`;
+  const display = formatFieldNumber(value / scale);
+  // The slider covers typical motion. Typed native values retain the full
+  // fixed-point range even when they exceed the useful drag range.
+  const precise = field === "applyIntervalFrames" ? [0, 65535, 1]
+    : field === "angle" ? [-180, 180, "any"]
+    : field === "y" || field.startsWith("target.") ? [-524288, 524287.9997, "any"]
+    : [-8, 7.9997, "any"];
+  const bounds = `min="${Math.min(min, Math.floor(display))}" max="${Math.max(max, Math.ceil(display))}" step="${step}" value="${display}"`;
+  const typed = index === undefined ? bounds : `min="${precise[0]}" max="${precise[1]}" step="${precise[2]}" value="${display}"`;
+  return `<div class="spa-motion"><span>${label}</span>
+    <input type="range" aria-label="${label}" ${attrs} ${bounds}>
+    <input type="number" aria-label="${label} value" ${attrs} ${typed}></div>`;
 }
 
-function renderBehavior(behavior: SpaBehavior, index: number): string {
+function motionChoice(label: string, field: string, value: number, options: string[], index?: number) {
+  const binding = index === undefined ? 'data-spa-target="resource"' : `data-spa-target="behavior" data-behavior-index="${index}"`;
+  return `<label class="spa-motion"><span>${label}</span><select ${binding} data-spa-field="${field}">
+    ${options.map((name, i) => `<option value="${i}" ${value === i ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
+}
+
+function renderOrbit(state: State, archive: SpaArchive, r: SpaResource): string {
+  const orbit = r.orbit!;
+  const linked = scriptTarget(state, r);
+  const script = linked ? `<span>Emit · ${linked === "OTHER" ? "Custom" : title(linked.toLowerCase())}</span>`
+    : state.options.editScript ? `<span>Insert after LoadSPA</span>${addButton("insert-orbit:DEFENDER", "On defender")}${addButton("insert-orbit:ATTACKER", "On attacker")}` : "";
+  return `<div class="move-spa-button-row spa-orbit-link">${script}</div>` +
+    detailSection("orbit", "Orbit", `
+      <div class="move-spa-groups">
+        ${fieldGroup("Shape", `
+          ${motionField("Start radius · px", "orbit.start", orbit.start, 1, 96)}
+          ${motionField("End radius · px", "orbit.end", orbit.end, 1, 96)}
+          ${motionField("Tilt · °", "orbit.tilt", orbit.tilt, -90, 90)}
+          ${motionField("Width · px", "orbit.width", orbit.width, 1, 24)}
+        `)}
+        ${fieldGroup("Motion", `
+          ${motionField("Turns", "orbit.turns", orbit.turns, -8, 8, 0.25)}
+          ${motionChoice("Radius change", "orbit.ease", orbit.ease, ["Linear", "Ease in & out", "Snap halfway"])}
+          ${motionField("Duration · frames", "particleLifeFrames", r.particleLifeFrames, 2, 360)}
+          ${motionField("Delay · frames", "startDelayFrames", r.startDelayFrames, 0, 180)}
+        `)}
+        ${fieldGroup("Placement", `
+          ${motionField("Horizontal", "emitterBasePos.0", r.emitterBasePos[0], -8, 8, 0.05)}
+          ${motionField("Height", "emitterBasePos.1", r.emitterBasePos[1], -8, 8, 0.05)}
+          ${motionField("Depth", "emitterBasePos.2", r.emitterBasePos[2], -8, 8, 0.05)}
+        `)}
+        ${fieldGroup("Brush", `
+          ${motionField("Opacity · %", "baseAlpha", r.baseAlpha, 0, 100, 1, undefined, 0.01)}
+          <div class="move-spa-grid spa-motion-brush">
+            ${textureIndexField("Texture", "resource", "textureIndex", r.textureIndex, archive)}
+            ${colorField("Tint", "resource", "color", r.color)}
+          </div>
+        `)}
+      </div>
+      <div class="move-spa-button-row spa-orbit-link">${addButton("reset-orbit", "Reset shape & turns")}<span>Apply installs Guided Particles · BW2</span></div>
+    `);
+}
+
+function renderBehaviors(resource: SpaResource): string {
+  const types = ["gravity", "random", "magnet", "spin", "collision", "convergence"];
+  const available = types.filter(t => !resource.behaviors.some(b => b.type === t));
+  return detailSection("behaviors", "Behaviors", `
+    <div class="move-spa-button-row">${available.map(t => addButton("add-behavior:" + t, "+ " + title(t))).join("")}</div>
+    ${resource.behaviors.map(canUseAiFeatures() ? renderBehavior : renderNativeBehavior).join("")}`);
+}
+
+function renderNativeBehavior(behavior: SpaBehavior, index: number): string {
   const remove = `<button class="script-btn move-spa-remove" data-spa-action="remove-behavior:${index}" type="button">Remove</button>`;
   const target = "behavior";
   if (behavior.type === "gravity") return section(`Gravity ${remove}`, undefined, `<div class="move-spa-groups">${fieldGroup("Force Direction", `<div class="move-spa-vector">${vecFields("Magnitude", target, "magnitude", behavior.magnitude, index)}</div>`)}</div>`);
@@ -1105,6 +1466,30 @@ function renderBehavior(behavior: SpaBehavior, index: number): string {
   if (behavior.type === "spin") return section(`Spin ${remove}`, undefined, `<div class="move-spa-groups">${fieldGroup("Spin", `<div class="move-spa-grid">${numberField("Angle", target, "angle", behavior.angle, 0.01, undefined, undefined, index)}${numberField("Axis", target, "axis", behavior.axis, 1, 0, 2, index)}</div>`)}</div>`);
   if (behavior.type === "collision") return section(`Collision Plane ${remove}`, undefined, `<div class="move-spa-groups">${fieldGroup("Plane", `<div class="move-spa-grid">${numberField("Height", target, "y", behavior.y, 0.01, undefined, undefined, index)}${numberField("Collision Type", target, "collisionType", behavior.collisionType, 1, 0, 1, index)}</div>`)}${fieldGroup("Bounce", `<div class="move-spa-grid">${numberField("Elasticity", target, "elasticity", behavior.elasticity, 0.01, 0, 2, index)}</div>`)}</div>`);
   return section(`Convergence ${remove}`, undefined, `<div class="move-spa-groups">${fieldGroup("Target Point", `<div class="move-spa-vector">${vecFields("Target", target, "target", behavior.target, index)}</div>`)}${fieldGroup("Strength", `<div class="move-spa-grid">${numberField("Force", target, "force", behavior.force, 0.01, undefined, undefined, index)}</div>`)}</div>`);
+}
+
+function renderBehavior(b: SpaBehavior, index: number): string {
+  const slider = (name: string, key: string, value: number, min: number, max: number, step: number) =>
+    motionField(name, key, value, min, max, step, index);
+  let body: string;
+  if (b.type === "spin") {
+    const angle = b.angle > Math.PI ? b.angle - 2 * Math.PI : b.angle;
+    body = motionChoice("Axis", "axis", b.axis, ["X · Horizontal", "Y · Vertical", "Z · Depth"], index)
+      + motionField("Speed · °/frame", "angle", angle, -180, 180, 0.5, index, Math.PI / 180);
+  } else if (b.type === "collision") {
+    body = slider("Plane height", "y", b.y, -8, 8, 0.05)
+      + motionChoice("On contact", "collisionType", b.collisionType, ["Disappear", "Bounce"], index)
+      + slider("Elasticity", "elasticity", b.elasticity, 0, 2, 0.01);
+  } else if (b.type === "gravity" || b.type === "random") {
+    body = ["Horizontal", "Vertical", "Depth"].map((name, i) =>
+      slider(name, "magnitude." + i, b.magnitude[i], -0.1, 0.1, 0.001)).join("");
+    if (b.type === "random") body += slider("Every · frames", "applyIntervalFrames", b.applyIntervalFrames, 1, 60, 1);
+  } else {
+    body = ["Target X", "Target Y", "Target Z"].map((name, i) =>
+      slider(name, "target." + i, b.target[i], -8, 8, 0.05)).join("")
+      + slider("Strength", "force", b.force, -0.25, 0.25, 0.001);
+  }
+  return section(title(b.type), "remove-behavior:" + index, body);
 }
 
 function renderTextures(archive: SpaArchive, resource: SpaResource, selectedTextureIndex: number, textureImportFormat: SpaTextureImportFormat): string {
@@ -1471,11 +1856,11 @@ async function importSelectedArchive(state: State, file: File): Promise<void> {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const archive = parseSpaArchive(bytes);
+    if (!state.source.guided && archive.resources.some(r => r.orbit || r.tide)) throw new Error("Guided particles require a supported BW2 move.");
     state.archives.set(state.selectedSpaId, cloneArchive(archive));
     state.selectedResourceIndex = 0;
     state.selectedTextureIndex = 0;
-    state.dirtySpaIds.add(state.selectedSpaId);
-    state.options.onPreviewChange?.();
+    markDirty(state);
     state.status = `Imported ${file.name}`;
     state.error = undefined;
   } catch (error) {
@@ -1539,6 +1924,7 @@ function drawTextureCanvases(state: State): void {
 }
 
 function cloneArchive(archive: SpaArchive): SpaArchive {
+  checkParticleArchiveAccess(archive);
   return structuredClone(archive) as SpaArchive;
 }
 
@@ -1588,12 +1974,12 @@ function defaultChildResource(textureIndex: number): SpaChildResource {
 }
 
 function defaultBehavior(type: string): SpaBehavior {
-  if (type === "gravity") return { type: "gravity", magnitude: [0, 0, 0] };
-  if (type === "random") return { type: "random", magnitude: [0, 0, 0], applyIntervalFrames: 1 };
-  if (type === "magnet") return { type: "magnet", target: [0, 0, 0], force: 0 };
-  if (type === "spin") return { type: "spin", axis: 1, angle: 0 };
+  if (type === "gravity") return { type: "gravity", magnitude: [0, -0.006, 0] };
+  if (type === "random") return { type: "random", magnitude: [0.02, 0.02, 0.01], applyIntervalFrames: 3 };
+  if (type === "magnet") return { type: "magnet", target: [0, 1, 0], force: 0.045 };
+  if (type === "spin") return { type: "spin", axis: 1, angle: Math.PI / 24 };
   if (type === "collision") return { type: "collision", y: 0, elasticity: 1, collisionType: 1 };
-  return { type: "convergence", target: [0, 0, 0], force: 0 };
+  return { type: "convergence", target: [0, 1, 0], force: 0.06 };
 }
 
 function rgbToHex(color: [number, number, number]): string {

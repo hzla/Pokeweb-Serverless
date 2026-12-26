@@ -62,6 +62,13 @@ describe("overlay recompression", () => {
 });
 
 describe("decompressCode", () => {
+  it("enforces the requested output limit before expanding an overlay", () => {
+    const data = new Uint8Array(4096).fill(42);
+    const compressed = compressCode(data);
+    expect(() => decompressCode(compressed, data.length - 1)).toThrow("exceeds the size limit");
+    expect(decompressCode(compressed, data.length)).toEqual(data);
+  });
+
   it("returns uncompressed data unchanged", () => {
     const data = Uint8Array.of(1, 2, 3, 4, 5, 6);
     expect(decompressCode(data)).toBe(data);

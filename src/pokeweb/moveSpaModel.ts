@@ -3,7 +3,12 @@ import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
 import { invalidateMoveSpaArchiveCache } from "./moveAnimationPreviewModel";
 import { loadActiveRomBytes } from "./persistence";
-import { parseSpaArchive, serializeSpaArchive, type SpaArchive } from "./nitroSpa";
+import { getGen5BattleSpaWorkspaceBytes, hasExperimentalSpaTags, parseSpaArchive, serializeSpaArchive, type SpaArchive } from "./nitroSpa";
+import { installCodeInjectionPatch } from "./codeInjectionInstall";
+import { stageGuidedParticles } from "./guidedParticleRuntime";
+import { upgradeOriginPulseTiming } from "./originPulsePreset";
+import { checkParticleArchiveAccess } from "./guidedParticles";
+import { requireAnimationAccess } from "./aiFeatureAccess";
 import { createNarcStore, markDirty, type NarcStore, type ProjectState } from "./projectStore";
 
 const MOVE_SPA_PATH = "a/0/0/6";
@@ -22,14 +27,25 @@ export async function ensureMoveSpaStore(project: ProjectState): Promise<NarcSto
   return store;
 }
 
-export async function updateMoveSpaArchive(project: ProjectState, spaId: number, archive: SpaArchive): Promise<Uint8Array> {
-  const bytes = serializeSpaArchive(archive);
+export async function updateMoveSpaArchive(project: ProjectState, spaId: number, archive: SpaArchive, createOnly = false): Promise<Uint8Array> {
+  checkParticleArchiveAccess(archive);
+  const bytes = serializeSpaArchive(upgradeOriginPulseTiming(archive));
   const reparsed = parseSpaArchive(bytes);
-  const store = await ensureMoveSpaStore(project);
-  ensureMoveSpaSlot(store, spaId);
-  store.rawFiles[spaId] = bytes;
-  store.records.delete(spaId);
-  markDirty(project, "move_spas", spaId);
+  const write = async (target: ProjectState) => {
+    const store = await ensureMoveSpaStore(target);
+    if (createOnly && spaId < store.rawFiles.length) throw new Error("This SPA slot is now in use. Revert and reopen the preset.");
+    ensureMoveSpaSlot(store, spaId);
+    store.rawFiles[spaId] = bytes;
+    store.records.delete(spaId);
+    markDirty(target, "move_spas", spaId);
+  };
+  if (reparsed.resources.some(r => r.orbit || r.tide)) {
+    if (getGen5BattleSpaWorkspaceBytes(bytes) > 18432) throw new Error("This SPA exceeds BW2's battle particle memory limit.");
+    await installCodeInjectionPatch(project, async staged => {
+      await stageGuidedParticles(staged);
+      await write(staged);
+    });
+  } else await write(project);
   archive.rawHeader = reparsed.rawHeader;
   archive.resourceCount = reparsed.resourceCount;
   archive.textureCount = reparsed.textureCount;
@@ -45,9 +61,10 @@ export async function copyMoveSpaArchive(project: ProjectState, targetSpaId: num
   if (!Number.isInteger(sourceSpaId) || sourceSpaId < 0 || sourceSpaId >= store.rawFiles.length) {
     throw new Error(`Move SPA ${sourceSpaId} does not exist in move_spas`);
   }
-  ensureMoveSpaSlot(store, targetSpaId);
   const source = store.rawFiles[sourceSpaId];
   if (!source) throw new Error(`Move SPA ${sourceSpaId} does not exist in move_spas`);
+  if (hasExperimentalSpaTags(source)) requireAnimationAccess();
+  ensureMoveSpaSlot(store, targetSpaId);
   const bytes = source.slice();
   store.rawFiles[targetSpaId] = bytes;
   store.records.delete(targetSpaId);
@@ -66,9 +83,13 @@ function ensureMoveSpaSlot(store: NarcStore, spaId: number): void {
 }
 
 export async function exportMoveSpaArchive(project: ProjectState, spaId: number, archiveOverride?: SpaArchive): Promise<Uint8Array> {
-  if (archiveOverride) return serializeSpaArchive(archiveOverride);
+  if (archiveOverride) {
+    checkParticleArchiveAccess(archiveOverride);
+    return serializeSpaArchive(archiveOverride);
+  }
   const store = await ensureMoveSpaStore(project);
   const bytes = store.rawFiles[spaId];
   if (!bytes) throw new Error(`Move SPA ${spaId} does not exist in move_spas`);
+  if (hasExperimentalSpaTags(bytes)) requireAnimationAccess();
   return bytes.slice();
 }

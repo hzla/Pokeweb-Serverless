@@ -6,7 +6,7 @@ import { ImageCache, RomAssetProvider } from "./assets";
 import { mountViewer } from "../../packages/mastersheet/src/app";
 import { MastersheetSession } from "./session";
 import { ensureMastersheetMarkdown } from "../pokeweb/mastersheetModel";
-import { readRomFileGameCode, rejectBoundlessBlackRom } from "../ui/romImportGuard";
+import { rejectUnsupportedRomFile } from "../ui/romImportGuard";
 import { addCacheAlias, cacheKeyFor, loadDraft } from "./editor/storage";
 import { applyViewerSettings } from "../../packages/mastersheet/src/settings";
 import { loadVanillaWhite2Stats } from "../pokeweb/vanillaWhite2Stats";
@@ -70,7 +70,7 @@ async function openRomFile(file: File): Promise<void> {
  */
 async function openRom(file: Blob, name: string, from: { remembered: boolean; cacheKey?: string }): Promise<void> {
   try {
-    if (rejectBoundlessBlackRom(await readRomFileGameCode(file))) {
+    if (await rejectUnsupportedRomFile(file, from.remembered ? "restore" : "selection")) {
       if (from.remembered) showOpenScreen();
       return;
     }

@@ -38,8 +38,9 @@ compact_path=ROOT/'src/assets/data/abilityRuleRuntimeCompact.json'
 compact={}
 shadow_tag='--shadow-tag' in sys.argv
 move_flag_conditions='--move-flag-conditions' in sys.argv
+traps='--traps' in sys.argv
 custom_setters='--custom-field-setters' in sys.argv or shadow_tag or move_flag_conditions
-stat_stage_conditions='--stat-stage-conditions-only' in sys.argv or custom_setters
+stat_stage_conditions='--stat-stage-conditions-only' in sys.argv or custom_setters or traps
 effect_conditions='--effect-conditions-only' in sys.argv or stat_stage_conditions
 field_conditions='--field-conditions-only' in sys.argv or effect_conditions
 zen_mode_messages='--zen-mode-messages-only' in sys.argv or field_conditions
@@ -59,6 +60,8 @@ if shadow_tag:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeShadowTag.json'
 if move_flag_conditions:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeMoveFlagConditions.json'
+if traps:
+    native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeTraps.json'
 if effect_conditions and os.environ.get('ABILITY_EFFECT_CONDITION_OUTPUT'):
     native_flags_path=Path(os.environ['ABILITY_EFFECT_CONDITION_OUTPUT']).resolve()
 compact_mode='--compact-only' in sys.argv or native_flags
@@ -67,6 +70,11 @@ variants=[(suffix,defines,asset,fast,slots) for suffix,defines,asset,fast in var
 if field_conditions:
     variants += [(suffix,defines,asset+'-form',fast,slots) for suffix,defines,asset,fast,slots in variants if '-DABILITY_RECIPES' in defines]
 for suffix,defines,asset,fast,slots in variants:
+    if traps:
+        # The menu hook needs none of the recipe engine, which is most of the client variants' size.
+        if '-DABILITY_RECIPES' in defines: continue
+        defines=defines+['-DABILITY_CLIENT_TRAPS','-DABILITY_SHADOW_TAG']
+        if '-DABILITY_LIBRARY' in defines: defines+=['-DABILITY_MOVE_FLAG_CONDITIONS']
     if shadow_tag:
         if '-DABILITY_CLIENT_TRAPS' not in defines: continue
         defines=defines+['-DABILITY_SHADOW_TAG']
@@ -118,7 +126,8 @@ for suffix,defines,asset,fast,slots in variants:
     if form_conversion and not field_conditions and '-DABILITY_RECIPES' not in defines: continue
     obj=BUILD/f'rules{suffix}.o'
     run(TOOLS/'arm-none-eabi-gcc','-std=c11','-mthumb','-mcpu=arm946e-s','-Os','-Wall','-Wextra','-Werror','-Wno-parentheses',
-        '-ffreestanding','-fno-builtin','-fno-jump-tables','-fno-unwind-tables','-fno-asynchronous-unwind-tables','-fvisibility=hidden',*defines,'-c',HERE/'rules.c','-o',obj)
+        '-ffreestanding','-fno-builtin','-fno-jump-tables','-fno-unwind-tables','-fno-asynchronous-unwind-tables','-fvisibility=hidden',
+        f'-fmacro-prefix-map={ROOT}=.',f'-fdebug-prefix-map={ROOT}=.',*defines,'-c',HERE/'rules.c','-o',obj)
     dll=BUILD/f'rules{suffix}-template.dll';dll.unlink(missing_ok=True)
     run('java','-cp',JAR,'rpm.cli.RPMTool','-i',obj,'--fourcc','DLXF','-o',dll,'--esdb',BUILD/'rules-symbols.yml','--meta',BUILD/'rules-meta.yml','--generate-relocations')
     destination=BUILD/('optimized-'+asset)if fast else ROOT/'src/assets/data'/asset

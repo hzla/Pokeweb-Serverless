@@ -1,3 +1,5 @@
+import { isBlockedGameCode, type RomImportAction } from "./romImportGuard";
+
 export type LocalRomFile = {
   bytes: Uint8Array;
   path: string;
@@ -6,7 +8,7 @@ export type LocalRomFile = {
 
 export type LocalRomSelection = {
   fileName: string;
-  gameCode: string;
+  action: RomImportAction;
   read: () => Promise<LocalRomFile>;
   cancel: () => void;
 };
@@ -74,9 +76,13 @@ async function requestLocalRomFile(url: string, body: Record<string, string>): P
   const romPath = decodeURIComponent(pathHeader);
   const fileName = decodeURIComponent(nameHeader) || romPath.split(/[\\/]/u).pop() || "local-rom.nds";
   if (!romPath) throw new Error("Local ROM response did not include a file path.");
+  const blocked = response.headers.get("X-Pokeweb-Rom-Blocked") === "1";
+  const gameCode = response.headers.get("X-Pokeweb-Rom-Game-Code") ?? "";
+  const action = blocked && response.headers.get("X-Pokeweb-Rom-Action") === "redirect" ? "redirect"
+    : blocked || isBlockedGameCode(gameCode) ? "alert" : "allow";
   return {
     fileName,
-    gameCode: response.headers.get("X-Pokeweb-Rom-Game-Code") ?? "",
+    action,
     async read() {
       const bytes = new Uint8Array(await response.arrayBuffer());
       rememberLocalRomPath(romPath);

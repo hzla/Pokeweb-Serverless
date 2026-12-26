@@ -1,0 +1,16 @@
+{
+  "W2": {
+    "idCode": "IRDO",
+    "fileName": "GuidedParticlesW2.dll",
+    "sha256": "df23ff6b9390778efda6767cd66df9f2f8bf9c6783fb6afd6421ee05eb183747",
+    "site": 33882088,
+    "bytes": "00f030ee"
+  },
+  "B2": {
+    "idCode": "IREO",
+    "fileName": "GuidedParticlesB2.dll",
+    "sha256": "aca0dda8a5654995e69ebe74d7c6266a7587c64e920c000d0229be1216e5f243",
+    "site": 33882044,
+    "bytes": "00f030ee"
+  }
+}

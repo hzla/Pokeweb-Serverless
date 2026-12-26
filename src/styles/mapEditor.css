@@ -1306,6 +1306,21 @@
   color: var(--text);
 }
 
+#map-editor .mx-building-search {
+  display: grid;
+  gap: 8px;
+}
+
+#map-editor .mx-building-search[hidden] {
+  display: none;
+}
+
+#map-editor .mx-building-search .mx-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
 #map-editor .mx-brush:disabled {
   opacity: 0.45;
   cursor: default;

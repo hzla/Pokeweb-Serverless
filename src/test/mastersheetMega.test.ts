@@ -42,7 +42,7 @@ vi.mock("../pokeweb/pokemonModel", async (importOriginal) => ({
   evolutionSlotCount: () => 7,
 }));
 
-const { mastersheetDexPokemonIds, mastersheetMegaEvolutions, mastersheetPokemonRef } = await import("../pokeweb/mastersheetDetails");
+const { mastersheetDexPokemonIds, mastersheetMegaEvolutions, mastersheetPartyMega, mastersheetPokemonRef } = await import("../pokeweb/mastersheetDetails");
 
 const pokedex: string[] = [];
 Object.assign(pokedex, { 1: "Bulbasaur", 2: "Ivysaur", 3: "Venusaur", 6: "Charizard", 386: "Deoxys", 647: "Keldeo", 650: "Egg", 685: "Egg", 735: "Venusaur-Mega", 760: "Ivysaur-Hisui", 843: "Venusaur" });
@@ -57,6 +57,7 @@ const project = {
     megaEvolution: {
       ringItem: 124,
       universalStones: 740,
+      autoFoes: true,
       routes: [
         { species: 3, trigger: 639, sourceForm: 0, targetForm: 1, megaClass: 0 },
         { species: 6, trigger: 660, sourceForm: 0, targetForm: 1, megaClass: 2 },
@@ -89,5 +90,27 @@ describe("mastersheet Pokémon names and Mega Evolution", () => {
     expect(mastersheetMegaEvolutions(project, 6).into.map((route) => route.trigger)).toEqual(["Holds Charizardite X or Megite X", "Holds Charizardite Y or Megite Y"]);
     expect(mastersheetMegaEvolutions(project, 647).into.map((route) => route.trigger)).toEqual(["Knows Secret Sword"]);
     expect(mastersheetMegaEvolutions(project, 2)).toEqual({ into: [], from: [] });
+  });
+
+  it("finds the Mega form a trainer's Pokémon changes into, as the game does", () => {
+    const mega = (species: number, form: number, itemId?: number, moves: number[] = [], from = project) =>
+      mastersheetPartyMega(from, { species, form, item: itemId === undefined ? undefined : { id: itemId, name: "" }, moves: moves.map((id) => ({ id, name: "" })) });
+    expect(mega(3, 0, 639)).toBe(843);
+    expect(mega(6, 0, 661)).toBe(701);
+    // Megite X and Y fit any Pokémon with a Mega of that kind; plain Megite doesn't fit Charizard
+    expect(mega(6, 0, 741)).toBe(700);
+    expect(mega(6, 0, 740)).toBeUndefined();
+    expect(mega(647, 0, undefined, [33, 548])).toBe(705);
+    // no stone, another Pokémon's stone, already a Mega
+    expect(mega(3, 0)).toBeUndefined();
+    expect(mega(3, 0, 660)).toBeUndefined();
+    expect(mega(3, 1, 639)).toBeUndefined();
+    // a move's ID isn't an item's
+    expect(mega(647, 0, 548)).toBeUndefined();
+
+    const megaEvolution = project.codeInjection!.megaEvolution!;
+    const playerOnly = { ...project, codeInjection: { megaEvolution: { ...megaEvolution, autoFoes: false } } } as ProjectState;
+    expect(mega(3, 0, 639, [], playerOnly)).toBeUndefined();
+    expect(mega(3, 0, 639, [], { ...project, codeInjection: {} } as ProjectState)).toBeUndefined();
   });
 });

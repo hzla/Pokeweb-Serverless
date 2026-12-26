@@ -57,7 +57,11 @@ export function simulateBattleCamera(timeline: MoveAnimationTimelineEvent[], fra
   return { ...movement, activeCommand: activeCameraCommand(cameraEvents, frame), shake };
 }
 
-export function cameraEventDuration(event: Pick<MoveAnimationTimelineEvent, "command" | "params">): number {
+export function cameraEventDuration(event: Pick<MoveAnimationTimelineEvent, "command" | "params" | "formationPanLead">): number {
+  if (event.formationPanLead !== undefined) {
+    const steps = event.params[2];
+    return Math.max(1, steps + Math.max(0, steps - 7) - event.formationPanLead);
+  }
   if (event.command === "MoveCamera") return Math.max(1, event.params[2] ?? 1);
   if (event.command === "AdjustCamera") return Math.max(1, event.params[7] ?? 1);
   if (event.command === "CameraMoveAngle") return Math.max(1, event.params[3] ?? 1);
@@ -74,7 +78,13 @@ function resolveCameraMovement(events: MoveAnimationTimelineEvent[], frame: numb
     if (!isCameraMoveEvent(event)) continue;
     const next = poseForCameraEvent(event, pose, swappedSides);
     const duration = cameraEventDuration(event);
-    const rate = smoothstep(Math.min(1, Math.max(0, (frame - event.frame) / duration)));
+    let rate = smoothstep(Math.min(1, Math.max(0, (frame - event.frame) / duration)));
+    if (event.formationPanLead !== undefined) {
+      // For the BW2 interpolation preset ending in 0,8 the first seven
+      // steps are full speed. The remaining steps each span two ticks.
+      const ticks = frame - event.frame + event.formationPanLead + 1;
+      rate = Math.min(1, (Math.min(7, ticks) + Math.max(0, ticks - 7) / 2) / Math.max(1, event.params[2]));
+    }
     pose = interpolatePose(pose, next, rate);
     if (rate < 1) break;
   }

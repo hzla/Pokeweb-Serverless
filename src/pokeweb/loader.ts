@@ -19,7 +19,7 @@ import { hydrateSystemShops } from "./systemShopsModel";
 import { hydrateFlyDestinationsFromRom } from "./flyDestinationModel";
 import { cacheBw2ScriptRuntimeContext } from "./bw2ScriptOverlayContext";
 import { hydrateCustomUi } from "./customUiModel";
-import { readAscii, readU16 } from "../nds/binary";
+import { readU16 } from "../nds/binary";
 import { assertRomImportAllowed } from "./romImportGuard";
 import { repairDecompressedArm9CompressionMetadata } from "../nds/arm9ModuleParams";
 import { decompressCode, isCodeCompressed } from "../nds/codeCompression";
@@ -101,7 +101,7 @@ export async function loadProjectFromRomFile(file: File, options: LoadOptions = 
 }
 
 export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cached-rom.nds", options: LoadOptions = {}, onProgress?: LoadProgress): Promise<ProjectState> {
-  assertRomImportAllowed(readAscii(bytes, 12, 4));
+  await assertRomImportAllowed(bytes);
   let rom = new NintendoDSRom(bytes, { fileData: "view" });
   const development = await importHistory(rom, options.resolveExternal ?? (async (_head, recovered) => {
     if (recovered) return recovered;
@@ -109,6 +109,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   }));
   if (development) {
     bytes = development.bytes;
+    await assertRomImportAllowed(bytes);
     rom = new NintendoDSRom(bytes, { fileData: "view" });
   }
   // Only the Black 2 Upgrade installer needs an exact clean US base-ROM hash.

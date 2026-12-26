@@ -166,7 +166,8 @@ describe("composable ability rules",()=>{
  });
  it("fits 255 simple edited abilities in one bounded module",()=>{
   const {project}=makeItemEffectsProject(0,0,true,true),rules=new Map(Array.from({length:255},(_,i)=>[i+1,validateAbilityRule(EMPTY_ABILITY_RULE)]));
-  const rpm=buildAbilityRuleModule(project,rules);expect(rpm.relocations.filter(r=>r.target.module==="167")).toHaveLength(3);expect(rpm.code.length+rpm.bssSize).toBeLessThanOrEqual(65536);expect(writeRpm(rpm,{ident:"DLXF"}).length+rpm.code.length+rpm.bssSize).toBeLessThanOrEqual(160*1024);
+  // The set includes Shadow Tag, so the client trap hook joins the dispatch, bypass and popup hooks.
+  const rpm=buildAbilityRuleModule(project,rules);expect(rpm.relocations.filter(r=>r.target.module==="167")).toHaveLength(4);expect(rpm.code.length+rpm.bssSize).toBeLessThanOrEqual(65536);expect(writeRpm(rpm,{ident:"DLXF"}).length+rpm.code.length+rpm.bssSize).toBeLessThanOrEqual(160*1024);
   expect(decodeAbilityRecipeBook(String(rpm.metadata.PokewebAbilityRules))).toHaveLength(255);
  });
  it("allows a combined estimate above 112 KiB while retaining the code and working-memory bound",()=>{

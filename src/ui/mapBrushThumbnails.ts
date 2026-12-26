@@ -9,7 +9,7 @@ export function createBrushThumbnailRenderer() {
   let renderer: THREE.WebGLRenderer | undefined;
   return {
     /** Draw native art from a three-quarter view, framed to its bounds, on a transparent background. */
-    render(primitives: readonly Map3dPrimitive[], view: "tree" | "ledge"): string {
+    render(primitives: readonly Map3dPrimitive[], view: "tree" | "ledge" | "building"): string {
       renderer ??= new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
       renderer.setPixelRatio(1);
       renderer.setSize(SIZE, SIZE, false);
@@ -23,10 +23,11 @@ export function createBrushThumbnailRenderer() {
         const box = new THREE.Box3(), point = new THREE.Vector3();
         for (const { positions, indices } of primitives) for (const index of indices) box.expandByPoint(point.fromArray(positions, index * 3));
         const center = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-        const camera = new THREE.PerspectiveCamera(24, 1, 1, 4000);
-        const radius = Math.max(size.x, size.y, size.z) * (view === "ledge" ? 0.62 : 0.82);
+        // A building fills the frame by its diagonal, since it is seen from a corner.
+        const radius = view === "building" ? size.length() * 0.48 : Math.max(size.x, size.y, size.z) * (view === "ledge" ? 0.62 : 0.82);
         const distance = radius / Math.tan(THREE.MathUtils.degToRad(12));
-        const elevation = THREE.MathUtils.degToRad(view === "ledge" ? 48 : 22), heading = THREE.MathUtils.degToRad(view === "ledge" ? 30 : 0);
+        const camera = new THREE.PerspectiveCamera(24, 1, Math.max(1, distance - radius * 3), distance + radius * 3);
+        const elevation = THREE.MathUtils.degToRad({ tree: 22, ledge: 48, building: 28 }[view]), heading = THREE.MathUtils.degToRad({ tree: 0, ledge: 30, building: 22 }[view]);
         camera.position.set(center.x + Math.sin(heading) * Math.cos(elevation) * distance, center.y + Math.sin(elevation) * distance, center.z + Math.cos(heading) * Math.cos(elevation) * distance);
         camera.lookAt(center);
         renderer.render(scene, camera);

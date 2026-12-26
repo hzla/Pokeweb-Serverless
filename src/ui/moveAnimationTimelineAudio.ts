@@ -1,5 +1,6 @@
-import type { MoveAnimationTimelineEvent } from "../pokeweb/moveAnimationPreviewModel";
+import { isPreviewableAttackerCry, type MoveAnimationTimelineEvent } from "../pokeweb/moveAnimationPreviewModel";
 import { loadNitroSdatFromProject, renderNitroSequencePcm, type NitroRenderedPcm, type NitroSdat } from "../pokeweb/nitroSound";
+import { renderPokemonCryPcm } from "../pokeweb/pokemonCryModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 
 const FRAMES_PER_SECOND = 30;
@@ -11,12 +12,11 @@ const SOUND_TAIL_SECONDS = 0.75;
 export type MoveAnimationSoundCue = {
   id: string;
   frame: number;
-  sequenceId: number;
   player: number;
   pan: number;
   pitch: number;
   volume: number;
-};
+} & ({ sequenceId: number; crySpeciesId?: never } | { crySpeciesId: number; sequenceId?: never });
 
 export type MoveAnimationTimelineAudioStatus = {
   cueCount: number;
@@ -41,10 +41,10 @@ type ActiveSound = {
   pitchRate: number;
 };
 
-export function extractMoveAnimationSoundCues(timeline: MoveAnimationTimelineEvent[]): MoveAnimationSoundCue[] {
-  return timeline
-    .filter((event) => event.command === "PlaySound")
-    .map((event) => ({
+export function extractMoveAnimationSoundCues(timeline: MoveAnimationTimelineEvent[], attackerSpecies?: number): MoveAnimationSoundCue[] {
+  const cues: MoveAnimationSoundCue[] = [];
+  for (const event of timeline) {
+    if (event.command === "PlaySound") cues.push({
       id: event.id,
       frame: event.frame,
       sequenceId: event.params[0] ?? 0,
@@ -52,8 +52,24 @@ export function extractMoveAnimationSoundCues(timeline: MoveAnimationTimelineEve
       pan: event.params[2] ?? 0,
       pitch: event.params[4] ?? 0,
       volume: event.params[5] ?? 127,
-    }))
-    .sort((left, right) => left.frame - right.frame);
+    });
+    if (event.command === "PlayPokemonCry" && attackerSpecies && isPreviewableAttackerCry(event.params)) {
+      const [, pitch, volume, , , , delay] = event.params;
+      cues.push({ id: event.id, frame: event.frame + Math.max(0, delay), crySpeciesId: attackerSpecies,
+        player: 0, pan: 0, pitch, volume: volume || 127 });
+    }
+  }
+  return cues.sort((left, right) => left.frame - right.frame);
+}
+
+function soundKey(cue: MoveAnimationSoundCue) {
+  return cue.sequenceId ?? `cry:${cue.crySpeciesId}`;
+}
+
+export function cuePlaybackRate(cue: MoveAnimationSoundCue) {
+  // BW2 adds the signed cry offset to the wave player's fixed-point rate.
+  if (cue.crySpeciesId !== undefined) return Math.max(0.125, Math.min(8, 1 + cue.pitch / 32768));
+  return moveAnimationSoundPitchRate(cue.pitch);
 }
 
 export function moveAnimationSoundPitchRate(pitch: number): number {
@@ -78,8 +94,12 @@ export function moveAnimationSoundCuesCrossed(
 export function createMoveAnimationTimelineAudio(
   project: ProjectState,
   timeline: MoveAnimationTimelineEvent[],
+  framesPerSecond = FRAMES_PER_SECOND,
+  attackerSpecies?: number,
 ): MoveAnimationTimelineAudioController {
-  const cues = extractMoveAnimationSoundCues(timeline);
+  // The preview uses static gains. Zero-volume player setup commands need no
+  // buffer and shouldn't be reported as unavailable sounds.
+  const cues = extractMoveAnimationSoundCues(timeline, attackerSpecies).filter(cue => cue.volume > 0);
   const timelineEndFrame = Math.max(0, ...timeline.map((event) => event.frame));
   let audioContext: AudioContext | undefined;
   let sdatPromise: Promise<NitroSdat> | undefined;
@@ -88,7 +108,7 @@ export function createMoveAnimationTimelineAudio(
   let disposed = false;
   let generation = 0;
   let playbackSpeed = 1;
-  const buffers = new Map<number, AudioBuffer>();
+  const buffers = new Map<number | string, AudioBuffer>();
   const activeSounds = new Set<ActiveSound>();
 
   const ensureAudioContext = (): AudioContext => {
@@ -115,10 +135,10 @@ export function createMoveAnimationTimelineAudio(
 
   const startCue = (cue: MoveAnimationSoundCue, elapsedFrames = 0): void => {
     if (!enabled || disposed || !audioContext) return;
-    const buffer = buffers.get(cue.sequenceId);
+    const buffer = buffers.get(soundKey(cue));
     if (!buffer) return;
-    const pitchRate = moveAnimationSoundPitchRate(cue.pitch);
-    const offsetSeconds = Math.max(0, elapsedFrames / FRAMES_PER_SECOND) * pitchRate;
+    const pitchRate = cuePlaybackRate(cue);
+    const offsetSeconds = Math.max(0, elapsedFrames / framesPerSecond) * pitchRate;
     if (offsetSeconds >= buffer.duration) return;
     const source = audioContext.createBufferSource();
     const gain = audioContext.createGain();
@@ -159,24 +179,29 @@ export function createMoveAnimationTimelineAudio(
       if (cues.length === 0) return { cueCount: 0, loadedSequenceCount: 0, failedSequenceCount: 0 };
       sdatPromise ??= loadNitroSdatFromProject(project);
       const sdat = await sdatPromise;
-      const sequenceIds = [...new Set(cues.map((cue) => cue.sequenceId))];
+      const sources = new Map(cues.map(cue => [soundKey(cue), cue]));
       let failedSequenceCount = 0;
-      for (const sequenceId of sequenceIds) {
-        if (buffers.has(sequenceId)) continue;
+      for (const [key, cue] of sources) {
+        if (buffers.has(key)) continue;
         try {
-          if (!sdat.sequenceInfos[sequenceId]) throw new Error(`SDAT sequence ${sequenceId} is missing.`);
-          const pcm = await renderNitroSequencePcm(sdat, sequenceId, {
-            maxSeconds: soundRenderSeconds(cues, sequenceId, timelineEndFrame),
-            sampleRate: AUDIO_SAMPLE_RATE,
-          });
-          if (!hasAudibleSamples(pcm)) throw new Error(`SDAT sequence ${sequenceId} rendered silent audio.`);
+          let pcm: NitroRenderedPcm;
+          if (cue.crySpeciesId !== undefined) {
+            pcm = await renderPokemonCryPcm(project, cue.crySpeciesId);
+          } else {
+            if (!sdat.sequenceInfos[cue.sequenceId]) throw new Error(`SDAT sequence ${cue.sequenceId} is missing.`);
+            pcm = await renderNitroSequencePcm(sdat, cue.sequenceId, {
+              maxSeconds: soundRenderSeconds(cues, cue.sequenceId, timelineEndFrame, framesPerSecond),
+              sampleRate: AUDIO_SAMPLE_RATE,
+            });
+          }
+          if (!hasAudibleSamples(pcm)) throw new Error(`SDAT sound ${key} rendered silent audio.`);
           if (disposed || currentGeneration !== generation) break;
-          buffers.set(sequenceId, makeAudioBuffer(context, pcm));
+          buffers.set(key, makeAudioBuffer(context, pcm));
         } catch {
           failedSequenceCount += 1;
         }
       }
-      if (failedSequenceCount === sequenceIds.length && sequenceIds.length > 0) {
+      if (failedSequenceCount === sources.size && sources.size > 0) {
         throw new Error("None of this animation's sound sequences could be rendered.");
       }
       return {
@@ -222,11 +247,11 @@ function validPlaybackSpeed(speed: number): number {
   return Number.isFinite(speed) && speed > 0 ? speed : 1;
 }
 
-function soundRenderSeconds(cues: MoveAnimationSoundCue[], sequenceId: number, timelineEndFrame: number): number {
+function soundRenderSeconds(cues: MoveAnimationSoundCue[], sequenceId: number, timelineEndFrame: number, framesPerSecond: number): number {
   const firstFrame = cues.find((cue) => cue.sequenceId === sequenceId)?.frame ?? timelineEndFrame;
   return Math.max(
     MIN_SOUND_SECONDS,
-    Math.min(MAX_SOUND_SECONDS, (Math.max(firstFrame, timelineEndFrame) - firstFrame) / FRAMES_PER_SECOND + SOUND_TAIL_SECONDS),
+    Math.min(MAX_SOUND_SECONDS, (Math.max(firstFrame, timelineEndFrame) - firstFrame) / framesPerSecond + SOUND_TAIL_SECONDS),
   );
 }
 

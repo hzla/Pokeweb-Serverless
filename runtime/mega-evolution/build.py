@@ -21,6 +21,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from particle_math import write_particle_tables
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 sys.path.insert(0, str(REPO / "runtime/item-expansion"))
@@ -33,6 +35,17 @@ CFLAGS = ["-std=gnu99", "-mthumb", "-mcpu=arm946e-s", "-Os", "-ffreestanding", "
 SEGMENTS = ["167", "168", "169", "ARM9"]
 BW1_SEGMENTS = ["93", "94", "95", "ARM9"]
 TABLE_TAG = struct.pack("<I", 0x474D5750)  # "PWMG"
+
+
+def particle_constants(out, addr, version):
+    # Symbols._read handles typed addresses. sParticle is a bare BSS entry.
+    lines = (items.CONFIG / version / "arm9/symbols.txt").read_text().splitlines()
+    particle, = [int(line.split("addr:")[1].split()[0], 16) for line in lines
+                 if line.startswith("sParticle kind:bss addr:")]
+    with (out / "particle_constants.h").open("w") as file:
+        file.write(f"#define PARTICLE_GLOBAL 0x{particle:08x}u\n")
+        file.write(f"#define TRIG_TABLE 0x{addr('FX_SinCosTable_', 'ARM9'):08x}u\n")
+        write_particle_tables(file)
 
 
 def build_game(game, cfg, version, out_root, test_routes):
@@ -61,6 +74,7 @@ def build_game(game, cfg, version, out_root, test_routes):
         "HOOK_WAIT_FORM_CHANGE": items.hook_name("THUMB_BRANCH", "167", addr("BtlvCore_WaitFormChange")),
     }
     (out / "hooks.h").write_text("".join(f"#define {k} {v}\n" for k, v in hooks.items()))
+    particle_constants(out, addr, cfg['pokebw2'])
     obj = out / "mega.o"
     defines = ["-DPW_MEGA_TEST_ROUTES"] if test_routes else []
     items.run(items.tool("arm-none-eabi-gcc"), *CFLAGS, *defines, "-I", out, "-I", HERE / "src", "-c",
@@ -132,12 +146,14 @@ def main():
     cfg = json.loads((REPO / "runtime/item-expansion/games.json").read_text())
     out_root = HERE / "build"
     VERSION = 4  # 4: the armed form survives a double / triple battle's target selection
+    BW2_VERSION = 8  # live particle motion, no table layout change
     shipped = {"version": VERSION, "tableTag": "PWMG", "games": {}}
     for game in args.game or [*cfg["games"], "B", "W"]:
         if game in ("B", "W"):
             manifest = build_bw1_game(game, VERSION, out_root, args.test_routes)
         else:
-            manifest = build_game(game, cfg["games"][game], VERSION, out_root, args.test_routes)
+            manifest = build_game(game, cfg["games"][game], BW2_VERSION, out_root, args.test_routes)
+            manifest["runtimeVersion"] = BW2_VERSION
         shipped["games"][game] = manifest
         print(f"{game} {manifest['fileName']}: {manifest['size']} bytes, {len(manifest['targets'])} targets, "
               f"table at 0x{manifest['tableOffset']:x}")

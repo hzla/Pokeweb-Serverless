@@ -32,7 +32,7 @@ for game,(code,select,preset,name,op,close,binding) in games.items():
             hooks.append(dict(overlay=overlay,address=addr,expected=expected))
             flags += [f"-D{key}=THUMB_BRANCH_LINK_{overlay}_0x{addr:x}",f"-DNATIVE_{'READ' if key=='NAME' else key}={target}"]
     elf = build / f"{game}.o"
-    subprocess.run(["arm-none-eabi-gcc","-mthumb","-mcpu=arm946e-s","-Os","-ffreestanding","-fno-builtin","-Wall","-Werror",*flags,"-c",here/"banners.c","-o",elf],check=True)
+    subprocess.run(["arm-none-eabi-gcc","-mthumb","-mcpu=arm946e-s","-Os","-ffreestanding","-fno-builtin","-Wall","-Werror",f"-fmacro-prefix-map={repo}=.",f"-fdebug-prefix-map={repo}=.",*flags,"-c",here/"banners.c","-o",elf],check=True)
     segments = "Segments:\n  - ID: 0\n    Name: ARM9\n    Type: EXECUTABLE\n" + "".join(
         f"  - ID: {i}\n    Name: {n}\n    Type: OVERLAY\n" for i,n in enumerate([ov,caller],1))
     meta = build / f"{game}.yml"

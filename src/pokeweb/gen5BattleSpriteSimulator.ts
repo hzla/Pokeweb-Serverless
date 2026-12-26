@@ -545,8 +545,8 @@ function applyBlinkCommand(actor: RuntimeActor, params: number[]): void {
 }
 
 function applyVisibilityCommand(actor: RuntimeActor, flag: number): void {
-  if (flag === 0) actor.vanish = true;
-  else if (flag === 1) actor.vanish = false;
+  // The command sets the vanish bit. In BW2, 1 hides a battler and 0 draws it again.
+  if (flag === 0 || flag === 1) actor.vanish = flag === 1;
   else if (flag === 2) actor.vanish = !actor.vanish;
   else if (flag === 3) {
     if (actor.vanish) actor.effectVanish = true;

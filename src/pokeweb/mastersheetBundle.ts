@@ -24,6 +24,7 @@ import {
   getMastersheetMoveDetail,
   getMastersheetPokemonDetail,
   mastersheetDexPokemonIds,
+  mastersheetPartyMega,
   mastersheetPokemonRef,
   type MsAbilityDetail,
   type MsMoveDetail,
@@ -198,7 +199,7 @@ export function createMastersheetBundleBuilder(project: ProjectState, options: {
       }
       const trainers: Record<number, BundleTrainer> = {};
       for (const trainer of Object.values(doc.trainers)) {
-        trainers[trainer.id] = { ...trainer, party: trainer.party.map((mon) => bundlePartyMon(mon, abilityIdByName)) };
+        trainers[trainer.id] = { ...trainer, party: trainer.party.map((mon) => bundlePartyMon(project, mon, abilityIdByName)) };
       }
       const sheetPokemon = new Set(Object.keys(doc.pokemon).map(Number));
       for (const trainer of Object.values(trainers)) {
@@ -260,9 +261,10 @@ function isNamed(raw: unknown): boolean {
   return name !== "" && !NAME_PLACEHOLDER.test(name);
 }
 
-function bundlePartyMon(mon: MsPartyMon, abilityIdByName: Map<string, number>): BundlePartyMon {
+function bundlePartyMon(project: ProjectState, mon: MsPartyMon, abilityIdByName: Map<string, number>): BundlePartyMon {
   const abilityId = abilityIdByName.get(normalizeName(mon.ability));
-  return { ...mon, ...(abilityId === undefined ? {} : { abilityId }), moves: mon.moves.map((move) => move.id) };
+  const mega = mastersheetPartyMega(project, mon);
+  return { ...mon, ...(abilityId === undefined ? {} : { abilityId }), ...(mega === undefined ? {} : { mega }), moves: mon.moves.map((move) => move.id) };
 }
 
 /**

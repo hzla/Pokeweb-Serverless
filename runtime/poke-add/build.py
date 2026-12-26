@@ -11,6 +11,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--rpm-tool", type=Path, required=True)
 args = parser.parse_args()
 tools = Path(os.environ.get("ARM_TOOLCHAIN_BIN", ""))
+PATH_FLAGS = [f"-fmacro-prefix-map={REPO}=.", f"-fdebug-prefix-map={REPO}=."]
 
 
 def run(*command):
@@ -25,8 +26,8 @@ with tempfile.TemporaryDirectory(prefix="poke-add-") as temp:
         flags = ["-DBLACK2"] if game == "B2" else []
         run(tools / "arm-none-eabi-gcc", "-mthumb", "-mcpu=arm946e-s", "-Os", "-std=c11", "-Wall", "-Wextra", "-Werror",
             "-ffreestanding", "-fno-builtin", "-fno-unwind-tables", "-fno-asynchronous-unwind-tables",
-            *flags, "-c", HERE / "gift.c", "-o", work / "gift.o")
-        run(tools / "arm-none-eabi-gcc", "-mthumb", "-mcpu=arm946e-s", *flags, "-c", HERE / "hooks.S", "-o", work / "hooks.o")
+            *PATH_FLAGS, *flags, "-c", HERE / "gift.c", "-o", work / "gift.o")
+        run(tools / "arm-none-eabi-gcc", "-mthumb", "-mcpu=arm946e-s", *PATH_FLAGS, *flags, "-c", HERE / "hooks.S", "-o", work / "hooks.o")
         run(tools / "arm-none-eabi-ld", "-r", work / "gift.o", work / "hooks.o", "-o", work / "gift.elf")
         metadata = work / "metadata.yml"
         metadata.write_text(f"PMCGameID: {game}\nPMCModulePriority: 4\nPMCVersion: 1.0.0\n")

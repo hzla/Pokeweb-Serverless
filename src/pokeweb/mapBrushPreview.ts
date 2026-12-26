@@ -21,7 +21,13 @@ const AREA_PATH = "a/0/1/3";
 const ROUTE_1_PACK = 2;
 const TILE = 16;
 
-type Sources = { rom: NintendoDSRom; maps: Uint8Array[]; packs: Uint8Array[]; areas: Uint8Array };
+type Sources = { rom: NintendoDSRom; maps: Uint8Array[]; packs: Uint8Array[]; areas: Uint8Array; archives: Map<string, Uint8Array[]> };
+/** A NARC's files, opened once per source ROM. */
+function archive(source: Sources, path: string) {
+  let files = source.archives.get(path);
+  if (!files) source.archives.set(path, files = new NARC(source.rom.getFileByName(path)).files);
+  return files;
+}
 const sources = new WeakMap<Uint8Array, Sources>();
 
 async function sourceRom(project: ProjectState): Promise<Sources | undefined> {
@@ -30,7 +36,7 @@ async function sourceRom(project: ProjectState): Promise<Sources | undefined> {
   let source = sources.get(bytes);
   if (!source) {
     const rom = new NintendoDSRom(bytes, { fileData: "view" });
-    source = { rom, maps: new NARC(rom.getFileByName(MAPS_PATH)).files, packs: new NARC(rom.getFileByName(MAP_TEXTURES_PATH)).files, areas: rom.getFileByName(AREA_PATH) };
+    source = { rom, maps: new NARC(rom.getFileByName(MAPS_PATH)).files, packs: new NARC(rom.getFileByName(MAP_TEXTURES_PATH)).files, areas: rom.getFileByName(AREA_PATH), archives: new Map() };
     sources.set(bytes, source);
   }
   return source;
@@ -138,7 +144,8 @@ export async function propPreview(project: ProjectState, type: MapPropType) {
   const source = await sourceRom(project);
   if (!source) return undefined;
   const area = parseAreaHeader(source.areas, type.donor.area);
-  const bundle = new NARC(source.rom.getFileByName("a/2/2/5")).files[area.buildingsId], textures = new NARC(source.rom.getFileByName("a/1/7/4")).files[area.buildingsId];
+  const [models, packs] = type.donor.interior ? ["a/2/2/6", "a/1/7/5"] : ["a/2/2/5", "a/1/7/4"];
+  const bundle = archive(source, models)[area.buildingsId], textures = archive(source, packs)[area.buildingsId];
   if (!bundle?.length || !textures?.length) return undefined;
   const files = extractGameFreakContainer(bundle).files, count = files.length / 2;
   const index = files.slice(0, count).findIndex(meta => (meta[0] | (meta[1] << 8)) === type.donor.uid);

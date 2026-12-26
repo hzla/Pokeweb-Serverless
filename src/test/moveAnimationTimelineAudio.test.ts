@@ -45,6 +45,18 @@ describe("move animation timeline audio", () => {
     expect(moveAnimationSoundCuesCrossed(cues, 10, 2)).toEqual([]);
   });
 
+  it("delays the base cry independently of a sequence with the same ID", () => {
+    const timeline = [
+      timelineEvent("PlayPokemonCry", 317, [14, -1840, 127, 0, 0, 0, 16]),
+      timelineEvent("PlaySound", 321, [448]),
+    ];
+    expect(extractMoveAnimationSoundCues(timeline)).toHaveLength(1);
+    const cues = extractMoveAnimationSoundCues(timeline, 448);
+    expect(cues).toMatchObject([{ frame: 321, sequenceId: 448 }, { frame: 333, crySpeciesId: 448 }]);
+    expect(moveAnimationSoundCuesCrossed(cues, 332, 333)).toEqual([cues[1]]);
+    expect(moveAnimationSoundCuesCrossed(cues, 333, 334)).toEqual([]);
+  });
+
   it("converts script volume and cents to Web Audio values", () => {
     expect(moveAnimationSoundGain(127)).toBe(1);
     expect(moveAnimationSoundGain(63.5)).toBe(0.5);

@@ -314,7 +314,8 @@ Build from the repository root with `python3 runtime/ability-effects/build.py`
 `src/assets/data/abilityRuleRuntimeStatStageConditions.json`).
 Use `python3 runtime/ability-effects/build.py --shadow-tag` to rebuild the
 Shadow Tag client variants. Use `python3 runtime/ability-effects/build.py --move-flag-conditions`
-to rebuild the move flag condition variants. Each bundle contains 4-, 8- and 16-slot work
+to rebuild the move flag condition variants. Use `python3 runtime/ability-effects/build.py --traps`
+to rebuild the trapping variants without the recipe engine. Each bundle contains 4-, 8- and 16-slot work
 variants. `--effect-conditions-only`, `--zen-mode-messages-only`, `--form-conversion-only`, `--status-extensions-only`, `--weather-moves-only`,
 `--protect-only`, `--native-flags-only`, `--compact-only`, `--stat-source-only`,
 `--action-results-only`, `--custom-flags-only`, `--messages-only`, `--move-classes-only` and `--optimized-only`
@@ -328,7 +329,10 @@ support for Shadow Tag conditions. `PokewebAbilityMoveFlagConditions: 1` identif
 support for flag checks under **Move power multiplier → Effect conditions**.
 Leave **Move filter** on **Any move** and use an **Any (OR)** group of **Move flag**
 checks to apply the multiplier once when one or more of those flags match.
-The editor verifies versions 1–23 using their
+`PokewebAbilityLeanTraps: 1` identifies a DLL that leaves the recipe engine out when it edits Shadow Tag
+or uses Magnet Pull's trapping effect and nothing else needs a recipe effect. That's about 14 KB less
+code with 4 effect slots. If any ability uses a recipe effect the engine is needed anyway, so the client variants are used.
+The editor verifies versions 1–24 using their
 original formats. **Update Ability Runtime** rebuilds them from their saved editor recipes.
 New modules retain `PokewebAbilityDispatchVersion: 2` and the 16-byte effect stride.
 `python3 runtime/ability-effects/test_compact.py --current` checks the consolidated

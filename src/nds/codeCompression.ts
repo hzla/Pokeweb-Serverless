@@ -33,7 +33,7 @@ export function isCodeCompressed(data: Uint8Array): boolean {
   return input.length >= 4 && readU32(input, input.length - 4) !== 0;
 }
 
-export function decompressCode(data: Uint8Array): Uint8Array {
+export function decompressCode(data: Uint8Array, maxOutputBytes = Infinity): Uint8Array {
   const appendedAmount = detectAppendedData(data);
   if (appendedAmount === undefined) return data;
   const appendedData = appendedAmount === 0 ? new Uint8Array() : data.slice(data.length - appendedAmount);
@@ -44,6 +44,7 @@ export function decompressCode(data: Uint8Array): Uint8Array {
 
   const compLenHeaderLen = readU32(input, input.length - 8);
   const extraSize = readU32(input, input.length - 4);
+  if (data.length + extraSize > maxOutputBytes) throw new Error("Decompressed code exceeds the size limit.");
   const headerLen = compLenHeaderLen >>> 24;
   let compressedLen = compLenHeaderLen & 0x00ffffff;
 

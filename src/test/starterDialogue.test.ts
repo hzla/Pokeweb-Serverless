@@ -33,7 +33,7 @@ end`).bytes;
   pokedex[60] = "Poliwag";
   const result = decompileBw2Script(bytes, { nameBanks: { pokedex, moves: ["", "Pound"], items: ["", "Potion", "Potion"] } });
   expect(result.source).toContain("word_set_poke_species 0x00, SPECIES_POLIWAG");
-  expect(result.source).toContain("word_set_poke_species 0x01, 0x8010");
+  expect(result.source).toContain("word_set_poke_species 0x01, script_result");
   expect(result.source).toContain("word_set_move_name 0x01, MOVE_POUND");
   expect(result.source).toContain("word_set_item_name 0x02, ITEM_POTION__2");
   expect(compileBw2Script(result.source).bytes).toEqual(bytes);

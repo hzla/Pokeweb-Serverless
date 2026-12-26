@@ -105,7 +105,10 @@ export type MsPlacement = {
   objCode: number;
 };
 
-/** A trainer's Pokémon. Moves are move IDs; `abilityId` is set when the ability's name is in the ROM's bank. */
+/**
+ * A trainer's Pokémon. Moves are move IDs; `abilityId` is set when the ability's name is in the ROM's bank, and `mega`
+ * (a personal ID) when it Mega Evolves in battle.
+ */
 export type BundlePartyMon = {
   slot: number;
   personalId: number;
@@ -119,6 +122,7 @@ export type BundlePartyMon = {
   ability: string;
   abilityId?: number;
   item?: { id?: number; name: string };
+  mega?: number;
   moves: number[];
 };
 

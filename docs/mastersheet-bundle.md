@@ -116,6 +116,7 @@ An inline part is either `{ "type": "text", "text": "…" }` or `{ "type": "link
 
 - **`moves`:** move IDs. When a trainer doesn't set moves, these are the moves the game gives it from its level-up moves.
 - **`ability`:** the name as the trainer data gives it. `abilityId` is set when that name is in the ROM's ability bank.
+- **`mega`:** set when the Pokémon Mega Evolves in battle: the personal ID of the Mega form it changes into. Its sprite is shown as that form. Everything else in the entry stays the Pokémon's own.
 - **Other games:** `ivs`, `nature`, `ability`, `abilityId` and `item` can be left out. Gen 3 trainers don't set natures, for example. The renderer leaves out what's missing.
 
 ## `encounters`

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFile } from "node:child_process";
+import { inspectRomFile } from "../src/pokeweb/romImportGuard.ts";
 
 const ENDPOINT_PREFIX = "/__pokeweb_w2u";
 const ROM_ENDPOINT_PREFIX = "/__pokeweb_rom";
@@ -54,14 +55,14 @@ export function createW2uLocalBridgePlugin(options = {}) {
               writeJson(res, 200, { ok: false, cancelled: true, message: "ROM selection cancelled." });
               return;
             }
-            writeRomFile(res, pickedPath);
+            await writeRomFile(res, pickedPath);
             return;
           }
 
           if (requestUrl.pathname === `${ROM_ENDPOINT_PREFIX}/read` && req.method === "POST") {
             const payload = await readJsonBody(req);
             const romPath = resolveRomFilePath(server.config.root, payload?.romPath);
-            writeRomFile(res, romPath);
+            await writeRomFile(res, romPath);
             return;
           }
 
@@ -71,7 +72,7 @@ export function createW2uLocalBridgePlugin(options = {}) {
               return;
             }
             const romPath = resolveRomFilePath(server.config.root, options.devRomPath);
-            writeRomFile(res, romPath);
+            await writeRomFile(res, romPath);
             return;
           }
 
@@ -284,20 +285,28 @@ async function openLinuxFilePicker(startPath) {
   throw new Error("No native file picker is available. Install zenity/kdialog or use the browser ROM upload.");
 }
 
-function writeRomFile(res, romPath) {
+async function writeRomFile(res, romPath) {
   const fd = fs.openSync(romPath, "r");
   let stream;
   try {
-    const code = Buffer.alloc(4);
-    const length = fs.readSync(fd, code, 0, code.length, 12);
-    const gameCode = code.toString("latin1", 0, length);
-    const stat = fs.fstatSync(fd);
+    const { gameCode, action } = await inspectRomFile((offset, length) => {
+      const bytes = Buffer.alloc(length);
+      return bytes.subarray(0, fs.readSync(fd, bytes, 0, length, offset));
+    });
+    const blocked = action !== "allow";
     res.statusCode = 200;
     res.setHeader("Content-Type", "application/octet-stream");
-    res.setHeader("Content-Length", String(stat.size));
+    res.setHeader("Content-Length", blocked ? "0" : String(fs.fstatSync(fd).size));
     res.setHeader("X-Pokeweb-Rom-Path", encodeURIComponent(romPath));
     res.setHeader("X-Pokeweb-Rom-File-Name", encodeURIComponent(path.basename(romPath)));
     if (/^[A-Z0-9]{4}$/u.test(gameCode)) res.setHeader("X-Pokeweb-Rom-Game-Code", gameCode);
+    if (blocked) {
+      res.setHeader("X-Pokeweb-Rom-Blocked", "1");
+      res.setHeader("X-Pokeweb-Rom-Action", action);
+      res.end();
+      fs.closeSync(fd);
+      return;
+    }
     stream = fs.createReadStream(romPath, { fd, start: 0 });
   } catch (error) {
     fs.closeSync(fd);

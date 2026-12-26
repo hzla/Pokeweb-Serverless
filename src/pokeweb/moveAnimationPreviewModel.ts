@@ -1,3 +1,5 @@
+import type { MegaParticlePreview } from "./megaParticlePreview";
+import { prepareOrbitPreview, type OrbitGuide } from "./guidedParticlePreview";
 import { getRomFileBytes } from "./fileSystemModel";
 import { moveBackgroundArchivePath } from "./moveExpansionPatch";
 import { NARC } from "../nds/narc";
@@ -8,6 +10,7 @@ import { cameraEventDuration } from "./battleCameraSimulator";
 import {
   decompileMoveAnimationBytes,
   decompileMoveAnimationFile,
+  moveAnimationCommandBytes,
   parseMoveAnimationScript,
   type ParsedMoveAnimationCommand,
   type ParsedMoveAnimationScript,
@@ -43,6 +46,12 @@ const BACKGROUND_MARKER_COMMANDS = new Set(["DistortBackground", "BackgroundPale
 const CAMERA_COMMANDS = new Set(["MoveCamera", "AdjustCamera", "CameraMoveAngle", "CameraProjection", "CameraPosPush", "ShakeScreen"]);
 const WAIT_FOR_PENDING_COMMANDS = new Set(["LetCMDsFinish"]);
 
+// The editor can render the ordinary forward cry from the attacker's SDAT archive.
+export function isPreviewableAttackerCry(params: number[]) {
+  const [position, pitch, , chorus, , reverse] = params;
+  return position === 14 && pitch !== -2147483648 && chorus === 0 && reverse === 0;
+}
+
 export function getMoveAnimationPreviewSupport(command: string): "supported" | "marker" | "unsupported" {
   if (command === "Wait" || WAIT_FOR_PENDING_COMMANDS.has(command) || command === "LoadSPA" || SPA_COMMANDS.has(command) || command === "LoadBackground" || BACKGROUND_RENDER_COMMANDS.has(command) || CAMERA_COMMANDS.has(command)) return "supported";
   if (isGen5BattleSpriteCommand(command)) return command === "PokemonBlinkFlag" ? "marker" : "supported";
@@ -59,6 +68,8 @@ export type MoveAnimationTimelineEvent = {
   status: "supported" | "marker" | "unsupported";
   message: string;
   taskDuration?: number;
+  /** Pan ticks already elapsed before the formation clock started. */
+  formationPanLead?: number;
   effectKind?: "spa" | "cell" | "cap";
   spaId?: number;
   resourceId?: number;
@@ -279,6 +290,9 @@ export type MoveAnimationPreviewBattleScene = {
 };
 
 export type MoveAnimationPreview = {
+  mega?: MegaParticlePreview;
+  orbitGuide?: OrbitGuide;
+  isolatedEmitter?: boolean;
   moveId: number;
   frameCount: number;
   rootLabel: string;
@@ -313,6 +327,27 @@ export type MoveAnimationPreviewOptions = {
 const projectSpaCache = new WeakMap<ProjectState, Map<number, Promise<SpaArchive>>>();
 const projectBackgroundCache = new WeakMap<ProjectState, Map<number, Promise<NitroBackgroundImage>>>();
 
+/** Resolve the forward rule and view-position branches in the Mega camera selection.
+ * Keep unfamiliar scripts intact so the normal unsupported-command warnings still apply. */
+export function selectMegaCameraCommands(commands: ParsedMoveAnimationCommand[], rule: number, viewPosition: number) {
+  const selected: ParsedMoveAnimationCommand[] = [];
+  for (let pc = 0; pc < commands.length;) {
+    const command = commands[pc++];
+    if (command.name === "LoadSPA") return selected.concat(commands.slice(pc - 1));
+    let skip = 0;
+    if (command.name === "CheckMoveuser") {
+      const [work, condition, expected, bytes] = command.params;
+      const actual = work === 39 ? rule : work === 17 ? viewPosition : undefined;
+      if (actual === undefined || (condition !== 0 && condition !== 1)) return commands;
+      if ((actual === expected) === (condition === 0)) skip = bytes;
+    } else if (command.name === "CheckMoveUserElse") skip = command.params[0];
+    else selected.push(command);
+    while (skip > 0 && pc < commands.length) skip -= moveAnimationCommandBytes(commands[pc++]);
+    if (skip !== 0) return commands;
+  }
+  return selected;
+}
+
 export async function buildMoveAnimationPreview(
   project: ProjectState,
   moveId: number,
@@ -324,11 +359,14 @@ export async function buildMoveAnimationPreview(
   const { parsed, phaseIndex, phaseCount, phaseLabels } = phase;
   const rootLabel = phase.rootLabel;
   if (!rootLabel) throw new Error("Animation script has no previewable script label");
+  const root = parsed.scripts.get(rootLabel) ?? [];
+  // The editor's scene has one battler per side. Resolve that path before both passes.
+  const commands = moveId === -1 && project.session.baseRom === "BW2" ? selectMegaCameraCommands(root, 0, 0) : root;
 
   const discoveryTimeline: MoveAnimationTimelineEvent[] = [];
   const loadEvents = new Set<number>();
   const backgroundEvents = new Set<number>();
-  expandScript(project, moveId, rootLabel, parsed.scripts.get(rootLabel) ?? [], 0, 0, maxCallDepth, new Set(), discoveryTimeline, [], new Map(), createPendingTasks(0));
+  expandScript(project, moveId, rootLabel, commands, 0, 0, maxCallDepth, new Set(), discoveryTimeline, [], new Map(), createPendingTasks(0));
   for (const event of discoveryTimeline) {
     if ((event.command === "LoadSPA" || SPA_COMMANDS.has(event.command)) && event.spaId !== undefined) loadEvents.add(event.spaId);
     if (event.command === "LoadBackground" && event.backgroundId !== undefined) backgroundEvents.add(event.backgroundId);
@@ -346,7 +384,7 @@ export async function buildMoveAnimationPreview(
     }
   }
   const timeline: MoveAnimationTimelineEvent[] = [];
-  expandScript(project, moveId, rootLabel, parsed.scripts.get(rootLabel) ?? [], 0, 0, maxCallDepth, new Set(), timeline, warnings, spaArchives, createPendingTasks(0));
+  expandScript(project, moveId, rootLabel, commands, 0, 0, maxCallDepth, new Set(), timeline, warnings, spaArchives, createPendingTasks(0));
   hydrateTimelineDebug(timeline, spaArchives, warnings);
 
   const backgrounds = new Map<number, NitroBackgroundImage>();
@@ -362,7 +400,7 @@ export async function buildMoveAnimationPreview(
 
   const lastTimelineFrame = Math.max(0, ...timeline.map((event) => event.frame));
   const spriteIdleFrame = gen5BattleSpriteIdleFrame(timeline, lastTimelineFrame);
-  return {
+  const preview: MoveAnimationPreview = {
     moveId,
     rootLabel,
     phaseIndex,
@@ -375,6 +413,8 @@ export async function buildMoveAnimationPreview(
     warnings,
     frameCount: Math.max(60, spriteIdleFrame, ...timeline.map((event) => event.frame + eventDuration(event))),
   };
+  await prepareOrbitPreview(preview);
+  return preview;
 }
 
 function resolvePreviewPhase(
@@ -558,7 +598,12 @@ function expandScript(
 ): number {
   let frame = startFrame;
   const loadedSpaIds = new Set<number>();
+  let formation = false;
   for (const command of commands) {
+    // The formation runs on display ticks. The battle VM also spends a
+    // tick dispatching each visual command, including Wait itself. Audio
+    // cues run in a separate container with their own offsets.
+    if (formation && command.name !== "PlaySound" && command.name !== "AudioContainer") frame++;
     if (command.name === "Wait") {
       timeline.push(makeEvent(command, frame, "supported", `Wait ${command.params[0] ?? 0} frame(s)`, { sourceMoveId: moveId }));
       frame += Math.max(0, command.params[0] ?? 0);
@@ -591,6 +636,18 @@ function expandScript(
       const archive = spaArchives.get(spaId);
       const resource = archive?.resources[resourceId] ?? archive?.resources[0];
       if (resource) event.taskDuration = splEmitterDurationFrames(event, resource);
+      if (resource?.tide?.layer === 7) {
+        formation = true;
+        // Emission is shown on a common clock, but the camera was already
+        // active while the game loaded and dispatched this bank.
+        for (let i = timeline.length - 1; i >= 0 && timeline[i].frame === frame; --i) {
+          const previous = timeline[i];
+          if (previous.command === "MoveCamera" && previous.params[0] === 1 && previous.params[4] === 8) {
+            previous.formationPanLead = timeline.length - i + 2;
+            break;
+          }
+        }
+      }
       timeline.push(event);
       pending.particle = Math.max(pending.particle, frame + eventDuration(event));
       if (!loadedSpaIds.has(spaId)) warnings.push({ frame, command: command.name, message: `${command.name} references SPA ${spaId} before LoadSPA registered it` });
@@ -619,8 +676,16 @@ function expandScript(
       continue;
     }
 
+    if (command.name === "PlayPokemonCry" && isPreviewableAttackerCry(command.params)) {
+      timeline.push(makeEvent(command, frame, "supported", "Play attacker cry", { sourceMoveId: moveId }));
+      continue;
+    }
+
     if (CAMERA_COMMANDS.has(command.name)) {
       const event = makeEvent(command, frame, "supported", cameraEventMessage(command), { sourceMoveId: moveId });
+      if (formation && event.command === "MoveCamera" && event.params[0] === 1 && event.params[4] === 8) {
+        event.formationPanLead = 0;
+      }
       timeline.push(event);
       pending.camera = Math.max(pending.camera, frame + eventDuration(event));
       continue;

@@ -1,4 +1,5 @@
 import { concatBytes, pad4, readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
+import { ORBIT_TAG, TIDE_TAG, TIDE_LAYERS, readOrbit, writeOrbit, readTide, writeTide, type Orbit, type Tide } from "./guidedParticles";
 
 const SPA_MAGIC = 0x53504120;
 const SPT_MAGIC = 0x53505420;
@@ -166,6 +167,8 @@ export type SpaResource = {
   texAnim?: SpaTexAnim;
   childResource?: SpaChildResource;
   behaviors: SpaBehavior[];
+  orbit?: Orbit;
+  tide?: Tide;
   rawHeader?: Uint8Array;
 };
 
@@ -256,6 +259,20 @@ function rewriteSharedTextureReference(texture: SpaTexture, sharedTexId: number)
   texture.rawParam = nextParam;
 }
 
+/** Raw copies can include opaque members. Inspect only complete emitter headers. */
+export function hasExperimentalSpaTags(bytes: Uint8Array): boolean {
+  if (bytes.length < 32 || readU32(bytes, 0) !== SPA_MAGIC) return false;
+  const count = readU16(bytes, 8);
+  let cursor = 32;
+  for (let i = 0; i < count && cursor + RESOURCE_HEADER_SIZE <= bytes.length; ++i) {
+    const tag = readU32(bytes, cursor + 84);
+    if (tag === ORBIT_TAG || (tag >= TIDE_TAG && tag < TIDE_TAG + TIDE_LAYERS.length) ||
+      (tag >= 0x4d47a100 && tag <= 0x4d47a100 + 34)) return true;
+    cursor += RESOURCE_HEADER_SIZE + optionalResourceBytes(readU32(bytes, cursor));
+  }
+  return false;
+}
+
 export function parseSpaArchive(bytes: Uint8Array): SpaArchive {
   const warnings: SpaWarning[] = [];
   if (bytes.length < 32) throw new Error("SPA file is too small");
@@ -331,6 +348,8 @@ export function parseSpaArchive(bytes: Uint8Array): SpaArchive {
       hideParent: (flags & (1 << 22)) !== 0,
       randomizeLoopedAnim: (flags & (1 << 20)) !== 0,
       behaviors: [],
+      tide: readTide(bytes.subarray(cursor, cursor + RESOURCE_HEADER_SIZE)),
+      orbit: readOrbit(bytes.subarray(cursor, cursor + RESOURCE_HEADER_SIZE)),
       rawHeader: bytes.slice(cursor, cursor + RESOURCE_HEADER_SIZE),
     };
     resources.push(parseOptionalResourceBlocks(bytes, cursor + RESOURCE_HEADER_SIZE, parsedResource, warnings));
@@ -483,7 +502,7 @@ function serializeResource(resource: SpaResource): Uint8Array {
   );
   const airResistance = clampInt(((resource.airResistance - 0.75) / 0.5) * 256, 0, 255);
   const originalBaseAlpha = resource.rawHeader?.[69];
-  const baseAlphaScale = originalBaseAlpha !== undefined && originalBaseAlpha <= 31 ? 31 : 255;
+  const baseAlphaScale = resource.tide || resource.orbit || (originalBaseAlpha !== undefined && originalBaseAlpha <= 31) ? 31 : 255;
   writeU32(
     out,
     68,
@@ -507,6 +526,8 @@ function serializeResource(resource: SpaResource): Uint8Array {
   writeU32(out, 76, (originalMisc2 & ~0x1f) | (resource.flipTextureS ? 0x01 : 0) | (resource.flipTextureT ? 0x02 : 0) | (clampInt(resource.offsetPos, 0, 7) << 2));
   writeFx16(out, 80, resource.polygonX);
   writeFx16(out, 82, resource.polygonY);
+  if (resource.tide) writeTide(out, resource.tide);
+  else writeOrbit(out, resource.orbit);
 
   return concatBytes([out, ...serializeOptionalBlocks(resource)]);
 }
@@ -542,7 +563,9 @@ function resourceFlags(resource: SpaResource): number {
   if (resource.texAnim) flags |= 1 << 11;
   if (resource.hasRotation) flags |= 1 << 12;
   if (resource.randomInitAngle) flags |= 1 << 13;
-  if (resource.selfMaintaining) flags |= 1 << 14;
+  // Older guided banks omitted SPL's automatic emitter retirement bit.
+  // Without it LetCMDsFinish waits on empty emitters indefinitely.
+  if (resource.selfMaintaining || resource.orbit || resource.tide) flags |= 1 << 14;
   if (resource.followEmitter) flags |= 1 << 15;
   if (resource.childResource) flags |= 1 << 16;
   flags |= clampInt(resource.polygonRotAxis, 0, 3) << 17;

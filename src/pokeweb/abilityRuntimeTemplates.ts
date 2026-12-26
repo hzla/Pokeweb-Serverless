@@ -44,6 +44,7 @@ type RuntimeTemplateOptions = {
     weatherGuard: boolean;
     traps: boolean;
     shadowTag: boolean;
+    leanTraps: boolean;
     recipes: boolean;
     library: boolean;
     priority: boolean;
@@ -74,8 +75,14 @@ type RuntimeTemplateOptions = {
     workSlots: WorkSlots;
 };
 
+/** Trapping on its own doesn't need the recipe engine the client templates are built on. */
+function usesLeanTraps(options: RuntimeTemplateOptions): boolean {
+    return options.leanTraps && options.traps && !options.recipes && !options.actions && !options.scoped && !options.weatherGuard;
+}
+
 function pickTemplateName(options: RuntimeTemplateOptions) {
-    const { actions, scoped, weatherGuard, traps, popupGroups, recipes, library, priority } = options;
+    const { actions, scoped, weatherGuard, popupGroups, recipes, library, priority } = options;
+    const traps = options.traps && !usesLeanTraps(options);
     if (actions) return traps ? "abilityRuleRuntimeClientActions.json" : "abilityRuleRuntimeRecipesActions.json";
     if (scoped) return traps ? "abilityRuleRuntimeClientScoped.json" : "abilityRuleRuntimeRecipesScoped.json";
     if (weatherGuard) return traps ? "abilityRuleRuntimeClientWeather.json" : "abilityRuleRuntimeRecipesWeather.json";
@@ -120,6 +127,10 @@ function pickCompactTemplate(name: TemplateName, options: RuntimeTemplateOptions
     // The compact builds are variants of the templates in the stat-source pack.
     if (!loadTemplate<LegacyPack>("abilityRuleRuntimeStatSource.json")[name]) return undefined;
     const { workSlots, needsEffectConditions, needsFieldConditions, needsFormConversion, needsStatStageConditions } = options;
+    if (usesLeanTraps(options)) {
+        const packed = loadTemplate<CompactPack<string>>("abilityRuleRuntimeTraps.json")[name]?.[workSlots];
+        return packed ? unpackTemplate(packed) as TemplateJson : undefined;
+    }
     if (options.needsMoveFlagConditions || options.shadowTag) {
         const key = needsFormConversion ? `${name}-form` as const : name;
         const pack = options.needsMoveFlagConditions ? "abilityRuleRuntimeMoveFlagConditions.json" : "abilityRuleRuntimeShadowTag.json";

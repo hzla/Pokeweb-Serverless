@@ -1,0 +1,545 @@
+e161|Badge Check Gate temple|temple,entrance,building,stone,ruins,ornate,cream,beige,gold,large,stairs
+e175|Badge Check Gate temple with columns|temple,entrance,building,stone,ruins,ornate,columns,cream,beige,gold,large,stairs
+e162,e168-e172,e173,e174|Badge Check gate #|gate,wall,stone,door,ornate,cream,beige,gold,orange,carved,large
+e239|Badge gate energy pillars|light,energy,pillar,effect,white,gray,orange
+e70|Low black towers|skyscraper,tower,office,city,modern,black,gray,teal,pair,pavement
+e71-e77|Black twin skyscrapers #|skyscraper,tower,office,city,modern,black,gray,teal,pair,tall,pavement
+e414|Black skyscraper|skyscraper,tower,office,city,modern,black,gray,teal,tall,large
+e181,e184|Black house on pavement #|house,city,modern,black,green,gray,pavement
+e182,e183,e185,e186|Black house and tower #|house,tower,skyscraper,city,modern,black,green,gray,pavement
+e187|Black market hall and house|market,shop,hall,house,city,modern,black,gray,orange,pavement
+e415|Black house with green door frame|house,city,modern,black,green,gray,arch
+e417|Black City skyline tower|skyscraper,tower,skyline,city,background,blue,black,gray,huge,tall
+e188,e217|Black City road #|road,street,ground,pavement,city,gray,flat
+e189,e213|Black City road with street lights #|road,street,street light,lamp,pavement,city,gray,black,pink
+e214|Black City road with low tower|road,street,tower,building,pavement,city,gray,black
+e215,e216|Black City road with skyscraper #|road,street,skyscraper,tower,street light,lamp,pavement,city,gray,black
+e218,e219|Black City pavement #|ground,pavement,tiles,floor,city,gray,blue,flat
+e416|Black market hall|market,shop,hall,building,city,modern,black,gray,orange,large
+e422|Stone Pokémon Center|pokemon center,pokecenter,healing,building,temple,ruins,stone,beige,brown,gold,sign
+e347|Large ice crystals|ice,icicle,crystal,frozen,snow,spike,white,blue,large
+e441|Ice spike|ice,icicle,crystal,frozen,snow,spike,white,blue
+e448|Double ice spike|ice,icicle,crystal,frozen,snow,spike,white,blue
+e94|Blue office building|office,building,city,modern,blue,gray,white,flat roof,door
+e95|Blue office building, no door|office,building,city,modern,blue,gray,white,flat roof
+e96|Gray stone building|office,building,city,old,stone,gray,white,arched windows,door
+e97|Gray stone building, no door|office,building,city,old,stone,gray,white,arched windows
+e103|Brown rock (test model)|rock,boulder,stone,brown,placeholder
+e105|Vine trellis arch|arch,archway,trellis,pergola,gate,plant,vine,ivy,leaves,wood,garden,brown,green
+e104|Stone fountain with sculpture|fountain,water,statue,sculpture,stone,plaza,gray,beige,blue,large
+e106|Topiary with ears and tail|topiary,bush,plant,hedge,shrub,garden,pokemon,green
+e107|Topiary with crest|topiary,bush,plant,hedge,shrub,garden,pokemon,bird,green
+e292|Cloud shadows|cloud,shadow,effect,sky,gray,flat,huge
+e197|Round Castelia fountain|fountain,water,stone,plaza,round,gray,blue,large
+e204|Castelia Gym|gym,building,tower,skyscraper,bug,burgh,stained glass,honeycomb,green,yellow,tall,large
+e293|Blue screen billboard|billboard,sign,screen,advert,display,black,blue,cyan
+e205|Royal Unova cruise ship|ship,boat,cruise,ferry,liner,sea,water,white,brown,orange,huge
+e206|Red yacht|ship,boat,yacht,sea,water,red,white,large
+e207|Black yacht|ship,boat,yacht,sea,water,black,large
+e421|Plasma Frigate, large|ship,boat,frigate,sailing ship,pirate,team plasma,sails,mast,sea,water,black,blue,brown,huge
+e423,e447|Plasma Frigate #|ship,boat,frigate,sailing ship,pirate,team plasma,sails,mast,sea,water,black,blue,brown,huge
+e424|Crashed Plasma Frigate|ship,boat,frigate,sailing ship,pirate,team plasma,wreck,crater,mast,gray,blue,brown,huge
+e455|Plasma Frigate, no rigging|ship,boat,frigate,sailing ship,pirate,team plasma,sails,mast,sea,water,black,blue,brown,huge
+e208|Blue yacht|ship,boat,yacht,sea,water,blue,white,large
+e209|Yellow yacht|ship,boat,yacht,sea,water,yellow,gold,white,large
+e194|Street light glows|light,glow,effect,yellow
+e195|Green street lamp|street light,lamp,lamp post,lantern,city,green,teal,white
+e196|Green street lamp with banners|street light,lamp,lamp post,banner,flag,city,green,teal,white
+e128|Carousel (blockout)|carousel,amusement park,green,placeholder
+e127|Football stadium (blockout)|stadium,football,sports,green,placeholder
+e129|Ferris wheel|ferris wheel,ride,amusement park,wheel,attraction,yellow,blue,red,tall,huge
+e130|Nimbasa runway gym|gym,building,fashion,runway,elesa,electric,screen,yellow,gold,pink,purple,black,large
+e425|Purple neon hall|gym,building,arena,hall,neon,amusement park,electric,octagon,purple,blue,pink,cyan,large
+e131|Flower bed in blue planter|flower bed,flowers,planter,plant,garden,octagon,blue,brown,green
+e149|Pikachu and Pichu balloons|balloon,pokemon,pikachu,pichu,statue,mascot,inflatable,amusement park,yellow,large
+e438|Audino balloon|balloon,pokemon,audino,statue,mascot,inflatable,amusement park,pink,orange,large
+e150|Sign (blockout)|sign,billboard,green,placeholder
+e109|Big Stadium|stadium,ballpark,baseball,football,sports,dome,building,white,blue,huge
+e108|Gear Station|station,train station,battle subway,subway,building,ornate,old,green,beige,gold,stairs,large
+e110|Small Court|tennis court,basketball,sports,stadium,dome,building,blue,yellow,white,pink,large
+e111|Musical Theater|theater,musical,theatre,stage,neon,building,stars,colorful,pink,blue,yellow,green,huge
+e157|Mistralton Gym hangar|gym,hangar,skyla,flying,airport,building,warehouse,blue,gray,large
+e289|Sunset sky backdrop|sky,sunset,cloud,background,backdrop,orange,pink,huge
+e294|Black gate parts|gate,chain,black,metal
+e242|Unity Tower flags|flag,banner,orange,pink,white,tall
+e241|Unity Tower|tower,skyscraper,background,sky,cloud,blue,white,huge
+e304|Teal-roof house with balcony|house,home,cottage,chimney,balcony,porch,skylight,teal,blue,white,brown
+e442|Cloud strip|cloud,sky,background,white,gray,huge
+e307|Aspertia Gym school|gym,school,trainers' school,cheren,normal,building,orange,red,beige,clock,large
+e319|Gym light beams|light,light beam,effect,glow,yellow
+e305|Tan house with green trim|house,home,building,balcony,flat roof,tan,beige,green
+e306|Brown house with blue roof|house,home,building,brick,balcony,brown,blue
+e443|Horizon sky backdrop|sky,sea,background,backdrop,blue,orange,huge
+e317|Virbank Gym entrance|gym,entrance,roxie,poison,club,building,tan,beige,pink,stairs
+e313|Gray house with purple roof|house,home,victorian,chimney,building,gray,purple
+e314|Warehouse with blue roof|warehouse,shed,garage,building,gray,blue,purple
+e315|Shed with purple roof|warehouse,shed,building,gray,purple,brown
+e316|Harbor house with anchor|house,building,harbor,port,anchor,sea,gray,black
+e318|White ferry with green deck|ship,boat,ferry,cruise,sea,water,white,green,large
+e453|Distant boats|boat,ship,sea,background,white,small
+e350|Humilau Gym|gym,aquarium,marlon,water,glass,dome,greenhouse,building,blue,cyan,white,large
+e348|Thatched beach house|house,hut,beach,tropical,thatched roof,straw,brown,orange,white
+e349|Round thatched hut|house,hut,beach,tropical,thatched roof,straw,round,brown,orange,white
+e433|Water jets fountain|fountain,water,jets,plaza,blue,white,large
+e434|Pokéstar Studios gate|gate,entrance,arch,studio,hollywood,movie,columns,orange,gold,yellow,huge
+e451|String lights banner|gate,banner,decoration,festival,lights,garland,pokeball,green,yellow,orange
+e445|Golden flower statue|statue,trophy,award,gold,orange,star
+e432|Pokéstar billboard|billboard,sign,screen,star,movie,studio,gray,large
+e431|Pokéstar studio set|studio,movie,film set,building,film reel,explosion,colorful,blue,yellow,gray,large
+e430|Pokéstar theater|theater,cinema,movie,studio,building,red carpet,ornate,cream,beige,gold,red,huge
+e437|White trailer|trailer,caravan,vehicle,movie,studio,white,gray
+e436|Studio warehouse|warehouse,studio,hangar,building,blue,gray,beige,large
+e435|Palm tree with spotlights|palm tree,tree,plant,tropical,beach,spotlight,light,green,brown,tall
+e8|White townhouse with steps|townhouse,apartment,house,building,city,stairs,flat roof,white,cream,green,brown
+e10|White townhouse, no steps|townhouse,apartment,house,building,city,flat roof,white,cream,green,brown
+e9|Red brick brownstone|townhouse,brownstone,apartment,house,brick,building,city,stairs,red,brown,black,white
+e12|Large stone gateway arch|arch,archway,gate,gateway,entrance,stone,pillars,beige,brown,tan,large
+e11|Striaton Gym restaurant|gym,restaurant,cafe,cilan,chili,cress,building,fork,knife,red carpet,blue,brown,red,large
+e7|Trainers' School|school,trainers' school,building,banner,stairs,pokeball,teal,white,red,brown
+e13|Brick warehouse with side stairs|warehouse,artist studio,brick,building,stairs,brown,red,black,green
+e14|Brick warehouse with open door|warehouse,artist studio,brick,building,awning,brown,red,black,blue
+e15|Brick warehouse with green door|warehouse,artist studio,brick,building,awning,brown,red,black,green
+e17|Café Warehouse|cafe,coffee,restaurant,shop,building,awning,sign,flower pot,red,cream,brown
+e16|Nacrene Museum|museum,library,gym,lenora,building,arch,columns,old,stone,white,gray,green,large
+e147|Blue lantern gate|arch,archway,gate,gateway,entrance,amusement park,signs,blue,colorful,yellow,green
+e46|Round cream tower hut|tower,hut,box,kiosk,building,octagon,chimney,cream,orange,pink
+e51|Driftveil Gym|gym,mine,clay,ground,elevator,drill,building,ornate,gold,yellow,blue,smoke,large
+e45|Brick church|church,chapel,building,tower,brick,stone,white,gray,brown
+e362|Join Avenue jewel shop|shop,jeweler,church,building,brick,stone,white,gray,brown
+e50|Small fishing boat|boat,ship,fishing boat,vessel,sea,white,green
+e44|Cream house with orange roof|house,home,cottage,chimney,cream,orange,pink
+e49|Cream house with orange gable|house,home,cottage,chimney,cream,orange,pink
+e47|White lighthouse|lighthouse,tower,harbor,sea,light,white,gray,tall
+e52|Driftveil Market|market,shop,hall,stalls,building,barn,gray,brown,blue,large
+e327|Green glass hotel wing|hotel,building,resort,glass,arched roof,green,yellow,pink,gray,door
+e328|Green glass hotel wing, no door|hotel,building,resort,glass,arched roof,green,yellow,pink,gray
+e329|Grand hotel|hotel,building,resort,glass,arch,cream,yellow,gold,green,large
+e48|Golden monument in flower bed|statue,monument,dragon,sculpture,flowers,garden,gold,green,large
+e330|PWT hall|pwt,pokemon world tournament,stadium,arena,battle,building,screens,blue,gray,red,huge
+e60|Airport terminal dome|airport,terminal,dome,building,octagon,white,gray,large
+e180|Glass greenhouse|greenhouse,glass,plant,farm,building,blue,cyan,large
+e57|Control tower|airport,control tower,tower,building,blue,gray,white,tall,large
+e58|Log house with red roof|house,home,cottage,wood,cabin,brown,red,pink
+e61|Passenger plane|plane,airplane,aircraft,jet,airport,vehicle,white,blue,large
+e353|Passenger plane (Join Avenue)|plane,airplane,aircraft,jet,airport,vehicle,white,blue,large
+e331|Cargo plane|plane,airplane,aircraft,propeller,airport,vehicle,gray,yellow,orange,large
+e59|Factory with tanks|factory,plant,power plant,industrial,tanks,wall,building,gray,red,orange,large
+e62|Mossy stone cottage|house,home,cottage,stone,moss,beige,brown,green
+e63|Mossy stone cottage with porch roof|house,home,cottage,stone,moss,beige,brown,green
+e64|Tall mossy stone house|house,home,stone,moss,balcony,building,beige,brown,green,tall
+e65|Stone windmill|windmill,tower,mill,stone,beige,brown,tall,large
+e135|Futuristic round dome|dome,building,futuristic,modern,round,blue,cyan,large
+e137|Futuristic pagoda|pagoda,house,building,futuristic,modern,tower,blue,cyan,large
+e139|Futuristic wide-roof house|house,building,futuristic,modern,blue,cyan,large
+e141|Futuristic round tower|tower,house,building,futuristic,modern,blue,cyan
+e144|Futuristic apartment blocks|apartment,building,futuristic,modern,blocks,blue,cyan,large
+e136|Blank teal block|block,cube,teal,placeholder
+e138|Old-fashioned pagoda|pagoda,house,building,traditional,old,stone,tower,beige,brown,pink,large
+e140|Old-fashioned wide-roof house|house,building,traditional,old,stone,arched windows,beige,gray,green,large
+e142|Old-fashioned round tower|tower,house,building,traditional,old,stone,arched windows,beige,pink
+e145|Old-fashioned apartment blocks|apartment,building,traditional,old,stone,arched windows,blocks,beige,large
+e143|Opelucid Gym|gym,dragon,drayden,statue,castle,building,black,gray,large
+e158|Opelucid Gym, black and gray|gym,dragon,drayden,statue,castle,building,black,gray,large
+e346,e392|Opelucid Gym, frozen #|gym,dragon,drayden,statue,castle,building,frozen,ice,snow,white,gray,large
+e336|Frozen futuristic dome|dome,building,futuristic,frozen,ice,snow,icicle,blue,white,large
+e338|Frozen futuristic pagoda|pagoda,building,futuristic,frozen,ice,snow,icicle,blue,white,large
+e340|Frozen futuristic wide-roof house|house,building,futuristic,frozen,ice,snow,blue,white,large
+e342|Frozen futuristic tower|tower,house,building,futuristic,frozen,ice,snow,blue,white
+e344|Frozen futuristic apartments|apartment,building,futuristic,frozen,ice,snow,blocks,blue,white,large
+e337|Blank cyan block|block,cube,cyan,placeholder
+e339|Frozen old-fashioned pagoda|pagoda,building,traditional,frozen,ice,snow,icicle,gray,white,large
+e341|Frozen old-fashioned wide-roof house|house,building,traditional,frozen,ice,snow,gray,white,large
+e343|Frozen old-fashioned tower|tower,house,building,traditional,frozen,ice,snow,gray,white
+e345|Frozen old-fashioned apartments|apartment,building,traditional,frozen,ice,snow,blocks,gray,white,large
+e134|Beige pickup truck|car,truck,pickup,van,vehicle,beige,cream
+e446|Ruined yellow stairway|ruins,stairs,wall,stone,victory road,yellow,beige,large
+e240|Liberty Garden lighthouse|lighthouse,tower,house,harbor,sea,victini,white,gray,blue,brown,tall,large
+e246|White lab with green roof|laboratory,lab,house,barn,building,pipes,white,cream,green,teal,large
+e178|Old Japanese house|house,home,japanese,traditional,hut,tiled roof,brown,white,gray
+e177|Wooden shrine|shrine,hut,japanese,traditional,wood,stilts,landorus,brown,orange,yellow
+e312|Ranch house with silo|farm,ranch,house,barn,silo,stone,red,cream,beige,large
+e247|Ruins (blockout)|ruins,house,green,placeholder
+e397|Green gas tank|tank,gas tank,sphere,industrial,factory,refinery,green,large
+e398|White storage tower|tank,tower,silo,industrial,factory,refinery,white,gray,yellow,tall
+e399|Red and white smokestacks|chimney,smokestack,smoke,industrial,factory,refinery,red,white,gray,large
+e403|Water reflection|water,light,reflection,effect,blue,cyan,flat
+e334|Tall clay house|house,home,adobe,clay,desert,building,orange,brown,red
+e37|Sunken desert ruins|ruins,desert,stone,sand,yellow,beige,brown,large
+e38|Desert stone circle|ruins,desert,stone,rock,sand,circle,yellow,beige
+e41|Green shipping container|container,shipping container,cargo,crate,harbor,storage,green
+e42|Red shipping container|container,shipping container,cargo,crate,harbor,storage,red,brown
+e53|Red harbor crane|crane,harbor,port,cargo,industrial,machine,red,orange,large,tall
+e43|Cargo ship|ship,boat,cargo ship,tanker,harbor,sea,green,black,red,large
+e39|White warehouse with blue roof|warehouse,storage,garage,shutter,building,white,blue,large
+e40|Worn warehouse with teal roof|warehouse,cold storage,garage,shutter,building,old,beige,brown,teal,blue,ice,large
+e66|Conveyor (blockout)|conveyor belt,machine,mine,green,placeholder
+e67|Prefab site hut with door|hut,office,prefab,cabin,construction,building,white,green,teal
+e402|Prefab site hut, no door|hut,office,prefab,cabin,construction,building,white,green,teal
+e68|Yellow bulldozer|bulldozer,loader,excavator,machine,vehicle,construction,yellow
+e101|Blue door|door,blue
+e264|Blue automatic door|door,automatic,sliding,blue
+e262|Bar door|door,bar,wood,brown,orange
+e176|Striaton Gym door|door,gym,ornate,pink,beige,red
+e234|Dark double door|door,double door,black,brown,yellow,glass
+e257|Red double door|door,double door,red,gold,curved
+e401|Green hotel doors|door,double door,hotel,glass,green,yellow
+e320|Brown door with windows|door,wood,glass,brown
+e452|Red panel door|door,wood,red
+e444|Aquarium gym doors|door,double door,glass,gym,blue,teal,white
+e237,e164,e235|Wooden door with tall windows #|door,wood,glass,tan,yellow
+e287|Gray glass doors|door,double door,glass,gray
+e263|Hexagonal blue door|door,hexagon,futuristic,blue,cyan
+e211|Curved blue double door|door,double door,curved,glass,blue
+e259|Blue panel door|door,wood,blue
+e260|Orange panel door|door,wood,orange,brown
+e261|Gray panel door|door,wood,gray
+e93|Pokémon Center door|door,pokemon center,pokecenter,pokeball,sliding,blue
+e454|Old wooden double door|door,double door,wood,old,brown
+e165,e236|Wooden door with six panes #|door,wood,glass,tan,yellow
+e288|Unity Tower entrance doors|door,entrance,glass,gray,white
+e28|Blue oil drum|barrel,drum,oil,industrial,metal,blue
+e22,e23|Mossy hollow log #|log,tree,hollow,trunk,wood,forest,moss,green,brown
+e32|Dreamyard entrance ruin|entrance,gate,building,ruins,factory,abandoned,overgrown,rust,white,blue,brown,large
+e30|Abandoned furnace|furnace,fireplace,oven,chimney,ruins,brown,gray,blue
+e31|Smoking furnace|furnace,fireplace,oven,chimney,smoke,fire,brown,gray,yellow
+e24|Small stone fountain|fountain,water,stone,plaza,octagon,beige,blue
+e35|Steel girders|girder,beam,steel,metal,construction,rust,brown,gray
+e1|Route gate with green roof|gate,gatehouse,route gate,entrance,building,tunnel,green,white,gray
+e245|Route gate, closed end|gate,gatehouse,route gate,building,tunnel,green,white,gray
+e243|Village Bridge houses|house,home,cottage,village,bridge,pair,beige,brown,white
+e244|Wooden planks|floor,wood,planks,bridge,brown,flat
+e286|Row of double lanterns|street light,lamp,lantern,lamp post,row,black,gray,yellow
+e303|Double lantern|street light,lamp,lantern,lamp post,black,gray,yellow
+e210|Bridge elevator|elevator,lift,bridge,glass,round,building,blue,white,silver
+e238|Elevator light|light,glow,effect,hexagon,teal,flat
+e212|Elevator column|elevator,lift,column,pillar,bridge,glass,blue,white,silver
+e449,e450|Underwater light rays #|light,light ray,underwater,effect,teal,white,huge
+e146|Tubeline Bridge gate|gate,gatehouse,route gate,entrance,bridge,building,stone,beige,gray,large
+e148|Marvelous Bridge gate|gate,gatehouse,route gate,entrance,bridge,building,blue,large
+e335|Marine Tube gate|gate,gatehouse,entrance,tunnel,underwater,building,blue,large
+e428|Snowy Pokémon Center|pokemon center,pokecenter,healing,building,frozen,snow,ice,red,brown,blue,white
+e429|Join Avenue gate|gate,entrance,arcade,shopping,glass,arched roof,building,blue,teal,gold,white,large
+e440|Join Avenue gate, open|gate,entrance,arcade,shopping,glass,arched roof,building,blue,teal,gold,white,large
+e100|Shopping Mall Nine|mall,shopping mall,shop,store,department store,building,pink,red,white,large
+e459|Ruined log cabin|cabin,cottage,house,log,wood,ruins,abandoned,broken,brown,orange
+e166|Monolith (blockout)|monolith,green,placeholder
+e90|Preschool, red roof|school,nursery,preschool,kindergarten,house,building,red,white,green,yellow
+e426|Preschool, blue roof|school,nursery,preschool,kindergarten,house,building,blue,purple,white,green,yellow
+e25|Wooden chair|chair,seat,furniture,wood,brown,tan
+e26|Green and white parasol|parasol,umbrella,beach,cafe,green,white
+e291|White parasol with chair|parasol,umbrella,beach chair,deck chair,beach,white
+e27|Round café table|table,cafe,furniture,white,brown
+e156|Wire trash can|trash can,garbage,bin,wire,metal,gray,black
+e155|Outdoor vending machine|vending machine,drinks,machine,blue
+e190|Green warp pad|warp,warp pad,teleport,light,green,flat
+e191|Blue warp pad|warp,warp pad,teleport,light,blue,flat
+e192|Inactive warp pad|warp,warp pad,teleport,gray,flat
+e160|Poké Transfer Lab|laboratory,lab,poke transfer,pal park,building,modern,orange,blue,cream,large
+e0|Pokémon Center|pokemon center,pokecenter,healing,poke mart,building,red,orange,blue,white,large
+e69|Trimmed hedge|hedge,bush,plant,shrub,planter,garden,leaves,green,brown
+e265-e274|Entralink tree stand-in B#|rock,boulder,brown,placeholder
+e275-e284|Entralink tree stand-in W#|rock,boulder,brown,placeholder
+e285|Orange warp pad|warp,warp pad,teleport,light,stone,orange,gray
+e299,e300|Autumn flower fields #|flowers,flower field,plant,petals,autumn,orange,brown,huge
+e295,e296|Spring flower fields #|flowers,flower field,plant,petals,spring,cherry blossom,pink,huge
+e297,e298|Summer flower fields #|flowers,flower field,plant,petals,summer,yellow,green,huge
+e301,e302|Winter flower fields #|flowers,flower field,plant,petals,winter,brown,yellow,huge
+e98|Painted playground wall|fence,wall,mural,playground,school,sky,cloud,blue,green,yellow
+e99|Playground wooden fence|fence,railing,playground,school,wood,brown,tan,yellow
+e33|Unfinished tower with scaffolding|construction,scaffolding,building,ladder,unfinished,white,brown,blue,large
+e34|House with scaffolding|construction,scaffolding,building,house,unfinished,beige,teal,green,large
+e321|Blue and gray apartments|apartment,office,building,city,modern,flat roof,blue,gray,large
+e322|Luxury apartments with rooftop pool|apartment,hotel,building,city,modern,pool,swimming pool,roof garden,white,brown,green,blue,large
+e323|Large mud-brick ruin with door|ruins,desert,house,stone,brick,building,brown,beige,large
+e324|Large mud-brick ruin|ruins,desert,house,stone,brick,building,brown,beige,large
+e325|Small mud-brick ruin with door|ruins,desert,house,stone,brick,building,brown,beige
+e326|Small mud-brick ruin|ruins,desert,house,stone,brick,building,brown,beige
+e122|Cream lab with orange roof|laboratory,lab,house,building,chimney,cream,orange,pink
+e121|Celestial Tower|tower,graveyard,cemetery,bell,round,building,stone,teal,green,white,tall,large
+e102|Driftveil Drawbridge|bridge,drawbridge,charizard bridge,road,red,gray,large
+e56|Traffic cone|cone,traffic cone,road,construction,orange,white,small
+e21|Brown boulder|rock,boulder,stone,cave,brown
+e258|Low brown boulder|rock,boulder,stone,cave,brown,small
+e354,e365,e366,e367,e369,e371,e375,e377,e379,e381,e383,e385,e387,e389|Join Avenue house blockout #|house,teal,cyan,placeholder
+e368,e370,e372,e376,e378,e380,e382,e384,e386,e388,e390|Join Avenue block blockout #|block,building,teal,cyan,placeholder
+e352|Join Avenue flat-roof house|house,apartment,building,modern,flat roof,beige,gray,white
+e360|Join Avenue dojo|dojo,shop,warehouse,brick,building,awning,brown,red,black,blue
+e351|Join Avenue embassy|embassy,shop,building,ornate,old,green,beige,gold,stairs,large
+e393|Fountain stand-in rock|rock,boulder,brown,placeholder
+e394|Statue stand-in rock|rock,boulder,brown,placeholder
+e395|Gate stand-in rock|rock,boulder,brown,placeholder
+e396|Flag stand-in rock|rock,boulder,brown,placeholder
+e359|Join Avenue flower shop|flower shop,florist,shop,house,building,red,white,green,yellow
+e361|Join Avenue nursery|nursery,day care,house,shop,building,round roof,orange,white,brown
+e363|Join Avenue antique shop|antique shop,shop,house,cottage,stone,moss,beige,brown,green
+e355|Join Avenue raffle shop|raffle,lottery,shop,museum,building,arch,stone,old,white,gray,green
+e364|Join Avenue café|cafe,restaurant,shop,building,spoon,sign,awning,blue,brown,beige,red
+e358|Market with striped awning|market,shop,store,building,awning,green,orange,white,brown,yellow
+e373|Western storefront market|market,shop,store,building,western,sign,gray,white,green,red
+e374|Three-story market|market,shop,store,building,flat roof,yellow,cream,green,brown
+e357|Join Avenue day care|day care,house,shop,building,round roof,green,white,brown
+e356|Join Avenue salon|salon,beauty,shop,house,brick,chimney,building,blue,red,white
+e458|Beach loungers with straw parasol|beach chair,lounger,parasol,umbrella,sunbed,beach,sand,cream,brown
+e36|Sand mound|sand,mound,dirt,desert,brown,small
+e92|Sandbox|sandbox,sand,playground,school,bucket,orange,yellow,beige
+e54|Sea rock|rock,boulder,sea,water,gray,blue
+e55|Low sea rock|rock,boulder,sea,water,gray,blue,small
+e151|Notice board|sign,notice board,bulletin board,billboard,green,white,gray
+e152|City sign|sign,signpost,notice board,town sign,blue,gray,white
+e153|Stone trainer tips sign|sign,stone,plaque,gray,small
+e154|Wooden sign|sign,signpost,notice board,wood,route sign,beige,brown
+e163|Arched sign (blockout)|sign,green,placeholder
+e439|Season Research Lab|laboratory,lab,building,factory,modern,blue,white,gray,large
+e91|Playground slide|slide,playground,school,stairs,blue,yellow,gray
+e18|Pokémon Day Care|day care,house,home,building,round roof,green,white,brown
+e119|Undella flat-roof villa|house,villa,home,building,modern,seaside,flat roof,cream,beige,white
+e456|Seaside villa with brick terrace|house,villa,home,building,modern,seaside,terrace,brick,white,blue,green,brown,large
+e457|Seaside villa with garden pond|house,villa,home,building,modern,seaside,glass,pond,terrace,white,cream,brown,large
+e120|Large white villa|villa,mansion,house,building,modern,seaside,glass,white,gray,blue,huge
+e19|Tree stump|stump,tree stump,tree,wood,forest,brown
+e20|Mossy hollow stump|stump,tree stump,tree,hollow,wood,forest,moss,green,brown
+e405-e412|Swan statue stand-in #|statue,bird,teal,cyan,placeholder
+e413|Rock ring stand-in|rocks,teal,cyan,placeholder
+e193|Water sparkles|sparkle,water,light,effect,white,flat
+e310|Floccesy clock tower|clock tower,tower,bell,flowers,lavender,garden,stone,purple,gray,green,large
+e308|Yellow stone house|house,home,stone,building,stepped gable,yellow,cream,orange
+e309|Alder's dojo|house,dojo,alder,school,building,pokeball,sign,tiled roof,orange,brown,yellow
+e311|Garage with orange roof|garage,shed,warehouse,storage,building,orange,beige,gray
+e400|Open garage with car|garage,shed,car,vehicle,building,orange,beige,blue
+e4,e5|Blue-roof house with mailbox #|house,home,cottage,mailbox,brick,building,blue,white,brown
+e6|Professor Juniper's lab|laboratory,lab,professor,juniper,house,building,chimney,weather vane,orange,white,brown,large
+e3|Ivy-covered brick apartments|apartment,building,city,brick,ivy,vine,plant,flat roof,red,brown,green,blue
+e2|Red brick house with blue roof|house,home,cottage,brick,chimney,blue,red,white
+e332|Clay house with lean-to|house,home,adobe,clay,desert,western,barrel,orange,red,brown,blue
+e333|Clay house with crates|house,home,adobe,clay,desert,western,chimney,crate,orange,red,brown,blue
+e159|Tennis stand-in rock|rock,boulder,brown,placeholder
+e113|White flat-roof house with roof garden|house,home,building,flat roof,seaside,roof garden,plants,white,blue
+e114|White two-story house with roof pool|house,home,building,flat roof,seaside,parasol,pool,balcony,white,blue
+e115|White entrance house|house,home,building,flat roof,seaside,arch,white,blue
+e126|White flat-roof house|house,home,building,flat roof,seaside,lounger,white,blue
+e112|Pink camper trailer|camper,caravan,trailer,rv,vehicle,pink,white,gray
+e29|Concrete pipe|pipe,tube,concrete,industrial,construction,gray
+e167|Time of day backdrop|sky,sunrise,background,backdrop,purple,blue,white
+e290|Celestial Tower bell|bell,tower,pillars,graveyard,white,blue,green,gold
+e123|Trucks|truck,lorry,vehicle,road,green,red,brown,small
+e116|House with purple roof|house,home,cottage,brick,building,purple,white,brown
+e132|Railway turntable|turntable,train,railway,rail,tracks,red
+e117|Gray and green train|train,subway,railway,vehicle,gray,green
+e118|White and green train|train,subway,railway,vehicle,white,green
+e133|Gray and red train|train,subway,railway,vehicle,gray,red
+e248|White and pink train|train,subway,railway,vehicle,white,pink
+e249|Gray and orange train|train,subway,railway,vehicle,gray,orange
+e250|White and yellow train|train,subway,railway,vehicle,white,yellow
+e251|White and blue train|train,subway,railway,vehicle,white,blue
+e252|Gray and brown train|train,subway,railway,vehicle,gray,brown
+e253|Old-fashioned tram|train,tram,streetcar,railway,vehicle,old,vintage,red,brown
+e254|Blue express train|train,express,railway,vehicle,modern,blue
+e256|Two-car gray train|train,subway,railway,vehicle,gray,brown,long
+e404|PWT crystal ball fountain|fountain,monument,crown,crystal ball,sphere,glass,gold,blue
+e427|PWT gate|gate,gatehouse,entrance,pwt,building,tunnel,blue,pink,gold,gray
+e220,e221,e225,e226|White Forest grass with tree #|tree,grass,tall grass,forest,plant,ground,green,white,teal
+e222,e227|White Forest grass with tall tree #|tree,grass,tall grass,forest,plant,ground,green,white,teal,tall
+e223,e224,e228,e229|White Forest tall grass #|grass,tall grass,forest,plant,ground,green,flat
+e230|White Forest ground|grass,ground,forest,floor,green,flat
+e231|White Forest pine trees|tree,pine tree,conifer,forest,plant,grass,ground,green,teal
+e255|Cottage with white picket fence|house,home,cottage,hut,picket fence,garden,wood,brown,beige,white
+e232|White Forest ponds|pond,lake,water,grass,forest,ground,green,blue
+e233|White Forest lake|lake,pond,water,grass,forest,ground,green,blue
+e420|White Treehollow|tree,giant tree,treehouse,hollow,forest,roots,plant,teal,green,white,huge
+e419|White Forest market stalls|market,stall,shop,booth,crates,wood,brown,red,white
+e80-e83,e85|White Forest tree pair #|tree,forest,plant,grass,ground,green,white,teal
+e86,e87|White Forest tall tree pair #|tree,forest,plant,grass,ground,green,white,teal,tall
+e84|White Forest tree (broken model)|tree,forest,ground,green,white,placeholder
+e418|Tall white-trunk tree|tree,forest,plant,green,white,teal,tall,large
+i77|Landscape painting|painting,picture,art,frame,landscape,brown,blue,green
+i78|Gold-framed painting|painting,picture,art,frame,gold,yellow,brown
+i16|Bed|bed,bedroom,furniture,brown,white,cream
+i29|Old bottles|bottle,trash,glass,blue,brown,small
+i92|Cardboard box|box,cardboard,crate,storage,tan,yellow
+i93|Stacked cardboard boxes|box,cardboard,crate,storage,stack,tan,yellow
+i145|Ring of trains|train,subway,railway,ring,white,gray,huge
+i87|Roller coaster ring|ride,roller coaster,amusement park,wheel,gym,red,black,orange,large
+i88|Black starburst|star,silhouette,effect,black,flat
+i89,i90,i91|Gold star sparkles #|sparkle,star,light,effect,gold,yellow
+i115|Curved wall of tall windows|window,wall,library,shauntal,elite four,arched windows,black,yellow,huge
+i120,i121|Flame effect #|fire,flame,effect
+i119|Gold chandelier|chandelier,light,candle,lamp,elite four,gold,yellow,large
+i116|Red spiral stage|stage,stairs,carpet,spiral,elite four,red,black,gold,huge
+i117|Green mining cart machine|machine,cart,vehicle,elite four,green,gray,large
+i125|Boxing ring with spotlights|ring,boxing ring,wrestling,battle,spotlight,marshal,elite four,white,red,blue,large
+i128|Light shaft|light,light beam,effect,gray
+i124|Dome generator|machine,generator,pipe,elite four,gray,blue
+i123|Tiny light|light,effect,white,small
+i118|Curved drapes|curtain,drape,cloth,caitlin,elite four,beige,large
+i122|Bed canopy|canopy,bed,curtain,drape,cloth,caitlin,elite four,cream,beige,large
+i138|Hall of Fame machine|machine,healing machine,hall of fame,computer,gold,yellow,green
+i102,i104,i105|Gold ornate gate #|gate,fence,metal,ornate,gold,brown
+i103|Gold bar gate|gate,fence,bars,metal,gold,brown
+i165|Peeling wall panel|wall,poster,brown,beige
+i142|Blue cabin door|door,ship,cabin,wood,blue
+i143|Red cabin door|door,ship,cabin,wood,red
+i38|Cash register|cash register,till,shop,counter,machine,white,pink,blue
+i8|Blue chair|chair,seat,furniture,blue
+i9|Green chair|chair,seat,furniture,green
+i10|Red chair|chair,seat,furniture,red
+i94|Yellow cushion|cushion,pillow,seat,floor,furniture,yellow,orange
+i95|Blue cushion|cushion,pillow,seat,floor,furniture,blue,cyan
+i85|Cave stairs down|stairs,staircase,down,cave,ladder,green,brown
+i84|Cave stairs up|stairs,staircase,up,cave,green,black
+i66|Broken bench|bench,seat,wood,broken,abandoned,ruins,brown
+i65|Broken shelf|shelf,wood,broken,abandoned,ruins,brown,blue
+i167,i180,i181|Old striped sofa #|sofa,couch,seat,furniture,old,haunted,brown,white
+i168,i182,i183,i184|Dead plant pot #|plant pot,planter,plant,dirt,haunted,wood,orange,brown
+i169,i185|Old table lamp #|lamp,light,furniture,old,haunted,brown,yellow
+i186|Scattered blue chairs|chair,furniture,haunted,scattered,blue
+i187|Pile of blue chairs|chair,furniture,haunted,pile,barricade,blue
+i69,i70|Pinkish boulder #|rock,boulder,stone,pink,brown
+i55,i56,i171|Pinkish rock stand-in #|rock,boulder,pink,brown,placeholder
+i71|Falling sand pile|sand,desert,ruins,castle,yellow
+i72|Large falling sand pile|sand,desert,ruins,castle,yellow
+i42|Sandstone stairs down|stairs,staircase,down,ruins,desert,castle,yellow,brown
+i41|Sandstone stairs up|stairs,staircase,up,ruins,desert,castle,yellow,brown
+i43|Ancient urn|vase,urn,pot,jar,ancient,ruins,treasure,beige,white
+i44|Ancient chest|chest,box,treasure,ancient,ruins,wood,orange,red,brown
+i61|Frosty cardboard box|box,cardboard,crate,ice,frozen,cold storage,tan
+i62|Pallet of frosty boxes|box,cardboard,crate,pallet,ice,frozen,cold storage,tan
+i57|Frosty green container|container,shipping container,cargo,frozen,cold storage,green
+i58|Frosty brown container|container,shipping container,cargo,frozen,cold storage,brown
+i59|Frosty green container with vent|container,shipping container,cargo,frozen,cold storage,green
+i60|Open green container|container,shipping container,cargo,frozen,cold storage,door,open,green
+i63|Ice block|ice,block,cube,frozen,cold storage,blue
+i64|Stack of ice blocks|ice,block,cube,frozen,cold storage,stack,blue,large
+i135,i136,i137|Cold storage container group #|container,shipping container,ice,box,cargo,cold storage,green,blue,brown,huge
+i110|Glowing blue electric rock|rock,crystal,electric,glowing,cave,blue
+i111,i112|Electric floor effect #|electric,floor,effect,cave
+i53|Dark blue rock|rock,boulder,crystal,electric,cave,blue
+i47|Blue cave stairs down|stairs,staircase,down,cave,blue,black
+i46|Blue cave stairs up|stairs,staircase,up,cave,blue,black
+i48-i52|Floating charge stone #|rock,stone,crystal,electric,floating,cave,blue,teal
+i33|Long wooden counter|counter,desk,table,furniture,wood,tan,yellow
+i74|Office desk|desk,table,office,furniture,tan,gray
+i76|Corner desk|desk,table,office,corner,furniture,tan,gray
+i164|Metal gym doors|door,double door,metal,gym,poison,gray
+i131|Blue double door (indoor)|door,double door,glass,blue
+i214|Red theater doors|door,double door,theater,movie,red,orange,gold
+i39|Dark brown boulder|rock,boulder,stone,cave,brown
+i40|Low dark brown boulder|rock,boulder,stone,cave,brown,small
+i83|Drum set|drums,drum kit,music,instrument,band,white,silver,gold
+i20|Red trash can|trash can,garbage,bin,red
+i68|Round number display|display,sign,screen,ticker,numbers,round,gray
+i67|Number display board|display,sign,screen,ticker,numbers,yellow,black
+i129|Elevator|elevator,lift,door,metal,teal,gray
+i96|Electronic bulletin board|display,sign,screen,ticker,news,gate,blue,black
+i127|Globe|globe,earth,world,planet,map,blue,green,white
+i139|Dragonite skeleton|skeleton,fossil,bones,dragonite,dragon,museum,dinosaur,white,beige,large
+i132|Toy train track|toy,train,track,railway,colorful,green,blue,yellow,n's room
+i133|Toy plane string|toy,string,plane,teal,n's room
+i130|Globes and orrery|globe,earth,world,planet,orrery,blue,purple,large
+i86|Vending machine|vending machine,drinks,machine,blue
+i172|Shop sign: ring|sign,lamp,shop sign,ring,jewel,yellow,orange
+i173|Shop sign: cup|sign,lamp,shop sign,cup,cafe,coffee,yellow,orange
+i174|Shop sign: flower|sign,lamp,shop sign,flower,florist,yellow,orange
+i175|Shop sign: market|sign,lamp,shop sign,market,bag,yellow,orange
+i176|Shop sign: wings|sign,lamp,shop sign,dojo,wings,yellow,orange
+i177|Shop sign: burst|sign,lamp,shop sign,raffle,star,yellow,orange
+i178|Shop sign: egg|sign,lamp,shop sign,egg,nursery,yellow,orange
+i179|Shop sign: scissors|sign,lamp,shop sign,scissors,salon,yellow,orange
+i170|Join Avenue plaza building|building,shop,columns,ornate,green,beige,gold,large
+i189|Raffle stall|stall,shop,booth,raffle,carpet,blue,pink,yellow,white
+i190|Raffle shop|stall,shop,booth,raffle,building,blue,white,pink,yellow
+i191|Raffle shop, two stories|shop,booth,raffle,building,blue,pink,white,large
+i192|Café counter|cafe,stall,shop,restaurant,kitchen,stools,carpet,red,brown,white
+i193|Café with canopy|cafe,stall,shop,restaurant,kitchen,canopy,red,yellow,brown
+i194|Café house|cafe,shop,restaurant,house,building,red,orange,brown
+i195|Flower stall|flower shop,florist,stall,shop,plants,flowers,bush,green,orange,red
+i196|Flower stall with striped roof|flower shop,florist,stall,shop,plants,flowers,canopy,orange,green,white
+i197|Flower shop house|flower shop,florist,shop,house,plants,flowers,building,green,brown
+i198|Antique stall|antique shop,stall,shop,pottery,wood,brown,yellow
+i199|Antique shop with shelves|antique shop,stall,shop,wood,brown,yellow
+i200|Antique shop building|antique shop,shop,building,wood,brown,yellow
+i201|Market stall|market,stall,shop,carpet,cactus,gifts,red,yellow,green,purple
+i202|Market stall with frame|market,stall,shop,white,red,black
+i203|Market shop building|market,shop,building,arched roof,green,blue,purple,brown
+i204|Training gym mat|dojo,gym equipment,weights,dumbbell,training,bench,green,brown,gray
+i205|Dojo boxing ring|dojo,ring,boxing ring,wrestling,battle,training,blue,orange,gray
+i206|Dojo building|dojo,shop,building,tower,white,gray,brown,large
+i207|Nursery playpen|nursery,day care,playground,fence,ball,parasol,pink,white
+i208|Nursery playpen with wheel|nursery,day care,playground,ferris wheel,wheel,fence,ball,pink,blue
+i209|Nursery house|nursery,day care,house,building,round roof,pink,orange,large
+i210|Beauty salon stall|salon,beauty,stall,shop,fence,mirror,purple,yellow
+i211|Beauty salon with mirrors|salon,beauty,stall,shop,fence,mirror,purple,pink,yellow
+i212|Beauty salon house|salon,beauty,shop,house,building,purple,yellow,large
+i140|Black floor cover|floor,shadow,black,flat,huge
+i141|Smoke cloud|smoke,cloud,effect,white,flat
+i97|Wall torch lamp|lamp,light,torch,wall lamp,museum,gold,orange,yellow
+i146-i148|Silk cocoon tunnel #|cocoon,tunnel,web,silk,bug,gym,igloo,white,large
+i101|Hanging mine cable|cable,belt,mine,gym,black,huge
+i100|Mine drill machine|machine,drill,elevator,tunnel,mine,gym,black,gray,teal,large
+i81|Black server cabinet|server,computer,machine,cabinet,laboratory,black
+i82|White server cabinet|server,computer,machine,cabinet,laboratory,white
+i23|Lab computer console|computer,console,machine,laboratory,monitor,arcade,purple,gray,blue
+i24|Lab capsule|capsule,tank,tube,machine,laboratory,pod,glass,cyan,white
+i166|Sunlit hotel windows|window,curtain,light,blue,yellow,large
+i215|Café wall panels|wall,window,brick,brown,large
+i216-i218|Museum windows #|window,light,blue,white,large
+i149|Classroom windows|window,light,school,blue,large
+i1|Red floor mat|mat,rug,carpet,entrance,floor,red,flat
+i98|Poké Ball|pokeball,ball,item,red,white,small
+i144|Green screen monitor|monitor,computer,screen,terminal,black,gray,green
+i150,i153-i155|Black Tower energy gate #|gate,barrier,fence,energy,futuristic,black,blue
+i151|Metal barrier|gate,barrier,fence,metal,blue,gray
+i156-i158|Metal barrier, turned #|gate,barrier,fence,metal,corner,blue,gray
+i152|Hazard-stripe barrier|barrier,fence,hazard,construction,warning,yellow,black,red
+i21|Wooden idol statue|statue,idol,sculpture,wood,brown,orange
+i79|Pokémon statue on pedestal|statue,pokemon,sculpture,pedestal,museum,gym,gray,white
+i80|Winged statue on pedestal|statue,pokemon,sculpture,pedestal,wings,museum,blue,gray
+i188|Plasma cannon, active|cannon,machine,weapon,team plasma,laser,gray,cyan,blue,huge
+i213|Plasma cannon, off|cannon,machine,weapon,team plasma,gray,red,black,huge
+i134|Poké Transfer console|computer,console,machine,laboratory,screen,poke transfer,teal,green,gray,large
+i0|Storage PC|pc,computer,storage,machine,pokemon center,terminal,white,black,pink
+i36|Red lounge chair|chair,seat,furniture,pokemon center,red
+i30|Wooden computer desk|desk,computer,laptop,books,office,furniture,tan
+i31|White computer desk|desk,computer,laptop,books,office,furniture,white,blue
+i99|Pokémon Center elevator light|elevator,column,light,pokemon center,white,red
+i113|Pokémon Center floor pad|floor,pad,elevator,pokemon center,gray,flat
+i34|Healing machine|healing machine,machine,pokemon center,pokeball,white,gray,green
+i54|Shop display shelf|shelf,shop,display,poke mart,store,items,white,colorful
+i37|White oval table|table,counter,pokemon center,furniture,white,gray
+i75|Grand piano|piano,music,instrument,white
+i19|Potted plant|plant,potted plant,pot,house plant,tree,green,cream
+i22|Blue wall poster|poster,sign,notice,wall,blue,yellow,green
+i45|Quicksand pit|quicksand,sand,hole,pit,desert,yellow,brown,flat
+i18|Refrigerator|fridge,refrigerator,kitchen,appliance,gray,white
+i220|Regirock statue|statue,golem,regirock,regi,ruins,pedestal,rock,brown,large
+i221|Regice statue|statue,golem,regice,regi,ruins,pedestal,rock,brown,large
+i222|Registeel statue|statue,golem,registeel,regi,ruins,pedestal,rock,brown,large
+i223|Ruined regi statue|statue,golem,regigigas,regi,ruins,pedestal,rock,broken,brown,large
+i159|Bookshelf|bookshelf,shelf,books,furniture,library,wood,brown
+i160|Corner counter|counter,desk,corner,shop,furniture,wood,brown,white
+i161|Wall of display cases|shelf,display,shop,wall,white,blue,black,large
+i162|Teal square counter|counter,desk,shop,furniture,square,teal,white,large
+i163|Long wooden wall|wall,panel,wood,brown,black,large
+i219|Crystal and ice rocks|ice,rock,crystal,cave,white,blue,large
+i11|Wooden cupboard|cupboard,cabinet,shelf,dresser,kitchen,furniture,wood,brown
+i12|Green cupboard|cupboard,cabinet,shelf,dresser,kitchen,furniture,green
+i13|Glass shop counter|display,counter,shop,store,glass,poke mart,white,blue
+i14|Tall drawers|drawers,dresser,cabinet,furniture,cream,red,pink
+i15|Wooden wardrobe|wardrobe,cabinet,shelf,furniture,wood,orange,brown,blue
+i126|Metal lockers|locker,lockers,cabinet,storage,metal,gray
+i17|Kitchen sink|sink,kitchen,counter,stove,furniture,white,gray
+i4|House stairs down|stairs,staircase,down,house,wood,orange,brown
+i3|House stairs up|stairs,staircase,up,house,wood,orange,brown
+i5|Dining table|table,dining table,furniture,wood,white,tan
+i6|Executive desk with laptop|desk,table,computer,laptop,office,furniture,brown,black
+i7|Pink bench|bench,table,seat,furniture,pink
+i2|Flat-screen TV|tv,television,screen,furniture,black,blue,cyan
+i35|Vase of flowers|vase,flowers,plant,bouquet,orange,yellow,white
+i106|Green warp panel|warp,warp pad,teleport,light,green,flat
+i107|Blue warp panel|warp,warp pad,teleport,light,blue,flat
+i108|Inactive warp panel|warp,warp pad,teleport,gray,flat
+i114|Glowing green warp panel|warp,warp pad,teleport,light,green,flat
+i32|Wii console|wii,game console,video game,nintendo,white,small
+i25|Wooden double window|window,wood,glass,brown,white
+i26|Dark double window|window,glass,black,gray,white
+i27|Dark window|window,glass,black,gray,white
+i28|Broken window|window,glass,broken,ruins,abandoned,black,gray
