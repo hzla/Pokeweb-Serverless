@@ -58,6 +58,7 @@ import {
   type KoMoveLearnsetEntry,
 } from "../pokeweb/koMoveLearnsetModel";
 import { isKoMoveEditorAvailable } from "../pokeweb/menuEvolutionModel";
+import { getWildHiddenAbilityStatus, installWildHiddenAbilities, WILD_HIDDEN_ABILITY_CHANCE, wildHiddenAbilityChance } from "../pokeweb/wildHiddenAbilityModel";
 
 const pokemonIconObservers = new WeakMap<HTMLElement, () => void>();
 
@@ -201,6 +202,25 @@ export function renderPokemonEditor(
   });
   attachListArrows(list, "[data-pokemon-row]", (row) => select(Number(row.dataset.pokemonRow), true));
   detail.addEventListener("click", (event) => {
+    const enable = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-enable-wild-hidden-abilities]");
+    if (enable) {
+      const status = detail.querySelector<HTMLElement>("[data-wild-hidden-ability-status]")!;
+      enable.disabled = true;
+      detail.inert = true;
+      list.inert = true;
+      status.textContent = "Enabling…";
+      void installWildHiddenAbilities(project).then(() => {
+        onDirty?.();
+        if (root.contains(detail)) select(selection.speciesId);
+      }).catch((error: unknown) => {
+        status.textContent = error instanceof Error ? error.message : String(error);
+        enable.disabled = false;
+      }).finally(() => {
+        detail.inert = false;
+        list.inert = false;
+      });
+      return;
+    }
     const tab = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-pokemon-tab]");
     if (tab) {
       showTab(tab.dataset.pokemonTab as PokemonTab);
@@ -610,6 +630,11 @@ function personalRow(record: PokemonEditorRecord, field: string, label: string):
 function renderPersonalPanel(project: ProjectState, record: PokemonEditorRecord): string {
   const babySpecies = getPokemonBabySpecies(project, record.id);
   const evFields = EV_YIELD_FIELDS.filter(([, field]) => field in record.rawPersonal);
+  const wildChance = wildHiddenAbilityChance(project, record.id, record.rawPersonal);
+  const showWildEnable = wildChance === undefined && getWildHiddenAbilityStatus(project) === "available";
+  const wildAbilityRow = wildChance === undefined ? "" : `
+    <span class="md-label" data-mark-fields="personal:${WILD_HIDDEN_ABILITY_CHANCE}">Hidden ability chance</span>
+    <div class="md-value">${editable("personal", WILD_HIDDEN_ABILITY_CHANCE, wildChance, "pd-field", { type: "int-100", label: "Wild hidden ability chance (%)" })}<span class="md-unit">%</span></div>`;
   return `
     <div class="md-grid">
       <section>
@@ -639,6 +664,10 @@ function renderPersonalPanel(project: ProjectState, record: PokemonEditorRecord)
           ${personalRow(record, "item_2", "5%")}
           ${personalRow(record, "item_3", "1%")}
         </div>
+        ${showWildEnable || wildAbilityRow ? `
+          <div class="section-bar md-gap">Wild abilities</div>
+          ${showWildEnable ? `<button class="btn sm" type="button" data-enable-wild-hidden-abilities>Enable wild hidden abilities</button>
+            <div data-wild-hidden-ability-status role="status"></div>` : `<div class="md-form">${wildAbilityRow}</div>`}` : ""}
         <div class="section-bar md-gap">Size</div>
         <div class="md-form">
           ${personalRow(record, "height", "Height")}
