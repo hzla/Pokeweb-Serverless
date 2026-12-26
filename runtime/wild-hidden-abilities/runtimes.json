@@ -1,0 +1,178 @@
+{
+  "B": {
+    "idCode": "IRBO",
+    "overlay": 21,
+    "hook": 35297134,
+    "entry": 0,
+    "codeHex": "39002200ffe7f8b5547813782402060015001c430ed0d379002b0bd18b7e002b08d03b310f78642f08d1210030006a79074b98473000074b9847f8bd7b1e622bf8d86420044b9847b842eed3f2e7c046018a0102c585010229570002",
+    "signatures": [
+      {
+        "module": "21",
+        "address": 35296952,
+        "hex": "f8b584b0141c061c0d1c20886179042271f68cfb071c"
+      },
+      {
+        "module": "21",
+        "address": 35297020,
+        "hex": "e079002804d021886279301c6ff67af9"
+      },
+      {
+        "module": "21",
+        "address": 35297132,
+        "hex": "301c6ef629ff381c71f64efb04b0"
+      },
+      {
+        "module": "21",
+        "address": 35300568,
+        "hex": "fff7eef8"
+      },
+      {
+        "module": "ARM9",
+        "address": 33576744,
+        "hex": "38b5051c0a480469"
+      },
+      {
+        "module": "ARM9",
+        "address": 33655296,
+        "hex": "004b1847098a0102"
+      },
+      {
+        "module": "ARM9",
+        "address": 33654212,
+        "hex": "38b5051cfff7b2fb"
+      }
+    ]
+  },
+  "W": {
+    "idCode": "IRAO",
+    "overlay": 21,
+    "hook": 35297166,
+    "entry": 0,
+    "codeHex": "39002200ffe7f8b5547813782402060015001c430ed0d379002b0bd18b7e002b08d03b310f78642f08d1210030006a79074b98473000074b9847f8bd7b1e622bf8d86420044b9847b842eed3f2e7c0461d8a0102e185010229570002",
+    "signatures": [
+      {
+        "module": "21",
+        "address": 35296984,
+        "hex": "f8b584b0141c061c0d1c20886179042271f68afb071c"
+      },
+      {
+        "module": "21",
+        "address": 35297052,
+        "hex": "e079002804d021886279301c6ff678f9"
+      },
+      {
+        "module": "21",
+        "address": 35297164,
+        "hex": "301c6ef627ff381c71f64cfb04b0"
+      },
+      {
+        "module": "21",
+        "address": 35300600,
+        "hex": "fff7eef8"
+      },
+      {
+        "module": "ARM9",
+        "address": 33576744,
+        "hex": "38b5051c0a480469"
+      },
+      {
+        "module": "ARM9",
+        "address": 33655324,
+        "hex": "004b1847258a0102"
+      },
+      {
+        "module": "ARM9",
+        "address": 33654240,
+        "hex": "38b5051cfff7b2fb"
+      }
+    ]
+  },
+  "B2": {
+    "idCode": "IREO",
+    "overlay": 36,
+    "hook": 35262136,
+    "entry": 0,
+    "codeHex": "06992200ffe7f8b5547813782402060015001c430ed0d379002b0bd18b7e002b08d03f310f78642f08d1210030006a79074b98473000074b9847f8bd7b1e622bf8d86420044b9847b842eed3f2e7c04695da0102f5d5010285570002",
+    "signatures": [
+      {
+        "module": "36",
+        "address": 35261888,
+        "hex": "f0b587b0141c04900d1c2088617904227ff650fa0690"
+      },
+      {
+        "module": "36",
+        "address": 35262022,
+        "hex": "e079002804d02188627904987cf61ffe"
+      },
+      {
+        "module": "36",
+        "address": 35262134,
+        "hex": "04987cf69cfb06987ff6f1f907b0"
+      },
+      {
+        "module": "36",
+        "address": 35265564,
+        "hex": "fff7d0f8"
+      },
+      {
+        "module": "ARM9",
+        "address": 33576836,
+        "hex": "38b5051c0a484469"
+      },
+      {
+        "module": "ARM9",
+        "address": 33675924,
+        "hex": "004b18479dda0102"
+      },
+      {
+        "module": "ARM9",
+        "address": 33674740,
+        "hex": "38b5051cfff708fb"
+      }
+    ]
+  },
+  "W2": {
+    "idCode": "IRDO",
+    "overlay": 36,
+    "hook": 35262200,
+    "entry": 0,
+    "codeHex": "06992200ffe7f8b5547813782402060015001c430ed0d379002b0bd18b7e002b08d03f310f78642f08d1210030006a79074b98473000074b9847f8bd7b1e622bf8d86420044b9847b842eed3f2e7c046c1da010221d6010285570002",
+    "signatures": [
+      {
+        "module": "36",
+        "address": 35261952,
+        "hex": "f0b587b0141c04900d1c2088617904227ff646fa0690"
+      },
+      {
+        "module": "36",
+        "address": 35262086,
+        "hex": "e079002804d02188627904987cf615fe"
+      },
+      {
+        "module": "36",
+        "address": 35262198,
+        "hex": "04987cf692fb06987ff6e7f907b0"
+      },
+      {
+        "module": "36",
+        "address": 35265628,
+        "hex": "fff7d0f8"
+      },
+      {
+        "module": "ARM9",
+        "address": 33576836,
+        "hex": "38b5051c0a484469"
+      },
+      {
+        "module": "ARM9",
+        "address": 33675968,
+        "hex": "004b1847c9da0102"
+      },
+      {
+        "module": "ARM9",
+        "address": 33674784,
+        "hex": "38b5051cfff708fb"
+      }
+    ]
+  }
+}

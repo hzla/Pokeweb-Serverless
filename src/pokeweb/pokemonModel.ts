@@ -10,6 +10,7 @@ import { findPokemonPersonalFormOwner, pokemonSpeciesLabel, pokemonSpeciesLabelW
 import { decodeRecord, markDirty, type ProjectState, type RawRecord, type ReadableRecord } from "./projectStore";
 import { getTmNames, machineCountsForProject } from "./tmModel";
 import { getTutorMoveCompatibilityGroups } from "./tutorMoveModel";
+import { WILD_HIDDEN_ABILITY_CHANCE, wildHiddenAbilityChance, writeWildHiddenAbilityChance } from "./wildHiddenAbilityModel";
 
 export const BASE_STAT_FIELDS = [
   ["HP", "base_hp"],
@@ -672,8 +673,18 @@ export function updatePokemonField(
   if (!record.raw || !record.readable) throw new Error(`Unable to update ${storeName} ${speciesId}`);
 
   if (storeName === "personal") {
-    const before = record.readable[field];
-    const result = updatePersonalField(project, record.raw, record.readable, field, inputValue);
+    let before = record.readable[field];
+    let result: PokemonUpdateResult;
+    if (field === WILD_HIDDEN_ABILITY_CHANCE) {
+      const chance = wildHiddenAbilityChance(project, speciesId, record.raw);
+      if (chance === undefined || !isPokemonPersonalRecord(project, speciesId)) throw new Error("Enable wild hidden abilities before editing this Pokémon's chance.");
+      before = chance;
+      const value = parseInteger(inputValue, 0, 100);
+      writeWildHiddenAbilityChance(project, record.raw, value);
+      result = { value, rawValue: value };
+    } else {
+      result = updatePersonalField(project, record.raw, record.readable, field, inputValue);
+    }
     recordFieldChange(project, "personal", pokemonChangelogSubject(project, speciesId), pokemonFieldLabel(field), before, result.value, {
       key: `pokemon:${speciesId}:personal:${field}`,
     });
