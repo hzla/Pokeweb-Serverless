@@ -1,3 +1,4 @@
+import { TREE_TAG } from "./mapTreeDisplayList";
 import { appendBrushPieces, brushPieceKey, nativeFaces, readBrushPieces, rootIsIdentity, type BrushKind, type BrushMember, type BrushPart, type BrushVertex } from "./mapBrushGeometry";
 import { MAP_TREE_TYPES, mapTreeTypeForMaterials, type MapTreeType } from "./mapTreeCatalog";
 import { ensure } from "./nitroResourceWriter";
@@ -5,7 +6,7 @@ import { ensure } from "./nitroResourceWriter";
 export { decodeFaces } from "./mapBrushGeometry";
 
 /** Trees planted by the tree brush: shapes "t1_<native material>", one tagged run per tree (see mapBrushGeometry). */
-export const TREE_BRUSH: BrushKind = { prefixes: { 1: "t1_", 2: "t2_" }, magic: 0x7e, tool: "tree brush" };
+export const TREE_BRUSH: BrushKind = { prefixes: { 1: "t1_", 2: "t2_" }, magic: TREE_TAG, tool: "tree brush" };
 export type TreeMember = BrushMember;
 const TILE = 16;
 

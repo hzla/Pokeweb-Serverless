@@ -9,7 +9,7 @@ import { areasFor, mapBrushContext, texturePacksFor } from "./mapGrass";
 import { getRomFileBytes as romFileBytes, setRomFileReplacement } from "./fileSystemModel";
 import { appendSrtTracks, srtTrackNames } from "./mapTextureSrt";
 import { MAP_STAMP_TYPES, mapStampType, stampBlocked, stampSize, type MapStampType, type StampRotation } from "./mapStampCatalog";
-import { addNativeTextures, brushDestinations, PALETTE_BYTES, snapGround, TREE_TILE, treeSite, type MapTreeOriginalTile, type NativeTextureBinding, type TreeSkipReason } from "./mapTrees";
+import { addNativeTextures, brushDestinations, walkableFootprint, PALETTE_BYTES, snapGround, TREE_TILE, treeSite, type MapTreeOriginalTile, type NativeTextureBinding, type TreeSkipReason } from "./mapTrees";
 import { ensure, type NativeMaterialRecord } from "./nitroResourceWriter";
 import { createNarcStore, type ProjectState } from "./projectStore";
 import { MATRIX_SEASONS, seasonalAreaId, type MatrixSeason } from "./seasonalMatrixModel";
@@ -340,7 +340,7 @@ export async function removeMapStamps(project: ProjectState, scene: Map3dSceneDa
     }
     return chunk;
   };
-  const pending = new Map<number, Map<number, MapStampOriginal>>();
+  const pending = new Map<number, Map<number, MapTreeOriginalTile[]>>();
   const done = new Set<string>();
   for (const { tileIndex, variants } of brushDestinations(scene, tiles, context, skip)) {
     if (!maps.rawFiles[variants[0].id]?.length) { skip("missing-map"); continue; }
@@ -350,16 +350,20 @@ export async function removeMapStamps(project: ProjectState, scene: Map3dSceneDa
     const doneKey = `${variants.map(v => v.id).join(",")}:${key}`;
     if (done.has(doneKey)) continue;
     done.add(doneKey);
-    const stroke = new Map<number, MapStampOriginal>();
+    const stroke = new Map<number, MapTreeOriginalTile[]>();
     let failure: { reason: StampSkipReason; season?: MatrixSeason } | undefined;
     for (const { id, season } of variants) {
       if (!maps.rawFiles[id]?.length) { failure = { reason: "missing-map", season }; break; }
       const placed = read(id).placed.stamps.get(key);
       if (!placed) continue;
       const saved = project.mapStampOriginalPermissions?.[id]?.[key];
-      if (!saved) { failure = { reason: "missing-original-permissions", season }; break; }
+      if (!saved) {
+        const indices = placed.type ? stampTiles(placed.type, placed.rotation, placed.tileIndex)?.filter(tile => tile.blocked).map(tile => tile.index) ?? [] : [];
+        stroke.set(id, walkableFootprint(read(id).bin, indices, placed.member, context.game));
+        continue;
+      }
       if (saved.type !== placed.type?.id || saved.rotation !== placed.rotation) { failure = { reason: "changed-stamp", season }; break; }
-      stroke.set(id, saved);
+      stroke.set(id, saved.tiles);
     }
     if (failure) { skip(failure.reason, failure.season); continue; }
     if (!stroke.size) continue;
@@ -373,7 +377,7 @@ export async function removeMapStamps(project: ProjectState, scene: Map3dSceneDa
     if (bin.placements === 3) files[2] = files[2].slice();
     const originalsBefore = project.mapStampOriginalPermissions?.[id];
     const originals = { ...originalsBefore };
-    for (const [key, { tiles: saved }] of stamps) {
+    for (const [key, saved] of stamps) {
       for (const tile of saved) {
         writePermission(files[1], tile.index, tile);
         if (tile.secondary) writePermission(files[2], tile.index, tile.secondary);

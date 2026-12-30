@@ -1,4 +1,4 @@
-import { renderMapBudget } from "./mapBudget";
+import { mapFilePath, renderMapBudget } from "./mapBudget";
 import * as THREE from "three";
 import { setupMap3dTabs } from "./map3dSidebar";
 import { Map3dCameraEditor, cameraViewport } from "./map3dCameraEditor";
@@ -80,7 +80,6 @@ const GRASS_SKIP_LABELS: Record<GrassSkipReason, string> = {
   "missing-map": "missing map data",
   "outside-map": "outside the editable map",
   "no-painted-grass": "no brush-painted grass",
-  "missing-original-permissions": "original permissions unavailable",
   "changed-grass": "painted grass layers changed",
 };
 
@@ -539,6 +538,10 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           <details class="mx-menu" id="map3d-files">
             <summary class="btn sm -ghost">Files</summary>
             <div class="mx-menu-list" role="menu">
+              ${gen4 ? "" : `<select id="map3d-bin-target" aria-label="Map BIN entry" disabled></select>
+              <button class="mx-menu-item" id="map3d-export-bin" type="button" role="menuitem" disabled>Export map BIN</button>
+              <button class="mx-menu-item" id="map3d-import-bin" type="button" role="menuitem" disabled>Import map BIN…</button>
+              <input id="map3d-bin-file" type="file" accept=".bin" hidden />`}
               <button class="mx-menu-item" id="map3d-export" type="button" role="menuitem" disabled title="Export the loaded map and season, including terrain, buildings, and textures">Export for Blender (.glb)</button>
               <button class="mx-menu-item" id="map3d-export-terrain" type="button" role="menuitem" disabled title="Export the loaded map and season without buildings. Importing it changes terrain only: building placements and models stay as they are">Export terrain only (.glb)</button>
               ${project.session.baseRom === "BW2" ? '<button class="mx-menu-item" id="map3d-import" type="button" role="menuitem" disabled>Import edited map (.glb)</button><input id="map3d-import-file" type="file" accept=".glb" hidden />' : ""}
@@ -664,6 +667,10 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   root.querySelector<HTMLButtonElement>('#map3d-copy-camera')!.addEventListener('click',()=>{const p=cameraCoordinates();if(!p)return;const text=JSON.stringify(p,null,2),field=document.createElement('textarea');field.value=text;field.style.cssText='position:fixed;left:-10000px;top:0';root.append(field);field.select();const copied=document.execCommand('copy');field.remove();if(copied)setStatus('Camera coordinates copied.');else void navigator.clipboard.writeText(text).then(()=>setStatus('Camera coordinates copied.')).catch(()=>setStatus('Unable to copy. The live camera coordinates remain visible above.'));});
   const importButton = root.querySelector<HTMLButtonElement>("#map3d-import");
   const nativeImportButton = root.querySelector<HTMLButtonElement>("#map3d-native-import");
+  const binTarget = root.querySelector<HTMLSelectElement>("#map3d-bin-target");
+  const exportBin = root.querySelector<HTMLButtonElement>("#map3d-export-bin");
+  const importBin = root.querySelector<HTMLButtonElement>("#map3d-import-bin");
+  const binFile = root.querySelector<HTMLInputElement>("#map3d-bin-file");
   const nativeFolderButton = root.querySelector<HTMLButtonElement>("#map3d-native-folder");
   const heightGenerate = root.querySelector<HTMLButtonElement>("#map3d-height-generate");
   const mapGameTest = root.querySelector<HTMLButtonElement>("#map3d-game-test");
@@ -854,6 +861,19 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       }, activeMatrixCell, includeNeighbors);
       if (token !== loadToken) return;
       activeData = data;
+      if (binTarget) {
+        const previous = binTarget.value;
+        const ids = new Set<number>();
+        binTarget.replaceChildren();
+        for (const { chunkId, matrixX, matrixY } of data.chunks) {
+          if (ids.has(chunkId)) continue;
+          ids.add(chunkId);
+          binTarget.add(new Option(`Map ${chunkId} · Cell ${matrixX}, ${matrixY}`, String(chunkId)));
+        }
+        const preferred = data.chunks.find(c => c.chunkId === initialTarget?.mapId || c.sourceChunkId === initialTarget?.mapId);
+        if (preserveGrassView && previous && ids.has(Number(previous))) binTarget.value = previous;
+        else binTarget.value = preferred ? String(preferred.chunkId) : "";
+      }
       activeZone = data.zoneId;
       state ??= createRenderer(canvasWrap);state.onCameraUpdate=updateCameraReadout;
       if (!state.tileTool) {
@@ -908,7 +928,9 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       metadataPanel.classList.toggle("-unassigned", Boolean(data.matrixCell));
       if (!data.matrixCell) writeMetadataForm(getMap3dZoneMetadata(project, zoneId), data);
       writeHeading(data);
-      renderMap3dDiagnostics(project, warningsHost, statsHost, data);
+      renderMap3dDiagnostics(project, warningsHost, statsHost, data, binTarget?.value ? Number(binTarget.value) : undefined);
+      const shown = statsHost?.querySelector<HTMLElement>(".mx-budget")?.dataset.mapId;
+      if (binTarget && shown) binTarget.value = shown;
       applyCurrentLayerSettings(false);
       if (!data.matrixCell) rememberMap3dView(project, zoneId, activeSeason);
       setStatus("");
@@ -1082,14 +1104,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         ? await glb.exportMapGlbForImport(project, data, { buildings: includeBuildings })
         : includeBuildings ? await exportMap3dGlb(data)
         : await exportMap3dGlb(glb.terrainOnly(data)).then(r => ({ ...r, filename: r.filename.replace(/\.glb$/, "-terrain.glb") }));
-      const url = URL.createObjectURL(new Blob([result.bytes], { type: "model/gltf-binary" }));
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = result.filename;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      download(result.bytes, result.filename, "model/gltf-binary");
       if (exportStatus && activeData === data) {
         const what = includeBuildings
           ? `${result.chunkCount} terrain chunk${result.chunkCount === 1 ? "" : "s"} and ${result.buildingCount} building${result.buildingCount === 1 ? "" : "s"}`
@@ -1103,6 +1118,15 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       button.textContent = label;
       refreshImportButtons();
     }
+  }
+  function download(bytes: BlobPart, filename: string, type: string) {
+    const url = URL.createObjectURL(new Blob([bytes], { type })), link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
   exportButton?.addEventListener("click", () => void exportGlb(true));
   exportTerrainButton?.addEventListener("click", () => void exportGlb(false));
@@ -1702,6 +1726,59 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     } catch (error) { importing = false; refreshImportButtons(); if (exportStatus) exportStatus.textContent = `Import failed: ${error instanceof Error ? error.message : String(error)}`; }
   }
   nativeImportButton?.addEventListener("click", () => { void openNativeImport(); });
+  binTarget?.addEventListener("change", () => {
+    if (activeData) renderMap3dDiagnostics(project, null, statsHost, activeData, Number(binTarget.value));
+  });
+
+  exportBin?.addEventListener("click", async () => {
+    if (!activeData || !binTarget?.value || exportBin.disabled) return;
+    const data = activeData, id = Number(binTarget.value);
+    exporting = true;
+    refreshImportButtons();
+    try {
+      const { exportMapBin } = await import("../pokeweb/mapBin");
+      if (data !== activeData || !root.contains(binTarget)) return;
+      const bytes = exportMapBin(project, id);
+      const filename = mapFilePath(id, project.narcs.maps).split("/").pop()!;
+      download(bytes, filename, "application/octet-stream");
+      setStatus(`Exported ${filename} · ${bytes.length.toLocaleString()} B`);
+    } catch (error) {
+      setStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally { exporting = false; refreshImportButtons(); }
+  });
+
+  let binSelection: { data: Map3dSceneData; id: number } | undefined;
+  importBin?.addEventListener("click", () => {
+    if (!activeData || !binTarget?.value || importBin.disabled || !binFile) return;
+    binSelection = { data: activeData, id: Number(binTarget.value) };
+    binFile.value = "";
+    binFile.click();
+  });
+  binFile?.addEventListener("change", async () => {
+    const file = binFile.files?.[0], selection = binSelection;
+    binSelection = undefined;
+    if (!file || !selection || importBin?.disabled) return;
+    const { data, id } = selection;
+    importing = true;
+    refreshImportButtons();
+    try {
+      if (!file.name.toLowerCase().endsWith(".bin")) throw new Error("Choose a map .bin file.");
+      const { prepareMapBinImport } = await import("../pokeweb/mapBin");
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (activeData !== data || !root.contains(binFile) || String(id) !== binTarget?.value) return;
+      const edit = prepareMapBinImport(project, data, id, bytes);
+      if (!edit) { setStatus(`Map ${id} is already identical.`); return; }
+      if (!window.confirm(`Replace map ${id} with ${file.name}?\n${mapFilePath(id, project.narcs.maps)} · ${edit.stats.size.toLocaleString()} B at ROM export\n\nThis replaces terrain, permissions, heights and building placements for every zone and season using this entry. Shared textures, NPCs and warps stay unchanged.`)) return;
+      edit.apply();
+      history.push({ label: `Import map ${id} BIN`, undo: () => replayEdits([edit.undo]), redo: () => replayEdits([edit.apply]) });
+      onDirty?.();
+      await load(data.zoneId, true);
+      if (activeData?.chunks.some(c => c.chunkId === id)) setStatus(`Imported map ${id} from ${file.name}.`);
+    } catch (error) {
+      setStatus(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
+    } finally { importing = false; refreshImportButtons(); }
+  });
+
   nativeFolderButton?.addEventListener("click", () => { void openNativeImport(true); });
   importButton?.addEventListener("click", () => {
     if (activeData && !importing && !pendingImport) importFile?.click();
@@ -1958,6 +2035,10 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
 
   function refreshHistoryButtons() {
     const blocked = history.busy || grassBusy || importing || exporting || !!pendingImport || testingMap;
+    const binDisabled = blocked || !activeData || !binTarget?.value;
+    if (binTarget) binTarget.disabled = binDisabled || binTarget.length < 2;
+    if (importBin) importBin.disabled = binDisabled;
+    if (exportBin) exportBin.disabled = binDisabled;
     if (undoButton) {
       undoButton.disabled = blocked || !history.undoLabel;
       undoButton.title = history.undoLabel ? `Undo ${history.undoLabel.toLowerCase()} (⌘Z)` : "Nothing to undo";
@@ -2145,7 +2226,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     buildingInspector.refreshPlacements(index);
     refreshTextureControls();
     applyCurrentLayerSettings(false);
-    renderMap3dDiagnostics(project, warningsHost, statsHost, activeData);
+    renderMap3dDiagnostics(project, warningsHost, statsHost, activeData, binTarget?.value ? Number(binTarget.value) : undefined);
     onDirty?.();
   }
 
@@ -2174,6 +2255,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       <div class="mx-tile-head"><span class="mx-swatch" style="background:${color}"></span><strong>${escapeHtml(name ?? `Class ${tile.tileClass}`)}</strong><span class="mx-hex">${tile.tileClass}</span></div>
       <div class="mx-tile-meta">${escapeHtml(flags.length ? flags.join(", ") : "No flags")} <span class="mx-hex">${formatHex16(tile.flags)}</span></div>
       <div class="mx-tile-meta">Tile ${selection.tileX}, ${selection.tileY} · Chunk ${selection.chunkId} · Cell ${selection.matrixX}, ${selection.matrixY}</div>
+      ${isGen4Project(project) ? "" : `<div class="mx-tile-meta">File System · <code>${escapeHtml(mapFilePath(selection.chunkId, project.narcs.maps))}</code></div>`}
       <div class="mx-tile-meta">Height ${tile.height} · Type ${tile.heightType} · Slope ${tile.slope}</div>
     `;
   }
@@ -2383,7 +2465,7 @@ async function loadMap3dEditorZone(project: ProjectState, zoneId: number, season
 }
 
 /** The status bar's map stats, and a Warnings button that opens the load warnings and unresolved buildings. */
-function renderMap3dDiagnostics(project: ProjectState, host: HTMLDivElement | null, statsHost: HTMLElement | null, data: Map3dSceneData): void {
+function renderMap3dDiagnostics(project: ProjectState, host: HTMLDivElement | null, statsHost: HTMLElement | null, data: Map3dSceneData, selectedId?: number): void {
   const diagnostics = data.buildingDiagnostics ?? [];
   const placementCount = data.buildingPlacementCount ?? data.buildingCount;
   const failedBuildings = diagnostics.filter((entry) => entry.status !== "rendered");
@@ -2395,7 +2477,7 @@ function renderMap3dDiagnostics(project: ProjectState, host: HTMLDivElement | nu
     ];
     if (data.neighboringScenery) parts.push(`${data.neighboringScenery.chunks.length} neighbor chunk${data.neighboringScenery.chunks.length === 1 ? "" : "s"}`);
     const summary = parts.join(", ");
-    const meter = !isGen4Project(project) && renderMapBudget(data.chunks, project.narcs.maps?.rawFiles, summary);
+    const meter = !isGen4Project(project) && renderMapBudget(data.chunks, project.narcs.maps?.rawFiles, summary, project.narcs.maps, selectedId);
     if (meter) statsHost.innerHTML = meter;
     else statsHost.textContent = summary;
   }

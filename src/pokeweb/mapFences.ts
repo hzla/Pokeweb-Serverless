@@ -9,12 +9,12 @@ import { appendBrushPieces, brushPieceKey, MERGED_PIECE_PAYLOAD, nativeFaces, re
 import { mapBrushContext, texturePacksFor } from "./mapGrass";
 import { clipBetween } from "./mapNativeErase";
 import { donorSeasonBanks, stampBindings } from "./mapStamps";
-import { addNativeTextures, brushDestinations, cornerHeights, snapGround, TREE_TILE, treeSite, type MapTreeOriginalTile, type TreeSkipReason } from "./mapTrees";
+import { addNativeTextures, samePlane, brushDestinations, walkableFootprint, cornerHeights, snapGround, TREE_TILE, treeSite, type MapTreeOriginalTile, type TreeSkipReason } from "./mapTrees";
 import type { Gen5PermissionTileLike } from "./gen5PermissionModel";
 import { ensure } from "./nitroResourceWriter";
 import { createNarcStore, type ProjectState } from "./projectStore";
 import type { MatrixSeason } from "./seasonalMatrixModel";
-import { countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
+import { WALKABLE, countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
 
 /**
  * Fences and railings, drawn as a straight line like ledges. Each fence is cut from a vanilla run in the user's own
@@ -382,7 +382,7 @@ export async function removeMapFences(project: ProjectState, scene: Map3dSceneDa
     }
     return chunk;
   };
-  const pending = new Map<number, Map<number, MapFenceOriginal>>();
+  const pending = new Map<number, Map<number, MapTreeOriginalTile[]>>();
   const done = new Set<string>();
   for (const { tileIndex, variants } of brushDestinations(scene, tiles, context, skip)) {
     if (!maps.rawFiles[variants[0].id]?.length) { skip("missing-map"); continue; }
@@ -392,16 +392,20 @@ export async function removeMapFences(project: ProjectState, scene: Map3dSceneDa
     const doneKey = `${variants.map(v => v.id).join(",")}:${key}`;
     if (done.has(doneKey)) continue;
     done.add(doneKey);
-    const stroke = new Map<number, MapFenceOriginal>();
+    const stroke = new Map<number, MapTreeOriginalTile[]>();
     let failure: { reason: FenceSkipReason; season?: MatrixSeason } | undefined;
     for (const { id, season } of variants) {
       if (!maps.rawFiles[id]?.length) { failure = { reason: "missing-map", season }; break; }
       const placed = read(id).placed.fences.get(key);
       if (!placed) continue;
       const saved = project.mapFenceOriginalPermissions?.[id]?.[key];
-      if (!saved) { failure = { reason: "missing-original-permissions", season }; break; }
+      if (!saved) {
+        const indices = fenceTiles(placed.startIndex, placed.length, placed.axis);
+        stroke.set(id, walkableFootprint(read(id).bin, indices, placed.member, context.game));
+        continue;
+      }
       if (saved.type !== placed.type?.id) { failure = { reason: "changed-fence", season }; break; }
-      stroke.set(id, saved);
+      stroke.set(id, saved.tiles);
     }
     if (failure) { skip(failure.reason, failure.season); continue; }
     if (!stroke.size) continue;
@@ -415,7 +419,7 @@ export async function removeMapFences(project: ProjectState, scene: Map3dSceneDa
     if (bin.placements === 3) files[2] = files[2].slice();
     const originalsBefore = project.mapFenceOriginalPermissions?.[id];
     const originals = { ...originalsBefore };
-    for (const [key, { tiles: saved }] of fences) {
+    for (const [key, saved] of fences) {
       for (const tile of saved) {
         writePermission(files[1], tile.index, tile);
         if (tile.secondary) writePermission(files[2], tile.index, tile.secondary);
@@ -625,8 +629,7 @@ export async function strokeFenceTiles(project: ProjectState, scene: Map3dSceneD
         const entry = chunk(id);
         if (!entry.fenced.has(tileIndex)) continue;
         const saved = entry.originals[tileIndex];
-        if (!saved) { failure = { reason: "missing-original-permissions", season }; break; }
-        if (saved.type !== entry.fenced.get(tileIndex)) { failure = { reason: "changed-fence", season }; break; }
+        if (saved && saved.type !== entry.fenced.get(tileIndex)) { failure = { reason: "changed-fence", season }; break; }
       }
       if (failure) { skip(failure.reason, failure.season); continue; }
       for (const { id } of variants) {
@@ -694,6 +697,9 @@ export async function strokeFenceTiles(project: ProjectState, scene: Map3dSceneD
         writePermission(files[1], index, saved);
         if (saved.secondary) writePermission(files[2], index, saved.secondary);
         delete entry.originals[index];
+      } else {
+        writePermission(files[1], index, WALKABLE);
+        if (entry.bin.placements === 3 && samePlane(files[1], files[2], index, game)) writePermission(files[2], index, WALKABLE);
       }
     }
     files[0] = rebuildFenceTiles(files[0], files[1], entry.fenced, entry.changed, kits, game, entry.straight);

@@ -824,6 +824,19 @@
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
 }
 
+#map-editor #map3d-bin-target {
+  margin: 4px;
+  padding: 5px;
+  color: var(--text);
+  background: var(--ink-2);
+  border: 1px solid var(--field-line);
+  border-radius: 3px;
+}
+
+#map-editor #map3d-import-bin {
+  border-bottom: 1px solid var(--field-line);
+}
+
 #map-editor .mx-menu-item {
   padding: 8px 10px;
   border: 0;
@@ -996,12 +1009,23 @@
 }
 
 #map-editor .mx-stats {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+#map-editor .mx-budget > summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  height: auto;
+  white-space: normal;
+}
+
 #map-editor .mx-budget.-up .mx-pop-body {
+  max-height: min(55vh, 460px);
+  overflow-y: auto;
   left: 0;
   right: auto;
   width: min(440px, 70vw);

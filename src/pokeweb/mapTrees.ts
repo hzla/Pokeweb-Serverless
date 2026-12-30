@@ -5,7 +5,7 @@ import { gen5HeightAt } from "./gen5MapHeightGeneration";
 import { equalMapBytes, readGen5MapBin } from "./gen5MapImportFormats";
 import type { Gen5PermissionTileLike } from "./gen5PermissionModel";
 import { extractGameFreakContainer, packGameFreakContainer, readNitroResources, type Map3dSceneData, type Map3dTile } from "./map3dModel";
-import { countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
+import { WALKABLE, countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
 import { mapBrushContext, texturePacksFor, type MapBrushContext } from "./mapGrass";
 import { mapTreeType, type MapTreeType } from "./mapTreeCatalog";
 import { appendMapTrees, cutMapTree, readPlacedMapTrees, treeTileKey, type MapTreeTemplate, type TreePlacement } from "./mapTreeGeometry";
@@ -66,6 +66,18 @@ export function samePlane(primary: Uint8Array, secondary: Uint8Array, index: num
   } catch {
     return false;
   }
+}
+
+/** Reimported pieces retain their footprint and layer, but may have no brush snapshot.
+ * Only clear a second permission record if it belongs to the same walking surface. */
+export function walkableFootprint(bin: MapBin, indices: readonly number[], member: 1 | 2, game: "BW" | "BW2"): MapTreeOriginalTile[] {
+  const [primary, secondary] = bin.files.slice(1, 3);
+  return indices.map(index => {
+    ensure(index >= 0 && index < 1024 && member < bin.placements, "Invalid map brush footprint.");
+    if (member === 2) return { index, ...permission(primary, index), secondary: WALKABLE };
+    const mirrored = bin.placements === 3 && samePlane(primary, secondary, index, game);
+    return { index, ...WALKABLE, ...(mirrored ? { secondary: WALKABLE } : {}) };
+  });
 }
 
 /** Check every footprint tile in one map; return the ground height and whether the second collision layer mirrors the first. */
@@ -293,33 +305,39 @@ export async function removeMapTrees(project: ProjectState, scene: Map3dSceneDat
     }
     return chunk;
   };
-  const pending = new Map<number, Map<number, MapTreeOriginal>>();
+  const pending = new Map<number, Map<number, MapTreeOriginalTile[]>>();
   const done = new Set<string>();
   for (const { tileIndex, variants } of brushDestinations(scene, tiles, context, skip)) {
     // Find the tree whose footprint covers the clicked tile in the edited chunk.
     const active = variants[0];
     if (!maps.rawFiles[active.id]?.length) { skip("missing-map"); continue; }
-    const tree = [...read(active.id).placed.trees].find(([, tree]) => footprint(tree.tileIndex, tree.size)?.includes(tileIndex));
-    if (!tree) continue; // A drag crosses plenty of tiles with no planted tree.
-    const [key] = tree;
+    // Older forests have overlapping footprints. Give each anchor priority so a
+    // drag over a grove can reach even a tree completely surrounded by others.
+    const planted = read(active.id).placed.trees;
+    const key = planted.has(tileIndex) ? tileIndex : [...planted].find(([, tree]) => footprint(tree.tileIndex, tree.size)?.includes(tileIndex))?.[0];
+    if (key === undefined) continue;
     const doneKey = `${variants.map(v => v.id).join(",")}:${key}`;
     if (done.has(doneKey)) continue;
     done.add(doneKey);
-    const stroke = new Map<number, MapTreeOriginal>();
+    const stroke = new Map<number, MapTreeOriginalTile[]>();
     let failure: { reason: TreeSkipReason; season?: MatrixSeason } | undefined;
     for (const { id, season } of variants) {
       if (!maps.rawFiles[id]?.length) { failure = { reason: "missing-map", season }; break; }
       const placed = read(id).placed.trees.get(key);
       if (!placed) continue;
       const saved = project.mapTreeOriginalPermissions?.[id]?.[key];
-      if (!saved) { failure = { reason: "missing-original-permissions", season }; break; }
+      if (!saved) {
+        const indices = footprint(placed.tileIndex, placed.size) ?? [];
+        stroke.set(id, walkableFootprint(read(id).bin, indices, placed.member, context.game));
+        continue;
+      }
       if (saved.type !== placed.type?.id) { failure = { reason: "changed-tree", season }; break; }
-      stroke.set(id, saved);
+      stroke.set(id, saved.tiles);
     }
     if (failure) { skip(failure.reason, failure.season); continue; }
     if (!stroke.size) { skip("no-placed-tree"); continue; }
     for (const [id, original] of stroke) {
-      const changes = pending.get(id) ?? new Map<number, MapTreeOriginal>();
+      const changes = pending.get(id) ?? new Map<number, MapTreeOriginalTile[]>();
       changes.set(key, original);
       pending.set(id, changes);
     }
@@ -332,8 +350,13 @@ export async function removeMapTrees(project: ProjectState, scene: Map3dSceneDat
     if (bin.placements === 3) files[2] = files[2].slice();
     const originalsBefore = project.mapTreeOriginalPermissions?.[id];
     const originals = { ...originalsBefore };
-    for (const [key, { tiles }] of trees) {
+    const retained = new Set<number>();
+    for (const [key, tree] of placed.trees) {
+      if (!trees.has(key)) for (const index of footprint(tree.tileIndex, tree.size) ?? []) retained.add(index);
+    }
+    for (const [key, tiles] of trees) {
       for (const tile of tiles) {
+        if (retained.has(tile.index)) continue;
         writePermission(files[1], tile.index, tile);
         if (tile.secondary) writePermission(files[2], tile.index, tile.secondary);
       }

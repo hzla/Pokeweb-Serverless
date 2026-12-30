@@ -1,3 +1,4 @@
+import { packTreeCommands, readTreeCommands, TREE_TAG } from "./mapTreeDisplayList";
 import { readCommands, position } from "./mapDisplayList";
 import { concatBytes, readU16, toS16 } from "../nds/binary";
 import { readNitroResources } from "./map3dModel";
@@ -245,8 +246,13 @@ export function appendBrushPieces(modelFile: Uint8Array, kind: BrushKind, given:
   for (const [name, { record, header }] of bound) {
     const commands = pieces.flatMap(piece => piece.parts.filter(part => `${prefix}${part.record.name}` === name)
       .flatMap(part => pieceCommands(kind.magic, piece.payload, part, scale, kind.tool)));
-    const list = packGrassCommands(commands);
     const existing = shapes.find(shape => shape.name === name);
+    if (existing && kind.magic === TREE_TAG) {
+      const prior = readTreeCommands(existing.list, "Cannot safely extend this tree layer.");
+      existing.list = packTreeCommands(prior.concat(commands));
+      continue;
+    }
+    const list = kind.magic === TREE_TAG ? packTreeCommands(commands) : packGrassCommands(commands);
     if (existing) {
       existing.list = concatBytes([existing.list, list]);
     } else {
@@ -264,7 +270,7 @@ export const brushPieceKey = (payload: number, member: BrushMember) => payload +
 
 function readRuns(list: Uint8Array, member: BrushMember, kind: BrushKind): PlacedRun[] {
   const error = `A piece placed with the ${kind.tool} was modified and cannot be removed safely.`;
-  const commands = readCommands(list, error);
+  const commands = kind.magic === TREE_TAG ? readTreeCommands(list, error) : readCommands(list, error);
   const runs: PlacedRun[] = [];
   let run: PlacedRun | undefined, prim = -1, verticesInPrim = 0;
   for (const [i, command] of commands.entries()) {
@@ -335,7 +341,8 @@ export function readBrushPieces(file: Uint8Array, kind: BrushKind) {
           removed.quads += run.quads;
         }
         // Keep shape indices and bindings stable. A NOP list draws nothing and is reused by the brush.
-        lists.set(shape.name, keep.length ? packGrassCommands(keep.flatMap(run => run.commands)) : new Uint8Array(4));
+        const pack = kind.magic === TREE_TAG ? packTreeCommands : packGrassCommands;
+        lists.set(shape.name, keep.length ? pack(keep.flatMap(run => run.commands)) : new Uint8Array(4));
       }
       const next = { ...layout, shapes: layout.shapes.map(shape => ({ ...shape, list: lists.get(shape.name) ?? shape.list })) };
       return writeTerrainModel(file, next, layout.sbc, { vertices: -removed.vertices, polygons: -removed.polygons, quads: -removed.quads });

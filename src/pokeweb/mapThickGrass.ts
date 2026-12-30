@@ -9,11 +9,11 @@ import { MERGED_PIECE_PAYLOAD, nativeFaces, readBrushPieces, rootIsIdentity, ste
 import { mapBrushContext, texturePacksFor } from "./mapGrass";
 import { clipBetween } from "./mapNativeErase";
 import { donorSeasonBanks, stampBindings } from "./mapStamps";
-import { addNativeTextures, brushDestinations, cornerHeights, snapGround, treeSite, type TreeSkipReason } from "./mapTrees";
+import { addNativeTextures, samePlane, brushDestinations, cornerHeights, snapGround, treeSite, type TreeSkipReason } from "./mapTrees";
 import { ensure } from "./nitroResourceWriter";
 import { createNarcStore, type ProjectState } from "./projectStore";
 import { type MatrixSeason } from "./seasonalMatrixModel";
-import { countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
+import { WALKABLE, countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
 
 /**
  * Thick grass (the tall "nagakusa" patches). Natively a patch is a raised mat of grass: a flat top a little above the
@@ -271,8 +271,7 @@ export async function strokeThickGrass(project: ProjectState, scene: Map3dSceneD
         const entry = chunk(id);
         if (!entry.painted.has(tileIndex)) continue;
         const saved = entry.originals[tileIndex];
-        if (!saved) { failure = { reason: "missing-original-permissions", season }; break; }
-        if (saved.kind !== entry.painted.get(tileIndex)) { failure = { reason: "changed-grass", season }; break; }
+        if (saved && saved.kind !== entry.painted.get(tileIndex)) { failure = { reason: "changed-grass", season }; break; }
       }
       if (failure) { skip(failure.reason, failure.season); continue; }
       for (const { id } of variants) {
@@ -304,6 +303,9 @@ export async function strokeThickGrass(project: ProjectState, scene: Map3dSceneD
         writePermission(files[1], index, saved);
         if (saved.secondary) writePermission(files[2], index, saved.secondary);
         delete entry.originals[index];
+      } else {
+        writePermission(files[1], index, WALKABLE);
+        if (entry.bin.placements === 3 && samePlane(files[1], files[2], index, game)) writePermission(files[2], index, WALKABLE);
       }
     }
     files[0] = rebuildThickGrass(files[0], files[1], entry.painted, entry.changed, templates, game);

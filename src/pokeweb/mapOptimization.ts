@@ -1,3 +1,4 @@
+import { packTreeCommands } from "./mapTreeDisplayList";
 import type { MapBudget } from "./mapBudget";
 import { readAscii, readU16, readU32 } from "../nds/binary";
 import { equalMapBytes, hasGen5MapBinSignature } from "./gen5MapImportFormats";
@@ -12,10 +13,16 @@ function generatedShape(name: string) {
 
 // Native erasure kept the original shape name. Only recognize the old writer's
 // exact independent-face packets, never re-triangulate native strips or fans.
-function legacyList(list: Uint8Array, scale: number, tagged: boolean) {
+function legacyList(list: Uint8Array, scale: number, name: string) {
+  const tagged = generatedShape(name);
   try {
     if (!tagged && (list.length < 80 || list[0] !== 0x40 || !list.subarray(1, 4).includes(0x23))) return;
     const commands = readCommands(list, "Unsupported map commands");
+    if (/^t[12]_/.test(name)) {
+      if (commands[0]?.op !== 0x22) return;
+      const next = packTreeCommands(commands);
+      return next.length < list.length ? next : undefined;
+    }
     if (!commands.some(c => c.op === 0x23)) return;
     if (!tagged && (commands.some(c => c.op >= 0x24 && c.op <= 0x28)
       || !equalMapBytes(list, packCommands(encodeFaceCommands(decodeFaces(list, scale), scale, "map optimizer"))))) return;
@@ -33,7 +40,7 @@ export function optimizeMapChunk(bytes: Uint8Array): Uint8Array {
   if (readAscii(model, 0, 4) !== "BMD0" || readU32(model, 8) !== model.length) return bytes;
   try {
     const layout = terrainModelLayout(model);
-    const replacements = layout.shapes.map(shape => legacyList(shape.list, layout.scale, generatedShape(shape.name)));
+    const replacements = layout.shapes.map(shape => legacyList(shape.list, layout.scale, shape.name));
     if (!replacements.some(Boolean)) return bytes;
     const delta = { vertices: 0, polygons: 0, quads: 0 };
     // Require the Pokeweb writer's layout as well. No normalization of opaque
@@ -48,8 +55,8 @@ export function optimizeMapChunk(bytes: Uint8Array): Uint8Array {
 }
 
 export function mapContainerStats(id: number, bytes: Uint8Array, budget?: MapBudget) {
-  const size = optimizeMapChunk(bytes).length;
-  const bmd = readU32(bytes, 4), mdl = bmd + readU32(bytes, bmd + 16);
-  const model = mdl + readU32(bytes, mdl + 28);
-  return { id, size, original: bytes.length, budget, polygons: readU16(bytes, model + 38), vertices: readU16(bytes, model + 36) };
+  const exported = optimizeMapChunk(bytes);
+  const bmd = readU32(exported, 4), mdl = bmd + readU32(exported, bmd + 16);
+  const model = mdl + readU32(exported, mdl + 28);
+  return { id, size: exported.length, original: bytes.length, budget, polygons: readU16(exported, model + 38), vertices: readU16(exported, model + 36) };
 }

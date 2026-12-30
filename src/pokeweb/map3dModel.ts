@@ -18,7 +18,7 @@ import { parseGen5MatrixFile } from "./gen5MatrixModel";
 import { getMapReplacementBytes, replacementRules, resolveSeasonalMatrix, seasonalAreaId } from "./seasonalMatrixModel";
 
 const MATRIX_PATH = "a/0/0/9";
-const MAP_CHUNKS_PATH = "a/0/0/8";
+export const MAP_CHUNKS_PATH = "a/0/0/8";
 const MAP_REPLACE_PATH = "a/0/1/0";
 const AREA_TABLE_PATH = "a/0/1/3";
 const MAP_TEXTURES_PATH = "a/0/1/4";

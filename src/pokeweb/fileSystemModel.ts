@@ -381,8 +381,8 @@ function* walkTree(nodes: FileSystemTreeNode[]): Generator<FileSystemTreeNode> {
   }
 }
 
-function narcFileName(narc: NARC, index: number, parentPath: string): string {
-  const named = listNamedFiles(narc.filenames).find((file) => file.id === index);
+export function narcFileName(narc: { filenames?: Folder }, index: number, parentPath: string): string {
+  const named = narc.filenames && listNamedFiles(narc.filenames).find((file) => file.id === index);
   if (named) return named.path.split("/").join("_");
   return `${basename(parentPath).replace(/\.[^.]+$/u, "")}_${index}.bin`;
 }

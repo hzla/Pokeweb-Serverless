@@ -6,7 +6,7 @@ import { equalMapBytes, readGen5MapBin } from "./gen5MapImportFormats";
 import { extractGameFreakContainer, packGameFreakContainer, readNitroResources, type Map3dSceneData, type Map3dTile } from "./map3dModel";
 import { appendBrushPieces, brushPieceKey, nativeFaces, readBrushPieces, rootIsIdentity, type BrushKind, type BrushPart, type BrushVertex } from "./mapBrushGeometry";
 import { mapBrushContext, texturePacksFor } from "./mapGrass";
-import { addNativeTextures, brushDestinations, snapGround, treeSite, type MapTreeOriginalTile, type TreeSkipReason } from "./mapTrees";
+import { addNativeTextures, brushDestinations, walkableFootprint, snapGround, treeSite, type MapTreeOriginalTile, type TreeSkipReason } from "./mapTrees";
 import { ensure } from "./nitroResourceWriter";
 import { createNarcStore, type ProjectState } from "./projectStore";
 import { type MatrixSeason } from "./seasonalMatrixModel";
@@ -245,7 +245,7 @@ export async function removeMapLedges(project: ProjectState, scene: Map3dSceneDa
     }
     return chunk;
   };
-  const pending = new Map<number, Map<number, MapLedgeOriginal>>();
+  const pending = new Map<number, Map<number, MapTreeOriginalTile[]>>();
   const done = new Set<string>();
   for (const { tileIndex, variants } of brushDestinations(scene, tiles, context, skip)) {
     if (!maps.rawFiles[variants[0].id]?.length) { skip("missing-map"); continue; }
@@ -255,16 +255,20 @@ export async function removeMapLedges(project: ProjectState, scene: Map3dSceneDa
     const doneKey = `${variants.map(v => v.id).join(",")}:${key}`;
     if (done.has(doneKey)) continue;
     done.add(doneKey);
-    const stroke = new Map<number, MapLedgeOriginal>();
+    const stroke = new Map<number, MapTreeOriginalTile[]>();
     let failure: { reason: LedgeSkipReason; season?: MatrixSeason } | undefined;
     for (const { id, season } of variants) {
       if (!maps.rawFiles[id]?.length) { failure = { reason: "missing-map", season }; break; }
       const placed = read(id).placed.ledges.get(key);
       if (!placed) continue;
       const saved = project.mapLedgeOriginalPermissions?.[id]?.[key];
-      if (!saved) { failure = { reason: "missing-original-permissions", season }; break; }
+      if (!saved) {
+        const indices = ledgeTiles(placed.startIndex, placed.length, placed.direction);
+        stroke.set(id, walkableFootprint(read(id).bin, indices, placed.member, context.game));
+        continue;
+      }
       if (saved.direction !== placed.direction) { failure = { reason: "changed-ledge", season }; break; }
-      stroke.set(id, saved);
+      stroke.set(id, saved.tiles);
     }
     if (failure) { skip(failure.reason, failure.season); continue; }
     if (!stroke.size) continue;
@@ -278,7 +282,7 @@ export async function removeMapLedges(project: ProjectState, scene: Map3dSceneDa
     if (bin.placements === 3) files[2] = files[2].slice();
     const originalsBefore = project.mapLedgeOriginalPermissions?.[id];
     const originals = { ...originalsBefore };
-    for (const [key, { tiles: saved }] of ledges) {
+    for (const [key, saved] of ledges) {
       for (const tile of saved) {
         writePermission(files[1], tile.index, tile);
         if (tile.secondary) writePermission(files[2], tile.index, tile.secondary);

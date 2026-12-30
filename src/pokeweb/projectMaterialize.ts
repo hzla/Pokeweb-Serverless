@@ -360,8 +360,9 @@ function materializeOverworlds(store: NarcStore): void {
   }
 }
 
-function materializeMaps(store: NarcStore): void {
+export function materializeMaps(store: NarcStore, onlyId?: number): void {
   for (const id of store.dirty) {
+    if (onlyId !== undefined && id !== onlyId) continue;
     const record = store.records.get(id);
     if (!record?.raw || id === NULL_MAP_ID) continue;
     const original = store.rawFiles[id] ?? record.bytes ?? new Uint8Array();

@@ -8,7 +8,7 @@ import { readGen5MapBin } from "../pokeweb/gen5MapImportFormats";
 import { nativeFaces, type BrushVertex } from "../pokeweb/mapBrushGeometry";
 import { permission } from "../pokeweb/mapBrushStroke";
 import { MAP_FENCE_TYPES } from "../pokeweb/mapFences";
-import { cutBarrierFaces, cutFenceFaces, cutFenceShadows, cutRect, eraseNativeArt, isNativeFenceMaterial, nativeLedgesAt, nativeTreeAt, surroundingGround } from "../pokeweb/mapNativeErase";
+import { cutBarrierFaces, cutFenceFaces, cutFenceShadows, cutRect, eraseNativeArt, isNativeFenceMaterial, nativeLedgesAt, nativeTreeAt, restoreNativeTiles } from "../pokeweb/mapNativeErase";
 import { romFixtureExists } from "./romFixtures";
 
 const texcoord = (u: number, v: number) => (((u * 16) & 0xffff) | (((v * 16) & 0xffff) << 16)) >>> 0;
@@ -56,13 +56,17 @@ describe("native art erasing", () => {
     expect(nativeTreeAt([large], { x0: 112, x1: 128, z0: 16, z1: 32 })).toEqual({ x0: 96, x1: 144, z0: 0, z1: 48 });
   });
 
-  it("restores erased tiles from the most common plain ground around them", () => {
+  it("clears the erased footprint without copying nearby permissions", () => {
     const per = new Uint8Array(8 + 1024 * 8);
     const set = (x: number, z: number, tileClass: number, flags: number) => { writeU16(per, 8 + (z * 32 + x) * 8, tileClass); writeU16(per, 10 + (z * 32 + x) * 8, flags); };
     for (let z = 4; z <= 7; z++) for (let x = 4; x <= 7; x++) set(x, z, 3, 0x80);
     set(4, 4, 31, 0x80);
     for (const [x, z] of [[5, 5], [6, 5], [5, 6], [6, 6]]) set(x, z, 1, 0x81);
-    expect(surroundingGround(per, new Set([5 * 32 + 5, 5 * 32 + 6, 6 * 32 + 5, 6 * 32 + 6]))).toEqual({ tileClass: 3, flags: 0x80 });
+    const treeTiles = new Set([5 * 32 + 5, 5 * 32 + 6, 6 * 32 + 5, 6 * 32 + 6]);
+    const expected = per.slice();
+    for (const index of treeTiles) expected.fill(0, 8 + index * 8, 12 + index * 8);
+    expect(restoreNativeTiles(per, { treeTiles, grassTiles: new Set(), ledgeTiles: new Set(), fenceTiles: new Map() }, "BW2")).toBe(4);
+    expect(per).toEqual(expected);
   });
 
   it("finds whole native ledges and reaches half a tile across them, but not into another ledge", () => {

@@ -171,7 +171,7 @@ export async function prepareMapGlbImport(project: ProjectState, data: Map3dScen
     const difference = chunk ? `chunk ${chunk.id} geometry or placements` : inputManifest.bundleHash !== baseline.bundleHash
       ? `${baseline.bundleKind} building bundle ${baseline.bundleId}`
       : Object.keys(baseline).filter(k => stable((baseline as any)[k]) !== stable((inputManifest as any)[k])).join(", ");
-    throw new Error(`Map resources or metadata changed since this GLB was exported (${difference}), or it belongs to another ROM. Export the current map again.`);
+    throw new Error(`Map resources or metadata changed since this GLB was exported (${difference}), or it belongs to another ROM. Export the current map again. For a full map replacement, use Files → Import map BIN.`);
   }
   const terrainMaterials = new GlbMaterialCompiler(imported), buildingMaterials = new GlbMaterialCompiler(imported);
   const refs = new Map([...baseline.terrain, ...baseline.buildings].filter(r => r.exported).map(r => [r.id, r]));

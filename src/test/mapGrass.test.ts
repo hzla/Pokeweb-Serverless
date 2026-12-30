@@ -277,7 +277,7 @@ describe.each(["BW", "BW2"] as const)("%s grass painting", game => {
     }
   });
 
-  it("recovers older strokes from a matching source and leaves an ambiguous seasonal tile intact", async () => {
+  it("recovers matching grass tiles and clears only the seasonal permissions it cannot recover", async () => {
     const project = grassProject(game), scene = await loadMap3dZone(project, 0);
     const paint = await paintMapGrass(project, scene, [tile(16), tile(17)], "dark");
     expect(paint.count).toBe(2);
@@ -288,19 +288,21 @@ describe.each(["BW", "BW2"] as const)("%s grass painting", game => {
       project.narcs.maps!.rawFiles[id] = packGameFreakContainer(signature, files);
     }
 
-    // Damage a single seasonal precondition. No other variant of this tile should erase.
+    // Only winter lacks a matching original for the second tile.
     const winter = readGen5MapBin(project.narcs.maps!.rawFiles[6]);
     writeU16(winter.files[1], 10 + (index + 1) * 8, 0x124);
     project.narcs.maps!.rawFiles[6] = packGameFreakContainer(winter.signature, winter.files);
     const erase = await removeMapGrass(project, scene, [tile(16), tile(17)]);
-    expect(erase).toMatchObject({ count: 1, skipped: 1, sourceFallbackCount: 1,
-      skipReasons: [{ reason: "missing-original-permissions", count: 1, season: "winter" }] });
+    expect(erase).toMatchObject({ count: 2, skipped: 0, sourceFallbackCount: 2 });
     for (const id of [0, 5, 6]) {
       const { files } = readGen5MapBin(project.narcs.maps!.rawFiles[id]);
       const { files: original } = readGen5MapBin(paint.maps.find(change => change.id === id)!.before);
       const at = 4 + index * 8;
       expect(files[1].slice(at, at + 8)).toEqual(original[1].slice(at, at + 8));
-      expect(readPaintedMapGrass(files[0]).tiles).toEqual(new Map([[index + 1, "dark"]]));
+      const expected = original[1].slice();
+      if (id === 6) expected.fill(0, at + 12, at + 16);
+      expect(files[1]).toEqual(expected);
+      expect(readPaintedMapGrass(files[0]).tiles.size).toBe(0);
     }
   });
 

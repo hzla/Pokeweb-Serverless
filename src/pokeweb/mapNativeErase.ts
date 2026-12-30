@@ -7,8 +7,8 @@ import { packGameFreakContainer, type Map3dSceneData, type Map3dTile } from "./m
 import { countDisplayList, decodeFaces, encodeFaceCommands, shapeMaterials, type BrushVertex } from "./mapBrushGeometry";
 import { mapBrushContext } from "./mapGrass";
 import { GRASS_Z_OFFSET, packGrassCommands, terrainModelLayout, writeTerrainModel } from "./mapGrassGeometry";
-import { permission, writePermission } from "./mapBrushStroke";
-import { brushDestinations, treeGround } from "./mapTrees";
+import { WALKABLE, permission, writePermission } from "./mapBrushStroke";
+import { brushDestinations } from "./mapTrees";
 import { ensure, materialRecords } from "./nitroResourceWriter";
 import { markDirty, type ProjectState } from "./projectStore";
 
@@ -17,7 +17,7 @@ import { markDirty, type ProjectState } from "./projectStore";
  * face across many tiles (a grass rectangle, a row of tree cards, a ledge's lip), so erasing cuts the faces: what lies
  * inside the erased area goes, the rest is kept with its texture coordinates interpolated. The ground under the art is
  * already there (a ledge is a lip on flat ground; its jump tiles do the hopping). The game keeps no record of what a
- * tree, grass or ledge tile replaced, so those tiles take the most common plain ground value around them. Shapes the
+ * tree, grass or ledge tile replaced, so erased tiles become walkable ground. Shapes the
  * brushes added are left to their own erasers. Fences are cut tile by tile along their run, whatever its slope.
  */
 const TILE = 16;
@@ -415,25 +415,6 @@ export function eraseNativeArt(modelFile: Uint8Array, tiles: ReadonlySet<number>
 const isTreeTile = (tile: Gen5PermissionTileLike) => tile.tileClass === 1 || Boolean(tile.flags & 1);
 const isGrassTile = (tile: Gen5PermissionTileLike) => GRASS_CLASSES.has(tile.tileClass);
 
-/** The most common plain ground value near the erased tiles, searching outward a ring at a time. */
-export function surroundingGround(per: Uint8Array, erased: ReadonlySet<number>): Gen5PermissionTileLike {
-  const xs = [...erased].map(i => i % 32), zs = [...erased].map(i => Math.floor(i / 32));
-  for (let ring = 1; ring <= 4; ring++) {
-    const votes = new Map<string, { tile: Gen5PermissionTileLike; count: number }>();
-    for (let z = Math.min(...zs) - ring; z <= Math.max(...zs) + ring; z++) for (let x = Math.min(...xs) - ring; x <= Math.max(...xs) + ring; x++) {
-      if (x < 0 || z < 0 || x > 31 || z > 31 || erased.has(z * 32 + x)) continue;
-      const tile = permission(per, z * 32 + x);
-      if (treeGround(tile) !== true) continue;
-      const key = `${tile.tileClass}/${tile.flags}`, vote = votes.get(key) ?? { tile, count: 0 };
-      vote.count++;
-      votes.set(key, vote);
-    }
-    const best = [...votes.values()].sort((a, b) => b.count - a.count)[0];
-    if (best) return best.tile;
-  }
-  return { tileClass: 0, flags: 0 };
-}
-
 /**
  * Whether a fence is what blocks this tile. A fence blocks its tile as class 1; the layer below a bridge, and the
  * walls and roofs some fences stand on, walk at another height and keep their tiles.
@@ -444,7 +425,7 @@ function blockedByFence(per: Uint8Array, index: number, foot: number, game: "BW"
   try { return Math.abs(gen5HeightAt(per, index, 0.5, 0.5, game) * TILE - foot) <= FENCE_FOOT; } catch { return false; }
 }
 
-function restoreTiles(per: Uint8Array, { treeTiles, grassTiles, ledgeTiles, fenceTiles }: NativeArtErase, game: "BW" | "BW2") {
+export function restoreNativeTiles(per: Uint8Array, { treeTiles, grassTiles, ledgeTiles, fenceTiles }: Pick<NativeArtErase, "treeTiles" | "grassTiles" | "ledgeTiles" | "fenceTiles">, game: "BW" | "BW2") {
   const erased = new Set([...treeTiles, ...grassTiles, ...ledgeTiles, ...fenceTiles.keys()]);
   const changed = [...erased].filter(index => {
     const tile = permission(per, index);
@@ -452,8 +433,7 @@ function restoreTiles(per: Uint8Array, { treeTiles, grassTiles, ledgeTiles, fenc
       || (fenceTiles.has(index) && blockedByFence(per, index, fenceTiles.get(index)!, game));
   });
   if (!changed.length) return 0;
-  const ground = surroundingGround(per, erased);
-  for (const index of changed) writePermission(per, index, ground);
+  for (const index of changed) writePermission(per, index, WALKABLE);
   return changed.length;
 }
 
@@ -487,8 +467,8 @@ export async function eraseNativeMapArt(project: ProjectState, scene: Map3dScene
     const files = map.files.slice();
     files[0] = art.file;
     files[1] = files[1].slice();
-    restoreTiles(files[1], art, context.game);
-    if (map.placements === 3) { files[2] = files[2].slice(); restoreTiles(files[2], art, context.game); }
+    restoreNativeTiles(files[1], art, context.game);
+    if (map.placements === 3) { files[2] = files[2].slice(); restoreNativeTiles(files[2], art, context.game); }
     const after = packGameFreakContainer(map.signature, files);
     if (equalMapBytes(after, bytes)) continue;
     result.maps.push({ id, before: bytes.slice(), after });

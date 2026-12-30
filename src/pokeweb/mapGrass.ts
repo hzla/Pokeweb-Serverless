@@ -13,7 +13,7 @@ import { appendNitroTextures, type EncodedPalette, type EncodedTexture } from ".
 import { activeRomMatchesProject, loadActiveRomBytes } from "./persistence";
 import { createNarcStore, type ProjectState } from "./projectStore";
 import { getMapReplacementBytes, MATRIX_SEASONS, replacementRules, resolveSeasonalMatrix, seasonalAreaId, type MatrixSeason } from "./seasonalMatrixModel";
-import { countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
+import { WALKABLE, countedAs, emptyBrushStroke, permission, redoBrushStroke, startBrushStroke, undoBrushStroke, writeBrushStroke, writePermission, type BrushStrokeKind, type BrushStroke } from "./mapBrushStroke";
 
 export type MapGrassTile = Map3dTile;
 export type MapGrassSurface = "auto" | "upper" | "lower";
@@ -79,7 +79,7 @@ export type MapGrassOriginalPermission = Gen5PermissionTileLike & {
 };
 type ChunkOriginalPermissions = Record<number, MapGrassOriginalPermission>;
 export type MapGrassOriginalPermissions = Record<number, ChunkOriginalPermissions>;
-export type GrassSkipReason = "already-matching" | "existing-grass" | "blocked" | "water" | "special-terrain" | "split-height" | "multiple-surfaces" | "no-stacked-surface" | "crossing-surfaces" | "missing-map" | "outside-map" | "no-painted-grass" | "missing-original-permissions" | "changed-grass";
+export type GrassSkipReason = "already-matching" | "existing-grass" | "blocked" | "water" | "special-terrain" | "split-height" | "multiple-surfaces" | "no-stacked-surface" | "crossing-surfaces" | "missing-map" | "outside-map" | "no-painted-grass" | "changed-grass";
 /** `sourceFallbackCount` counts tiles painted before originals were saved, restored from the source ROM instead. */
 export type GrassStroke = BrushStroke<"paint" | "remove", GrassSkipReason, ChunkOriginalPermissions> & { sourceFallbackCount: number };
 
@@ -449,8 +449,7 @@ export async function removeMapGrass(
         usedSource = true;
         continue;
       }
-      failure = { reason: "missing-original-permissions", season };
-      break;
+      stroke.set(id, { index, member, original: { kind: painted, ...WALKABLE, ...(selected.mirrored ? { secondary: WALKABLE } : {}) } });
     }
     if (failure) { skip(failure.reason, failure.season); continue; }
     if (!stroke.size) { skip("no-painted-grass"); continue; }

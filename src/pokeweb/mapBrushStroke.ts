@@ -13,6 +13,9 @@ import type { MatrixSeason } from "./seasonalMatrixModel";
  * with a `BrushStrokeKind`; writing, undoing and redoing a stroke then work the same way for every brush.
  */
 
+/** Plain, walkable ground for erased art when the pre-paint permissions are unavailable. */
+export const WALKABLE = { tileClass: 0, flags: 0 } as const;
+
 /** A collision tile record in a map chunk's permission file: a 16-bit class and 16-bit flags every 8 bytes. */
 export function permission(bytes: Uint8Array, index: number): Gen5PermissionTileLike {
   const at = 8 + index * 8;
@@ -54,9 +57,11 @@ type AnyBrushStroke = {
 };
 
 /** Project fields where each brush keeps, per map chunk, the tiles its placements replaced. */
-export type BrushOriginalsField =
-  | "mapGrassOriginalPermissions" | "mapTreeOriginalPermissions" | "mapLedgeOriginalPermissions" | "mapStampOriginalPermissions"
-  | "mapThickGrassOriginalPermissions" | "mapFenceOriginalPermissions" | "mapFenceTileOriginals" | "mapPropOriginals";
+export const BRUSH_ORIGINALS = [
+  "mapGrassOriginalPermissions", "mapTreeOriginalPermissions", "mapLedgeOriginalPermissions", "mapStampOriginalPermissions",
+  "mapThickGrassOriginalPermissions", "mapFenceOriginalPermissions", "mapFenceTileOriginals", "mapPropOriginals",
+] as const;
+export type BrushOriginalsField = typeof BRUSH_ORIGINALS[number];
 
 export type BrushStrokeKind<S extends AnyBrushStroke> = {
   originals: BrushOriginalsField;

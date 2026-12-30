@@ -59,7 +59,14 @@ describe("Gen 5 map export", () => {
     const files = [new Uint8Array(1000), new Uint8Array(901), new Uint8Array(40)];
     const a = { chunkId: 0, budget: { limit: 1100, zone: 0 } };
     const html = renderMapBudget([a, a, { chunkId: 1, budget: { limit: 900, zone: 1 } }, { chunkId: 2 }], files, "");
-    expect(html).toContain("Map 1 · 901 / 900 B · 1 B over</summary>");
+    const summary = html.split("</summary>")[0];
+    expect(summary).toContain("Map 1");
+    expect(summary).toContain("a/0/0/8/1");
+    for (const id of [0, 1, 2]) expect(html).toContain(`a/0/0/8/8_${id}.bin`);
+    expect(summary).toContain('class="-over">Container 901 / 900 B');
+    expect(summary).toContain("polygons");
+    expect(summary).toContain("vertices");
+    expect(html).toContain("1 B over");
     expect(html.match(/Map 0 ·/g)).toHaveLength(1);
     expect(html).toContain("100 B free");
     expect(html).toContain("limit unknown");
