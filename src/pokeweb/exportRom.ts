@@ -1,3 +1,4 @@
+import { prepareGen5MapExport } from "./gen5MapExport";
 import { materializeTrainerRosters } from "./trainerRosterModel";
 import { validateHiddenItemExport } from "./hiddenItemDowsing";
 import { loadTrainerClassBattleMusic } from "./trainerClassBattleMusic";
@@ -59,6 +60,7 @@ export type ExportModifiedRomOptions = {
   forDsi?: boolean;
   /** Ordinary exports permit DS mode when the source's DSi metadata is damaged. */
   allowDamagedDsi?: boolean;
+  onMapWarning?: (message: string) => void;
   onWarning?: (warning: DsiExportWarning) => void;
   minimumRomLength?: number;
   preserveOriginalLength?: boolean;
@@ -178,6 +180,9 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
     reservedMapHeaderIndex(headerBytes, rom.idCode) !== undefined);
   const headerRuntime = expandedHeaders ? planMapHeaderRuntime(project, rom, headerBytes.length / MAP_HEADER_SIZE) : undefined;
   const patchedOverlayTable = patchOverlayFiles(project, rom, fileReplacements, baseOverlayTable, headerRuntime?.overlayCounts);
+  if (project.session.baseRom === "BW2" || project.session.baseRom === "BW") {
+    prepareGen5MapExport(project.session.baseRom, rom, fileReplacements, patchedOverlayTable ?? baseOverlayTable, options.onMapWarning);
+  }
   const shiftedOverlayTable = shiftOverlayTableFileIds(patchedOverlayTable ?? baseOverlayTable, insertedFiles);
   const arm9OverlayTable =
     buildCodeInjectionOverlayTable(project, rom, shiftedOverlayTable, (path) => resolvePlannedRomPathFileId(rom, plannedAdditions, insertedFiles, path)) ??

@@ -1,3 +1,5 @@
+import { loadFieldMapLimits } from "./fieldMapConfig";
+import { mapBudgets, type MapBudget } from "./mapBudget";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { readNitroTextureAnimation } from "./nitroAnimation";
@@ -137,6 +139,7 @@ export type Map3dPrimitive = {
 };
 
 export type Map3dChunk = {
+  budget?: MapBudget;
   chunkId: number;
   sourceChunkId: number;
   matrixX: number;
@@ -294,6 +297,7 @@ export type Map3dSceneData = {
 };
 
 type LazyArchives = {
+  mapLimits: number[];
   baseRom: BaseRom;
   matrix: NARC;
   chunks: NARC;
@@ -642,6 +646,13 @@ class Map3dLoader {
       if (matrixCell.x >= matrix.width || matrixCell.y >= matrix.height) throw new Error("Preview cell is outside this matrix.");
     }
     const matrixZoneId = resolveMapMatrixZoneId(matrix, zoneId, Number(row.parent_map_id));
+    const matrices = project.narcs.matrix?.rawFiles.slice() ?? archives.matrix.files.slice();
+    for (const id of project.narcs.matrix?.dirty ?? []) matrices[id] = getMatrixBytes(project, id);
+    const budgets = mapBudgets(Object.values(project.headers!.rows).map(header => ({
+      zone: Number(header.index), resource: Number(header.map_type), matrix: Number(header.matrix_id),
+      parent: Number(header.parent_map_id), events: Number(header.overworlds_id ?? header.map_id),
+    })), archives.mapLimits, matrices, getMapReplacementBytes(project, archives.mapReplace));
+    const limit = archives.mapLimits[Number(row.map_type)];
     const texturePackBytes = archives.textures.files[area.texturesId];
     if (!texturePackBytes) throw new Error(`Map texture pack ${area.texturesId} is missing`);
 
@@ -680,7 +691,9 @@ class Map3dLoader {
           const modelResources = readNitroResources(nsbmd);
           const resources = combineResources(modelResources, textureResources);
           const permissions = chunkFiles.files[1] ? safeParseVMapTerrain(chunkFiles.files[1], chunkId, warnings) : undefined;
+          const budget = budgets.get(chunkId);
           (primary ? chunks : contextChunks).push({
+            budget: limit && (!budget || limit < budget.limit) ? { zone: zoneId, limit } : budget,
             chunkId,
             sourceChunkId,
             matrixX: x,
@@ -1020,6 +1033,8 @@ async function loadArchives(project: ProjectState): Promise<LazyArchives> {
   const currentArchive = (path: string) => new NARC(getRomFileBytes(project, rom, rom.fileId(path)));
   return {
     baseRom,
+    mapLimits: loadFieldMapLimits(baseRom, project.patches?.arm9OverlayTable ?? rom.arm9OverlayTable,
+      id => getRomFileBytes(project, rom, id), project.overlays),
     matrix: new NARC(rom.getFileByName(MATRIX_PATH)),
     chunks: new NARC(rom.getFileByName(MAP_CHUNKS_PATH)),
     chunksFileId: rom.fileId(MAP_CHUNKS_PATH),

@@ -1,3 +1,5 @@
+import { packGrassCommands, readCommands, position, type GpuCommand } from "./mapDisplayList";
+export { packGrassCommands, type GpuCommand } from "./mapDisplayList";
 import { concatBytes, readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { nitroRenderParamLength, readNitroResources } from "./map3dModel";
 import { equalMapBytes } from "./gen5MapImportFormats";
@@ -38,7 +40,7 @@ export type GrassQuad = {
   heights: readonly number[];
   layerLifts?: readonly number[];
 };
-export type GpuCommand = { op: number; params: number[] };
+
 type Layer = { record: NativeMaterialRecord; quads: GrassQuad[]; lift: number };
 
 /** One painted tile of one grass layer: the normal it is lit with and its corners (x0,z1), (x1,z1), (x1,z0), (x0,z0). */
@@ -93,18 +95,6 @@ function grassLayerList(tiles: readonly GrassTile[], scale: number) {
   }
   commands.push({ op: 0x41, params: [] });
   return { list: packGrassCommands(commands), quads: faces.length };
-}
-
-export function packGrassCommands(commands: GpuCommand[]) {
-  const words: number[] = [];
-  for (let i = 0; i < commands.length; i += 4) {
-    const packet = commands.slice(i, i + 4);
-    words.push(packet.reduce((word, command, byte) => word | (command.op << (byte * 8)), 0));
-    for (const { params } of packet) words.push(...params);
-  }
-  const out = new Uint8Array(words.length * 4);
-  words.forEach((word, i) => writeU32(out, i * 4, word));
-  return out;
 }
 
 /** Extend the scaled static draw sequence, or restore the root used by multi-node terrain. */
@@ -290,8 +280,6 @@ export function writeTerrainModel(file: Uint8Array, layout: TerrainModelLayout, 
   return writeNitroFile(file, blocks);
 }
 
-const GRASS_GPU_PARAMS: Record<number, number> = { 0: 0, 0x21: 1, 0x22: 1, 0x23: 2, 0x40: 1, 0x41: 0 };
-
 /**
  * Read a painted grass layer back as tiles. Each quad covers a rectangle of whole tiles (a single tile from older
  * strokes, any merged rectangle now) with the grass texture repeating once per tile; every tile it covers is
@@ -299,22 +287,10 @@ const GRASS_GPU_PARAMS: Record<number, number> = { 0: 0, 0x21: 1, 0x22: 1, 0x23:
  */
 function readGrassTiles(list: Uint8Array, scale: number): { tiles: GrassTile[]; quads: number } {
   const error = "A painted grass layer was modified and cannot be erased safely.";
-  const commands: GpuCommand[] = [];
-  let offset = 0;
-  while (offset < list.length) {
-    ensure(offset + 4 <= list.length, error);
-    const packet = readU32(list, offset);
-    offset += 4;
-    for (let byte = 0; byte < 4; byte++) {
-      const op = (packet >>> (byte * 8)) & 255, count = GRASS_GPU_PARAMS[op];
-      ensure(count !== undefined && offset + count * 4 <= list.length, error);
-      if (op) commands.push({ op, params: Array.from({ length: count }, (_, i) => readU32(list, offset + i * 4)) });
-      offset += count * 4;
-    }
-  }
+  const commands = readCommands(list, error);
+  let last = [0, 0, 0];
   const tiles: GrassTile[] = [];
   let i = 0, drawing = false, normal: number | undefined, quads = 0;
-  const coordinate = (value: number) => ((value << 16) >> 16) * scale / 4096;
   const signed = (value: number) => (value << 16) >> 16;
   while (i < commands.length) {
     const command = commands[i];
@@ -332,10 +308,11 @@ function readGrassTiles(list: Uint8Array, scale: number): { tiles: GrassTile[]; 
       if (command.op === 0x21) normal = commands[i++].params[0];
       ensure(normal !== undefined, error);
       const quad = commands.slice(i, i + 8);
-      ensure(quad.length === 8 && [0, 1, 2, 3].every(v => quad[v * 2].op === 0x22 && quad[v * 2 + 1].op === 0x23), error);
+      ensure(quad.length === 8 && [0, 1, 2, 3].every(v => quad[v * 2].op === 0x22 && quad[v * 2 + 1].op >= 0x23 && quad[v * 2 + 1].op <= 0x28), error);
       const p = [0, 1, 2, 3].map(v => {
-        const [xy, z] = quad[v * 2 + 1].params;
-        return [coordinate(xy), coordinate(xy >>> 16), coordinate(z)] as const;
+        const { op, params } = quad[v * 2 + 1];
+        last = position(op, params, last);
+        return [last[0] * scale, last[1] * scale, last[2] * scale] as const;
       });
       const uv = [0, 1, 2, 3].map(v => [signed(quad[v * 2].params[0]), signed(quad[v * 2].params[0] >>> 16)]);
       const [x0, x1, z1, z0] = [p[0][0], p[1][0], p[0][2], p[2][2]];

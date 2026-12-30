@@ -47,6 +47,43 @@ describe("overworldModel", () => {
     expect(() => getOverworldScene(project, 1, 2)).toThrow(/No header references/);
     expect(project.narcs.overworlds!.dirty.size).toBe(0);
   });
+  it("keeps zero-based warp positions, self-links and incoming links in sync across shared headers", () => {
+    const project = makeProject(packOverworld({
+      warp_count: 3, warp_0_use_warp_cords: 2, warp_1_contact_direction: 5, warp_2_contact_direction: 9,
+    }));
+    const store = project.narcs.overworlds!;
+    store.rawFiles.push(packOverworld({
+      warp_count: 4, warp_0_map_id: 1, warp_0_use_warp_cords: 2,
+      warp_1_map_id: 0, warp_1_use_warp_cords: 1, warp_2_map_id: 0, warp_2_use_warp_cords: 9,
+      warp_3_map_id: 2, warp_3_use_warp_cords: 2,
+    }));
+    project.headers = parseHeaders(project);
+    project.headers.rows[2] = { ...project.headers.rows[1], index: 1 };
+    deleteOverworldEntity(project, 0, "warp", 1);
+    const warps = getOverworldScene(project, 0).warps;
+    expect(warps.map(w => w.index)).toEqual([0, 1]);
+    expect(warps[0].targetWarpId).toBe(1);
+    expect(store.dirty).toEqual(new Set([0, 1]));
+    expect(addOverworldEntity(project, 0, "warp")).toBe(2);
+    materializeProjectEdits(project);
+    expect(store.rawFiles[0][8 + 20 + 4]).toBe(9);
+    expect([0, 1, 2, 3].map(i => readU16(store.rawFiles[1], 10 + i * 20))).toEqual([1, 65535, 9, 2]);
+    expect([...store.rawFiles[1].slice(-4)]).toEqual([0xaa, 0xbb, 0xcc, 0xdd]);
+    deleteOverworldEntity(project, 0, "warp", 0);
+    materializeProjectEdits(project);
+    expect(readU16(store.rawFiles[1], 10)).toBe(0);
+  });
+
+  it("does not preserve a deleted warp as a footer in a file with no footer", () => {
+    const events = new Uint8Array(28);
+    events[0] = 28;
+    events[6] = 1;
+    const project = makeProject(events);
+    deleteOverworldEntity(project, 0, "warp", 0);
+    materializeProjectEdits(project);
+    expect([...project.narcs.overworlds!.rawFiles[0]]).toEqual([8, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
   it("derives a scene from headers, matrix, maps, and overworlds lazily", () => {
     const project = makeProject();
     project.headers = parseHeaders(project);

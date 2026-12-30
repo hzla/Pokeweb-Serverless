@@ -8,7 +8,9 @@ import { readGen5MapBin } from "../pokeweb/gen5MapImportFormats";
 import { updateHeaderField } from "../pokeweb/headerModel";
 import { loadMap3dZone, packGameFreakContainer, parseVMapTerrain, readNitroResources } from "../pokeweb/map3dModel";
 import { paintMapGrass, removeMapGrass, undoMapGrass } from "../pokeweb/mapGrass";
-import { appendMapGrass, GRASS_LAYERS, grassTileKey, readPaintedMapGrass } from "../pokeweb/mapGrassGeometry";
+import { optimizeMapChunk } from "../pokeweb/mapOptimization";
+import { packCommands, position, readCommands } from "../pokeweb/mapDisplayList";
+import { terrainModelLayout, writeTerrainModel, appendMapGrass, GRASS_LAYERS, grassTileKey, readPaintedMapGrass } from "../pokeweb/mapGrassGeometry";
 import { materialRecords, nitroBlocks, readDictionary, replaceMaterialRecords, writeDictionary, writeNitroFile } from "../pokeweb/nitroResourceWriter";
 import { appendNitroTextures } from "../pokeweb/nitroTextureWriter";
 import { createProjectDocument } from "../pokeweb/projectDocument";
@@ -20,25 +22,19 @@ const tile = (tileX: number) => ({ matrixX: 0, matrixY: 0, tileX, tileY: 16 });
 const index = 16 * 32 + 16;
 
 function centerLegacyGrass(model: Uint8Array) {
-  const blocks = nitroBlocks(model), mdl = blocks[0], offset = readU32(readDictionary(mdl, 8)[0].data, 0);
-  const shapesAt = offset + readU32(mdl, offset + 12), shift = 2 * 4096 ** 2 / readU32(mdl, offset + 28);
-  for (const { name, data } of readDictionary(mdl, shapesAt)) {
-    if (!name.startsWith("pw_")) continue;
-    const shape = shapesAt + readU32(data, 0);
-    let cursor = shape + readU32(mdl, shape + 8);
-    const end = cursor + readU32(mdl, shape + 12);
-    const sizes: Record<number, number> = { 0: 0, 0x21: 1, 0x22: 1, 0x23: 2, 0x40: 1, 0x41: 0 };
-    while (cursor < end) {
-      const packet = readU32(mdl, cursor);
-      cursor += 4;
-      for (let i = 0; i < 4; i++) {
-        const opcode = (packet >>> (i * 8)) & 255;
-        if (opcode === 0x23) writeU32(mdl, cursor + 4, (readU32(mdl, cursor + 4) - shift) & 65535);
-        cursor += sizes[opcode] * 4;
-      }
-    }
+  // Recreate the original full-width commands as well as the old placement.
+  const layout = terrainModelLayout(model);
+  for (const shape of layout.shapes) {
+    if (!shape.name.startsWith("pw_")) continue;
+    let last = [0, 0, 0];
+    shape.list = packCommands(readCommands(shape.list, "invalid grass").map(command => {
+      if (command.op < 0x23 || command.op > 0x28) return command;
+      last = position(command.op, command.params, last);
+      const [x, y, z] = last.map(v => v * 4096);
+      return { op: 0x23, params: [(x & 65535) | (y << 16), (z - 2 * 4096 / layout.scale) & 65535] };
+    }));
   }
-  return writeNitroFile(model, blocks);
+  return writeTerrainModel(model, layout, layout.sbc, { vertices: 0, polygons: 0, quads: 0 });
 }
 
 function grassProject(game: "BW" | "BW2") {
@@ -97,6 +93,29 @@ function grassProject(game: "BW" | "BW2") {
 }
 
 describe.each(["BW", "BW2"] as const)("%s grass painting", game => {
+  it("compacts untouched legacy maps on export without a loaded maps store and preserves brush data", async () => {
+    const project = grassProject(game), scene = await loadMap3dZone(project, 0);
+    await paintMapGrass(project, scene, [tile(16), tile(17)], "dark");
+    const { signature, files } = readGen5MapBin(project.narcs.maps!.rawFiles[0]);
+    files[0] = centerLegacyGrass(files[0]);
+    const old = packGameFreakContainer(signature, files);
+    const base = new NintendoDSRom(project.originalRomBytes!), id = base.fileId("a/0/0/8");
+    const maps = new NARC(base.files[id]);
+    maps.files[0] = old;
+    project.originalRomBytes = base.save({ files: new Map([[id, maps.save()]]) });
+    delete project.narcs.maps;
+    const original = project.originalRomBytes.slice();
+    const exported = new NintendoDSRom(await exportModifiedRom(project));
+    const next = new NARC(exported.getFileByName("a/0/0/8")).files[0];
+    expect(next.length).toBeLessThan(old.length);
+    expect(next).toEqual(optimizeMapChunk(old));
+    expect(optimizeMapChunk(next)).toBe(next);
+    expect(project.originalRomBytes.every((v, i) => original[i] === v)).toBe(true);
+    const result = readGen5MapBin(next).files;
+    expect(result.slice(1)).toEqual(files.slice(1));
+    expect(readPaintedMapGrass(result[0]).tiles).toEqual(readPaintedMapGrass(files[0]).tiles);
+  });
+
   it("persists additive layers, preserves native walking planes and fills seasonal banks", async () => {
     const project = grassProject(game), scene = await loadMap3dZone(project, 0);
     const regular = await paintMapGrass(project, scene, [tile(16), tile(16), tile(18)], "regular");

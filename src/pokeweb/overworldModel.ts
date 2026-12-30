@@ -1,3 +1,4 @@
+import { MISSING_WARP, warpLinks } from "./warpLinks";
 import type { FieldSpec } from "./formats";
 import { recordFieldChange, recordGenericChange } from "./actionChangelog";
 import { isGen4Project } from "./constants";
@@ -230,6 +231,7 @@ export function getOverworldScene(project: ProjectState, overworldId: number, he
   const { maps, width, height } = sceneMapData;
   const overworld = decodeRecord(project, "overworlds", overworldId).raw;
   if (!overworld) throw new Error(`Overworld ${overworldId} could not be decoded`);
+  if (!isGen4Project(project)) packWarpIndexes(overworld);
 
   return {
     overworldId,
@@ -288,10 +290,51 @@ export function deleteOverworldNpc(project: ProjectState, overworldId: number, n
   deleteOverworldEntity(project, overworldId, "npc", npcIndex);
 }
 
+// The file has no stored warp IDs. It serializes the rows in numeric order,
+// so any gap left by an older session must disappear before showing the IDs.
+function packWarpIndexes(raw: RawRecord) {
+  const indexes = entityIndexes(raw, "warp");
+  indexes.forEach((index, slot) => {
+    if (index === slot) return;
+    for (const [, field] of OVERWORLD_GROUP_FORMATS.warp) {
+      raw[`warp_${slot}_${field}`] = raw[`warp_${index}_${field}`];
+      delete raw[`warp_${index}_${field}`];
+    }
+  });
+  raw.warp_count = indexes.length;
+}
+
+function remapIncomingWarps(project: ProjectState, overworldId: number, removed: number, oldCount: number) {
+  const store = project.narcs.overworlds!;
+  if (!project.headers && project.narcs.headers) project.headers = parseHeaders(project);
+  const zones = new Set(Object.values(project.headers?.rows ?? {})
+    .filter(row => Number(row.overworlds_id ?? row.map_id) === overworldId).map(row => Number(row.index)));
+  if (!zones.size) return;
+  store.rawFiles.forEach((bytes, id) => {
+    const raw = store.records.get(id)?.raw;
+    const links = raw ? entityIndexes(raw, "warp").map(index => ({
+      index, zone: raw[`warp_${index}_map_id`], slot: raw[`warp_${index}_use_warp_cords`],
+    })) : warpLinks(bytes);
+    let changed = false;
+    for (const { index, zone, slot } of links) {
+      if (!zones.has(zone) || slot < removed || slot >= oldCount || slot === undefined) continue;
+      // A deleted target must not silently become the next surviving warp.
+      const target = raw ?? decodeRecord(project, "overworlds", id).raw!;
+      target[`warp_${index}_use_warp_cords`] = slot === removed ? MISSING_WARP : slot - 1;
+      changed = true;
+    }
+    if (changed && id !== overworldId) markDirty(project, "overworlds", id);
+  });
+}
+
 export function addOverworldEntity(project: ProjectState, overworldId: number, kind: OverworldEntityKind): number {
   const record = decodeRecord(project, "overworlds", overworldId);
   if (!record.raw) throw new Error(`Overworld ${overworldId} could not be decoded`);
   if (isGen4Project(project)) return addGen4EventEntity(project, record.raw, overworldId, kind);
+  if (kind === "warp") {
+    if (entityIndexes(record.raw, "warp").length >= 255) throw new Error("An event file can hold at most 255 warps.");
+    packWarpIndexes(record.raw);
+  }
   const indexes = entityIndexes(record.raw, kind);
   const nextIndex = indexes.length === 0 ? 0 : Math.max(...indexes) + 1;
 
@@ -315,8 +358,13 @@ export function deleteOverworldEntity(project: ProjectState, overworldId: number
     return;
   }
   if (!entityIndexes(record.raw, kind).includes(index)) throw new Error(`${entityKindLabel(kind)} ${index} does not exist`);
+  if (kind === "warp") {
+    const slots = entityIndexes(record.raw, kind);
+    remapIncomingWarps(project, overworldId, slots.indexOf(index), slots.length);
+  }
   for (const [, field] of OVERWORLD_GROUP_FORMATS[kind]) delete record.raw[`${kind}_${index}_${field}`];
   record.raw[`${kind}_count`] = Math.max(0, Number(record.raw[`${kind}_count`] ?? 0) - 1);
+  if (kind === "warp") packWarpIndexes(record.raw);
   record.raw.file_length = Math.max(0, Number(record.raw.file_length ?? 0) - groupByteLength(kind));
   markDirty(project, "overworlds", overworldId);
   recordGenericChange(project, "overworlds", `${entityKindLabel(kind)} ${index} removed.`, `Overworld ${overworldId}`, {

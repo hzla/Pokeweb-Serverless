@@ -2153,7 +2153,9 @@ async function saveRom(mode: "default" | "frost" | "history" | "release" | "comm
     await scheduleSave.flush(project);
     stage = "build-rom";
     const warnings: string[] = [];
-    const bytes = await exportModifiedRom(project, { frostCompatibility, onWarning: (warning) => warnings.push(warning.message), onFrostWarning: (warning) => warnings.push(warning.message) });
+    const mapWarnings: string[] = [];
+    const bytes = await exportModifiedRom(project, { frostCompatibility, onMapWarning: message => mapWarnings.push(message), onWarning: (warning) => warnings.push(warning.message), onFrostWarning: (warning) => warnings.push(warning.message) });
+    if (mapWarnings.length && !window.confirm(`${mapWarnings.join("\n\n")}\n\nContinue anyway?`)) return;
     if (bytes.length === 0) throw new Error("Export produced an empty ROM. No file was written.");
     const source = current.originalRomBytes ?? await loadActiveRomBytes();
     if (!source || project !== current) throw new Error("The export source changed. Please retry.");

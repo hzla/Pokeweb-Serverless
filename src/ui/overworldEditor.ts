@@ -20,6 +20,7 @@ import {
   type OverworldTrigger,
   type OverworldWarp,
 } from "../pokeweb/overworldModel";
+import { warpProblem } from "../pokeweb/warpLinks";
 import { pokemonOverworldSpritePreview } from "../pokeweb/pokemonOverworldSprites";
 import { isGen4Project } from "../pokeweb/constants";
 import { ensureGen4OverworldSpriteResources, gen4SpecialOverworldIconName, getGen4OverworldSpriteDataUrl } from "../pokeweb/gen4OverworldSpriteModel";
@@ -1580,8 +1581,8 @@ export function renderOverworldEditor(
       return;
     }
     const neighbour = entities[position + 1] ?? entities[position - 1];
-    // Gen 5 keeps the other indexes; Gen 4 renumbers, so fall back to the first entry there.
-    selectedEntity = neighbour && !isGen4 ? { kind: selection.kind, index: neighbour.index } : undefined;
+    const shifted = selection.kind === "warp" && neighbour?.index > selection.index;
+    selectedEntity = neighbour && !isGen4 ? { kind: selection.kind, index: neighbour.index - (shifted ? 1 : 0) } : undefined;
     reloadScene();
     onDirty?.();
   }
@@ -2152,12 +2153,16 @@ function renderGen5PermissionMatrix(): string {
 function renderEntityActions(project: ProjectState, entity: OverworldEntity | undefined): string {
   if (entity?.kind !== "warp") return "";
   const target = warpTargetForZone(project, entity.targetZone);
+  const store = project.narcs.overworlds;
+  const count = target ? store?.records.get(target.overworldId)?.raw?.warp_count ?? store?.rawFiles[target.overworldId]?.[6] : undefined;
+  const issue = isGen4Project(project) ? undefined : warpProblem(entity.targetZone, entity.targetWarpId, target?.overworldId, count);
   const disabled = target === undefined ? "disabled" : "";
   const label =
     target === undefined
       ? `Target zone ${entity.targetZone} not found`
       : `Open ${target.locationName}${target.matrixId !== 0 ? ` (Matrix ${target.matrixId})` : ""}`;
   return `
+    ${issue ? `<div role="alert" style="color:var(--amber)">${escapeHtml(issue)}</div>` : ""}
     <div class="sidebar-btns overworld-entity-action-row">
       <button class="ow-btn" id="open-warp-target" type="button" ${disabled}>${escapeHtml(label)}</button>
     </div>

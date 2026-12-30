@@ -332,7 +332,7 @@ function materializeOverworlds(store: NarcStore): void {
     const originalPayloadLength = overworldPayloadLength(record.raw);
     const footerStart = Math.min(original.length, Math.max(0, originalPayloadLength));
     const footer =
-      footerLength > 0
+      record.raw.footer_length !== undefined
         ? original.subarray(Math.max(0, original.length - footerLength))
         : original.subarray(footerStart, original.length);
     const out = new Uint8Array(originalPayloadLength + footer.length);

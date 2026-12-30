@@ -1,3 +1,4 @@
+import { renderMapBudget } from "./mapBudget";
 import * as THREE from "three";
 import { setupMap3dTabs } from "./map3dSidebar";
 import { Map3dCameraEditor, cameraViewport } from "./map3dCameraEditor";
@@ -601,7 +602,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           ${paintBrushes.length ? paletteMarkup() : ""}
         </div>
         <footer class="mx-status">
-          <span class="mx-stats" id="map3d-stats"></span>
+          <div class="mx-stats" id="map3d-stats"></div>
           <span class="mx-message map3d-export-status" id="map3d-export-status" role="status" aria-live="polite"></span>
           <div class="mx-warnings" id="map3d-warnings"></div>
         </footer>
@@ -907,7 +908,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       metadataPanel.classList.toggle("-unassigned", Boolean(data.matrixCell));
       if (!data.matrixCell) writeMetadataForm(getMap3dZoneMetadata(project, zoneId), data);
       writeHeading(data);
-      renderMap3dDiagnostics(warningsHost, statsHost, data);
+      renderMap3dDiagnostics(project, warningsHost, statsHost, data);
       applyCurrentLayerSettings(false);
       if (!data.matrixCell) rememberMap3dView(project, zoneId, activeSeason);
       setStatus("");
@@ -2144,7 +2145,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     buildingInspector.refreshPlacements(index);
     refreshTextureControls();
     applyCurrentLayerSettings(false);
-    renderMap3dDiagnostics(warningsHost, statsHost, activeData);
+    renderMap3dDiagnostics(project, warningsHost, statsHost, activeData);
     onDirty?.();
   }
 
@@ -2382,7 +2383,7 @@ async function loadMap3dEditorZone(project: ProjectState, zoneId: number, season
 }
 
 /** The status bar's map stats, and a Warnings button that opens the load warnings and unresolved buildings. */
-function renderMap3dDiagnostics(host: HTMLDivElement | null, statsHost: HTMLElement | null, data: Map3dSceneData): void {
+function renderMap3dDiagnostics(project: ProjectState, host: HTMLDivElement | null, statsHost: HTMLElement | null, data: Map3dSceneData): void {
   const diagnostics = data.buildingDiagnostics ?? [];
   const placementCount = data.buildingPlacementCount ?? data.buildingCount;
   const failedBuildings = diagnostics.filter((entry) => entry.status !== "rendered");
@@ -2393,7 +2394,10 @@ function renderMap3dDiagnostics(host: HTMLDivElement | null, statsHost: HTMLElem
       `${data.textureCount} textured primitive${data.textureCount === 1 ? "" : "s"}`,
     ];
     if (data.neighboringScenery) parts.push(`${data.neighboringScenery.chunks.length} neighbor chunk${data.neighboringScenery.chunks.length === 1 ? "" : "s"}`);
-    statsHost.textContent = parts.join(", ");
+    const summary = parts.join(", ");
+    const meter = !isGen4Project(project) && renderMapBudget(data.chunks, project.narcs.maps?.rawFiles, summary);
+    if (meter) statsHost.innerHTML = meter;
+    else statsHost.textContent = summary;
   }
   if (!host) return;
   const count = data.warnings.length + failedBuildings.length;

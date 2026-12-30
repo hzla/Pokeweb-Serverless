@@ -1,4 +1,5 @@
-import { concatBytes, readU16, readU32, toS16 } from "../nds/binary";
+import { readCommands, position } from "./mapDisplayList";
+import { concatBytes, readU16, toS16 } from "../nds/binary";
 import { readNitroResources } from "./map3dModel";
 import { extendGrassDraws, packGrassCommands, terrainModelLayout, writeTerrainModel, type GpuCommand, type ModelBox, type TerrainModelLayout } from "./mapGrassGeometry";
 import { ensure, materialRecords, replaceMaterialRecords, type NativeMaterialRecord } from "./nitroResourceWriter";
@@ -24,37 +25,6 @@ export type BrushVertex = { position: readonly [number, number, number]; color?:
 export type BrushPart = { record: NativeMaterialRecord; shapeHeader: Uint8Array; faces: BrushVertex[][]; nativeName?: boolean };
 /** A piece to add: model-space faces per native material, and its 24-bit tag payload. */
 export type BrushPiece = { payload: number; parts: readonly BrushPart[] };
-
-const GPU_PARAMS: Record<number, number> = { 0: 0, 0x20: 1, 0x21: 1, 0x22: 1, 0x23: 2, 0x24: 1, 0x25: 1, 0x26: 1, 0x27: 1, 0x28: 1, 0x40: 1, 0x41: 0 };
-
-function readCommands(list: Uint8Array, error: string): GpuCommand[] {
-  const commands: GpuCommand[] = [];
-  let offset = 0;
-  while (offset < list.length) {
-    ensure(offset + 4 <= list.length, error);
-    const packet = readU32(list, offset);
-    offset += 4;
-    for (let byte = 0; byte < 4; byte++) {
-      const op = (packet >>> (byte * 8)) & 255, count = GPU_PARAMS[op];
-      ensure(count !== undefined && offset + count * 4 <= list.length, error);
-      if (op) commands.push({ op, params: Array.from({ length: count }, (_, i) => readU32(list, offset + i * 4)) });
-      offset += count * 4;
-    }
-  }
-  return commands;
-}
-
-const s10 = (value: number) => (value << 22) >> 22;
-
-function position(op: number, params: number[], last: readonly number[]): [number, number, number] {
-  const [a, b] = params;
-  if (op === 0x23) return [toS16(a) / 4096, toS16(a >>> 16) / 4096, toS16(b) / 4096];
-  if (op === 0x24) return [s10(a) / 64, s10(a >>> 10) / 64, s10(a >>> 20) / 64];
-  if (op === 0x25) return [toS16(a) / 4096, toS16(a >>> 16) / 4096, last[2]];
-  if (op === 0x26) return [toS16(a) / 4096, last[1], toS16(a >>> 16) / 4096];
-  if (op === 0x27) return [last[0], toS16(a) / 4096, toS16(a >>> 16) / 4096];
-  return [last[0] + s10(a) / 4096, last[1] + s10(a >>> 10) / 4096, last[2] + s10(a >>> 20) / 4096];
-}
 
 /** Decode a native display list into faces (3 or 4 vertices each) in model units times `scale`. */
 export function decodeFaces(list: Uint8Array, scale: number): BrushVertex[][] {

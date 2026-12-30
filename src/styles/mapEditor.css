@@ -1001,6 +1001,27 @@
   white-space: nowrap;
 }
 
+#map-editor .mx-budget.-up .mx-pop-body {
+  left: 0;
+  right: auto;
+  width: min(440px, 70vw);
+  white-space: normal;
+  line-height: 1.5;
+}
+
+#map-editor .mx-budget meter {
+  display: block;
+  width: 100%;
+}
+
+#map-editor .mx-budget .-near {
+  color: var(--amber);
+}
+
+#map-editor .mx-budget .-over {
+  color: var(--danger);
+}
+
 #map-editor .mx-status .mx-message {
   flex: 1 1 auto;
   min-width: 0;
