@@ -52,6 +52,16 @@ import type { ProjectState } from "./projectStore";
 import { assertFrostPmcRuntimeCopiesAgree, exportFrostCompatibleRom, type FrostCompatibilityWarning } from "./frostCompatibility";
 import { hydrateKoMoveLearnsetFromRom, syncKoMoveLearnsetWithPersonal } from "./koMoveLearnsetModel";
 import { hasBattleCountersRuntime, protectExpandedItemSaveOnExport } from "./battleLogModel";
+// Load export steps with the editor. A deployment can replace hashed JS files
+// while a project is open, leaving the old tab unable to import them on demand.
+import { trainingItemsCounterConflict } from "./trainingItemsModel";
+import { validatePwtExport } from "./pwtModel";
+import { materializeDriftveilLevels } from "./pwtDriftveilLevels";
+import { assertCGearRepelConfigCompatible } from "./cgearQuickActionsModel";
+import { materializeDexSearch, materializeExpandedBoxNameSearch } from "./pokedexSearch";
+import { materializeItemExpansionTables } from "./itemExpansionModel";
+import { materializeMegaEvolutionTable } from "./megaEvolutionModel";
+import { refreshExpandedAbilityMoveFlags } from "./abilityEffectsModel";
 
 export { materializeProjectEdits } from "./projectMaterialize";
 
@@ -81,16 +91,12 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
 
   const rom = new NintendoDSRom(originalRomBytes, { fileData: "view" });
   if (hasBattleCountersRuntime(project, rom)) {
-    const { trainingItemsCounterConflict } = await import("./trainingItemsModel");
     const conflict = trainingItemsCounterConflict(project, rom);
     if (conflict) throw new Error(conflict);
   }
   if (project.session.baseRom === "BW2") {
-    const { validatePwtExport } = await import("./pwtModel");
     await validatePwtExport(project);
-    const { materializeDriftveilLevels } = await import("./pwtDriftveilLevels");
     materializeDriftveilLevels(project, rom);
-    const { assertCGearRepelConfigCompatible } = await import("./cgearQuickActionsModel");
     assertCGearRepelConfigCompatible(project, rom);
   }
   protectExpandedItemSaveOnExport(project, rom);
@@ -102,7 +108,6 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   hydrateKoMoveLearnsetFromRom(project, rom);
   const repairedLegacyPmcRootFnt = repairLegacyPmcRootFnt(project, rom);
   materializeProjectEdits(project);
-  const { materializeDexSearch, materializeExpandedBoxNameSearch } = await import("./pokedexSearch");
   materializeDexSearch(project, rom, originalRomBytes);
   materializeExpandedBoxNameSearch(project, rom, originalRomBytes);
   // Forms and species added after the KO moves: one past the KO learnset archive's end crashes after a KO.
@@ -111,11 +116,11 @@ export async function exportModifiedRom(project: ProjectState, options: ExportMo
   materializeCustomUiSource(project, rom);
   materializeCGearButtonSource(project, rom);
   materializeSystemShopSource(project, rom);
-  (await import("./itemExpansionModel")).materializeItemExpansionTables(project, rom);
-  (await import("./megaEvolutionModel")).materializeMegaEvolutionTable(project, rom);
+  materializeItemExpansionTables(project, rom);
+  materializeMegaEvolutionTable(project, rom);
   repairLegacyMoveAnimationArchives(project);
   repairMoveExpansionOverlayLoadSize(project, rom);
-  await (await import("./abilityEffectsModel")).refreshExpandedAbilityMoveFlags(project, true);
+  await refreshExpandedAbilityMoveFlags(project, true);
   repairLegacyBw1PmcBootCalls(project, rom);
   await materializePwanAnimations(project, rom);
   materializeMastersheetRomFile(project, rom);

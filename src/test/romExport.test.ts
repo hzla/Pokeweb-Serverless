@@ -1,12 +1,13 @@
 import { deepStrictEqual } from "node:assert";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { concatBytes, readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { compressCode, decompressCode, isCodeCompressed } from "../nds/codeCompression";
 import { Folder, saveFnt } from "../nds/fnt";
 import { NARC, hasCtrMapIncompatibleFntb, hasEarlyFimgMagic } from "../nds/narc";
 import { crc16, NintendoDSRom, romDeviceCapacityByte } from "../nds/rom";
 import { exportModifiedRom, materializeProjectEdits, prepareArm9Download } from "../pokeweb/exportRom";
+import { dexWords, readDexWords } from "../pokeweb/pokedexRoster";
 import { createExportDebugReport } from "../pokeweb/exportDebugReport";
 import { addRomFile, importArm9Bytes } from "../pokeweb/fileSystemModel";
 import { getPokemonBabySpecies, updatePokemonBabySpecies } from "../pokeweb/pokemonModel";
@@ -77,6 +78,34 @@ describe("retail map header expansion", () => {
 });
 
 describe("ROM export", () => {
+  it("updates Pokédex height order even if the site's files change after the editor loads", async () => {
+    const personal = new NARC(), search = new NARC();
+    personal.files = Array.from({ length: 650 }, () => new Uint8Array(76));
+    search.files = Array.from({ length: 10 }, () => new Uint8Array());
+    search.files[6] = dexWords(Array.from({ length: 649 }, (_, i) => i + 1));
+    const source = new NintendoDSRom(makeRom([])).save({ addedFiles: [
+      { path: "a/0/1/6", bytes: personal.save() },
+      { path: "a/0/9/7", bytes: search.save() },
+    ] });
+    source.set(new TextEncoder().encode("IRDO"), 12);
+    const project = makeProject(source);
+    project.romInfo.idCode = "IRDO";
+    const store = createNarcStore("personal", "a/0/1/6", 0, personal);
+    project.narcs.personal = store;
+    writeU16(store.rawFiles[25], 0x24, 40);
+    store.dirty.add(25);
+
+    // Only subsequent imports fail, like an open tab whose old chunk is gone.
+    vi.doMock("../pokeweb/pokedexSearch", () => { throw new TypeError("Failed to fetch dynamically imported module"); });
+    try {
+      const exported = new NintendoDSRom(await exportModifiedRom(project));
+      const order = new NARC(exported.getFileByName("a/0/9/7")).files[6];
+      expect(readDexWords(order).slice(0, 3)).toEqual([25, 1, 2]);
+    } finally {
+      vi.doUnmock("../pokeweb/pokedexSearch");
+    }
+  });
+
   for (const file of ["cleanblack.nds", "cleanwhite.nds", "cleanblack2.nds", "cleanwhite2.nds"]) {
     const source = new URL(`../../../${file}`, import.meta.url);
     it.skipIf(!romFixtureExists(source))(`exports the edited baby-species lookup in ${file}`, async () => {
