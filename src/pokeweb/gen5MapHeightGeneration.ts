@@ -30,7 +30,7 @@ export function gen5HeightAt(per: Uint8Array, index: number, dx: number, dy: num
   return dx + dy <= 1 ? z[0] + (z[1] - z[0]) * dx + (z[3] - z[0]) * dy : z[2] + (z[3] - z[2]) * (1 - dx) + (z[1] - z[2]) * (1 - dy);
 }
 
-function encodePlane(plate: HeightPlate, index: number, game: Game) {
+export function encodeGen5Plane(plate: HeightPlate, index: number, game: Game) {
   const { sx, sy, ds, sorted, slopes } = table(game), x = index % 32 - 16, y = Math.floor(index / 32) - 16, key = `${plate.a}:${plate.b}`;
   let slope = slopes.get(key) ?? 0;
   if (!slopes.has(key)) { for (let s = 1; s < sx.length; s++) if ((sx[s] - plate.a) ** 2 + (sy[s] - plate.b) ** 2 < (sx[slope] - plate.a) ** 2 + (sy[slope] - plate.b) ** 2) slope = s; slopes.set(key, slope); }
@@ -56,7 +56,7 @@ export function generateGen5MapHeights(meshes: HeightMesh[], primary: Uint8Array
     for (let layer = 0; layer < output.length; layer++) {
       const out = output[layer], source = original[layer]; if (!out || !source || !(layer ? secondWalkable : walkable)[index]) continue;
       const plate = candidates[layer && candidates.length > 1 ? 1 : 0]; if (!plate) continue;
-      const encoded = encodePlane(plate, index, game); maxEncodingError = Math.max(maxEncodingError, encoded.error);
+      const encoded = encodeGen5Plane(plate, index, game); maxEncodingError = Math.max(maxEncodingError, encoded.error);
       if (encoded.error > MAP_HEIGHT_SNAP / 2 + 1e-4) { unsupported.add(index); continue; }
       writeU16(out, 4 + index * 8, encoded.slope * 4); writeU16(out, 6 + index * 8, encoded.distance);
       for (const dx of [.125, .5, .875]) for (const dy of [.125, .5, .875]) {

@@ -70,6 +70,11 @@ export type ProjectDocument = {
   mapFenceOriginalPermissions?: import("./mapFences").MapFenceOriginalPermissions;
   mapFenceTileOriginals?: import("./mapFences").MapFenceTileOriginals;
   mapPropOriginals?: import("./mapProps").MapPropOriginals;
+  mapWaterOriginals?: import("./mapWater").MapWaterOriginals;
+  mapPathOriginals?: import("./mapPaths").MapPathOriginals;
+  mapCopyOriginals?: import("./mapCopy").MapCopyOriginals;
+  mapElevationOriginals?: import("./mapElevation").MapElevationOriginals;
+  mapSpanOriginals?: import("./mapSpanRecord").MapSpanOriginals;
   fileSystem?: FileSystemEditState;
   codeInjection?: CodeInjectionState;
   overworldWeather?: OverworldWeatherState;
@@ -142,7 +147,7 @@ export function createProjectDocument(project: ProjectSession, hasMatchingSource
     cgearButtons: project.cgearButtons, systemShops: project.systemShops, customUi: project.customUi, uiScreens: project.uiScreens,
     cutsceneAuthoring: project.cutsceneAuthoring,
     fieldScenes: project.fieldScenes,
-    map3dAreaEdits: project.map3dAreaEdits, mapGrassOriginalPermissions: project.mapGrassOriginalPermissions, mapTreeOriginalPermissions: project.mapTreeOriginalPermissions, mapLedgeOriginalPermissions: project.mapLedgeOriginalPermissions, mapStampOriginalPermissions: project.mapStampOriginalPermissions, mapThickGrassOriginalPermissions: project.mapThickGrassOriginalPermissions, mapFenceOriginalPermissions: project.mapFenceOriginalPermissions, mapFenceTileOriginals: project.mapFenceTileOriginals, mapPropOriginals: project.mapPropOriginals, fileSystem: project.fileSystem,
+    map3dAreaEdits: project.map3dAreaEdits, mapGrassOriginalPermissions: project.mapGrassOriginalPermissions, mapTreeOriginalPermissions: project.mapTreeOriginalPermissions, mapLedgeOriginalPermissions: project.mapLedgeOriginalPermissions, mapStampOriginalPermissions: project.mapStampOriginalPermissions, mapThickGrassOriginalPermissions: project.mapThickGrassOriginalPermissions, mapFenceOriginalPermissions: project.mapFenceOriginalPermissions, mapFenceTileOriginals: project.mapFenceTileOriginals, mapPropOriginals: project.mapPropOriginals, mapWaterOriginals: project.mapWaterOriginals, mapPathOriginals: project.mapPathOriginals, mapCopyOriginals: project.mapCopyOriginals, mapElevationOriginals: project.mapElevationOriginals, mapSpanOriginals: project.mapSpanOriginals, fileSystem: project.fileSystem,
     codeInjection: project.codeInjection, overworldWeather: project.overworldWeather,
     pwanAnimations: project.pwanAnimations,
     // Source bytes can be reloaded, but authoring baselines/targets must survive

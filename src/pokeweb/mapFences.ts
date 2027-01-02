@@ -1,3 +1,4 @@
+import { underSpan } from "./mapSpanRecord";
 import { toS16 } from "../nds/binary";
 import { NARC } from "../nds/narc";
 import type { NintendoDSRom } from "../nds/rom";
@@ -321,7 +322,7 @@ export async function placeMapFence(project: ProjectState, scene: Map3dSceneData
     const bytes = maps.rawFiles[id];
     if (!bytes?.length) { skip("missing-map", season); return result; }
     const map = readGen5MapBin(bytes);
-    const site = treeSite(map, covered, game, { allowBlocked });
+    const site = underSpan(project, id, covered) ?? treeSite(map, covered, game, { allowBlocked });
     if (typeof site === "string") { skip(site, season); return result; }
     sites.push({ id, map, ...site });
   }
@@ -607,7 +608,7 @@ export async function strokeFenceTiles(project: ProjectState, scene: Map3dSceneD
       for (const { id, season } of variants) {
         const { bin, fenced } = chunk(id);
         if (fenced.has(tileIndex)) { failure = { reason: "occupied", season }; break; }
-        const site = treeSite(bin, [tileIndex], game, { allowBlocked });
+        const site = underSpan(project, id, [tileIndex]) ?? treeSite(bin, [tileIndex], game, { allowBlocked });
         if (typeof site === "string") { failure = { reason: site, season }; break; }
       }
       if (failure) { skip(failure.reason, failure.season); continue; }

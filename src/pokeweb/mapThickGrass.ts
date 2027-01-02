@@ -1,3 +1,4 @@
+import { underSpan } from "./mapSpanRecord";
 import { NARC } from "../nds/narc";
 import type { NintendoDSRom } from "../nds/rom";
 import { getRomFileBytes } from "./fileSystemModel";
@@ -251,7 +252,7 @@ export async function strokeThickGrass(project: ProjectState, scene: Map3dSceneD
       for (const { id, season } of variants) {
         const { bin, painted } = chunk(id);
         if (painted.has(tileIndex)) { failure = { reason: "existing-grass", season }; break; }
-        const site = treeSite(bin, [tileIndex], game, { allowBlocked });
+        const site = underSpan(project, id, [tileIndex]) ?? treeSite(bin, [tileIndex], game, { allowBlocked });
         if (typeof site === "string") { failure = { reason: site, season }; break; }
       }
       if (failure) { skip(failure.reason, failure.season); continue; }

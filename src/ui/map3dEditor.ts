@@ -38,7 +38,7 @@ import type { ProjectState } from "../pokeweb/projectStore";
 import { escapeHtml } from "./dom";
 import { createMap3dBuildingInspector, pickMap3dBuilding } from "./map3dBuildingInspector";
 import type { MapGlbImport } from "../pokeweb/mapGlbImport";
-import { installMap3dTileTool } from "./map3dTileTool";
+import { installMap3dTileTool, type StrokeDetail, type TileStamp } from "./map3dTileTool";
 import type { GrassSkipReason, MapGrassSurface } from "../pokeweb/mapGrass";
 import type { TreeSkipReason } from "../pokeweb/mapTrees";
 import { mapTreeTypes, type MapTreeType } from "../pokeweb/mapTreeCatalog";
@@ -47,6 +47,14 @@ import { createBrushThumbnailRenderer, grassSwatch } from "./mapBrushThumbnails"
 import type { LedgeDirection, LedgeSkipReason } from "../pokeweb/mapLedges";
 import { MAP_STAMP_CATEGORIES, mapStampTypes, stampSize, type MapStampCategory, type MapStampType, type StampRotation } from "../pokeweb/mapStampCatalog";
 import type { StampSkipReason } from "../pokeweb/mapStamps";
+import { bordersOf, hasPathDetails, isGround, PATH_BORDERS, PATH_MATERIALS, PATH_WIDTHS, PATHS, USUAL_BORDER, type PathBorder, type PathMaterial } from "../pokeweb/mapPathCatalog";
+import type { PathSkipReason } from "../pokeweb/mapPaths";
+import type { CopySkipReason, GroundCopy } from "../pokeweb/mapCopy";
+import { ELEVATION_HEIGHTS, ELEVATION_STYLES, ELEVATION_TOPS, ELEVATIONS, topLabel, type ElevationStyle, type ElevationTop } from "../pokeweb/mapElevationCatalog";
+import type { ElevationSkipReason } from "../pokeweb/mapElevation";
+import { SPAN_RISES, SPAN_SLOPES, SPAN_STYLES, SPAN_TURNS, SPAN_WIDTHS, SPANS, isStairs, type SpanStyle, type SpanTurn } from "../pokeweb/mapSpanCatalog";
+import { usableWaterStyle, WATER_KINDS_FOR, type WaterBorder, type WaterKind, type WaterStyle } from "../pokeweb/mapWaterCatalog";
+import type { WaterSkipReason } from "../pokeweb/mapWater";
 import type { ThickGrassKind, ThickGrassSkipReason } from "../pokeweb/mapThickGrass";
 import { mapFenceTypes, type FenceSkipReason, type MapFenceType } from "../pokeweb/mapFences";
 import type { MapBuildingType } from "../pokeweb/mapBuildingCatalog";
@@ -122,6 +130,19 @@ const THICK_SKIP_LABELS: Record<ThickGrassSkipReason, string> = {
   "existing-grass": "grass already there",
   "changed-grass": "thick grass changed since it was painted",
 };
+const WATER_SKIP_LABELS: Record<WaterSkipReason, string> = {
+  ...TREE_SKIP_LABELS,
+  occupied: "painted objects in the way (erase them first)",
+  blocked: "tiles that block movement",
+  water: "the map's own water",
+  "no-ground": "no level floor to cut",
+};
+const PATH_SKIP_LABELS: Record<PathSkipReason, string> = { ...TREE_SKIP_LABELS, "no-ground": "no level floor to draw on" };
+const COPY_SKIP_LABELS: Record<CopySkipReason, string> = { ...TREE_SKIP_LABELS, "no-ground": "no level floor there" };
+const ELEVATION_SKIP_LABELS: Record<ElevationSkipReason, string> = {
+  ...TREE_SKIP_LABELS, "no-ground": "no level floor there", "already-high": "already that high", "has-span": "under a staircase or bridge",
+  "too-narrow": "too narrow for a cliff: raised ground needs 2 tiles side by side, and 4 on the sea",
+};
 const STAMP_SKIP_LABELS: Record<StampSkipReason, string> = {
   ...TREE_SKIP_LABELS,
   occupied: "overlapping another object",
@@ -129,7 +150,7 @@ const STAMP_SKIP_LABELS: Record<StampSkipReason, string> = {
   "changed-stamp": "object changed since it was placed",
 };
 /** What a drag does with the Paint or Erase tool: paint grass, plant a tree, draw a ledge, place an object, or erase brush art. */
-type BrushMode = "paint" | "tree" | "ledge" | "stamp" | "thick" | "fence" | "prop" | "erase";
+type BrushMode = "paint" | "tree" | "ledge" | "stamp" | "thick" | "fence" | "prop" | "water" | "path" | "elevation" | "span" | "erase" | "copy" | "paste";
 /** How much room a building model takes and whether it stops the player. */
 function footprintNote(prop: MapPropType) {
   const [width, depth] = stampSize(prop);
@@ -137,7 +158,7 @@ function footprintNote(prop: MapPropType) {
   return `${width}×${depth} ${width * depth === 1 ? "tile" : "tiles"}, blocks movement`;
 }
 /** A swatch in the paint palette. */
-type PaintBrush = { id: string; category: MapStampCategory; label: string; mode: Exclude<BrushMode, "erase">; grass?: MapGrassKind; tree?: MapTreeType; stamp?: MapStampType; thick?: ThickGrassKind; fence?: MapFenceType; prop?: MapPropType; note: string };
+type PaintBrush = { id: string; category: MapStampCategory; label: string; mode: Exclude<BrushMode, "erase" | "copy" | "paste">; grass?: MapGrassKind; tree?: MapTreeType; stamp?: MapStampType; thick?: ThickGrassKind; fence?: MapFenceType; prop?: MapPropType; water?: WaterBorder; path?: PathMaterial; elevation?: ElevationStyle; span?: SpanStyle; note: string };
 const PAINT_BRUSH_KEY = "pokeweb.maps3d.paintBrush";
 const BUILDINGS_GROUP = "Buildings";
 /** Search results shown at a time; each one is a rendered model. */
@@ -146,6 +167,45 @@ const PALETTE_COLLAPSED_KEY = "pokeweb.maps3d.paletteCollapsed";
 const PAINT_BLOCKED_KEY = "pokeweb.maps3d.paintBlockedScenery";
 const GAME_NOCLIP_KEY = "pokeweb.maps3d.gameTestWalkThroughWalls";
 const ERASE_NATIVE_KEY = "pokeweb.maps3d.eraseNativeArt";
+const ELEVATION_RISE_KEY = "pokeweb.maps3d.elevationRise", ELEVATION_TOP_KEY = "pokeweb.maps3d.elevationTop", ELEVATION_STEPS_KEY = "pokeweb.maps3d.elevationSteps", ELEVATION_WIDTH_KEY = "pokeweb.maps3d.elevationWidth";
+const SPAN_WIDTH_KEY = "pokeweb.maps3d.spanWidth", SPAN_RISE_KEY = "pokeweb.maps3d.spanRise", SPAN_SLOPE_KEY = "pokeweb.maps3d.spanSlope", SPAN_TURN_KEY = "pokeweb.maps3d.spanTurn";
+/** How wide the elevation brush draws; 0 fills an outline. */
+const ELEVATION_WIDTHS = [0, 3, 4, 5, 6, 8];
+const COPY_WIDTH_KEY = "pokeweb.maps3d.copyWidth";
+const COPY_PATTERN_KEY = "pokeweb.maps3d.copyPattern";
+/** How wide the copy tool draws; 0 fills an outline. */
+const COPY_WIDTHS = [1, 2, 3, 4, 5, 0];
+/** The ground copied last, with its picture. It stays while the project is open, so it can be pasted on other maps. */
+type CopiedGround = { copy: GroundCopy; stamp: TileStamp };
+const copiedGround = new WeakMap<ProjectState, CopiedGround>();
+/** Each project's test map: a copy of the project with one blank map in it, kept until Pokeweb is reloaded. */
+type TestMap = { project: ProjectState; zoneId: number; painted: boolean };
+const testMaps = new WeakMap<ProjectState, TestMap>();
+const TEST_MAP_NAME = "test-map";
+/** The editor a test map was opened from. */
+type TestMapHome = { project: ProjectState; onDirty?: () => void; links?: Map3dEditorLinks };
+const WATER_KIND_KEY = "pokeweb.maps3d.waterKind";
+const WATER_SKY_KEY = "pokeweb.maps3d.waterSky";
+const WATER_KIND_LABELS: Record<WaterKind, [label: string, note: string]> = {
+  shallow: ["Puddle", "Walk through it with splashing steps."],
+  marsh: ["Marsh", "Walk through it; wild Pokémon can appear if the map has encounters."],
+  deep: ["Deep (Surf)", "Surfable."],
+};
+/** A path's name inside a sentence: "dirt path", but "Nimbasa street". */
+const pathName = (material: PathMaterial) => PATHS[material].label.replace(/^(Dirt|Road|Grass|Rocky|Sand|Red)\b/, word => word.toLowerCase());
+/** Every tile of the map chunks a stroke touches. */
+const wholeChunks = (tiles: readonly Map3dTile[]) => [...new Map(tiles.map(tile => [`${tile.matrixX},${tile.matrixY}`, tile])).values()]
+  .flatMap(({ matrixX, matrixY }) => Array.from({ length: 1024 }, (_, i): Map3dTile => ({ matrixX, matrixY, tileX: i % 32, tileY: i >> 5 })));
+const PATH_BORDER_KEY = "pokeweb.maps3d.pathBorder";
+const PATH_WIDTH_KEY = "pokeweb.maps3d.pathWidth";
+const PATH_DETAILS_KEY = "pokeweb.maps3d.pathDetails";
+const PATH_BORDER_LABELS: Record<PathBorder, [label: string, note: string]> = {
+  straight: ["Straight", "Borders follow the tiles."],
+  angled: ["Angled", "Corners and steps are cut at a slant."],
+  wavy: ["Wavy", "Borders wander, as on most routes."],
+  rough: ["Rough", "Borders are broken up, like trampled ground."],
+  none: ["None", "Only the surface, up to the edge of the tiles."],
+};
 const FENCE_ENDS_KEY = "pokeweb.maps3d.fenceEnds";
 
 const PERMISSION_TILE_SIZE = 16;
@@ -269,11 +329,14 @@ const GRASS_BLADES = '<path d="M2.5 14c.3-2.6 0-4.6-1-6.2M5.2 14c0-3.2.6-5.9 2.1
 const TOOL_ICONS = {
   select: toolIcon('<path d="M3.5 2v10.8l2.9-2.7 2 3.9 1.9-.9-2-3.9 4-.2z" />'),
   brush: toolIcon('<path d="M13.7 2.3a1 1 0 0 0-1.4 0L7 7.6 8.4 9l5.3-5.3a1 1 0 0 0 0-1.4z" /><path d="M6.2 8.4c-1.8 0-2.6 1.1-2.8 2.4-.2 1.2-.7 1.9-1.6 2.2 2.6 1 5.6.4 6.2-1.9.3-1.1-.4-2-1.8-2.7z" />'),
+  pathAdd: toolIcon(`<path d="M5 14c-1-4 5-5 3-9M10 14c0-4 4-5 2-9" /><path d="M4 1.5v4M2 3.5h4" />`),
+  waterAdd: toolIcon(`<path d="M8 2.5c2.6 3.2 4 5.2 4 7a4 4 0 0 1-8 0c0-1.8 1.4-3.8 4-7z" /><path d="M13 1.5v4M11 3.5h4" />`),
   grassAdd: toolIcon(`${GRASS_BLADES}<path d="M12.5 1.8v5M10 4.3h5" />`),
   grassRemove: toolIcon(`${GRASS_BLADES}<path d="M10 4.3h5" />`),
   treeAdd: toolIcon('<path d="M6 14.5v-3.2" /><path d="M6 11.3c-2.6 0-4.5-1.6-4.5-3.8 0-1.5.9-2.6 2-3.1C3.8 2.8 4.8 1.8 6 1.8s2.2 1 2.5 2.6c1.1.5 2 1.6 2 3.1 0 2.2-1.9 3.8-4.5 3.8z" /><path d="M12.5 9.5v5M10 12h5" />'),
   treeRemove: toolIcon('<path d="M6 14.5v-3.2" /><path d="M6 11.3c-2.6 0-4.5-1.6-4.5-3.8 0-1.5.9-2.6 2-3.1C3.8 2.8 4.8 1.8 6 1.8s2.2 1 2.5 2.6c1.1.5 2 1.6 2 3.1 0 2.2-1.9 3.8-4.5 3.8z" /><path d="M10 12h5" />'),
   paint: toolIcon('<path d="M13.7 2.3a1 1 0 0 0-1.4 0L7 7.6 8.4 9l5.3-5.3a1 1 0 0 0 0-1.4z" /><path d="M6.2 8.4c-1.8 0-2.6 1.1-2.8 2.4-.2 1.2-.7 1.9-1.6 2.2 2.6 1 5.6.4 6.2-1.9.3-1.1-.4-2-1.8-2.7z" />'),
+  copy: toolIcon('<rect x="5.5" y="5.5" width="8" height="8" rx="1" /><path d="M3.5 10.5h-.4a.6.6 0 0 1-.6-.6V3.1a.6.6 0 0 1 .6-.6h6.8a.6.6 0 0 1 .6.6v.4" />'),
   erase: toolIcon('<path d="M9.3 2.6l4.1 4.1a1 1 0 0 1 0 1.4L8 13.5H4.6L2.6 11.5a1 1 0 0 1 0-1.4z" /><path d="M5.8 6.1l4.1 4.1M8 13.5h6" />'),
   collision: toolIcon('<rect x="2" y="2" width="12" height="12" rx="1" /><path d="M2 6.7h12M2 11.3h12M6.7 2v12M11.3 2v12" />'),
   ledgeAdd: toolIcon('<path d="M1.5 8.5h5.5l2 5h5.5" /><path d="M12.5 1.8v5M10 4.3h5" />'),
@@ -298,7 +361,9 @@ export type Map3dEditorLinks = {
   openEncounters?: (encounterId: number) => void;
 };
 
-export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void, initialTarget?: { zoneId?: number; mapId?: number; matrixCell?: Map3dMatrixCell }, links?: Map3dEditorLinks): void {
+export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDirty?: () => void, initialTarget?: { zoneId?: number; mapId?: number; matrixCell?: Map3dMatrixCell }, links?: Map3dEditorLinks, home?: TestMapHome): void {
+  /** The user's own project; on the test map, `project` is a copy of it. */
+  const owner = home?.project ?? project;
   let zones = getMap3dZones(project);
   const rememberedView = readRememberedMap3dView(project, zones.map((zone) => zone.zoneId));
   const layerSettings = readMap3dLayerSettings(project);
@@ -335,6 +400,14 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       note: `Blocks movement. Drag any path: turns become corners, and it joins fences of the same kind next to it.${fence.turnedEnds ? " Drag over a fence to change its ends." : ""}` })),
     ...mapPropTypes(project.session.baseRom).map((prop): PaintBrush => ({ id: `prop-${prop.id}`, category: prop.category, label: prop.label, mode: "prop", prop,
       note: `Building model, ${footprintNote(prop)}. Click to place${prop.rotatable ? "; turn it with T" : ""}.` })),
+    ...(project.session.baseRom === "BW2" ? [
+      ...PATH_MATERIALS.map((material): PaintBrush => ({ id: `path-${material}`, category: PATHS[material].group, label: PATHS[material].label, mode: "path", path: material, note: PATHS[material].note })),
+      ...ELEVATION_STYLES.map((style): PaintBrush => ({ id: `elevation-${style}`, category: "Elevation", label: ELEVATIONS[style].label, mode: "elevation", elevation: style, note: ELEVATIONS[style].note })),
+      ...SPAN_STYLES.map((style): PaintBrush => ({ id: `span-${style}`, category: "Stairs and bridges", label: SPANS[style].label, mode: "span", span: style, note: SPANS[style].note })),
+      { id: "water-puddle", category: "Water", label: "Puddle edge", mode: "water", water: "puddle", note: "Drag over tiles, or draw an outline to fill it." },
+      { id: "water-grass", category: "Water", label: "Grass edge", mode: "water", water: "grass", note: "Drag over tiles, or draw an outline to fill it. Deep water needs 5×5 tiles and keeps a shallow rim." },
+      { id: "water-cliff", category: "Water", label: "Cliff edge", mode: "water", water: "cliff", note: "A pond half a tile below its banks. Drag over tiles, or draw an outline to fill it; Surf needs 3×3 tiles." },
+    ] satisfies PaintBrush[] : []),
     { id: "ledge", category: "Misc", label: "Ledge", mode: "ledge", note: "One-way hop. Hold and drag along a column (left/right) or a row (up/down)." },
     ...mapStampTypes(project.session.baseRom).map((stamp): PaintBrush => {
       const [width, depth] = stampSize(stamp);
@@ -353,7 +426,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     `<button class="mx-rail-tool" type="button" data-map-tool="${tool}" aria-pressed="${tool === "select"}" aria-label="${label} (${key})" title="${label} (${key}) — ${title}"${disabled ? " disabled" : ""}>${icon}<span>${label}</span></button>`;
   const groupHeading = (name: string, id: string, open: boolean, count: string) => `<h3><button class="mx-group-toggle" type="button" data-brush-group="${name}" aria-expanded="${open}" aria-controls="${id}"><svg class="mx-group-chevron" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M3 2l4 3-4 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>${name}<span class="mx-group-count">${count}</span></button></h3>`;
   const swatchMarkup = (brush: PaintBrush) =>
-    `<button class="mx-brush" type="button" data-brush="${brush.id}" aria-pressed="false" title="${escapeHtml(brush.label)}"><span class="mx-brush-art">${brush.mode === "tree" ? TOOL_ICONS.treeAdd : brush.mode === "ledge" ? TOOL_ICONS.ledgeAdd : brush.mode === "stamp" || brush.mode === "prop" ? TOOL_ICONS.stampAdd : brush.mode === "fence" ? TOOL_ICONS.fenceAdd : TOOL_ICONS.grassAdd}</span><span class="mx-brush-label">${escapeHtml(brush.label)}</span></button>`;
+    `<button class="mx-brush" type="button" data-brush="${brush.id}" aria-pressed="false" title="${escapeHtml(brush.label)}"><span class="mx-brush-art">${brush.mode === "tree" ? TOOL_ICONS.treeAdd : brush.mode === "ledge" ? TOOL_ICONS.ledgeAdd : brush.mode === "stamp" || brush.mode === "prop" ? TOOL_ICONS.stampAdd : brush.mode === "fence" ? TOOL_ICONS.fenceAdd : brush.mode === "path" ? TOOL_ICONS.pathAdd : brush.mode === "water" ? TOOL_ICONS.waterAdd : TOOL_ICONS.grassAdd}</span><span class="mx-brush-label">${escapeHtml(brush.label)}</span></button>`;
   const buildingSearchMarkup = () => {
     const open = !collapsedGroups.has(BUILDINGS_GROUP), id = "map3d-paint-building-search";
     return `<section class="mx-brush-group" aria-label="${BUILDINGS_GROUP}">${groupHeading(BUILDINGS_GROUP, id, open, `<span id="map3d-paint-building-count"></span>`)}<div class="mx-building-search" id="${id}"${open ? "" : " hidden"}>
@@ -379,9 +452,27 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       <section class="mx-brush-options" aria-label="Brush options">
           <h3 id="map3d-brush-name"></h3>
           <p class="mx-note" id="map3d-brush-note"></p>
+          <div class="mx-copy-mode" data-brush-option="copy" role="group" aria-label="Copy or paste"><button class="mx-tool -small" type="button" data-copy-mode="copy" title="Copy other tiles (G)">Copy</button><button class="mx-tool -small" type="button" data-copy-mode="paste" title="Paste the copied tiles (G)">Paste</button></div>
+          <canvas class="mx-copied" id="map3d-copied" data-brush-option="copied" role="img" aria-label="The copied tiles"></canvas>
+          <label class="mx-row" data-brush-option="copy-width"><span class="mx-label">Width</span><select id="map3d-copy-width" class="mx-select -compact" aria-label="Width in tiles">${COPY_WIDTHS.map(width => `<option value="${width}"${String(width) === (readStoredText(COPY_WIDTH_KEY) ?? "1") ? " selected" : ""}>${width ? counted(width, "tile", "tiles") : "Fill an outline"}</option>`).join("")}</select></label>
+          <label class="mx-menu-check" data-brush-option="copy-pattern" title="Let paving, grass and other patterns that span several tiles run on as you paint. Off, every tile looks exactly like the copied one."><input type="checkbox" id="map3d-copy-pattern" ${readStoredText(COPY_PATTERN_KEY) === "off" ? "" : "checked"} /> Continue the pattern</label>
           <label class="mx-row" data-brush-option="surface"><span class="mx-label">Surface</span><select id="map3d-grass-surface" class="mx-select -compact" aria-label="Grass surface"><option value="auto">Auto</option><option value="upper">Upper (bridge)</option><option value="lower">Lower</option></select></label>
           <label class="mx-menu-check" data-brush-option="blocked" title="Also paint on tiles the player can't walk on, such as raised or fenced-off scenery. Their collision is left as it is."><input type="checkbox" id="map3d-paint-blocked" ${readStoredText(PAINT_BLOCKED_KEY) === "on" ? "checked" : ""} /> Paint on blocked scenery</label>
           <label class="mx-row" data-brush-option="ends" title="How a fence looks where it stops. Drag over a fence you drew to give it the other ends."><span class="mx-label">Ends</span><select id="map3d-fence-ends" class="mx-select -compact" aria-label="Fence ends"><option value="corner">Corner start</option><option value="straight"${readStoredText(FENCE_ENDS_KEY) === "straight" ? " selected" : ""}>Straight</option></select></label>
+          <label class="mx-row" data-brush-option="water-kind"><span class="mx-label">Water</span><select id="map3d-water-kind" class="mx-select -compact" aria-label="Kind of water"></select></label>
+          <label class="mx-menu-check" data-brush-option="water-sky" title="Cut the ground away and scroll the sky under the water, as the game does. Off, the water lies on the ground."><input type="checkbox" id="map3d-water-sky" ${readStoredText(WATER_SKY_KEY) === "off" ? "" : "checked"} /> Reflect the sky</label>
+          <label class="mx-row" data-brush-option="path-border"><span class="mx-label">Border</span><select id="map3d-path-border" class="mx-select -compact" aria-label="Path border">${PATH_BORDERS.map(border => `<option value="${border}">${PATH_BORDER_LABELS[border][0]}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="path"><span class="mx-label">Width</span><select id="map3d-path-width" class="mx-select -compact" aria-label="Path width">${PATH_WIDTHS.map(width => `<option value="${width}"${String(width) === (readStoredText(PATH_WIDTH_KEY) ?? "3") ? " selected" : ""}>${width === -2 ? "New blank map" : width < 0 ? "Whole map" : width ? `${width} ${width === 1 ? "tile" : "tiles"}` : "Fill an outline"}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="elevation" title="How many tiles up, measured from the ground where the stroke starts."><span class="mx-label">Height</span><select id="map3d-elevation-rise" class="mx-select -compact" aria-label="Height in tiles">${ELEVATION_HEIGHTS.map(rise => `<option value="${rise}"${String(rise) === (readStoredText(ELEVATION_RISE_KEY) ?? "1") ? " selected" : ""}>${counted(rise, "tile", "tiles")}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="elevation"><span class="mx-label">On top</span><select id="map3d-elevation-top" class="mx-select -compact" aria-label="Ground on top"><option value="">Same ground</option>${ELEVATION_TOPS.map(top => `<option value="${top}"${top === readStoredText(ELEVATION_TOP_KEY) ? " selected" : ""}>${escapeHtml(topLabel(top))}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="elevation"><span class="mx-label">Width</span><select id="map3d-elevation-width" class="mx-select -compact" aria-label="Width in tiles">${ELEVATION_WIDTHS.map(width => `<option value="${width}"${String(width) === (readStoredText(ELEVATION_WIDTH_KEY) ?? "0") ? " selected" : ""}>${width ? counted(width, "tile", "tiles") : "Fill an outline"}</option>`).join("")}</select></label>
+          <label class="mx-menu-check" data-brush-option="elevation-steps" title="Climb one tile at a time, with a ledge of rock at each step. Off, the cliff goes straight up."><input type="checkbox" id="map3d-elevation-steps" ${readStoredText(ELEVATION_STEPS_KEY) === "on" ? "checked" : ""} /> Climb in steps</label>
+          <label class="mx-row" data-brush-option="span"><span class="mx-label">Width</span><select id="map3d-span-width" class="mx-select -compact" aria-label="Width in tiles">${SPAN_WIDTHS.map(value => `<option value="${value}"${String(value) === (readStoredText(SPAN_WIDTH_KEY) ?? "2") ? " selected" : ""}>${counted(value, "tile", "tiles")}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="span" title="Stairs: how high they climb from the start point. Bridges: how far the middle rises above the ends."><span class="mx-label">Height</span><select id="map3d-span-rise" class="mx-select -compact" aria-label="Height in tiles">${SPAN_RISES.map(value => `<option value="${value}"${String(value) === (readStoredText(SPAN_RISE_KEY) ?? "0") ? " selected" : ""}>${value ? counted(value, "tile", "tiles") : ""}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="span-slope" title="Stairs that run at an angle are always gentle or longer: the game cannot store steeper ones well."><span class="mx-label">Slope</span><select id="map3d-span-slope" class="mx-select -compact" aria-label="How steep the stairs are">${SPAN_SLOPES.map(({ value, label }) => `<option value="${value}"${String(value) === (readStoredText(SPAN_SLOPE_KEY) ?? "1") ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="span"><span class="mx-label">Direction</span><select id="map3d-span-turn" class="mx-select -compact" aria-label="Direction">${SPAN_TURNS.map(({ value, label }) => `<option value="${value}"${String(value) === (readStoredText(SPAN_TURN_KEY) ?? "straight") ? " selected" : ""}>${label}</option>`).join("")}</select></label>
+          <label class="mx-row" data-brush-option="blank-height" title="How high the blank map lies, in tiles. Match the maps around it so you can walk across."><span class="mx-label">Height</span><select id="map3d-blank-height" class="mx-select -compact" aria-label="Height of the blank map"><option value="">As it is now</option>${Array.from({ length: 21 }, (_, i) => 15 - i).map(tiles => `<option value="${tiles * 16}">${tiles}</option>`).join("")}</select></label>
+          <label class="mx-menu-check" data-brush-option="path-details" title="Scatter the game's rocks and worn spots over the path, about as many as its own paths have."><input type="checkbox" id="map3d-path-details" ${readStoredText(PATH_DETAILS_KEY) === "off" ? "" : "checked"} /> Rocks and worn spots</label>
           <label class="mx-menu-check" data-brush-option="native" title="Also cut the map's own grass, trees, ledges and fences out of the terrain. Fences and grass go tile by tile, trees and ledges whole."><input type="checkbox" id="map3d-erase-native" ${readStoredText(ERASE_NATIVE_KEY) === "on" ? "checked" : ""} /> Also erase native elements</label>
           <div class="mx-row" data-brush-option="direction"><span class="mx-label">Hop</span><div class="mx-arrows" role="group" aria-label="Hop direction">${arrows.map(([value, glyph, label]) => `<button class="mx-tool -small" type="button" data-ledge-direction="${value}" aria-pressed="${value === "left"}" aria-label="${label}" title="${label}">${glyph}</button>`).join("")}</div></div>
           <div class="mx-row" data-brush-option="rotate"><span class="mx-label">Turn</span><div class="mx-turn" role="group" aria-label="Turn the object"><button class="mx-tool -small" type="button" data-stamp-turn="-1" aria-label="Turn left" title="Turn left (Shift+T)">⟲</button><output id="map3d-stamp-turn" aria-live="polite">0°</output><button class="mx-tool -small" type="button" data-stamp-turn="1" aria-label="Turn right" title="Turn right (T)">⟳</button></div></div>
@@ -399,14 +490,14 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     `<div class="mx-row -link"><label class="mx-label" for="${id}">${label}</label>${numberField(id, 0, max)}<button class="btn sm -ghost" type="button" data-map-open="${open}" hidden>Open</button></div>`;
 
   root.innerHTML = `
-    <div id="map-editor" class="mx-shell${gen4 ? " -gen4" : ""}">
+    <div id="map-editor" class="mx-shell${gen4 ? " -gen4" : ""}${home ? " -test-map" : ""}">
       <aside class="mx-side" aria-label="Map">
         <header class="mx-head">
           <div class="mx-pick-row">
             <button class="btn sm -ghost" type="button" data-zone-step="-1" aria-label="Previous map" title="Previous map">&lsaquo;</button>
             <select class="mx-select" id="map3d-zone" aria-label="Map">
-              ${matrixCellOption()}
-              ${zones.map((zone) => `<option value="${zone.zoneId}" ${!activeMatrixCell && zone.zoneId === activeZone ? "selected" : ""}>${escapeHtml(zone.label)}</option>`).join("")}
+              ${testMapOption()}${matrixCellOption()}
+              ${zones.map((zone) => `<option value="${zone.zoneId}" ${!home && !activeMatrixCell && zone.zoneId === activeZone ? "selected" : ""}>${escapeHtml(zone.label)}</option>`).join("")}
             </select>
             <button class="btn sm -ghost" type="button" data-zone-step="1" aria-label="Next map" title="Next map">&rsaquo;</button>
           </div>
@@ -414,6 +505,8 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           <h1 id="map3d-title">Loading map…</h1>
           <div class="mx-sub" id="map3d-subtitle"></div>
           <div class="mx-sub" id="map3d-opened-map" hidden></div>
+          ${home ? `<p class="mx-note">A blank map for trying the paint tools. It isn't part of your ROM and closes when you reload Pokeweb, so export it to keep it.</p>
+          <div class="mx-actions"><button class="btn sm" type="button" data-test-export="files" disabled title="The map as the game's own files: a map BIN and its textures. Files → Open DS Map Studio folder… puts them into any map">Export game files (.zip)</button><button class="btn sm" type="button" data-test-export="glb" disabled title="The map with its textures, to look at or edit in Blender">Export for Blender (.glb)</button></div>` : ""}
         </header>
         <section id="map3d-import-review" class="mx-block mx-review" aria-label="Review map import" hidden></section>
         <div class="md-tabs mx-tabs" role="tablist" aria-label="Edit">
@@ -424,7 +517,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         </div>
         <div class="mx-panels">
           <section class="mx-panel map3d-metadata-editor" id="map3d-panel-map" role="tabpanel" aria-labelledby="map3d-tab-map">
-            <p class="mx-note mx-unassigned-note">This matrix cell has no header of its own. Assign it to a zone in the matrix editor to edit its settings.</p>
+            <p class="mx-note mx-unassigned-note">${home ? "The test map has no zone settings." : "This matrix cell has no header of its own. Assign it to a zone in the matrix editor to edit its settings."}</p>
             <div class="mx-block">
               <div class="mx-group-title">Location</div>
               ${row("Name", `<select class="mx-select" id="map3d-meta-location"></select>`)}
@@ -536,6 +629,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
               </div>
             </details>
           </span>`}
+          ${project.session.baseRom === "BW2" ? '<button class="btn sm" id="map3d-new-map" type="button" title="Start a blank grassy map to try the paint tools on. Your ROM stays as it is">+ New Map</button>' : ""}
           <details class="mx-menu" id="map3d-files">
             <summary class="btn sm -ghost">Files</summary>
             <div class="mx-menu-list" role="menu">
@@ -554,6 +648,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           <nav class="mx-rail" role="toolbar" aria-orientation="vertical" aria-label="Tools">
             ${railButton("select", "Select", "V", "Orbit the camera; click a building or tile to edit it", TOOL_ICONS.select)}
             ${paintBrushes.length ? `${railButton("paint", "Paint", "B", "Paint the brush chosen in the palette", TOOL_ICONS.paint, true)}
+            ${project.session.baseRom === "BW2" ? railButton("copy", "Copy tiles", "G", "Copy the ground of any tiles and paint it elsewhere", TOOL_ICONS.copy, true) : ""}
             ${railButton("erase", "Erase", "E", "Drag to erase grass, trees and ledges painted with the brushes", TOOL_ICONS.erase, true)}` : ""}
             <span class="mx-rail-gap"></span>
             ${railButton("collision", "Collision brush", "C", "Drag over tiles to paint the collision values from the Collisions tab", TOOL_ICONS.collision)}
@@ -627,6 +722,50 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   const allowBlocked = () => Boolean(paintBlocked?.checked);
   const fenceEnds = root.querySelector<HTMLSelectElement>("#map3d-fence-ends");
   fenceEnds?.addEventListener("change", () => writeStoredText(FENCE_ENDS_KEY, fenceEnds.value));
+  const waterKind = root.querySelector<HTMLSelectElement>("#map3d-water-kind"), waterSky = root.querySelector<HTMLInputElement>("#map3d-water-sky");
+  waterKind?.addEventListener("change", () => { writeStoredText(WATER_KIND_KEY, waterKind.value); syncPalette(); });
+  waterSky?.addEventListener("change", () => writeStoredText(WATER_SKY_KEY, waterSky.checked ? "on" : "off"));
+  const pathBorder = root.querySelector<HTMLSelectElement>("#map3d-path-border"), pathWidth = root.querySelector<HTMLSelectElement>("#map3d-path-width"), pathDetails = root.querySelector<HTMLInputElement>("#map3d-path-details");
+  /** Each group of paths remembers its own border: route paths usually wind, streets are straight and grounds have none. */
+  const pathBorderKey = (material: PathMaterial) => PATHS[material].group === "Paths" ? PATH_BORDER_KEY : `${PATH_BORDER_KEY}.${PATHS[material].group.toLowerCase().replace(/ /g, "-")}`;
+  const pathBorderOf = (material: PathMaterial): PathBorder => {
+    const usable = bordersOf(material), stored = readStoredText(pathBorderKey(material));
+    return usable.find(border => border === stored) ?? usable.find(border => border === USUAL_BORDER[PATHS[material].group]) ?? usable[0];
+  };
+  pathBorder?.addEventListener("change", () => { if (paintBrush?.path) writeStoredText(pathBorderKey(paintBrush.path), pathBorder.value); syncPalette(); });
+  pathWidth?.addEventListener("change", () => {
+    // Starting a map over is not remembered: the next session shouldn't open with it.
+    if (pathWidth.value !== "-2") writeStoredText(PATH_WIDTH_KEY, pathWidth.value);
+    updateTileToolHints();
+  });
+  pathDetails?.addEventListener("change", () => writeStoredText(PATH_DETAILS_KEY, pathDetails.checked ? "on" : "off"));
+  /** How many tiles wide a path stroke is, 0 to fill the outline it draws, -1 for the whole map under it, or -2 (grounds only) to start that map over. */
+  const pathStrokeWidth = () => { const width = Number(pathWidth?.value ?? 3); return width === -2 && !(paintBrush?.path && isGround(paintBrush.path)) ? 3 : width; };
+  const blankHeight = root.querySelector<HTMLSelectElement>("#map3d-blank-height");
+  const elevationRise = root.querySelector<HTMLSelectElement>("#map3d-elevation-rise"), elevationTop = root.querySelector<HTMLSelectElement>("#map3d-elevation-top");
+  const elevationWidth = root.querySelector<HTMLSelectElement>("#map3d-elevation-width"), elevationSteps = root.querySelector<HTMLInputElement>("#map3d-elevation-steps");
+  elevationRise?.addEventListener("change", () => { writeStoredText(ELEVATION_RISE_KEY, elevationRise.value); syncPalette(); });
+  elevationTop?.addEventListener("change", () => writeStoredText(ELEVATION_TOP_KEY, elevationTop.value));
+  elevationWidth?.addEventListener("change", () => { writeStoredText(ELEVATION_WIDTH_KEY, elevationWidth.value); updateTileToolHints(); });
+  elevationSteps?.addEventListener("change", () => writeStoredText(ELEVATION_STEPS_KEY, elevationSteps.checked ? "on" : "off"));
+  const elevationStrokeWidth = () => Number(elevationWidth?.value ?? 0);
+  const spanWidth = root.querySelector<HTMLSelectElement>("#map3d-span-width"), spanRise = root.querySelector<HTMLSelectElement>("#map3d-span-rise");
+  const spanSlope = root.querySelector<HTMLSelectElement>("#map3d-span-slope"), spanTurn = root.querySelector<HTMLSelectElement>("#map3d-span-turn");
+  for (const [select, key] of [[spanWidth, SPAN_WIDTH_KEY], [spanRise, SPAN_RISE_KEY], [spanSlope, SPAN_SLOPE_KEY], [spanTurn, SPAN_TURN_KEY]] as const) select?.addEventListener("change", () => writeStoredText(key, select.value));
+  const spanGuide = () => grassMode !== "span" ? undefined : { width: Number(spanWidth?.value ?? 2), snap: spanTurn?.value === "free" ? 0 : spanTurn?.value === "eighth" ? Math.PI / 4 : Math.PI / 2 };
+  const copyWidth = root.querySelector<HTMLSelectElement>("#map3d-copy-width"), copyPattern = root.querySelector<HTMLInputElement>("#map3d-copy-pattern");
+  copyWidth?.addEventListener("change", () => { writeStoredText(COPY_WIDTH_KEY, copyWidth.value); updateTileToolHints(); });
+  copyPattern?.addEventListener("change", () => writeStoredText(COPY_PATTERN_KEY, copyPattern.checked ? "on" : "off"));
+  const copyStrokeWidth = () => Number(copyWidth?.value ?? 1);
+  /** The copied piece while it is pasted whole. A single copied tile is painted with instead. */
+  const pastedStamp = () => {
+    const copied = grassMode === "paste" ? copiedGround.get(owner) : undefined;
+    return copied && copied.copy.tiles.length > 1 ? copied.stamp : undefined;
+  };
+  for (const button of root.querySelectorAll<HTMLButtonElement>("[data-copy-mode]")) button.addEventListener("click", () => setGrassMode(button.dataset.copyMode === "paste" ? "paste" : "copy"));
+  /** The chosen edge with the last kind of water picked, or the edge's own when it can't hold that. */
+  const waterStyle = (border: WaterBorder): WaterStyle =>
+    usableWaterStyle({ border, kind: (readStoredText(WATER_KIND_KEY) ?? "shallow") as WaterKind, sky: waterSky?.checked ?? true });
   const fenceEndStyle = () => (fenceEnds?.value === "straight" ? "straight" : "corner") as "corner" | "straight";
   eraseNative?.addEventListener("change", () => { writeStoredText(ERASE_NATIVE_KEY, eraseNative.checked ? "on" : "off"); updateTileToolHints(); });
   const cameraValues=root.querySelector<HTMLOutputElement>('#map3d-camera-values')!;
@@ -748,7 +887,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   /** One history for every edit in the editor; each edit is saved as it happens. */
   const history = new MapEditHistory(refreshHistoryButtons);
   /** The mouse tool: Select (orbit and pick), a brush (collisions, grass) or camera regions. */
-  type MapTool = "select" | "paint" | "erase" | "collision" | "camera";
+  type MapTool = "select" | "paint" | "copy" | "erase" | "collision" | "camera";
   let collisionBrush = false;
   let cameraTool = false;
   let historyScope = "";
@@ -880,11 +1019,12 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       if (!state.tileTool) {
         state.tileTool = installMap3dTileTool(state.renderer.domElement, state,
           () => (!!grassMode || collisionBrush) && !grassBusy && !importing && !exporting && !pendingImport && !testingMap && !history.busy && !!activeData && !state?.cameraPose && lockedControls.size === 0,
-          tiles => { if (collisionBrush) void paintCollisionTiles(tiles); else void finishGrassStroke(tiles); },
+          (tiles, detail) => { if (collisionBrush) void paintCollisionTiles(tiles); else void finishGrassStroke(tiles, detail); },
           () => { if (warpDestination) setWarpPicking(); else setTool("select"); },
           () => !!warpDestination,
-          () => grassMode === "tree" ? paintBrush?.tree?.size ?? 1 : grassMode === "stamp" && paintBrush?.stamp ? stampSize(paintBrush.stamp, currentStampRotation()) : grassMode === "prop" && paintBrush?.prop ? stampSize(paintBrush.prop, currentStampRotation()) : 1,
-          () => grassMode === "fence" ? "path" : grassMode !== "ledge" ? undefined : ledgeDirectionValue === "up" || ledgeDirectionValue === "down" ? "x" : "z");
+          () => grassMode === "tree" ? paintBrush?.tree?.size ?? 1 : grassMode === "stamp" && paintBrush?.stamp ? stampSize(paintBrush.stamp, currentStampRotation()) : grassMode === "prop" && paintBrush?.prop ? stampSize(paintBrush.prop, currentStampRotation()) : grassMode === "path" ? Math.max(1, pathStrokeWidth()) : grassMode === "elevation" ? Math.max(1, elevationStrokeWidth()) : grassMode === "copy" || (grassMode === "paste" && !pastedStamp()) ? Math.max(1, copyStrokeWidth()) : 1,
+          () => grassMode === "fence" || grassMode === "path" || grassMode === "elevation" || grassMode === "copy" || grassMode === "paste" ? "path" : grassMode !== "ledge" ? undefined : ledgeDirectionValue === "up" || ledgeDirectionValue === "down" ? "x" : "z",
+          pastedStamp, spanGuide);
       }
       state.permissionPicking = sidebarTabs.active !== "buildings" && sidebarTabs.active !== "camera";
       state.onBuildingPick = selectBuilding;
@@ -926,14 +1066,14 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         state.distance = view.distance;
       }
       buildingInspector.setData(data);
-      metadataPanel.classList.toggle("-unassigned", Boolean(data.matrixCell));
+      metadataPanel.classList.toggle("-unassigned", Boolean(data.matrixCell) || Boolean(home));
       if (!data.matrixCell) writeMetadataForm(getMap3dZoneMetadata(project, zoneId), data);
       writeHeading(data);
       renderMap3dDiagnostics(project, warningsHost, statsHost, data, binTarget?.value ? Number(binTarget.value) : undefined);
       const shown = statsHost?.querySelector<HTMLElement>(".mx-budget")?.dataset.mapId;
       if (binTarget && shown) binTarget.value = shown;
       applyCurrentLayerSettings(false);
-      if (!data.matrixCell) rememberMap3dView(project, zoneId, activeSeason);
+      if (!data.matrixCell && !home) rememberMap3dView(project, zoneId, activeSeason);
       setStatus("");
       if (exportButton) exportButton.disabled = exporting;
       if (exportTerrainButton) exportTerrainButton.disabled = exporting;
@@ -962,6 +1102,8 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
 
   select.addEventListener("change", () => {
     if (select.value === "current") return;
+    if (select.value === "test-map") { const test = testMaps.get(owner); if (test && !home) showTestMap(test); return; }
+    if (home) { renderMap3dEditor(home.project, root, home.onDirty, { zoneId: Number(select.value) }, home.links); return; }
     if (select.value !== "matrix-cell") {
       activeZone = Number(select.value);
       activeMatrixCell = undefined;
@@ -1105,7 +1247,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         ? await glb.exportMapGlbForImport(project, data, { buildings: includeBuildings })
         : includeBuildings ? await exportMap3dGlb(data)
         : await exportMap3dGlb(glb.terrainOnly(data)).then(r => ({ ...r, filename: r.filename.replace(/\.glb$/, "-terrain.glb") }));
-      download(result.bytes, result.filename, "model/gltf-binary");
+      download(result.bytes, home ? `${TEST_MAP_NAME}${includeBuildings ? "" : "-terrain"}.glb` : result.filename, "model/gltf-binary");
       if (exportStatus && activeData === data) {
         const what = includeBuildings
           ? `${result.chunkCount} terrain chunk${result.chunkCount === 1 ? "" : "s"} and ${result.buildingCount} building${result.buildingCount === 1 ? "" : "s"}`
@@ -1129,6 +1271,37 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
+  const newMapButton = root.querySelector<HTMLButtonElement>("#map3d-new-map"), testExports = [...root.querySelectorAll<HTMLButtonElement>("[data-test-export]")];
+  /** Open the project's test map in this page, with the way back to the map on screen now. */
+  function showTestMap(test: TestMap) {
+    renderMap3dEditor(test.project, root, () => { test.painted = true; }, { zoneId: test.zoneId }, undefined, home ?? { project, onDirty, links });
+  }
+  newMapButton?.addEventListener("click", async () => {
+    if (testMaps.get(owner)?.painted && !window.confirm("Start over with a blank test map? The one you painted is lost unless you exported it.")) return;
+    grassBusy = true;
+    refreshImportButtons();
+    setStatus("Making a blank map…");
+    try {
+      const { createTestMap, TEST_MAP_ZONE } = await import("../pokeweb/mapTestMap");
+      const test: TestMap = { project: await createTestMap(owner), zoneId: TEST_MAP_ZONE, painted: false };
+      testMaps.set(owner, test);
+      if (root.isConnected && root.contains(zoneSelect)) showTestMap(test);
+    } catch (error) {
+      grassBusy = false;
+      refreshImportButtons();
+      setStatus(`No map made: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
+  for (const button of testExports) button.addEventListener("click", async () => {
+    if (button.dataset.testExport === "glb") { void exportGlb(true); return; }
+    if (!activeData || grassBusy) return;
+    try {
+      const { exportMapFiles } = await import("../pokeweb/mapTestMap");
+      const { bytes, filename } = exportMapFiles(project, activeData, TEST_MAP_NAME);
+      download(bytes as Uint8Array<ArrayBuffer>, filename, "application/zip");
+      setStatus("Exported the map. To put it into a map of your ROM, unzip it, open that map and use Files → Open DS Map Studio folder….");
+    } catch (error) { setStatus(`Export failed: ${error instanceof Error ? error.message : String(error)}`); }
+  });
   exportButton?.addEventListener("click", () => void exportGlb(true));
   exportTerrainButton?.addEventListener("click", () => void exportGlb(false));
 
@@ -1138,7 +1311,13 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       : grassMode === "fence" ? `Drag a path to draw: ${paintBrush?.label.toLowerCase()} — turns become corners · Shift-drag: pan · Esc: Select`
       : grassMode === "stamp" || grassMode === "prop" ? `Click to place: ${paintBrush?.label.toLowerCase()}${brushTurns() ? " · T: turn" : ""} · Shift-drag: pan · Esc: Select`
       : grassMode === "ledge" ? `Hold and drag along a ${ledgeDirectionValue === "up" || ledgeDirectionValue === "down" ? "row" : "column"} to draw a ledge · Shift-drag: pan · Esc: Select`
-      : grassMode === "erase" ? `Drag over grass, trees, ledges, fences or objects${eraseNative?.checked ? "" : " you painted"} to erase them · Shift-drag: pan · Esc: Select`
+      : grassMode === "water" ? `Drag over tiles, or draw an outline to fill it: ${paintBrush?.label.toLowerCase()} · Shift-drag: pan · Esc: Select`
+      : grassMode === "elevation" ? `${elevationStrokeWidth() ? "Drag to raise the ground" : "Draw an outline to raise everything in it"}: ${paintBrush?.label.toLowerCase()} · Shift-drag: pan · Esc: Select`
+      : grassMode === "span" ? `Drag from start to end, or click both: ${paintBrush?.label.toLowerCase()} · Shift-drag: pan · Esc: cancel`
+      : grassMode === "path" ? `${pathStrokeWidth() === -2 ? "Click a map to clear it and start over" : pathStrokeWidth() < 0 ? "Click a map to cover it" : pathStrokeWidth() ? "Drag to draw" : "Draw an outline to fill it"}: ${paintBrush?.path ? pathName(paintBrush.path) : ""} · Shift-drag: pan · Esc: Select`
+      : grassMode === "copy" ? `${copyStrokeWidth() ? "Click a tile, or drag over any shape, to copy it" : "Draw an outline to copy everything in it"} · Shift-drag: pan · Esc: Select`
+      : grassMode === "paste" ? `${pastedStamp() ? "Click to paste, or drag to repeat it" : copyStrokeWidth() ? "Drag to paint with the copied tile" : "Draw an outline to fill it with the copied tile"} · G: copy other tiles · Shift-drag: pan · Esc: Select`
+      : grassMode === "erase" ? `Drag over grass, water, paths, trees, ledges, fences or objects${eraseNative?.checked ? "" : " you painted"} to erase them · Shift-drag: pan · Esc: Select`
         : grassMode ? `Drag over tiles to paint: ${paintBrush?.label.toLowerCase()} · Shift-drag: pan · Esc: Select`
           : collisionBrush ? "Drag over tiles to paint · Shift-drag: pan · Esc: Select"
             : cameraTool ? "Pick a camera tool · Shift-drag: pan · Esc: Select"
@@ -1150,7 +1329,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
 
   /** Press the button of the tool in use and show its options beside the tools. */
   function syncToolButtons() {
-    const tool: MapTool = grassMode === "erase" ? "erase" : grassMode ? "paint" : collisionBrush ? "collision" : cameraTool ? "camera" : "select";
+    const tool: MapTool = grassMode === "erase" ? "erase" : grassMode === "copy" || grassMode === "paste" ? "copy" : grassMode ? "paint" : collisionBrush ? "collision" : cameraTool ? "camera" : "select";
     for (const button of toolButtons) button.setAttribute("aria-pressed", String(button.dataset.mapTool === tool));
     syncPalette();
     if (cameraModes) cameraModes.hidden = !cameraTool;
@@ -1163,10 +1342,11 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   }
 
   function setTool(tool: MapTool) {
-    if (tool !== "paint" && tool !== "erase" && grassMode) setGrassMode();
+    if (tool !== "paint" && tool !== "copy" && tool !== "erase" && grassMode) setGrassMode();
     if (tool !== "collision" && collisionBrush) setCollisionBrush(false);
     if (tool !== "camera" && cameraTool) setCameraTool(false);
     if (tool === "paint" && paintBrush) setGrassMode(paintBrush.mode);
+    else if (tool === "copy") setGrassMode(copiedGround.has(owner) ? "paste" : "copy");
     else if (tool === "erase") setGrassMode("erase");
     else if (tool === "collision") setCollisionBrush(true);
     else if (tool === "camera") setCameraTool(true);
@@ -1237,20 +1417,80 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
 
   /** Mark the chosen swatch and show its options; Erase uses the grass surface option too. */
   function syncPalette() {
-    for (const swatch of [...swatches, ...buildingSwatches()]) swatch.setAttribute("aria-pressed", String(swatch.dataset.brush === paintBrush?.id && grassMode !== "erase"));
+    const copying = grassMode === "copy" || grassMode === "paste";
+    for (const swatch of [...swatches, ...buildingSwatches()]) swatch.setAttribute("aria-pressed", String(swatch.dataset.brush === paintBrush?.id && grassMode !== "erase" && !copying));
     for (const arrow of ledgeArrows) arrow.setAttribute("aria-pressed", String(arrow.dataset.ledgeDirection === ledgeDirectionValue));
     const name = root.querySelector<HTMLElement>("#map3d-brush-name"), note = root.querySelector<HTMLElement>("#map3d-brush-note");
-    const erasing = grassMode === "erase";
+    // The options below belong to the chosen brush, which rests while erasing or copying.
+    const erasing = grassMode === "erase" || copying;
     if (name) name.textContent = erasing ? "Erase" : paintBrush?.label ?? "";
     if (note) note.textContent = erasing ? "Remove painted elements" : paintBrush?.note ?? "";
-    root.querySelector<HTMLElement>('[data-brush-option="surface"]')?.toggleAttribute("hidden", !(erasing || paintBrush?.grass));
+    root.querySelector<HTMLElement>('[data-brush-option="surface"]')?.toggleAttribute("hidden", copying || !(erasing || paintBrush?.grass));
     root.querySelector<HTMLElement>('[data-brush-option="direction"]')?.toggleAttribute("hidden", erasing || paintBrush?.mode !== "ledge");
     root.querySelector<HTMLElement>('[data-brush-option="ends"]')?.toggleAttribute("hidden", erasing || paintBrush?.mode !== "fence" || !paintBrush.fence?.turnedEnds);
-    root.querySelector<HTMLElement>('[data-brush-option="native"]')?.toggleAttribute("hidden", !erasing);
-    root.querySelector<HTMLElement>('[data-brush-option="blocked"]')?.toggleAttribute("hidden", erasing || !paintBrush || paintBrush.mode === "ledge");
+    const water = erasing ? undefined : paintBrush?.water;
+    root.querySelector<HTMLElement>('[data-brush-option="water-kind"]')?.toggleAttribute("hidden", !water || WATER_KINDS_FOR[water].length < 2);
+    root.querySelector<HTMLElement>('[data-brush-option="water-sky"]')?.toggleAttribute("hidden", !water || water === "cliff");
+    if (water && waterKind) {
+      const { kind } = waterStyle(water);
+      waterKind.innerHTML = WATER_KINDS_FOR[water].map(value => `<option value="${value}"${value === kind ? " selected" : ""}>${WATER_KIND_LABELS[value][0]}</option>`).join("");
+      if (note) note.textContent = `${WATER_KIND_LABELS[kind][1]} ${paintBrush?.note}`;
+    }
+    const elevation = erasing ? undefined : paintBrush?.elevation;
+    for (const option of root.querySelectorAll<HTMLElement>('[data-brush-option="elevation"]')) option.toggleAttribute("hidden", !elevation);
+    root.querySelector<HTMLElement>('[data-brush-option="elevation-steps"]')?.toggleAttribute("hidden", !elevation || !ELEVATIONS[elevation].wall || Number(elevationRise?.value ?? 1) < 2);
+    if (elevation && note) note.textContent = `${paintBrush?.note} The edge takes the outermost tile inside what you draw. Start on raised ground to build another level on it.`;
+    const span = erasing ? undefined : paintBrush?.span;
+    for (const option of root.querySelectorAll<HTMLElement>('[data-brush-option="span"]')) option.toggleAttribute("hidden", !span);
+    root.querySelector<HTMLElement>('[data-brush-option="span-slope"]')?.toggleAttribute("hidden", !span || !isStairs(span));
+    if (span) {
+      if (spanRise) spanRise.options[0].textContent = isStairs(span) ? "To the end point" : "Level";
+      if (note) note.textContent = `${paintBrush?.note} ${isStairs(span) ? "Drag between the lower and the upper ground, or set a height to build them on open ground." : "Drag from one side to the other. With 2 tiles of room below, the ground or water there stays usable."}`;
+    }
+    const path = erasing ? undefined : paintBrush?.path;
+    for (const option of root.querySelectorAll<HTMLElement>('[data-brush-option="path"]')) option.toggleAttribute("hidden", !path);
+    root.querySelector<HTMLElement>('[data-brush-option="path-details"]')?.toggleAttribute("hidden", !path || !hasPathDetails(path));
+    root.querySelector<HTMLElement>('[data-brush-option="path-border"]')?.toggleAttribute("hidden", !path || bordersOf(path).length < 2);
+    if (path && pathBorder) pathBorder.value = pathBorderOf(path);
+    const blank = Boolean(path && pathStrokeWidth() === -2);
+    const blankOption = pathWidth?.querySelector<HTMLOptionElement>('option[value="-2"]');
+    if (blankOption) blankOption.hidden = blankOption.disabled = !path || !isGround(path);
+    if (path && pathWidth && !isGround(path) && pathWidth.value === "-2") pathWidth.value = readStoredText(PATH_WIDTH_KEY) ?? "3";
+    root.querySelector<HTMLElement>('[data-brush-option="blank-height"]')?.toggleAttribute("hidden", !blank);
+    if (blank) root.querySelector<HTMLElement>('[data-brush-option="path-border"]')?.setAttribute("hidden", "");
+    if (path && note) note.textContent = `${paintBrush?.note} ${bordersOf(path).length < 2 ? "" : `${PATH_BORDER_LABELS[pathBorderOf(path)][1]} `}${isGround(path) ? "Paths painted over it keep it below them." : "Draw over a path to change it."}`;
+    if (blank && note) note.textContent = "Clears the clicked map in every season: terrain, water, buildings and collision. People, warps and signs stay. Undo brings it back.";
+    root.querySelector<HTMLElement>('[data-brush-option="native"]')?.toggleAttribute("hidden", !erasing || copying);
+    root.querySelector<HTMLElement>('[data-brush-option="blocked"]')?.toggleAttribute("hidden", copying ? grassMode !== "paste" : erasing || blank || !paintBrush || paintBrush.mode === "ledge" || paintBrush.mode === "water");
     root.querySelector<HTMLElement>('[data-brush-option="rotate"]')?.toggleAttribute("hidden", erasing || !brushTurns());
     const turn = root.querySelector<HTMLElement>("#map3d-stamp-turn");
     if (turn) turn.textContent = `${currentStampRotation() * 90}°`;
+    syncCopyOptions(copying);
+  }
+
+  function syncCopyOptions(copying: boolean) {
+    const copied = copiedGround.get(owner), single = copied?.copy.tiles.length === 1, pasting = grassMode === "paste";
+    const show = (option: string, shown: boolean) => root.querySelector<HTMLElement>(`[data-brush-option="${option}"]`)?.toggleAttribute("hidden", !shown);
+    show("copy", copying);
+    show("copied", copying && Boolean(copied));
+    show("copy-width", copying && (!pasting || single));
+    show("copy-pattern", pasting && single);
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-copy-mode]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.copyMode === grassMode));
+      if (button.dataset.copyMode === "paste") button.disabled = !copied;
+    }
+    if (!copying) return;
+    const name = root.querySelector<HTMLElement>("#map3d-brush-name"), note = root.querySelector<HTMLElement>("#map3d-brush-note"), art = root.querySelector<HTMLCanvasElement>("#map3d-copied");
+    if (name) name.textContent = "Copy tiles";
+    if (note) note.textContent = !pasting ? "Copies level ground and what lies flat on it. Any connected shape works; tiles inside a closed outline are copied too."
+      : single ? "One copied tile. Drag to paint with it. Paths you draw join pasted streets, and Erase brings the original ground back."
+      : `${copied?.copy.tiles.length} copied tiles. The piece hangs from the tile where you finished copying, so moving down one tile pastes it one tile lower.`;
+    if (copied && art) {
+      const { image } = copied.stamp;
+      art.width = image.width;
+      art.height = image.height;
+      art.getContext("2d")?.putImageData(image, 0, 0);
+    }
   }
 
   function currentStampRotation(): StampRotation {
@@ -1318,8 +1558,12 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           else if (brush.tree) { const art = await preview.treePreview(project, brush.tree, season); url = art && thumbnailRenderer?.render(art, "tree"); }
           else if (brush.prop) { const art = await preview.propPreview(project, brush.prop); url = art && thumbnailRenderer?.render(art, "tree"); }
           else if (brush.fence) { const art = await preview.fencePreview(project, brush.fence, season); url = art && thumbnailRenderer?.render(art, "tree"); }
+          else if (brush.elevation) { const art = await preview.elevationPreview(project, brush.elevation, season); url = art?.length ? thumbnailRenderer?.render(art, "ground") : undefined; }
+          else if (brush.span) { const art = await preview.spanPreview(project, brush.span, season); url = art?.length ? thumbnailRenderer?.render(art, "ground") : undefined; }
+          else if (brush.path) { const art = await preview.pathPreview(project, brush.path, season); url = art?.length ? thumbnailRenderer?.render(art, "ground") : undefined; }
+          else if (brush.water) { const art = await preview.waterPreview(project, brush.water, season); url = art && thumbnailRenderer?.render(art, "tree"); }
           else if (brush.thick) { const art = await preview.thickGrassPreview(project, brush.thick === "green" ? ["nagakusa01a", "nagakusa01b"] : ["nagakusa02a", "nagakusa02b"], season); url = art && thumbnailRenderer?.render(art, "tree"); }
-          else if (brush.stamp) { const art = await preview.stampPreview(project, brush.stamp, season); url = art && thumbnailRenderer?.render(art, "tree"); }
+          else if (brush.stamp) { const art = await preview.stampPreview(project, brush.stamp, season); url = art && thumbnailRenderer?.render(art, brush.category === "Paths" ? "ground" : "tree"); }
           else { const art = await preview.ledgePreview(project, "down", "spring"); url = art && thumbnailRenderer?.render(art, "ledge"); }
           if (url) thumbnailCache.set(key, url);
         }
@@ -1367,7 +1611,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
       buildingStatus.textContent = !types.length ? "No buildings match. Try a place, a kind of building or a color."
         : exact ? counted(types.length, "building", "buildings") : `Nothing matches every word. Closest: ${counted(types.length, "building", "buildings")}`;
     } else {
-      const location = activeData ? zones.find(zone => zone.zoneId === activeData!.zoneId)?.locationName ?? "" : "";
+      const location = activeData && !home ? zones.find(zone => zone.zoneId === activeData!.zoneId)?.locationName ?? "" : "";
       buildingMatches = catalog.mapBuildingsIn(location);
       buildingStatus.textContent = buildingMatches.length ? `In ${location}` : "Search by place, kind or color.";
     }
@@ -1427,7 +1671,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   }
   if (searchesBuildings) void restoreBuildingBrush();
 
-  async function finishGrassStroke(tiles: Map3dTile[]) {
+  async function finishGrassStroke(tiles: Map3dTile[], detail: StrokeDetail) {
     const data = activeData, mode = grassMode;
     if (!data || grassBusy || importing || exporting || pendingImport || !mode) return;
     const isCurrent = () => activeData === data && grassMode === mode && !!canvasWrap?.isConnected;
@@ -1479,6 +1723,66 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         };
       });
     }
+    if (mode === "elevation") {
+      const style = paintBrush?.elevation;
+      if (!style) return;
+      const rise = Number(elevationRise?.value ?? 1), top = (elevationTop?.value || undefined) as ElevationTop | undefined, stepped = Boolean(elevationSteps?.checked), outline = !elevationStrokeWidth();
+      return runStroke(data, "Raising the ground…", async () => {
+        const { raiseGround } = await import("../pokeweb/mapElevation");
+        const drawn = outline ? (await import("../pokeweb/mapWater")).fillWaterOutline(tiles) : tiles;
+        const { stroke, undo, redo } = await raiseGround(project, data, drawn, { style, rise, stepped, ...(top ? { top } : {}) }, { isCurrent, allowBlocked: allowBlocked() });
+        const still = stroke.stillAreas ? " This map's area has no texture animation file, so the foam stays still here." : "";
+        return { stroke, label: "Raise ground", undo, redo, status: (stroke.count ? `Raised ${counted(stroke.count, "tile", "tiles")}.` : "Nothing raised.") + skippedNote(stroke, ELEVATION_SKIP_LABELS) + still };
+      });
+    }
+    if (mode === "span") {
+      const style = paintBrush?.span, [from, to] = tiles;
+      if (!style || !to) return;
+      const what = isStairs(style) ? "stairs" : "bridge", choice = { style, width: Number(spanWidth?.value ?? 2), rise: Number(spanRise?.value ?? 0), slope: Number(spanSlope?.value ?? 1), turn: (spanTurn?.value ?? "straight") as SpanTurn };
+      return runStroke(data, `Building the ${what}…`, async () => {
+        const { buildSpan } = await import("../pokeweb/mapSpans");
+        const { stroke, undo, redo } = await buildSpan(project, data, from, to, choice, { isCurrent, allowBlocked: allowBlocked() });
+        return { stroke, label: `Build ${what}`, undo, redo, status: `Built ${isStairs(style) ? "the stairs" : "the bridge"}.` };
+      });
+    }
+    if (mode === "path") {
+      const material = paintBrush?.path;
+      if (!material) return;
+      const width = pathStrokeWidth(), style = { material, border: pathBorderOf(material), details: pathDetails?.checked ?? true };
+      if (width === -2) return runStroke(data, "Clearing the map…", async () => {
+        const { clearMapChunks, undoMapClear, redoMapClear } = await import("../pokeweb/mapBlank");
+        const stroke = await clearMapChunks(project, data, tiles, material, { isCurrent, ...(blankHeight?.value ? { height: Number(blankHeight.value) } : {}) });
+        return {
+          stroke, label: "New blank map", undo: () => undoMapClear(project, stroke), redo: () => redoMapClear(project, stroke),
+          status: stroke.count ? `Started ${counted(stroke.count, "map", "maps")} over with ${pathName(material)}.` : "Nothing cleared.",
+        };
+      });
+      return runStroke(data, isGround(material) ? "Painting ground…" : "Painting path…", async () => {
+        const { strokeMapPaths, undoMapPaths, redoMapPaths } = await import("../pokeweb/mapPaths");
+        const drawn = width < 0 ? wholeChunks(tiles) : width ? tiles : (await import("../pokeweb/mapWater")).fillWaterOutline(tiles);
+        const stroke = await strokeMapPaths(project, data, drawn, style, { isCurrent, allowBlocked: allowBlocked(), below: width < 0 });
+        return {
+          stroke, label: "Paint path", undo: () => undoMapPaths(project, stroke), redo: () => redoMapPaths(project, stroke),
+          status: (stroke.count ? `Painted ${pathName(material)} on ${counted(stroke.count, "tile", "tiles")}.` : "Nothing painted.") + skippedNote(stroke, PATH_SKIP_LABELS),
+        };
+      });
+    }
+    if (mode === "water") {
+      const border = paintBrush?.water;
+      if (!border) return;
+      const style = waterStyle(border);
+      return runStroke(data, "Painting water…", async () => {
+        const { strokeMapWater, fillWaterOutline, undoMapWater, redoMapWater } = await import("../pokeweb/mapWater");
+        const stroke = await strokeMapWater(project, data, fillWaterOutline(tiles), style, { isCurrent });
+        const small = stroke.count && style.kind === "deep" && !stroke.surf ? ` Too small to surf on: ${border === "cliff" ? "a pond needs 3×3 tiles" : "deep water needs 5×5 tiles"}.` : "";
+        const surf = stroke.noEncounters ? " The game only offers Surf on maps with wild encounters: give this map an encounter file in Headers." : "";
+        const still = stroke.count && stroke.stillAreas ? " This map's area has no texture animation file, so the sky stays still here." : "";
+        return {
+          stroke, label: "Paint water", undo: () => undoMapWater(project, stroke), redo: () => redoMapWater(project, stroke),
+          status: (stroke.count ? `Painted water on ${counted(stroke.count, "tile", "tiles")}.` : "No water painted.") + skippedNote(stroke, WATER_SKIP_LABELS) + small + surf + still,
+        };
+      });
+    }
     if (mode === "fence") {
       const fence = paintBrush?.fence;
       if (!fence) return;
@@ -1506,6 +1810,22 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         };
       });
     }
+    if (mode === "copy") return copyTiles(data, tiles, detail);
+    if (mode === "paste") {
+      const copied = copiedGround.get(owner);
+      if (!copied) return;
+      const { copy } = copied, single = copy.tiles.length === 1, outline = !copyStrokeWidth();
+      return runStroke(data, "Pasting…", async () => {
+        const { pasteCopiedGround } = await import("../pokeweb/mapCopy");
+        const drawn = single && outline ? (await import("../pokeweb/mapWater")).fillWaterOutline(tiles) : tiles;
+        const placements = single ? drawn.map(tile => ({ tile, source: copy.tiles[0] })) : detail.stamps.flatMap(({ x, z }) => copy.tiles.map(source => {
+          const tx = x + source.dx, tz = z + source.dz;
+          return { tile: { matrixX: Math.floor(tx / 32), matrixY: Math.floor(tz / 32), tileX: tx & 31, tileY: tz & 31 }, source };
+        }));
+        const { stroke, undo, redo } = await pasteCopiedGround(project, data, copy, placements, { isCurrent, allowBlocked: allowBlocked(), carryOn: single && (copyPattern?.checked ?? true) });
+        return { stroke, label: "Paste tiles", undo, redo, status: (stroke.count ? `Pasted ${counted(stroke.count, "tile", "tiles")}.` : "Nothing pasted.") + skippedNote(stroke, COPY_SKIP_LABELS) };
+      });
+    }
     if (mode === "erase") return finishErase(data, tiles);
     const kind = paintBrush?.grass ?? "regular";
     const choice = grassSurface?.value;
@@ -1520,6 +1840,34 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         status: (stroke.count ? `Painted grass on ${counted(stroke.count, "tile", "tiles")}.` : "No grass painted.") + skippedNote(stroke, GRASS_SKIP_LABELS, "tile") + recovered,
       };
     });
+  }
+
+  /** Pick up the ground under a drag, then switch to pasting it. */
+  async function copyTiles(data: Map3dSceneData, tiles: Map3dTile[], { end }: StrokeDetail) {
+    grassBusy = true;
+    refreshImportButtons();
+    if (exportStatus) exportStatus.textContent = "Copying…";
+    try {
+      const [{ copyMapGround, drawCopy }, { fillWaterOutline }] = await Promise.all([import("../pokeweb/mapCopy"), import("../pokeweb/mapWater")]);
+      const isCurrent = () => activeData === data && grassMode === "copy" && !!canvasWrap?.isConnected;
+      const { copy, skipped, skipReasons } = await copyMapGround(project, data, fillWaterOutline(tiles), { isCurrent });
+      if (copy) {
+        const { width, height, rgba } = drawCopy(copy, activeSeason), [{ dx, dz, from }] = copy.tiles;
+        // Hold the piece by the tile the drag ended on.
+        const x0 = from.matrixX * 32 + from.tileX - dx, z0 = from.matrixY * 32 + from.tileY - dz, within = (at: number, size: number) => Math.max(0, Math.min(size - 1, at));
+        copiedGround.set(owner, { copy, stamp: {
+          width: copy.width, depth: copy.depth, cells: copy.tiles.map(tile => ({ x: tile.dx, z: tile.dz })), image: new ImageData(rgba, width, height),
+          held: { x: within((end?.x ?? x0) - x0, copy.width), z: within((end?.z ?? z0) - z0, copy.depth) },
+        } });
+        setGrassMode("paste");
+      }
+      if (exportStatus) exportStatus.textContent = (copy ? `Copied ${counted(copy.tiles.length, "tile", "tiles")}.` : "Nothing copied.") + skippedNote({ skipped, skipReasons }, COPY_SKIP_LABELS);
+    } catch (error) {
+      if (exportStatus) exportStatus.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      grassBusy = false;
+      refreshImportButtons();
+    }
   }
 
   /**
@@ -1580,6 +1928,21 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
         const fences = await removeMapFences(project, data, tiles, { isCurrent });
         if (fences.count) { undoers.push(() => undoMapFences(project, fences)); redoers.push(() => redoMapFences(project, fences)); done.push(noun(fences.count, "fence", "fences")); }
         describe(fences.skipReasons, FENCE_SKIP_LABELS);
+        const { eraseSpans } = await import("../pokeweb/mapSpans");
+        const spans = await eraseSpans(project, data, tiles, { isCurrent });
+        if (spans.stroke.count) { undoers.push(spans.undo); redoers.push(spans.redo); done.push(noun(spans.stroke.count, "staircase or bridge", "stairs and bridges")); }
+        // Copied ground under a painted path stays until the path is gone.
+        const { eraseCopiedGround } = await import("../pokeweb/mapCopy");
+        const copies = await eraseCopiedGround(project, data, tiles, { isCurrent });
+        if (copies.stroke.count) { undoers.push(copies.undo); redoers.push(copies.redo); done.push(noun(copies.stroke.count, "copied tile", "copied tiles")); }
+        const { strokeMapPaths, undoMapPaths, redoMapPaths } = await import("../pokeweb/mapPaths");
+        const paths = await strokeMapPaths(project, data, tiles, undefined, { isCurrent });
+        if (paths.count) { undoers.push(() => undoMapPaths(project, paths)); redoers.push(() => redoMapPaths(project, paths)); done.push(noun(paths.count, "path tile", "path tiles")); }
+        describe(paths.skipReasons, PATH_SKIP_LABELS);
+        const { strokeMapWater, undoMapWater, redoMapWater } = await import("../pokeweb/mapWater");
+        const water = await strokeMapWater(project, data, tiles, undefined, { isCurrent });
+        if (water.count) { undoers.push(() => undoMapWater(project, water)); redoers.push(() => redoMapWater(project, water)); done.push(noun(water.count, "water tile", "water tiles")); }
+        describe(water.skipReasons, WATER_SKIP_LABELS);
         const { strokeThickGrass, undoThickGrass, redoThickGrass } = await import("../pokeweb/mapThickGrass");
         const thick = await strokeThickGrass(project, data, tiles, undefined, { isCurrent });
         if (thick.count) { undoers.push(() => undoThickGrass(project, thick)); redoers.push(() => redoThickGrass(project, thick)); done.push(noun(thick.count, "thick grass tile", "thick grass tiles")); }
@@ -1605,6 +1968,12 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
           if (native.ledges) done.push(noun(native.ledges, "of the map's ledges", "of the map's ledges"));
           if (native.fenceTiles) done.push(noun(native.fenceTiles, "of the map's fence tiles", "of the map's fence tiles"));
         }
+      }
+      if (!undoers.length && project.session.baseRom === "BW2") {
+        // What stands on raised ground goes first; the ground itself on the next pass.
+        const { lowerGround } = await import("../pokeweb/mapElevation");
+        const ground = await lowerGround(project, data, tiles, { isCurrent });
+        if (ground.stroke.count) { undoers.push(ground.undo); redoers.push(ground.redo); done.push(noun(ground.stroke.count, "raised tile", "raised tiles")); }
       }
       if (undoers.length) {
         history.push({
@@ -1642,7 +2011,7 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   function refreshImportButtons() {
     const busy = grassBusy || importing || exporting || testingMap || !!pendingImport;
     const grassDisabled = !activeData?.chunks.some(chunk => chunk.permissions) || busy || preparingWarp;
-    for (const button of toolButtons) if (button.dataset.mapTool === "paint" || button.dataset.mapTool === "erase") button.disabled = grassDisabled;
+    for (const button of toolButtons) if (["paint", "copy", "erase"].includes(button.dataset.mapTool ?? "")) button.disabled = grassDisabled;
     for (const swatch of [...swatches, ...buildingSwatches()]) swatch.disabled = grassDisabled;
     if (grassSurface) grassSurface.disabled = busy;
     if (importButton) importButton.disabled = !activeData || grassBusy || importing || exporting || !!pendingImport;
@@ -1650,6 +2019,8 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     if (nativeFolderButton) nativeFolderButton.disabled = !activeData || grassBusy || importing || exporting || !!pendingImport;
     if (exportButton) exportButton.disabled = !activeData || grassBusy || importing || exporting || !!pendingImport;
     if (exportTerrainButton) exportTerrainButton.disabled = !activeData || grassBusy || importing || exporting || !!pendingImport;
+    for (const button of testExports) button.disabled = !activeData || busy;
+    if (newMapButton) newMapButton.disabled = !activeData || busy;
     if (heightGenerate) heightGenerate.disabled = !activeData || grassBusy || importing || exporting || !!pendingImport;
     if (mapGameTest) mapGameTest.disabled = grassDisabled;
     for (const button of toolButtons) if (button.dataset.mapTool === "collision" || button.dataset.mapTool === "camera") button.disabled = !activeData || busy;
@@ -2008,13 +2379,21 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
   undoButton?.addEventListener("click", () => { void stepHistory("undo"); });
   redoButton?.addEventListener("click", () => { void stepHistory("redo"); });
   root.addEventListener("keydown", (event) => {
+    // The page element outlives this editor: once another one is drawn in it, its keys are not ours.
+    if (!root.contains(zoneSelect)) return;
     const target = event.target as HTMLElement;
     if (event.key === "Escape" && placingUid !== undefined) { setBuildingPlacement(undefined); setStatus(""); return; }
     if (!event.metaKey && !event.ctrlKey && !event.altKey && !target.closest("input, textarea, select, [contenteditable=true]")) {
       if (event.key.toLowerCase() === "t" && (grassMode === "stamp" || grassMode === "prop") && brushTurns()) { event.preventDefault(); turnStamp(event.shiftKey ? -1 : 1); return; }
-      const tool = ({ v: "select", b: "paint", e: "erase", c: "collision", r: "camera" } as Record<string, MapTool>)[event.key.toLowerCase()];
+      const tool = ({ v: "select", b: "paint", g: "copy", e: "erase", c: "collision", r: "camera" } as Record<string, MapTool>)[event.key.toLowerCase()];
       const button = tool && toolButtons.find(candidate => candidate.dataset.mapTool === tool);
-      if (button && !button.disabled) { event.preventDefault(); setTool(tool); return; }
+      if (button && !button.disabled) {
+        event.preventDefault();
+        // Pressed again, the copy tool goes back to copying.
+        if (tool === "copy" && grassMode === "paste") setGrassMode("copy");
+        else setTool(tool);
+        return;
+      }
     }
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
     if (target.closest("input:not([type=checkbox]):not([type=range]), textarea, select, [contenteditable=true]")) return;
@@ -2076,10 +2455,10 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
 
   function writeHeading(data: Map3dSceneData) {
     const meta = data.matrixCell ? undefined : getMap3dZoneMetadata(project, data.zoneId);
-    if (titleHost) titleHost.textContent = meta?.locationName || data.label;
+    if (titleHost) titleHost.textContent = home ? "Test map" : meta?.locationName || data.label;
     if (subtitleHost) {
       const season = data.season ? `${data.season[0]!.toUpperCase()}${data.season.slice(1)}` : "";
-      subtitleHost.textContent = data.matrixCell
+      subtitleHost.textContent = home ? `32 × 32 tiles${season ? ` · ${season}` : ""}` : data.matrixCell
         ? `Matrix ${data.sourceMatrixId} · cell ${data.matrixCell.x}, ${data.matrixCell.y}${season ? ` · ${season}` : ""}`
         : `Zone ${data.zoneId} · Matrix ${meta!.matrixId}${data.areaMetadata.isExterior ? "" : " · Interior"}${season && !gen4 ? ` · ${season}` : ""}`;
     }
@@ -2437,12 +2816,16 @@ export function renderMap3dEditor(project: ProjectState, root: HTMLElement, onDi
     const matches = zones.filter((zone) => zone.label.toLowerCase().includes(query) || String(zone.zoneId).includes(query));
     // When the filter hides the map on screen, keep it as the selected entry so picking any match (even the only
     // one) is a change.
-    const shown = activeMatrixCell || matches.some((zone) => zone.zoneId === activeZone);
+    const shown = home || activeMatrixCell || matches.some((zone) => zone.zoneId === activeZone);
     const current = zones.find((zone) => zone.zoneId === activeZone);
     const placeholder = shown || !current ? "" : `<option value="current" selected>${escapeHtml(current.label)} (showing)</option>`;
-    zoneSelect.innerHTML = matrixCellOption() + placeholder + matches
-      .map((zone) => `<option value="${zone.zoneId}" ${!activeMatrixCell && zone.zoneId === activeZone ? "selected" : ""}>${escapeHtml(zone.label)}</option>`)
+    zoneSelect.innerHTML = testMapOption() + matrixCellOption() + placeholder + matches
+      .map((zone) => `<option value="${zone.zoneId}" ${!home && !activeMatrixCell && zone.zoneId === activeZone ? "selected" : ""}>${escapeHtml(zone.label)}</option>`)
       .join("");
+  }
+
+  function testMapOption(): string {
+    return home || testMaps.has(owner) ? `<option value="test-map"${home ? " selected" : ""}>Test map</option>` : "";
   }
 
   function matrixCellOption(): string {

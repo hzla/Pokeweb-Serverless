@@ -27,6 +27,29 @@ export type BrushPart = { record: NativeMaterialRecord; shapeHeader: Uint8Array;
 /** A piece to add: model-space faces per native material, and its 24-bit tag payload. */
 export type BrushPiece = { payload: number; parts: readonly BrushPart[] };
 
+/** A texture coordinate over the ground: x·a + z·b + c in texels, in the coordinates of the chunk it was copied from. */
+export type Affine = readonly [a: number, b: number, c: number];
+const texel = (v: BrushVertex): [number, number] => [toS16(v.texcoord ?? 0) / 16, toS16((v.texcoord ?? 0) >>> 16) / 16];
+export const evaluate = ([a, b, c]: Affine, x: number, z: number) => a * x + b * z + c;
+/** The texture's place over a flat face, or nothing where the face stretches it unevenly. */
+export function mapping(face: readonly BrushVertex[]): { u: Affine; v: Affine } | undefined {
+  let best: [BrushVertex, BrushVertex, BrushVertex] | undefined, most = 1e-3;
+  for (let i = 1; i + 1 < face.length; i++) for (let k = i + 1; k < face.length; k++) {
+    const [a, b, c] = [face[0], face[i], face[k]].map(v => v.position), area = Math.abs((b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]));
+    if (area > most) { most = area; best = [face[0], face[i], face[k]]; }
+  }
+  if (!best) return undefined;
+  const [a, b, c] = best.map(v => ({ x: v.position[0], z: v.position[2], t: texel(v) }));
+  const det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+  const solve = (axis: 0 | 1): Affine => {
+    const p = b.t[axis] - a.t[axis], q = c.t[axis] - a.t[axis];
+    const gx = (p * (c.z - a.z) - q * (b.z - a.z)) / det, gz = (q * (b.x - a.x) - p * (c.x - a.x)) / det;
+    return [gx, gz, a.t[axis] - gx * a.x - gz * a.z];
+  };
+  const u = solve(0), v = solve(1);
+  return face.every(vertex => { const [s, t] = texel(vertex), [x, , z] = vertex.position; return Math.abs(evaluate(u, x, z) - s) < 0.6 && Math.abs(evaluate(v, x, z) - t) < 0.6; }) ? { u, v } : undefined;
+}
+
 /** Decode a native display list into faces (3 or 4 vertices each) in model units times `scale`. */
 export function decodeFaces(list: Uint8Array, scale: number): BrushVertex[][] {
   const error = "A native shape uses a display list the map brush cannot read.";
@@ -74,14 +97,14 @@ export function rootIsIdentity(file: Uint8Array) {
   return Boolean(root?.every((value, index) => value === (index % 5 === 0 ? 1 : 0)));
 }
 
-/** Every native face drawn with one of `materials`, with its material record and shape header. */
-export function nativeFaces(file: Uint8Array, materials: readonly string[], tool: string) {
+/** Every native face drawn with one of `materials` (or with `texture`), with its material record and shape header. */
+export function nativeFaces(file: Uint8Array, materials: readonly string[], tool: string, texture?: string) {
   const layout = terrainModelLayout(file, tool);
   const records = materialRecords(file);
   const parts: BrushPart[] = [];
   for (const { shape, material } of shapeMaterials(file).draws) {
     const record = records[material];
-    if (!record || !materials.includes(record.name)) continue;
+    if (!record || !(materials.includes(record.name) || (texture && record.textureName === texture))) continue;
     const source = layout.shapes[shape];
     ensure(source, `Missing native terrain shape ${shape}.`);
     const faces = decodeFaces(source.list, layout.scale);
@@ -376,5 +399,9 @@ export function writeTileBrush(modelFile: Uint8Array, kind: BrushKind, tiles: re
 
 /** Shapes added by any map brush, which grass's source-terrain check must ignore. */
 export function isBrushShape(name: string) {
-  return /^[tlskfw][12]_/.test(name);
+  return /^[tlskfwprceb][12]_/.test(name);
 }
+/** Shapes of ground lifted by the elevation brush. Its level tops are ground like the map's own. */
+export const isRaisedGround = (name: string) => /^e[12]_/.test(name);
+/** Shapes of ground copied from elsewhere, which counts as the map's own ground for the brushes that paint on it. */
+export const isCopiedGround = (name: string) => /^c[12]_/.test(name);

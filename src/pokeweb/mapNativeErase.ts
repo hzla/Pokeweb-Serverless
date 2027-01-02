@@ -38,8 +38,8 @@ const FENCE_POST = 6;
 const FENCE_SLIVER = 5;
 /** How far a tile's walking height may be from the foot of a fence for the fence to be what blocks it. */
 const FENCE_FOOT = TILE;
-/** Shapes the tree, ledge, fence, stamp and thick grass brushes add (t1_, l2_, …): their own erasers handle them. */
-const BRUSH_SHAPE = /^[tlfswk][12]_/;
+/** Shapes the brushes add (t1_, l2_, …): their own erasers handle them. */
+const BRUSH_SHAPE = /^[tlfswkprceb][12]_/;
 /** Ledge jump classes: 114 and 115 hop right and left (the ledge runs along z), 116 and 117 hop up and down. */
 const isLedgeClass = (tileClass: number) => tileClass >= 114 && tileClass <= 117;
 const ledgeRunsAlongZ = (tileClass: number) => tileClass === 114 || tileClass === 115;
@@ -128,6 +128,24 @@ function tidy(face: Face): Face[] {
 /** The part of a face between two lines across one ground axis (x or z), as tidy faces. */
 export function clipBetween(face: Face, axis: 0 | 2, lo: number, hi: number): Face[] {
   return tidy(clip(clip(face, axis, lo, false), axis, hi, true));
+}
+
+/** The part of a face inside a convex polygon in the ground plane (x, z corners in either order), as tidy faces. */
+export function clipInside(face: Face, polygon: readonly (readonly [number, number])[]): Face[] {
+  const turn = polygon.reduce((sum, [x, z], i) => { const [nx, nz] = polygon[(i + 1) % polygon.length]; return sum + x * nz - nx * z; }, 0) < 0 ? -1 : 1;
+  let kept = face;
+  polygon.forEach(([x0, z0], edge) => {
+    const [x1, z1] = polygon[(edge + 1) % polygon.length], length = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const depth = (v: BrushVertex) => turn * ((x1 - x0) * (v.position[2] - z0) - (z1 - z0) * (v.position[0] - x0)) / length;
+    const out: Face = [];
+    kept.forEach((current, i) => {
+      const previous = kept[(i + kept.length - 1) % kept.length], a = depth(previous), b = depth(current);
+      if (a >= -EPS !== b >= -EPS) out.push(between(previous, current, a / (a - b)));
+      if (b >= -EPS) out.push(current);
+    });
+    kept = out;
+  });
+  return tidy(kept);
 }
 
 /** A face with a rectangle (in the ground plane) cut out of it. */

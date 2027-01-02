@@ -1,3 +1,4 @@
+import { underSpan } from "./mapSpanRecord";
 import { NARC } from "../nds/narc";
 import type { NintendoDSRom } from "../nds/rom";
 import { getRomFileBytes } from "./fileSystemModel";
@@ -248,7 +249,7 @@ export async function placeMapStamps(project: ProjectState, scene: Map3dSceneDat
       let content = contents.get(id);
       if (!content) { const map = readGen5MapBin(bytes); content = { map, covered: stampedTiles(map.files[0]) }; contents.set(id, content); }
       if (tiles.some(tile => content!.covered.has(tile.index))) { failure = { reason: "occupied", season }; break; }
-      const site = treeSite(content.map, tiles.map(tile => tile.index), game, { allowBlocked });
+      const site = underSpan(project, id, tiles.map(tile => tile.index)) ?? treeSite(content.map, tiles.map(tile => tile.index), game, { allowBlocked });
       if (typeof site === "string") { failure = { reason: site, season }; break; }
       stroke.push({ id, ...site });
     }

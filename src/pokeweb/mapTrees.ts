@@ -1,3 +1,4 @@
+import { underSpan } from "./mapSpanRecord";
 import { NARC } from "../nds/narc";
 import type { NintendoDSRom } from "../nds/rom";
 import { getRomFileBytes } from "./fileSystemModel";
@@ -80,14 +81,17 @@ export function walkableFootprint(bin: MapBin, indices: readonly number[], membe
   });
 }
 
+/** Winter's deep snow, which `allowSnow` counts as plain ground. */
+const SNOW_TILE = { tileClass: 14, flags: 8 } as const;
 /** Check every footprint tile in one map; return the ground height and whether the second collision layer mirrors the first. */
-export function treeSite(map: MapBin, tiles: readonly number[], game: "BW" | "BW2", { allowBlocked = false } = {}): { ground: number; mirrored: boolean } | TreeSkipReason {
+export function treeSite(map: MapBin, tiles: readonly number[], game: "BW" | "BW2", { allowBlocked = false, allowSnow = false } = {}): { ground: number; mirrored: boolean } | TreeSkipReason {
   const usable = (status: true | TreeSkipReason) => status === true || (allowBlocked && status === "blocked");
+  const groundOf = (tile: Gen5PermissionTileLike) => allowSnow && tile.tileClass === SNOW_TILE.tileClass && tile.flags === SNOW_TILE.flags ? true : treeGround(tile);
   const [primary, secondary] = map.files.slice(1, 3);
   const mirrored = map.placements === 3;
   let ground: number | undefined;
   for (const index of tiles) {
-    const status = treeGround(permission(primary, index));
+    const status = groundOf(permission(primary, index));
     if (!usable(status)) return status as TreeSkipReason;
     if ((primary[4 + index * 8] & 3) === 2) return "split-height";
     let heights: number[];
@@ -96,7 +100,7 @@ export function treeSite(map: MapBin, tiles: readonly number[], game: "BW" | "BW
     if (heights.some(height => Math.abs(height - ground!) > flat)) return "uneven-ground";
     if (mirrored) {
       if (!samePlane(primary, secondary, index, game)) return "multiple-surfaces";
-      const second = treeGround(permission(secondary, index));
+      const second = groundOf(permission(secondary, index));
       if (!usable(second)) return second as TreeSkipReason;
     }
   }
@@ -231,7 +235,7 @@ export async function placeMapTrees(project: ProjectState, scene: Map3dSceneData
       if (tiles.some(tile => occupied.get(id)?.has(tile))) { failure = { reason: "occupied", season }; break; }
       let map = contents.get(id);
       if (!map) { map = readGen5MapBin(bytes); contents.set(id, map); }
-      const site = treeSite(map, tiles, game, { allowBlocked });
+      const site = underSpan(project, id, tiles) ?? treeSite(map, tiles, game, { allowBlocked });
       if (typeof site === "string") { failure = { reason: site, season }; break; }
       stroke.push({ id, ...site });
     }

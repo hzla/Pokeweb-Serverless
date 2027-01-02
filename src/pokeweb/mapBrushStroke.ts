@@ -60,6 +60,7 @@ type AnyBrushStroke = {
 export const BRUSH_ORIGINALS = [
   "mapGrassOriginalPermissions", "mapTreeOriginalPermissions", "mapLedgeOriginalPermissions", "mapStampOriginalPermissions",
   "mapThickGrassOriginalPermissions", "mapFenceOriginalPermissions", "mapFenceTileOriginals", "mapPropOriginals",
+  "mapWaterOriginals", "mapPathOriginals", "mapCopyOriginals", "mapElevationOriginals", "mapSpanOriginals",
 ] as const;
 export type BrushOriginalsField = typeof BRUSH_ORIGINALS[number];
 

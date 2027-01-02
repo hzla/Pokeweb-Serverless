@@ -1,3 +1,4 @@
+import { materialRecords } from "./nitroResourceWriter";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { buildModelPrimitives, decodeTexture, extractGameFreakContainer, parseAreaHeader, readNitroResources, type DecodedTexture, type Map3dPrimitive } from "./map3dModel";
@@ -9,6 +10,14 @@ import type { MapStampType } from "./mapStampCatalog";
 import type { MapTreeType } from "./mapTreeCatalog";
 import { activeRomMatchesProject, loadActiveRomBytes } from "./persistence";
 import type { ProjectState } from "./projectStore";
+import type { BrushVertex } from "./mapBrushGeometry";
+import { PATHS, type PathMaterial } from "./mapPathCatalog";
+import { drawPaths, surfaceTexel, type PathAt, type PathTile } from "./mapPathShape";
+import { CLIFF_ART, type CliffMaterial, type ElevationStyle } from "./mapElevationCatalog";
+import { SPANS, SPAN_ART, type SpanMaterial, type SpanStyle } from "./mapSpanCatalog";
+import { drawSpan, type SpanPlan } from "./mapSpanShape";
+import { drawElevation, elevationReader, type RaisedTile } from "./mapElevationShape";
+import { WATER_PREVIEWS, type WaterBorder } from "./mapWaterCatalog";
 import { MATRIX_SEASONS, seasonalAreaId, type MatrixSeason } from "./seasonalMatrixModel";
 
 /**
@@ -114,6 +123,81 @@ export async function thickGrassPreview(project: ProjectState, materials: readon
   if (!source) return undefined;
   const pack = parseAreaHeader(source.areas, seasonalAreaId("BW2", 38, season)).texturesId;
   return donorPrimitives(source, 62, pack, materials, { x0: -256, x1: 256, z0: -256, z1: 256 });
+}
+
+/** A small body of the game's own water with one kind of edge. */
+export async function waterPreview(project: ProjectState, border: WaterBorder, season: MatrixSeason) {
+  const source = await sourceRom(project);
+  if (!source) return undefined;
+  const { map, area, materials, box } = WATER_PREVIEWS[border];
+  // Icirrus's marsh is frozen in winter, so its swatch keeps spring's art.
+  for (const shown of [season, "spring"] as const) {
+    const pack = parseAreaHeader(source.areas, seasonalAreaId("BW2", area, shown)).texturesId;
+    const art = donorPrimitives(source, map, pack, materials, box);
+    if (art?.every(primitive => primitive.material.texture)) return art;
+  }
+  return undefined;
+}
+
+/** A bend of the path on nothing, with the border its native versions usually have. */
+export async function pathPreview(project: ProjectState, material: PathMaterial, season: MatrixSeason) {
+  const source = await sourceRom(project);
+  if (!source) return undefined;
+  const { map, edge, fill, areas, glow, group } = PATHS[material];
+  const pack = parseAreaHeader(source.areas, seasonalAreaId("BW2", areas[0], season)).texturesId;
+  const names = materialRecords(extractGameFreakContainer(source.maps[map]).files[0]);
+  const nameOf = (texture?: string) => texture && names.find(record => record.textureName === texture)?.name;
+  const parts = { glow: nameOf(glow), fill: nameOf(fill.texture), edge: nameOf(edge?.texture) };
+  const art = donorPrimitives(source, map, pack, Object.values(parts).filter(name => name !== undefined), { x0: -256, x1: 256, z0: -256, z1: 256 });
+  const tile: PathTile = { material, border: !edge ? "none" : material === "road" ? "angled" : group === "Paths" ? "wavy" : "straight", details: false, ground: 0, bare: false };
+  // Grounds are shown as a square, paths as a bend.
+  const at: PathAt = (x, z) => x >= 14 && x < 20 && z >= 14 && z < 20 && (group === "Ground" || x < 17 || z < 17) ? tile : undefined;
+  const tiles = new Map(Array.from({ length: 1024 }, (_, i) => i).filter(i => at(i % 32, i >> 5)).map(i => [i, tile]));
+  const faces = { glow: [] as BrushVertex[][], fill: [] as BrushVertex[][], edge: [] as BrushVertex[][] };
+  drawPaths(tiles, at, { native: () => false, open: () => true, rim: () => undefined }, (part, _, face) => { if (part === "edge" || part === "fill" || part === "glow") faces[part].push(face); });
+  return (["glow", "fill", "edge"] as const).flatMap((part): Map3dPrimitive[] => {
+    const donor = art?.find(primitive => primitive.material.name === parts[part]), texture = donor?.material.texture;
+    if (!donor || !texture) return [];
+    const vertices = faces[part].flatMap(face => face.slice(2).flatMap((_, i) => [face[0], face[i + 1], face[i + 2]]));
+    return [{ material: donor.material, positions: Float32Array.from(vertices.flatMap(v => [...v.position])), indices: Uint16Array.from(vertices.keys()),
+      uvs: Float32Array.from(vertices.flatMap(({ texcoord = 0 }) => [((texcoord << 16) >> 20) / texture.width, (texcoord >> 20) / texture.height])) }];
+  });
+}
+
+/** A small hill in one of the elevation brush's styles. */
+export async function elevationPreview(project: ProjectState, style: ElevationStyle, season: MatrixSeason) {
+  const source = await sourceRom(project);
+  if (!source) return undefined;
+  const tile: RaisedTile = { level: 16, style, top: style === "sand" ? "rocks" : style === "clay" ? "redEarth" : "lawn", sea: false };
+  const at = (x: number, z: number) => ({ height: 0, sea: false, raised: x >= 14 && x < 20 && z >= 14 && z < 19 ? tile : undefined });
+  const tiles = new Map(Array.from({ length: 1024 }, (_, i) => i).filter(i => at(i % 32, i >> 5).raised).map(i => [i, tile])), faces = new Map<CliffMaterial | "ground", BrushVertex[][]>();
+  drawElevation(tiles, elevationReader(at), (material, _, face) => { faces.set(material, [...faces.get(material) ?? [], face]); });
+  const ground = PATHS[style === "clay" ? "redEarth" : "lawn"];
+  return drawnArt(source, season, [...faces].map(([material, list]) => material === "ground"
+    ? { texture: ground.fill.texture, map: ground.map, area: ground.areas[0], faces: list, texel: ({ position: [x, , z] }) => surfaceTexel(ground.fill, x, z) } : { ...CLIFF_ART[material], faces: list }));
+}
+
+/** A short flight of stairs, or a bridge running across. */
+export async function spanPreview(project: ProjectState, style: SpanStyle, season: MatrixSeason) {
+  const source = await sourceRom(project);
+  if (!source) return undefined;
+  const stairs = SPANS[style].kind === "stairs", length = stairs ? 32 : 64, faces = new Map<SpanMaterial, BrushVertex[][]>();
+  const plan: SpanPlan = stairs ? { style, width: 2, x: 0, z: 0, dx: 0, dz: 1, heights: [[0, 32], [32, 0]], landing: 8, lift: 0 }
+    : { style, width: 2, x: 0, z: 0, dx: 1, dz: 0, heights: [[0, 24], [length, 24]], landing: 0, lift: 0, posts: [[8, -12, 0], [8, 12, 0], [56, -12, 0], [56, 12, 0]] };
+  drawSpan(plan, 0, length, 0, 0, (material, face) => { faces.set(material, [...faces.get(material) ?? [], face]); });
+  return drawnArt(source, season, [...faces].map(([material, list]) => ({ ...SPAN_ART[material], faces: list })));
+}
+
+/** Faces a brush draws, with the donor map's material and texture on them. */
+function drawnArt(source: Sources, season: MatrixSeason, layers: { texture: string; map: number; area: number; faces: BrushVertex[][]; texel?: (vertex: BrushVertex) => readonly [number, number] }[]) {
+  return layers.flatMap(({ texture, map, area, faces: list, texel = ({ texcoord = 0 }) => [(texcoord << 16) / 1048576, (texcoord >> 16) / 16] as const }): Map3dPrimitive[] => {
+    const names = materialRecords(extractGameFreakContainer(source.maps[map]).files[0]).filter(record => record.textureName === texture).map(record => record.name);
+    const donor = donorPrimitives(source, map, parseAreaHeader(source.areas, seasonalAreaId("BW2", area, season)).texturesId, names, { x0: -512, x1: 512, z0: -512, z1: 512 })?.[0], art = donor?.material.texture;
+    if (!donor || !art) return [];
+    const vertices = list.flatMap(face => face.slice(2).flatMap((_, i) => [face[0], face[i + 1], face[i + 2]]));
+    return [{ material: donor.material, positions: Float32Array.from(vertices.flatMap(v => [...v.position])), indices: Uint16Array.from(vertices.keys()),
+      uvs: Float32Array.from(vertices.flatMap(vertex => { const [s, t] = texel(vertex); return [s / art.width, t / art.height]; })) }];
+  });
 }
 
 /** A fence's donor run, drawn with its area's textures for the season. */

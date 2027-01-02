@@ -1,3 +1,4 @@
+import { underSpan } from "./mapSpanRecord";
 import { NARC } from "../nds/narc";
 import type { NintendoDSRom } from "../nds/rom";
 import { getRomFileBytes } from "./fileSystemModel";
@@ -190,7 +191,7 @@ export async function placeMapLedge(project: ProjectState, scene: Map3dSceneData
     const bytes = maps.rawFiles[id];
     if (!bytes?.length) { skip("missing-map", season); return result; }
     const map = readGen5MapBin(bytes);
-    const site = treeSite(map, covered, game);
+    const site = underSpan(project, id, covered) ?? treeSite(map, covered, game);
     if (typeof site === "string") { skip(site, season); return result; }
     sites.push({ id, map, ...site });
   }

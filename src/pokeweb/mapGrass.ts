@@ -1,3 +1,4 @@
+import { underSpan } from "./mapSpanRecord";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { getRomFileBytes } from "./fileSystemModel";
@@ -265,7 +266,7 @@ export async function paintMapGrass(
       if (!bytes?.length) { failure = { reason: "missing-map", season }; break; }
       let map = contents.get(id);
       if (!map) { map = readGen5MapBin(bytes); contents.set(id, map); }
-      const selected = selectGrassSurface(map, index, surface, game);
+      const selected = underSpan(project, id, [index]) ? "special-terrain" : selectGrassSurface(map, index, surface, game);
       if (typeof selected === "string") { failure = { reason: selected, season }; break; }
       const collision = map.files[selected.member];
       let ground = groundStatus(permission(collision, index), kind);

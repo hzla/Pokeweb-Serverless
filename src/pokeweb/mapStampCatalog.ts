@@ -4,9 +4,9 @@
  * footprint's top-left tile and which footprint tiles the game blocks — and the brush cuts it out of the user's own
  * source ROM. Its textures come from the donor area's texture packs. The face count guards against an edited donor.
  */
-export type MapStampCategory = "Fencing" | "Lighting" | "Vegetation" | "Misc";
+export type MapStampCategory = "Fencing" | "Lighting" | "Vegetation" | "Water" | "Ground" | "Paths" | "City streets" | "Elevation" | "Stairs and bridges" | "Misc";
 /** Palette order, top to bottom. */
-export const MAP_STAMP_CATEGORIES: readonly MapStampCategory[] = ["Vegetation", "Fencing", "Lighting", "Misc"];
+export const MAP_STAMP_CATEGORIES: readonly MapStampCategory[] = ["Vegetation", "Water", "Elevation", "Stairs and bridges", "Ground", "Paths", "City streets", "Fencing", "Lighting", "Misc"];
 
 export type MapStampType = {
   id: string;
@@ -30,6 +30,24 @@ export type MapStampType = {
 
 /** Black 2 and White 2 donors. Ids are stable keys saved with placed stamps. */
 export const MAP_STAMP_TYPES: readonly MapStampType[] = [
+  { id: "dirt-patch", label: "Dirt patch", category: "Paths", rotatable: true,
+    donor: { map: 7, area: 38, tileX: 29, tileY: 14, box: [208, 240, -32, 0], faces: 2 }, materials: ["michi_hage"], blocked: ["..", ".."] },
+  { id: "dirt-patches", label: "Dirt patches", category: "Paths", rotatable: true,
+    donor: { map: 7, area: 38, tileX: 23, tileY: 11, box: [112, 144, -80, -48], faces: 2 }, materials: ["michi_hage02"], blocked: ["..", ".."] },
+  { id: "path-rocks", label: "Path rocks", category: "Paths", rotatable: true,
+    donor: { map: 0, area: 38, tileX: 15, tileY: 14, box: [-16, 0, -32, -16], faces: 2 }, materials: ["michi_isi"], blocked: ["."] },
+  { id: "worn-spot", label: "Worn spot", category: "Paths", rotatable: true,
+    donor: { map: 2, area: 38, tileX: 28, tileY: 19, box: [192, 208, 48, 64], faces: 2 }, materials: ["michi_hibi"], blocked: ["."] },
+  { id: "grass-strip", label: "Grass strip", category: "Paths", rotatable: true,
+    donor: { map: 285, area: 214, tileX: 13, tileY: 9, box: [-34.1, -13.4, -96.8, -53.8], faces: 4 }, materials: ["jimen3"], blocked: ["...", "...", "...", "..."] },
+  { id: "tire-track", label: "Tire track", category: "Paths", rotatable: true,
+    donor: { map: 285, area: 214, tileX: 14, tileY: 16, box: [-27.4, -10.6, 3.9, 51.1], faces: 6 }, materials: ["jimen2"], blocked: ["..", "..", "..", ".."] },
+  { id: "tire-tracks-curve", label: "Tire tracks, curved", category: "Paths", rotatable: true,
+    donor: { map: 284, area: 214, tileX: 17, tileY: 20, box: [29, 187.3, 73.9, 115], faces: 16 }, materials: ["jimen2"], blocked: ["...........", "...........", "...........", "..........."] },
+  { id: "battle-court", label: "Battle court lines", category: "Paths", rotatable: true,
+    donor: { map: 284, area: 214, tileX: 8, tileY: 23, box: [-116.1, -27.6, 112, 192], faces: 2 }, materials: ["battle"], blocked: [".......", ".......", ".......", ".......", "......."] },
+  { id: "road-crack", label: "Road crack", category: "Paths", rotatable: true,
+    donor: { map: 283, area: 214, tileX: 17, tileY: 12, box: [18.8, 53, -50.2, -18.5], faces: 2 }, materials: ["hibi"], blocked: ["...", "...", "..."] },
   { id: "street-light-nacrene", label: "Street light (Nacrene)", category: "Lighting", rotatable: true,
     donor: { map: 18, area: 10, tileX: 28, tileY: 5, box: [197.391, 214.719, -171.656, -163.609], faces: 72 },
     materials: ["c2_lamp01", "c2_lamp02"], blocked: ["#."] },

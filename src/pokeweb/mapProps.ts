@@ -1,3 +1,4 @@
+import { underSpan } from "./mapSpanRecord";
 import { concatBytes, readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { NARC } from "../nds/narc";
 import type { NintendoDSRom } from "../nds/rom";
@@ -313,7 +314,7 @@ export async function placeMapProps(project: ProjectState, scene: Map3dSceneData
       let map = contents.get(id);
       if (!map) { map = readGen5MapBin(bytes); contents.set(id, map); }
       if (tiles.some(tile => occupied.get(id)?.has(tile.index))) { failure = { reason: "occupied", season }; break; }
-      const site = treeSite(map, tiles.map(tile => tile.index), game, { allowBlocked });
+      const site = underSpan(project, id, tiles.map(tile => tile.index)) ?? treeSite(map, tiles.map(tile => tile.index), game, { allowBlocked });
       if (typeof site === "string") { failure = { reason: site, season }; break; }
       stroke.push({ id, ...site });
     }
