@@ -140,9 +140,14 @@
 
 /*
  * With them (.msv.-move-frames), moves wear the Move Effectiveness patch's nameplate, at 1.5× like the text: its left
- * end, the dot-grid middle repeated, its right end. The middle paints only between the ends (content box); the width is
- * a whole number of grid periods so the grid meets the right end in step. The plate grows with the text size setting
- * (2× at Larger), so the name keeps fitting inside it. --frame-scale is CSS pixels per game pixel.
+ * end, the dot-grid middle repeated, its right end. The middle paints only between the ends (content box), running one
+ * grid period under each so no gap shows where they meet; the width is a whole number of grid periods so the grid meets
+ * the right end in step. The plate grows with the text size setting (2× at Larger), so the name keeps fitting inside it.
+ * --frame-scale is CSS pixels per game pixel.
+ *
+ * With the browser zoomed or Windows at 125%, the plate's height isn't a whole number of screen pixels. Browsers round
+ * a repeated tile's height apart from the ends', so the middle's bottom line sat a pixel off. "round" fits the tile to
+ * the plate's height as drawn.
  */
 .-move-frames .msv-moves {
   --frame-scale: calc(1.5 * var(--msv-text-scale));
@@ -158,11 +163,11 @@
   width: round(down, calc(100% + 3px * var(--frame-scale)), calc(3px * var(--frame-scale)));
   height: calc(19px * var(--frame-scale));
   min-height: 0;
-  padding: 0 calc(22px * var(--frame-scale)) 0 calc(24px * var(--frame-scale));
+  padding: 0 calc(19px * var(--frame-scale)) 0 calc(21px * var(--frame-scale));
   background:
     var(--msv-move-l) left top / calc(24px * var(--frame-scale)) 100% no-repeat border-box,
     var(--msv-move-r) right top / calc(22px * var(--frame-scale)) 100% no-repeat border-box,
-    var(--msv-move-m) left top / calc(3px * var(--frame-scale)) 100% repeat-x content-box;
+    var(--msv-move-m) left top / calc(3px * var(--frame-scale)) 100% repeat round content-box;
   color: var(--msv-move-text);
   font: 400 var(--msv-size)/calc(19px * var(--frame-scale)) var(--msv-font);
   text-shadow: 1.5px 0 var(--msv-move-text-shadow), 0 1.5px var(--msv-move-text-shadow), 1.5px 1.5px var(--msv-move-text-shadow);
@@ -178,7 +183,7 @@
    measures it when sizing itself. */
 :where(.-move-frames) .msv-move > :where(span) {
   display: block;
-  margin: 0 calc(8px * var(--frame-scale) / 1.5 - 22px * var(--frame-scale)) 0 calc(8px * var(--frame-scale) / 1.5 - 24px * var(--frame-scale));
+  margin: 0 calc(8px * var(--frame-scale) / 1.5 - 19px * var(--frame-scale)) 0 calc(8px * var(--frame-scale) / 1.5 - 21px * var(--frame-scale));
   overflow: hidden;
   text-align: center;
   text-overflow: ellipsis;

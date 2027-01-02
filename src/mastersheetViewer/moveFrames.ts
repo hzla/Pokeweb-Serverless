@@ -1,7 +1,6 @@
 import { readU16, readU32 } from "../nds/binary";
 import { ensureGen5RomBytes, gen5RomArchive } from "../pokeweb/gen5UiImages";
 import type { ProjectState } from "../pokeweb/projectStore";
-import { assetKeys } from "../../packages/mastersheet/src/assetKeys";
 
 /**
  * Move buttons in the viewer wear the frame of Pokeweb's Move Effectiveness patch: the battle screen's own move button,
@@ -158,44 +157,29 @@ function toPng(image: number[][], colors: Array<[number, number, number]>, from:
   return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Couldn't draw a move frame."))), "image/png"));
 }
 
-const drawn = new WeakMap<ProjectState, Promise<Map<string, Blob>>>();
+/** A missing or changed slice can be replaced without encoding the other buttons. */
+export function moveFrameSources(project: ProjectState, key: string) {
+  const type = /^ui\/move-(none|\d+)-[lmr]\.png$/u.exec(key)?.[1];
+  if (!type || project.session.baseRom !== "BW2") throw new Error("This ROM has no move button frame for that type.");
+  const files = gen5RomArchive(project, ARCHIVE);
+  const colors = files[type === "none" ? EMPTY_PALETTE : TYPE_PALETTES[Number(type)]];
+  if (!colors) throw new Error("Missing move button palette.");
+  return [files[BUTTON_TILES], files[MOVE_PAGE_MAP], colors] as const;
+}
 
-/**
- * Every type's move frame drawn from the ROM, by asset key. BW2 only: other games, and a ROM whose stock button
- * can't be read, have none.
- */
-export function drawMoveFrames(project: ProjectState): Promise<Map<string, Blob>> {
-  let frames = drawn.get(project);
-  if (!frames) {
-    frames = (async () => {
-      const images = new Map<string, Blob>();
-      try {
-        if (project.session.baseRom !== "BW2" || !(await ensureGen5RomBytes(project))) return images;
-        const files = gen5RomArchive(project, ARCHIVE);
-        const frame = captureFrame(stockReader(files[BUTTON_TILES]!, files[MOVE_PAGE_MAP]!));
-        // One grid period between the ends; the middle image is that period.
-        const width = MOVE_FRAME_LEFT + GRID_PERIOD + MOVE_FRAME_RIGHT;
-        const image = drawLabel(frame, width);
-        const entries: Array<[number | "none", number]> = [["none", EMPTY_PALETTE], ...TYPE_PALETTES.map((file, type) => [type, file] as [number, number])];
-        for (const [type, file] of entries) {
-          const source = files[file];
-          if (!source) continue;
-          const colors = palette(source);
-          const [left, middle, right] = await Promise.all([
-            toPng(image, colors, 0, MOVE_FRAME_LEFT),
-            toPng(image, colors, MOVE_FRAME_LEFT, MOVE_FRAME_LEFT + GRID_PERIOD),
-            toPng(image, colors, width - MOVE_FRAME_RIGHT, width),
-          ]);
-          images.set(assetKeys.moveFrame(type, "l"), left);
-          images.set(assetKeys.moveFrame(type, "m"), middle);
-          images.set(assetKeys.moveFrame(type, "r"), right);
-        }
-      } catch (error) {
-        console.warn("The move button frames couldn't be drawn from the ROM; moves keep the plain frame.", error);
-      }
-      return images;
-    })();
-    drawn.set(project, frames);
+const labels = new WeakMap<ProjectState, number[][]>();
+
+export async function drawMoveFrame(project: ProjectState, key: string): Promise<Blob> {
+  if (!(await ensureGen5RomBytes(project))) throw new Error("The ROM isn't loaded.");
+  const [tiles, map, source] = moveFrameSources(project, key);
+  const width = MOVE_FRAME_LEFT + GRID_PERIOD + MOVE_FRAME_RIGHT;
+  let image = labels.get(project);
+  if (!image) {
+    image = drawLabel(captureFrame(stockReader(tiles, map)), width);
+    labels.set(project, image);
   }
-  return frames;
+  const colors = palette(source);
+  if (key.endsWith("-l.png")) return toPng(image, colors, 0, MOVE_FRAME_LEFT);
+  if (key.endsWith("-m.png")) return toPng(image, colors, MOVE_FRAME_LEFT, MOVE_FRAME_LEFT + GRID_PERIOD);
+  return toPng(image, colors, width - MOVE_FRAME_RIGHT, width);
 }

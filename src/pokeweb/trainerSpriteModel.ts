@@ -871,7 +871,7 @@ function clampInt(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(value)));
 }
 
-function trainerClassSpriteFiles(project: ProjectState, trainerClassId: number): Uint8Array[] {
+export function trainerClassSpriteFiles(project: ProjectState, trainerClassId: number): Uint8Array[] {
   if (!Number.isInteger(trainerClassId) || trainerClassId < 0) throw new Error(`Invalid trainer class id: ${trainerClassId}`);
   const store = project.narcs.trainer_sprites;
   if (!store) throw new Error("Trainer sprite NARC is not loaded");

@@ -16,10 +16,22 @@ import {
   updateMapTile,
   updateOverworldEntityField,
 } from "../pokeweb/overworldModel";
-import { materializeProjectEdits } from "../pokeweb/projectMaterialize";
+import { currentOverworldBytes, materializeProjectEdits } from "../pokeweb/projectMaterialize";
 import type { NarcStore, ProjectState } from "../pokeweb/projectStore";
 
 describe("overworldModel", () => {
+  it("previews a moved NPC without changing the stored event file", () => {
+    const project = makeProject();
+    const store = project.narcs.overworlds!;
+    const original = store.rawFiles[0].slice();
+    moveOverworldNpc(project, 0, 0, 5, 6);
+    const preview = currentOverworldBytes(store, 0);
+    expect(preview).not.toEqual(original);
+    expect(store.rawFiles[0]).toEqual(original);
+    materializeProjectEdits(project);
+    expect(store.rawFiles[0]).toEqual(preview);
+  });
+
   it("offers named NPC movement IDs and preserves a custom choice", () => {
     const key = "movement_permissions";
     const field = { key, ...NPC_FIELD_DEFS[key], customValueLabel: "Custom movement ID" };

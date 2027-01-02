@@ -11,6 +11,7 @@ import type { BaseRom } from "./constants";
 import type { HeaderRow } from "./headerModel";
 import { getHeaderEncounterId, getHeaderNoEncounterId, parseHeaders, updateHeaderField } from "./headerModel";
 import { createNarcStore, markDirty, type ProjectState } from "./projectStore";
+import { currentOverworldBytes } from "./projectMaterialize";
 import { getRomFileBytes } from "./fileSystemModel";
 import { getMatrixBytes, loadMatrixEditorData, resolveMatrixCellGraphicsHeader as resolveMap3dMatrixCellHeader } from "./matrixModel";
 export { resolveMatrixCellGraphicsHeader as resolveMap3dMatrixCellHeader } from "./matrixModel";
@@ -530,15 +531,11 @@ class Map3dLoader {
 
 
   loadZone(project: ProjectState, zoneId: number, options: Map3dLoadOptions = {}, onProgress?: (message: string) => void): Promise<Map3dSceneData> {
-    if (this.project !== project) {
-      this.project = project;
-      this.archives = undefined;
-      this.zoneCache.clear();
-    }
+    this.selectProject(project);
     const season = options.season ?? "spring";
     const cell = options.matrixCell;
     if (options.cache === false || options.previewMap) return this.loadZoneUncached(project, zoneId, season, cell, onProgress, options.previewMap, options.includeNeighbors);
-    const cacheKey = `${project.session.baseRom}:${zoneId}:${season}:${cell ? `${cell.matrixId},${cell.x},${cell.y}` : "zone"}:${options.includeNeighbors ? "neighbors" : "isolated"}:${project.narcs.maps?.revision ?? 0}:${project.narcs.matrix?.revision ?? 0}:${project.narcs.headers?.revision ?? 0}:${project.narcs.map_replace?.revision ?? 0}`;
+    const cacheKey = `${project.session.baseRom}:${zoneId}:${season}:${cell ? `${cell.matrixId},${cell.x},${cell.y}` : "zone"}:${options.includeNeighbors ? "neighbors" : "isolated"}:${project.narcs.maps?.revision ?? 0}:${project.narcs.matrix?.revision ?? 0}:${project.narcs.headers?.revision ?? 0}:${project.narcs.map_replace?.revision ?? 0}:${project.narcs.overworlds?.revision ?? 0}`;
     const cached = this.zoneCache.get(cacheKey);
     if (cached) {
       // Most recently used last, so eviction drops the oldest scene.
@@ -631,18 +628,8 @@ class Map3dLoader {
       if (!project.headers) project.headers = parseHeaders(project);
       zoneId = previewMap?.headerId ?? resolveMap3dMatrixCellHeader(cellMatrix, matrixCell, Object.values(project.headers.rows)).index;
     }
-    const row = getHeaderRow(project, zoneId);
-    const sourceMatrixId = matrixCell?.matrixId ?? Number(row.matrix_id ?? 0);
-    const sourceAreaId = Number(row.texture_id ?? 0);
-    const resolved = previewMap ? undefined : resolveSeasonalMatrix(project, sourceMatrixId, season, getMapReplacementBytes(project, archives.mapReplace));
-    const matrixId = resolved?.id ?? sourceMatrixId;
-    const areaId = seasonalAreaId(archives.baseRom, sourceAreaId, season);
-    const area = applyAreaEdit(project, areaId, parseAreaHeader(archives.areaTable, areaId));
-    const matrixBytes = getMatrixBytes(project, matrixId, archives.matrix.files[matrixId]);
-    if (!matrixBytes) throw new Error(`Matrix ${matrixId} is missing`);
-    const originalMatrix = parseMapMatrix(matrixBytes);
-    const matrix: MatrixData = resolved ? { width: resolved.width, height: resolved.height, hasZones: resolved.hasHeaders,
-      chunkIds: resolved.cells.map(cell => cell.mapId | 0), zoneIds: resolved.hasHeaders ? resolved.cells.map(cell => (cell.headerId ?? 0xffffffff) | 0) : [] } : originalMatrix;
+    const { row, sourceMatrixId, sourceAreaId, matrixId, areaId, area, matrix, originalMatrix } =
+      zoneLayout(project, archives, zoneId, season, matrixCell, previewMap);
     if (previewMap) {
       if (!matrixCell || !Number.isSafeInteger(previewMap.mapId) || !project.narcs.maps.rawFiles[previewMap.mapId]?.length) throw new Error("Invalid preview map assignment.");
       if (matrixCell.x >= matrix.width || matrixCell.y >= matrix.height) throw new Error("Preview cell is outside this matrix.");
@@ -717,7 +704,7 @@ class Map3dLoader {
     const contextBuildings = contextChunks.length
       ? loadBuildingsForZone(archives, area, areaId, contextChunks, chunkContainers, warnings).buildings : [];
     onProgress?.("Loading entity overlays");
-    const entityData = matrixCell ? { overlays: [], npcs: [] } : loadEntityData(archives, row, warnings);
+    const entityData = matrixCell ? { overlays: [], npcs: [] } : loadEntityData(project, archives, row, warnings);
     onProgress?.("Decoding NPC models");
     const npcModels = loadNpcModels(archives, entityData.npcs, warnings);
 
@@ -751,7 +738,16 @@ class Map3dLoader {
     };
   }
 
-  private async getArchives(project: ProjectState): Promise<LazyArchives> {
+  private selectProject(project: ProjectState) {
+    if (this.project !== project) {
+      this.project = project;
+      this.archives = undefined;
+      this.zoneCache.clear();
+    }
+  }
+
+  async getArchives(project: ProjectState): Promise<LazyArchives> {
+    this.selectProject(project);
     const baseRom = project.session.baseRom;
     if (!this.archives || this.archiveBaseRom !== baseRom) {
       this.archives = loadArchives(project);
@@ -779,6 +775,36 @@ export function getMap3dZones(project: ProjectState): Map3dZoneSummary[] {
 
 export function loadMap3dZone(project: ProjectState, zoneId: number, options?: Map3dLoadOptions, onProgress?: (message: string) => void): Promise<Map3dSceneData> {
   return map3dLoader.loadZone(project, zoneId, options, onProgress);
+}
+
+/** Inputs for a spring snapshot, before decoding textures, geometry or NPC animations. */
+export async function map3dSnapshotInputs(project: ProjectState, zoneId: number) {
+  await loadMatrixEditorData(project);
+  const archives = await map3dLoader.getArchives(project);
+  const { row, areaId, area, matrix } = zoneLayout(project, archives, zoneId, "spring");
+  const selected = resolveMapMatrixZoneId(matrix, zoneId, Number(row.parent_map_id));
+  const chunks = matrix.chunkIds.flatMap((id, i) => {
+    if (id < 0 || (matrix.hasZones && matrix.zoneIds[i] !== selected)) return [];
+    const edited = project.narcs.maps?.rawFiles[id];
+    return [[i % matrix.width, Math.floor(i / matrix.width), edited?.length ? edited : archives.chunks.files[id]]];
+  });
+  const buildings = resolveBuildingsId(archives.baseRom, areaId, area);
+  const terrain = [
+    chunks, archives.textures.files[area.texturesId],
+    area.srtAnimeIdx === 255 ? null : archives.textureSrt.files[area.srtAnimeIdx],
+    area.patAnimeIdx === 255 ? null : archives.texturePat.files[area.patAnimeIdx],
+    (area.isExterior ? archives.buildingBundleExt : archives.buildingBundleInt).files[buildings],
+    (area.isExterior ? archives.buildingTexExt : archives.buildingTexInt).files[buildings],
+  ];
+  const registry = archives.registryEntries ??= parseNpcRegistry(archives.npcRegistry);
+  const actor = (code: number) => {
+    const entry = registry[normalizeObjCode(archives.baseRom, code, registry)];
+    const direct = registry[code];
+    return [entry, archives.moveModelResources.files[entry?.resourceIndices[0]], direct, archives.moveModelResources.files[direct?.resourceIndices[0]]];
+  };
+  const npcs = loadEntityData(project, archives, row, []).npcs.map(({ uid, objCode, faceDirection, x, y, z }) =>
+    ({ uid, objCode, faceDirection, x, y, z, sprite: actor(objCode) }));
+  return { terrain, npcs, actor, preset: Number(row.camera_id) >>> 1, boundary: Number(row.unknown_3) };
 }
 
 export function saveMap3dPermissionEdits(project: ProjectState, edits: Map3dPermissionEdit[]): Promise<void> {
@@ -1023,6 +1049,22 @@ export function readNitroModelNames(data: Uint8Array): string[] {
 export function firstNitroModelScale(resources: NitroResources): number {
   const scale = resources.models[0]?.upScale;
   return scale && Number.isFinite(scale) ? scale : 1;
+}
+
+function zoneLayout(project: ProjectState, archives: LazyArchives, zoneId: number, season: Map3dSeason, matrixCell?: Map3dMatrixCell, previewMap?: Map3dLoadOptions["previewMap"]) {
+  const row = getHeaderRow(project, zoneId);
+  const sourceMatrixId = matrixCell?.matrixId ?? Number(row.matrix_id ?? 0);
+  const sourceAreaId = Number(row.texture_id ?? 0);
+  const resolved = previewMap ? undefined : resolveSeasonalMatrix(project, sourceMatrixId, season, getMapReplacementBytes(project, archives.mapReplace));
+  const matrixId = resolved?.id ?? sourceMatrixId;
+  const areaId = seasonalAreaId(archives.baseRom, sourceAreaId, season);
+  const area = applyAreaEdit(project, areaId, parseAreaHeader(archives.areaTable, areaId));
+  const matrixBytes = getMatrixBytes(project, matrixId, archives.matrix.files[matrixId]);
+  if (!matrixBytes) throw new Error(`Matrix ${matrixId} is missing`);
+  const originalMatrix = parseMapMatrix(matrixBytes);
+  const matrix: MatrixData = resolved ? { width: resolved.width, height: resolved.height, hasZones: resolved.hasHeaders,
+    chunkIds: resolved.cells.map(cell => cell.mapId | 0), zoneIds: resolved.hasHeaders ? resolved.cells.map(cell => (cell.headerId ?? 0xffffffff) | 0) : [] } : originalMatrix;
+  return { row, sourceMatrixId, sourceAreaId, matrixId, areaId, area, matrix, originalMatrix };
 }
 
 async function loadArchives(project: ProjectState): Promise<LazyArchives> {
@@ -1498,9 +1540,10 @@ export function parseChunkBuildings(data: Uint8Array, warnings: string[], chunkI
   });
 }
 
-function loadEntityData(archives: LazyArchives, row: HeaderRow, warnings: string[]): ParsedZoneEntityData {
+function loadEntityData(project: ProjectState, archives: LazyArchives, row: HeaderRow, warnings: string[]): ParsedZoneEntityData {
   const overworldId = Number(row.overworlds_id ?? row.map_id ?? 0);
-  const bytes = archives.entities.files[overworldId];
+  const store = project.narcs.overworlds;
+  const bytes = (store && currentOverworldBytes(store, overworldId)) ?? archives.entities.files[overworldId];
   if (!bytes) return { overlays: [], npcs: [] };
   try {
     return parseZoneEntityData(bytes, warnings);

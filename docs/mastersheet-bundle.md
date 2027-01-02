@@ -261,7 +261,15 @@ The live viewer draws these from the ROM as they're needed (`RomAssetProvider`).
 
 - **Images load as they come on screen,** so opening a page doesn't fetch the whole folder.
 - **The game's fonts are cut down** to Latin letters and whatever else the sheet uses: 91 KB for all four instead of 4.3 MB, since most of each font is Japanese.
-- **`custom.css`** is written empty for the author's own styles. A new export writes it empty again.
+- **`custom.css`** starts with a comment for the author's own styles.
+
+### Updating a website
+
+Choose **Export update** and select the latest website ZIP. If you edited `custom.css` after unzipping, zip the site again with those edits first. The download is a complete replacement site. It preserves the ZIP's `custom.css` and includes the current renderer, both data files, fonts and required images. Other custom files and edits to generated files aren't carried over.
+
+Keep `mastersheet.assets.json` in the ZIP for the next update. It records fingerprints of each image and its inputs so unchanged images can be reused. Missing or changed images are drawn from the current project. A trainer's party can change without a new snapshot. Moving the trainer also affects the zone map.
+
+Older ZIPs without the manifest reuse images by filename and refresh changed trainer placements and their maps. They can't detect artwork or scenery changes under existing filenames. If those changed, use **Export website** once and copy your custom styles into the new site.
 
 ## Changing the format
 

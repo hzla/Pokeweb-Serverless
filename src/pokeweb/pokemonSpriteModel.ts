@@ -1388,7 +1388,7 @@ function findNnsBlockPayload(bytes: Uint8Array, signature: string): { offset: nu
   return undefined;
 }
 
-function iconFileIndex(project: ProjectState, spriteId: number, variant: PokemonIconVariant): number {
+export function iconFileIndex(project: ProjectState, spriteId: number, variant: PokemonIconVariant): number {
   return (project.session.baseRom === "BW2" ? 8 : 7) + spriteId * 2 + (variant === "female" ? 1 : 0);
 }
 

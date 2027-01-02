@@ -328,36 +328,47 @@ function materializeOverworlds(store: NarcStore): void {
     const record = store.records.get(id);
     if (!record?.raw) continue;
     const original = store.rawFiles[id] ?? record.bytes ?? new Uint8Array();
-    const footerLength = Number(record.raw.footer_length ?? 0);
-    const originalPayloadLength = overworldPayloadLength(record.raw);
-    const footerStart = Math.min(original.length, Math.max(0, originalPayloadLength));
-    const footer =
-      record.raw.footer_length !== undefined
-        ? original.subarray(Math.max(0, original.length - footerLength))
-        : original.subarray(footerStart, original.length);
-    const out = new Uint8Array(originalPayloadLength + footer.length);
-    let offset = 0;
-
-    for (const [size, field] of OVERWORLD_HEADER_FORMAT) {
-      writeInt(out, offset, size, record.raw[field] ?? 0);
-      offset += size;
-    }
-
-    for (const group of ["furniture", "npc", "warp", "trigger"] as const) {
-      const indexes = groupIndexes(record.raw, group);
-      for (const index of indexes) {
-        for (const [size, field] of OVERWORLD_GROUP_FORMATS[group]) {
-          writeInt(out, offset, size, record.raw[`${group}_${index}_${field}`] ?? 0);
-          offset += size;
-        }
-      }
-    }
-
-    out.set(footer, offset);
+    const { out, footer } = encodeOverworld(record.raw, original);
     record.raw.footer_length = footer.length;
     store.rawFiles[id] = out;
     updateRecordBytes(store, id, out, record);
   }
+}
+
+/** The edited field data for a preview, without committing it to the project. */
+export function currentOverworldBytes(store: NarcStore, id: number): Uint8Array | undefined {
+  const raw = store.dirty.has(id) && store.records.get(id)?.raw;
+  return raw ? encodeOverworld(raw, store.rawFiles[id] ?? new Uint8Array()).out : store.rawFiles[id];
+}
+
+function encodeOverworld(raw: RawRecord, original: Uint8Array) {
+  const footerLength = Number(raw.footer_length ?? 0);
+  const originalPayloadLength = overworldPayloadLength(raw);
+  const footerStart = Math.min(original.length, Math.max(0, originalPayloadLength));
+  const footer =
+    raw.footer_length !== undefined
+      ? original.subarray(Math.max(0, original.length - footerLength))
+      : original.subarray(footerStart, original.length);
+  const out = new Uint8Array(originalPayloadLength + footer.length);
+  let offset = 0;
+
+  for (const [size, field] of OVERWORLD_HEADER_FORMAT) {
+    writeInt(out, offset, size, raw[field] ?? 0);
+    offset += size;
+  }
+
+  for (const group of ["furniture", "npc", "warp", "trigger"] as const) {
+    const indexes = groupIndexes(raw, group);
+    for (const index of indexes) {
+      for (const [size, field] of OVERWORLD_GROUP_FORMATS[group]) {
+        writeInt(out, offset, size, raw[`${group}_${index}_${field}`] ?? 0);
+        offset += size;
+      }
+    }
+  }
+
+  out.set(footer, offset);
+  return { out, footer };
 }
 
 export function materializeMaps(store: NarcStore, onlyId?: number): void {

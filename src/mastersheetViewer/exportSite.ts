@@ -6,13 +6,16 @@ import type { ProjectState } from "../pokeweb/projectStore";
 import { loadVanillaWhite2Stats } from "../pokeweb/vanillaWhite2Stats";
 import { RomAssetProvider } from "./assets";
 import { gameFontFilesFor } from "./gameFonts";
+import { siteImageSources } from "./siteSources";
+import { fingerprint, readPreviousSite, SITE_MANIFEST, type ImageStamp, type PreviousSite, type SiteManifest } from "./siteUpdate";
 
 /**
  * A mastersheet as a website: the renderer (packages/mastersheet), the sheet's bundle, and every image it can show,
  * drawn from the ROM. It works from any web host and opened straight from disk, and never holds the ROM itself.
  *
  *   index.html            the page; loads what's below
- *   custom.css            empty, for the author's own styles
+ *   custom.css            carried over from the attached website, if any
+ *   mastersheet.assets.json   image fingerprints for future updates
  *   mastersheet.js, .css, fonts.css, fonts/    the renderer
  *   mastersheet.data.js   the bundle as a script, since a page on disk can't fetch files
  *   mastersheet.json      the same bundle, for pages that do fetch
@@ -23,6 +26,7 @@ export type SiteExportOptions = {
   /** Called as images are made: how many of how many. */
   onProgress?(done: number, total: number): void;
   signal?: AbortSignal;
+  previousZip?: Uint8Array;
 };
 
 export type SiteExport = {
@@ -30,6 +34,7 @@ export type SiteExport = {
   files: Record<string, Uint8Array>;
   /** Images this ROM doesn't have or that couldn't be drawn. The sheet shows without them. */
   missing: string[];
+  update?: { reused: number; legacy: boolean };
 };
 
 /** Sprites are quick and mostly wait on the PNG encoder, so a few go at once; maps take their turn on one renderer. */
@@ -42,27 +47,35 @@ export async function buildMastersheetSite(source: ProjectState, romBytes: Uint8
   const document = buildMastersheetDocument(project);
   const vanilla = project.session.baseRom === "BW2" ? await loadVanillaWhite2Stats() : undefined;
   const bundle = buildMastersheetBundle(project, { document, vanilla });
-  const { images, missing } = await drawImages(project, bundle, options);
+  options.signal?.throwIfAborted();
+  const previous = options.previousZip && readPreviousSite(options.previousZip, bundle);
+  const { images, missing, manifest, reused } = await drawImages(project, bundle, options, previous);
+  options.signal?.throwIfAborted();
   const site = { ...bundle, assets: { keys: Object.keys(images) } };
 
   const { text, base64 } = await import("virtual:mastersheet-library");
   const encoder = new TextEncoder();
   const files: Record<string, Uint8Array> = {
     "index.html": encoder.encode(indexHtml(bundle.sheet.title)),
-    "custom.css": encoder.encode(CUSTOM_CSS),
+    "custom.css": previous?.css ?? encoder.encode(CUSTOM_CSS),
+    [SITE_MANIFEST]: encoder.encode(JSON.stringify(manifest)),
   };
   for (const [name, content] of Object.entries(text)) files[name] = encoder.encode(content);
   for (const [name, content] of Object.entries(base64)) files[name] = Uint8Array.from(atob(content), (letter) => letter.charCodeAt(0));
   files["mastersheet.data.js"] = encoder.encode(mastersheetBundleScript(site));
   files["mastersheet.json"] = encoder.encode(mastersheetBundleJson(site));
   for (const [key, bytes] of Object.entries(images)) files[`img/${key}`] = bytes;
-  return { title: bundle.sheet.title, files, missing };
+  const update = previous && { reused, legacy: previous.legacy };
+  return { title: bundle.sheet.title, files, missing, update };
 }
 
-async function drawImages(project: ProjectState, bundle: MastersheetBundle, { onProgress, signal }: SiteExportOptions) {
+async function drawImages(project: ProjectState, bundle: MastersheetBundle, { onProgress, signal }: SiteExportOptions, previous?: PreviousSite) {
   const keys = mastersheetBundleAssetKeys(bundle);
-  const assets = new RomAssetProvider(project, bundle);
   const fonts = await gameFontFilesFor(project, mastersheetBundleJson(bundle));
+  const assets = new RomAssetProvider(project, bundle);
+  const sourceFor = siteImageSources(project, bundle);
+  const stamps = new Map<string, ImageStamp>();
+  let reused = 0;
   const drawn = new Map<string, Uint8Array>();
   let next = 0;
   let done = 0;
@@ -71,9 +84,20 @@ async function drawImages(project: ProjectState, bundle: MastersheetBundle, { on
       signal?.throwIfAborted();
       const key = keys[next++]!;
       try {
-        const font = fonts.get(key);
-        if (!font && key.startsWith("fonts/")) throw new Error("This ROM's fonts couldn't be read.");
-        drawn.set(key, new Uint8Array(font ?? await (await assets.blob(key)).arrayBuffer()));
+        if (key.startsWith("fonts/")) {
+          const font = fonts.get(key);
+          if (!font) throw new Error("This ROM's fonts couldn't be read.");
+          drawn.set(key, new Uint8Array(font));
+        } else {
+          // A source the fingerprint reader doesn't support may still be drawable.
+          const source = await sourceFor(key).catch(() => undefined);
+          const saved = source && previous ? await previous.reuse(key, source) : undefined;
+          signal?.throwIfAborted();
+          const bytes = saved?.bytes ?? new Uint8Array(await (await assets.blob(key)).arrayBuffer());
+          if (saved) reused++;
+          drawn.set(key, bytes);
+          if (source) stamps.set(key, { source, file: saved?.file ?? await fingerprint(bytes) });
+        }
       } catch (error) {
         console.info(`The export leaves out ${key}:`, error);
       }
@@ -89,8 +113,12 @@ async function drawImages(project: ProjectState, bundle: MastersheetBundle, { on
   }
   // In the bundle's order, so two exports of one sheet are alike.
   const images: Record<string, Uint8Array> = {};
-  for (const key of keys) if (drawn.has(key)) images[key] = drawn.get(key)!;
-  return { images, missing: keys.filter((key) => !drawn.has(key)) };
+  const manifest: SiteManifest = { version: 1, images: {} };
+  for (const key of keys) {
+    if (drawn.has(key)) images[key] = drawn.get(key)!;
+    if (stamps.has(key)) manifest.images[key] = stamps.get(key)!;
+  }
+  return { images, reused, manifest, missing: keys.filter((key) => !drawn.has(key)) };
 }
 
 /** The site as a zip, in a folder of its own. */
@@ -138,14 +166,6 @@ function indexHtml(title: string): string {
 }
 
 const CUSTOM_CSS = `/*
- * Your own styles for this mastersheet. They win over mastersheet.css as you write them, no !important needed.
- *
- * Most looks are variables, listed at the top of mastersheet.css. Every part also has a class of its own: pick it in
- * your browser's inspector to see its name. For example:
- *
- *   .msv { --msv-fight: #c0392b; }
- *   .msv-trainer__name { letter-spacing: 1px; }
- *
- * Exporting again from Pokeweb writes this file empty, so keep a copy.
+ * You can edit this file to add your own css ontop of the existing mastersheet css
  */
 `;

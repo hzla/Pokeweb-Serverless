@@ -7,7 +7,7 @@ import { settingsCogImage } from "./settingsCog";
 import { editPencilImage } from "./editPencil";
 import { badgeLeaderImage, categoryIconImage, pokedexIconImage, tmDiscImage, typeIconImage } from "../pokeweb/gen5UiImages";
 import type { AssetKey, AssetProvider } from "../../packages/mastersheet/src/assetKeys";
-import { drawMoveFrames } from "./moveFrames";
+import { drawMoveFrame } from "./moveFrames";
 import { gameFontFiles } from "./gameFonts";
 
 export { assetKeys, type AssetKey, type AssetProvider } from "../../packages/mastersheet/src/assetKeys";
@@ -105,11 +105,7 @@ export class RomAssetProvider implements AssetProvider {
         if (name === "edit-tab.png") return png(editPencilImage());
         if (name === "mark-new.png" || name === "mark-changed.png") return png(hackMarkImage(name === "mark-new.png" ? "new" : "changed"));
         if (/^leader-\d\.png$/u.test(name)) return png(badgeLeaderImage(this.project, numbers[0]!));
-        if (name.startsWith("move-")) {
-          const frame = (await drawMoveFrames(this.project)).get(key);
-          if (!frame) throw new Error("This ROM has no move button frame for that type.");
-          return frame;
-        }
+        if (name.startsWith("move-")) return drawMoveFrame(this.project, key);
         break;
       case "fonts": {
         const file = (await gameFontFiles(this.project)).get(key);

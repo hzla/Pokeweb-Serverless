@@ -60,9 +60,11 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
         <div class="mastersheet-launch__card">
           <h2>Export as a website</h2>
           <p>Downloads a zip with a page anyone can open, no ROM needed. Unzip it and open <code>index.html</code>, or upload the folder to a host like GitHub Pages.</p>
-          <p>It has the sheet, and the sprites, icons and maps it shows, drawn from your ROM. The ROM itself isn't in it.</p>
+          <p>To update a site, choose its latest ZIP. The new ZIP keeps <code>custom.css</code> and reuses unchanged images.</p>
           <div class="mastersheet-site">
             <button class="btn -primary" id="mastersheet-site-btn" type="button">Export website</button>
+            <button class="btn -default" id="mastersheet-update-btn" type="button">Export update</button>
+            <input id="mastersheet-update-input" type="file" accept=".zip,application/zip" aria-label="Previous website ZIP" hidden>
             <progress id="mastersheet-site-progress" aria-label="Export progress" hidden></progress>
             <span id="mastersheet-site-status" role="status"></span>
           </div>
@@ -234,42 +236,71 @@ export function renderMastersheetEditor(project: ProjectState, root: HTMLElement
   const siteButton = root.querySelector<HTMLButtonElement>("#mastersheet-site-btn")!;
   const siteProgress = root.querySelector<HTMLProgressElement>("#mastersheet-site-progress")!;
   const siteStatus = root.querySelector<HTMLElement>("#mastersheet-site-status")!;
+  const updateButton = root.querySelector<HTMLButtonElement>("#mastersheet-update-btn")!;
+  const updateInput = root.querySelector<HTMLInputElement>("#mastersheet-update-input")!;
   let siteExport: AbortController | undefined;
-  siteButton.addEventListener("click", async () => {
+  siteButton.addEventListener("click", () => void exportSite());
+  updateButton.addEventListener("click", () => {
+    if (siteExport) siteExport.abort();
+    else updateInput.click();
+  });
+  updateInput.addEventListener("change", () => {
+    const file = updateInput.files?.[0];
+    updateInput.value = "";
+    if (file) void exportSite(file);
+  });
+
+  async function exportSite(previous?: File) {
     // While it runs the same button cancels it.
     if (siteExport) {
       siteExport.abort();
       return;
     }
     const { signal } = (siteExport = new AbortController());
-    siteButton.textContent = "Cancel";
-    siteStatus.textContent = "Reading the ROM…";
+    const active = previous ? updateButton : siteButton;
+    const other = previous ? siteButton : updateButton;
+    const label = active.textContent;
+    active.textContent = "Cancel";
+    other.disabled = true;
+    siteStatus.textContent = previous ? "Reading website ZIP…" : "Reading the ROM…";
     try {
+      if (previous && previous.size > (await import("../mastersheetViewer/siteUpdate")).MAX_SITE_BYTES) {
+        throw new Error("Choose a website ZIP under 128 MB.");
+      }
+      const previousZip = previous && new Uint8Array(await previous.arrayBuffer());
+      signal.throwIfAborted();
       const romBytes = await projectRomBytes(project);
       const { buildMastersheetSite, zipMastersheetSite } = await import("../mastersheetViewer/exportSite");
       const site = await buildMastersheetSite(project, romBytes, {
-        signal,
+        signal, previousZip,
         onProgress: (done, total) => {
           // Leaving the page stops the export.
           if (!siteButton.isConnected) siteExport?.abort();
           siteProgress.hidden = false;
           siteProgress.max = total;
           siteProgress.value = done;
-          siteStatus.textContent = `Drawing images: ${done} of ${total}`;
+          siteStatus.textContent = `${previous ? "Updating" : "Drawing"} images: ${done} of ${total}`;
         },
       });
+      signal.throwIfAborted();
+      if (!siteButton.isConnected) return;
       const zip = zipMastersheetSite(site);
       downloadBlob(bytesBlob(zip.bytes, "application/zip"), zip.name);
       const left = site.missing.length;
       siteStatus.textContent = `Downloaded ${zip.name} (${formatBytes(zip.bytes.length)}).${left ? ` ${left} image${left === 1 ? "" : "s"} couldn't be drawn from this ROM; the page shows without ${left === 1 ? "it" : "them"}.` : ""}`;
+      if (site.update) {
+        siteStatus.textContent += ` Reused ${site.update.reused} images.`;
+        if (site.update.legacy) siteStatus.textContent += " Older ZIP. Changes to existing artwork and map graphics couldn’t be verified.";
+      }
     } catch (error) {
       siteStatus.textContent = signal.aborted ? "Export canceled." : `The export failed: ${error instanceof Error ? error.message : String(error)}`;
     } finally {
       siteExport = undefined;
       siteProgress.hidden = true;
-      siteButton.textContent = "Export website";
+      active.textContent = label;
+      other.disabled = false;
     }
-  });
+  }
 
   checkSheet();
 }

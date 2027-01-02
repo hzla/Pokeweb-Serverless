@@ -94,7 +94,19 @@ function iconMembers(project: ProjectState, table: number, itemId: number): [num
   return project.codeInjection?.itemExpansion?.icons?.[itemId] ?? expandedIconNone(project);
 }
 function files(project: ProjectState, romBytes: Uint8Array, itemId: number, paletteOverride?: number) {
-  const a = archive(project, romBytes);
+  return itemFiles(project, archive(project, romBytes), itemId, paletteOverride);
+}
+
+/** Read the archive once for a batch of icon comparisons. */
+export function itemSpriteSources(project: ProjectState, romBytes: Uint8Array) {
+  const source = archive(project, romBytes);
+  return (itemId: number, paletteOverride?: number) => {
+    const { graphic, palette } = itemFiles(project, source, itemId, paletteOverride);
+    return [graphic, palette];
+  };
+}
+
+function itemFiles(project: ProjectState, a: ReturnType<typeof archive>, itemId: number, paletteOverride?: number) {
   const native = nativeItemCount(project);
   const limit = project.codeInjection?.itemExpansion ? 1024 : native;
   if (!Number.isInteger(itemId) || itemId < 1 || itemId >= limit) throw Error(limit === native ? "Item ID is outside the native icon table." : "Item ID is outside the expanded item range.");
