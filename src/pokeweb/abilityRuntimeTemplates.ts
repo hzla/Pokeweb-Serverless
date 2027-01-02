@@ -55,6 +55,7 @@ type RuntimeTemplateOptions = {
     setsCustomFields?: boolean;
     needsStatStageConditions: boolean;
     needsMoveFlagConditions: boolean;
+    needsEditableStatAbilities: boolean;
 
     // New builds use the builder's current defaults. The recipe reader supplies
     // these capabilities from DLL metadata when reproducing a saved build.
@@ -77,7 +78,8 @@ type RuntimeTemplateOptions = {
 
 /** Trapping on its own doesn't need the recipe engine the client templates are built on. */
 function usesLeanTraps(options: RuntimeTemplateOptions): boolean {
-    return options.leanTraps && options.traps && !options.recipes && !options.actions && !options.scoped && !options.weatherGuard;
+    return options.leanTraps && options.traps && !options.recipes && !options.actions && !options.scoped && !options.weatherGuard &&
+        !options.needsEditableStatAbilities;
 }
 
 function pickTemplateName(options: RuntimeTemplateOptions) {
@@ -127,6 +129,11 @@ function pickCompactTemplate(name: TemplateName, options: RuntimeTemplateOptions
     // The compact builds are variants of the templates in the stat-source pack.
     if (!loadTemplate<LegacyPack>("abilityRuleRuntimeStatSource.json")[name]) return undefined;
     const { workSlots, needsEffectConditions, needsFieldConditions, needsFormConversion, needsStatStageConditions } = options;
+    if (options.needsEditableStatAbilities) {
+        const key = needsFormConversion ? `${name}-form` as const : name;
+        const packed = loadTemplate<CompactPack<string>>("abilityRuleRuntimeEditableStatAbilities.json")[key]?.[workSlots];
+        return packed ? unpackTemplate(packed) as TemplateJson : undefined;
+    }
     if (usesLeanTraps(options)) {
         const packed = loadTemplate<CompactPack<string>>("abilityRuleRuntimeTraps.json")[name]?.[workSlots];
         return packed ? unpackTemplate(packed) as TemplateJson : undefined;

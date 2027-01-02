@@ -8,7 +8,7 @@ import {
 import { libraryAbilityEffect } from "./abilityLibraryEffects";
 import { encodeMoveClassOverrides, mergedMoveClassData, validateMoveClassOverrides } from "./abilityMoveClasses";
 import { vanillaMoveFlagIndex } from "./abilityMoveFilters";
-import { nativeAbilityProfile } from "./abilityNativeRuntime";
+import { flowerGiftStatMask, nativeAbilityProfile } from "./abilityNativeRuntime";
 import { encodeAbilityExecutableRules, encodeSavedAbilityRecipes } from "./abilityRecipeEncoding";
 import { recipeAbilityEffect } from "./abilityRecipeEffects";
 import { abilityWorkSlots, optimizeAbilityRule } from "./abilityRecipeOptimization";
@@ -65,6 +65,7 @@ type AbilityModuleOptions = {
     trapConditions?: boolean;
     moveFlagConditions?: boolean;
     leanTraps?: boolean;
+    editableStatAbilities?: boolean;
 
     // The ability and item DLLs can share the move-parameter lookup.
     ownsMoveParamHook?: boolean;
@@ -123,6 +124,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     trapConditions = shareNativeHandlers,
     moveFlagConditions = trapConditions,
     leanTraps = moveFlagConditions,
+    editableStatAbilities = leanTraps,
 }: AbilityModuleOptions = {}): RpmModule {
     if (shareNativeHandlers && !alignRuleRecords) throw Error("Shared native handlers require aligned ability records.");
     actionResults = actionResults && battleMessages && customFlags;
@@ -194,6 +196,12 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
                 throw new Error(`Native ability ${p.id} has unrecognized or modified handlers.`);
         }
     const priority = [...entries.values()].some(r=>r.effects.some(e=>nativeAbilityProfile(e.kind)?.priority===4));
+    const hasEditedFlowerGift = [...entries.values()].some(rule => rule.effects.some(flowerGiftStatMask));
+    const usesEditableStatAbilities = hasEditedFlowerGift || [...entries.values()].some(rule => rule.effects.some(
+        effect => effect.kind === "abilityRecipe:intimidateCounter" && effect.parameters?.mode,
+    ));
+    if (usesEditableStatAbilities && (!editableStatAbilities || !compactExecution))
+        throw Error("Flower Gift stat selectors and entry stat drop responses require the current ability runtime.");
     const library = [...entries.values()].some(r=>r.effects.some(e=>libraryAbilityEffect(e.kind)));
     const recipes=[...entries.values()].some(r=>r.effects.some(e=>recipeAbilityEffect(e.kind)));
     const effects = formConversion ? [...entries.values()].flatMap(rule => rule.effects) : [];
@@ -214,6 +222,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
         needsFieldConditions: usesFieldConditions, needsEffectConditions: usesEffectConditions,
         needsStatStageConditions: usesStatStageConditions,
         needsMoveFlagConditions: usesMoveFlagConditions,
+        needsEditableStatAbilities: usesEditableStatAbilities,
         popupGroups, optimizedDispatch: optimized, powerRatio: modern, battleMessages,
         customMoveFlags: customFlags, actionResults, statSource, compactExecution,
         nativeMoveFlags: nativeFlags, environment, strikes, protectionBypass: protect, weatherMoves, statusExtensions,
@@ -227,6 +236,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
         battleMessages, zenMode, convertType, statSource, hasFieldCondition, hasSideCondition,
         environment, strikes, protectionBypass: protect, weatherMoves, statusExtensions, scoped,
         usesKnownMoves, usesConditionSubjects, usesStatStageConditions,
+        hasEditedFlowerGift,
     });
 
     const ruleBytes = encodeAbilityExecutableRules(entries, c.profiles, {
@@ -280,6 +290,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if (trapConditions) rpm.metadata.PokewebAbilityTrapConditions = 1;
     if (moveFlagConditions) rpm.metadata.PokewebAbilityMoveFlagConditions = 1;
     if (leanTraps) rpm.metadata.PokewebAbilityLeanTraps = 1;
+    if (editableStatAbilities) rpm.metadata.PokewebEditableStatAbilities = 1;
     if(nativeFlags)rpm.metadata.PokewebAbilityNativeMoveFlags=1;
     if (modern) {
         rpm.metadata.PokewebAbilityMoveClasses = 1;

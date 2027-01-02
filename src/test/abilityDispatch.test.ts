@@ -47,6 +47,26 @@ describe("filtered ability dispatch", () => {
     expect(events({ kind: "nativeAbility:143", value: -1 })).toEqual([0x4b]);
     expect(events({ kind: "nativeAbility:42", value: -1 })).toEqual([0x0c, 0x55, 0x8a]);
   });
+  it.each(["BW1", "BW2"])("links and reopens Flower Gift stat routing and the three counter responses in %s", game => {
+    const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
+    const context = getAbilityRuntimeContext(project);
+    const flower = { kind: "nativeAbility:122", value: -1, parameters: { firstBoostedStat: 2, secondBoostedStat: 5 } } as const;
+    const counters = [0, 1, 2].map(mode => rule({ kind: "abilityRecipe:intimidateCounter", value: 1, parameters: { mode, stat: 5 } }));
+    const stock = events({ kind: "nativeAbility:122", value: -1 });
+    expect(events(flower)).toEqual([...stock.filter(event => event !== 0x3b), 0x13].sort((a, b) => a - b));
+    expect(() => rule({ ...flower, parameters: { firstBoostedStat: 4 } })).toThrow("Choose two different stats");
+    const entries = new Map([[122, rule(flower)], ...counters.map((counter, i) => [165 + i, counter] as const)]);
+    const current = buildAbilityDll(context, entries);
+    const serviceTable = current.symbols.find(symbol => symbol.name === "AbilityFlowerGiftApi")!.address;
+    expect(readU32(current.code, serviceTable)).toBe(context.resolver.resolve("CheckFlowerGiftEnablePokemon").address | 1);
+    project.fileSystem = { additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(current, { ident: "DLXF" }) }, replacements: {} };
+    expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, runtimeVersion: CURRENT_ABILITY_RUNTIME_VERSION, rules: entries });
+
+    const legacyRules = new Map([[122, rule({kind: "nativeAbility:122", value: -1})], [165, rule(ABILITY_IMPORT_LIBRARY.find(template => template.id === 275)!.rule.effects[0])]]);
+    const legacy = buildAbilityDll(context, legacyRules, { editableStatAbilities: false });
+    project.fileSystem.additions![ABILITY_EFFECTS_DLL_PATH] = writeRpm(legacy, { ident: "DLXF" });
+    expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, runtimeVersion: 25, rules: legacyRules });
+  });
   it.each(["BW1", "BW2"])("links one party-menu adapter for Shadow Tag in %s and still verifies v22", (game) => {
     const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
     const context = getAbilityRuntimeContext(project);

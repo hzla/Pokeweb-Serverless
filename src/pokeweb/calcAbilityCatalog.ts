@@ -15,13 +15,16 @@ export function exportCalcEffect(effect: ItemRuleEffect) {
     sites?.length && sites.every(site => site.original === sites[0].original) ? sites[0].original : undefined;
   const defaults = Object.fromEntries((definition?.parameters ?? []).map(p => [p.key, p.original]));
   if (libraryAbilityEffect(effect.kind)) delete defaults.types;
+  const parameters = { ...defaults, ...effect.parameters };
+  // The original Guard Dog recipe already implies block and boost.
+  if (effect.kind === "abilityRecipe:intimidateCounter" && parameters.mode === 0) delete parameters.mode;
   return {
     ...effect,
     label: libraryAbilityEffect(effect.kind)?.label ?? recipeAbilityEffect(effect.kind)?.label ??
       ITEM_RULE_EFFECTS.find(entry => entry.kind === effect.kind)?.label,
     value: effect.value === -1 && native ? original(native.multipliers) ?? -1 : effect.value,
     ...(native ? { weather: effect.weather ?? original(native.weather) } : {}),
-    parameters: { ...defaults, ...effect.parameters },
+    parameters,
   };
 }
 

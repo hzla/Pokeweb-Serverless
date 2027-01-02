@@ -1,7 +1,7 @@
 import { customMoveFlagId } from "./customMoveFlags";
 import { encodeAbilityMoveFilter } from "./abilityMoveFilters";
 import {RECIPE_ABILITY_EFFECTS,recipeAbilityEffect,recipeAbilityParameter,RECIPE_PARAMETER_BYTES,ABILITY_GROUP_STAGE_KEYS} from "./abilityRecipeEffects";
-import { NATIVE_ABILITY_PROFILES, nativeAbilityProfile } from "./abilityNativeRuntime";
+import { flowerGiftStatMask, NATIVE_ABILITY_PROFILES, nativeAbilityProfile } from "./abilityNativeRuntime";
 import abilityNames from "../assets/data/vanilla_abilities.txt?raw";
 import { LIBRARY_ABILITY_EFFECTS, libraryAbilityEffect, libraryAbilityParameter } from "./abilityLibraryEffects";
 import { ITEM_RULE_TRIGGERS, ITEM_RULE_TARGETS, ITEM_RULE_EFFECTS, validateItemRule, validateRuleConditions, emitRuleCondition, type ItemRuleEffect, type ItemRuleSet } from "./itemRules";
@@ -75,6 +75,7 @@ export function validateAbilityRule(input: AbilityRuleSet): AbilityRuleSet {
                     parameters[key] = value;
                 }
             }
+            flowerGiftStatMask({ ...effect, parameters });
             return { ...local, kind: effect.kind, value: effect.value, bypassable: effect.bypassable ?? true, ...(effect.weather !== undefined ? { weather: effect.weather } : {}), ...(effect.chance !== undefined ? { chance: effect.chance } : {}), ...(effect.stat !== undefined ? { stat: effect.stat } : {}), ...(Object.keys(parameters).length ? {parameters} : {}) };
         }
         if (!supported.has(effect.kind) || effect.weather !== undefined || effect.parameters !== undefined)
@@ -170,7 +171,7 @@ export function encodeAbilityRules(entries: ReadonlyMap<number, AbilityRuleSet>,
             }
             const profile = nativeAbilityProfile(e.kind), index = ITEM_RULE_EFFECTS.findIndex(d => d.kind === e.kind);
             const value = profile ? 0 : Math.round(e.value * (["healPercent", "recoil"].includes(e.kind) ? 100 : ["healFlat", "healDivisor", "status", "statStage", "critical"].includes(e.kind) ? 1 : 4096));
-            emit(profile ? 128 : index + 1, e.kind === "statStage" ? e.stat! : 0, value);
+            emit(profile ? 128 : index + 1, e.kind === "statStage" ? e.stat! : flowerGiftStatMask(e), value);
             bytes.push(e.trigger ? ITEM_RULE_TRIGGERS.indexOf(e.trigger) : 0, e.target ? ITEM_RULE_TARGETS.indexOf(e.target) : 0, e.chance ?? 100, Number(e.bypassable), 0, 0, 0, 0, profile?.id ?? 0, 0, 0, profile?.priority ?? 0);
         }
         if (local) {

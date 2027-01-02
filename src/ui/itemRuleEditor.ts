@@ -72,7 +72,9 @@ function effectFields(effect: ItemRuleEffect, index: number, types: string[], cl
   const select = (attribute: string, label: string, labels: readonly string[], selected: number, first = 0) => `<label><span>${label}</span><select ${attribute} aria-label="Effect ${index + 1} ${label.toLowerCase()}">${labels.map((text, i) => option(i + first, climate(text), selected)).join("")}</select></label>`;
   const number = `<label class="item-rule-value"><input data-rule-effect-value aria-label="Effect ${index + 1} value" type="number" min="${effect.kind.startsWith("native:") ? 1 : effect.kind.startsWith("nativeAbility:") ? .125 : definition.min}" max="${definition.max}" step="${definition.step}" value="${effect.value}"><span>${definition.unit}</span></label>`;
   const native = effect.kind.startsWith("native:") || effect.kind.startsWith("nativeAbility:");
-  let fields = effect.kind === "status" ? select("data-rule-effect-value", "Status", ITEM_RULE_STATUS_LABELS, effect.value, 1)
+  const blockOnly = effect.kind === "abilityRecipe:intimidateCounter" && effect.parameters?.mode === 1;
+  let fields = blockOnly ? `<input data-rule-effect-value type="hidden" value="${effect.value}">`
+    : effect.kind === "status" ? select("data-rule-effect-value", "Status", ITEM_RULE_STATUS_LABELS, effect.value, 1)
     : effect.kind === "moveType" ? select("data-rule-effect-value", "Type", types, effect.value)
     : definition.valueChoices ? `<label><span>Effectiveness</span><select data-rule-effect-value aria-label="Effect ${index+1} value">${definition.valueChoices.map(v=>option(v,definition.valueLabels?.[v]??String(v),effect.value)).join("")}</select></label>`
     : definition.min===definition.max ? `<input data-rule-effect-value type="hidden" value="1">`
@@ -90,6 +92,10 @@ function effectFields(effect: ItemRuleEffect, index: number, types: string[], cl
   if (profile?.weather) fields += `<label><span>Weather check</span><select data-rule-native-weather aria-label="Native weather check">${option(-1, "Original", effect.weather ?? -1)}${ITEM_RULE_WEATHER.map((text, id) => option(id, climate(text), effect.weather ?? -1)).join("")}</select></label>`;
   if (profile?.chances) fields += `<label><span>Activation chance (%)</span><input type="number" data-rule-native-chance aria-label="Native activation chance" min="1" max="100" placeholder="Original" value="${effect.chance ?? ""}"></label>`;
   for (const control of profile?.parameters ?? library?.parameters ?? []) {
+    if (blockOnly && control.key === "stat") {
+      if (effect.parameters?.stat !== undefined) fields += `<input type="hidden" data-rule-native-parameter="stat" value="${effect.parameters.stat}">`;
+      continue;
+    }
     if (effect.kind==="abilityRecipe:fieldEntry") {
       if (control.key==="condition") {
         fields+=`<label>Field condition<select data-rule-native-parameter="condition">${Object.entries(fieldsById).map(([id,label])=>option(Number(id),label,effect.parameters?.condition??1)).join("")}</select></label>`;
@@ -243,7 +249,7 @@ export function installItemRuleEditor(container: HTMLElement, project: ProjectSt
   container.addEventListener("change", event => {
     const target = event.target as HTMLElement;
     changed();
-    if(target.matches('[data-rule-native-parameter="condition"],[data-rule-native-parameter="moveClass"],[data-rule-native-parameter="activation"],[data-rule-native-parameter="operation"],[data-rule-native-parameter="stat"]')&&(libraryAbilityEffect(target.closest<HTMLElement>("[data-rule-effect]")!.dataset.ruleEffectKind!)||recipeAbilityEffect(target.closest<HTMLElement>("[data-rule-effect]")!.dataset.ruleEffectKind!))){replace(readItemRuleForm(container));return;}
+    if(target.matches('[data-rule-native-parameter="condition"],[data-rule-native-parameter="moveClass"],[data-rule-native-parameter="activation"],[data-rule-native-parameter="operation"],[data-rule-native-parameter="stat"],[data-rule-effect-kind="abilityRecipe:intimidateCounter"] [data-rule-native-parameter="mode"]')&&(libraryAbilityEffect(target.closest<HTMLElement>("[data-rule-effect]")!.dataset.ruleEffectKind!)||recipeAbilityEffect(target.closest<HTMLElement>("[data-rule-effect]")!.dataset.ruleEffectKind!))){replace(readItemRuleForm(container));return;}
     const sideEffect = target.matches('[data-rule-kind="sideEffect"] [data-rule-condition-value]');
     if (!sideEffect && !target.matches("[data-rule-effect-kind], [data-rule-condition-kind], [data-rule-native-original], [data-rule-scope]")) return;
     try {

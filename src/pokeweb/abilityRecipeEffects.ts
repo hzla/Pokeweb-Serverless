@@ -44,7 +44,12 @@ export const RECIPE_ABILITY_EFFECTS:RecipeAbilityEffect[]=[
  effect("hazard",148,"Set hazards after taking a hit",1,1,1,1,"",1,[p("hazard","Hazard",7,6,8,{6:"Spikes",7:"Toxic Spikes",8:"Stealth Rock"}),category]),
  effect("retaliate",149,"Retaliate with HP lost to a fatal hit",1,.125,8,.001,"× HP lost",4096,[]),
  effect("perish",150,"Apply a Perish count after contact",3,1,7,1,"turns",1,[move]),
- effect("intimidateCounter",151,"Counter an ability’s entry stat drop",1,1,6,1,"stages",1,[{...stat(),label:"Stat to raise"},p("sourceAbility","Source ability",22,1,255,undefined,"ability"),p("sourceStat","Stat drop to block",1,1,7,undefined,"stat")],true),
+ effect("intimidateCounter",151,"Counter an ability’s entry stat drop",1,1,6,1,"stages",1,[
+  {...stat(),label:"Stat to raise"},
+  p("sourceAbility","Source ability",22,1,255,undefined,"ability"),
+  p("sourceStat","Incoming stat drop",1,1,7,undefined,"stat"),
+  p("mode","Response",0,0,2,{0:"Block and boost",1:"Block only",2:"Boost only"}),
+ ],true),
  effect("windAbsorb",152,"Absorb matching moves and react to Tailwind",1,-6,6,1,"stages",1,[stat(),move,p("tailwind","Boost when Tailwind starts / on entry",1,0,1,{0:"No",1:"Yes"})],true,true),
  effect("moveGuard",153,"Block selected moves from other Pokémon",1,1,1,1,"",1,[move,type,p("category","Move category",0,0,2,undefined,"category"),p("excludeSelf","Holder’s own moves",1,0,1,{0:"Also block",1:"Allow"})],true),
  effect("weatherGuard",154,"Weather damage immunity",1,1,1,1,"",1,[p("weather","Weather",3,0,4,{0:"All damaging weather",3:"Hail",4:"Sandstorm"},"weather")]),

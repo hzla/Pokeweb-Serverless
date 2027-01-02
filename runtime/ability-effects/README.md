@@ -332,7 +332,7 @@ checks to apply the multiplier once when one or more of those flags match.
 `PokewebAbilityLeanTraps: 1` identifies a DLL that leaves the recipe engine out when it edits Shadow Tag
 or uses Magnet Pull's trapping effect and nothing else needs a recipe effect. That's about 14 KB less
 code with 4 effect slots. If any ability uses a recipe effect the engine is needed anyway, so the client variants are used.
-The editor verifies versions 1–24 using their
+The editor verifies versions 1–25 using their
 original formats. **Update Ability Runtime** rebuilds them from their saved editor recipes.
 New modules retain `PokewebAbilityDispatchVersion: 2` and the 16-byte effect stride.
 `python3 runtime/ability-effects/test_compact.py --current` checks the consolidated
@@ -387,6 +387,18 @@ blocking notice is shown per source callback activation; a multi-stat activation
 does not repeat either the source ability's popup or the guard's notice. The runtime tracks
 source callbacks on the call stack only when this primitive is installed; it
 does not scan ability definitions or query weather to identify the source.
+
+**Counter an ability’s entry stat drop** can **Block and boost**, **Block only**,
+or **Boost only**. It matches the configured source ability and incoming stat.
+Guard Dog uses **Block and boost** by default. **Boost only** queues the holder's
+stat increase while leaving the incoming change to the normal stat checks.
+
+The native **Flower Gift** card lets you select the two stats that receive its
+1.5× sun boost. The same stats apply to Cherrim and its active allies. The
+native form-change callbacks and their announcement continue to run.
+Use `python3 runtime/ability-effects/build.py --editable-stat-abilities` to
+build the runtime variants for these controls. The editor retains older bundles
+for verifying saved DLLs.
 
 `python3 runtime/ability-effects/test_environment.py` checks the current ARM
 entry actions and source guards with isolated native services. Native case

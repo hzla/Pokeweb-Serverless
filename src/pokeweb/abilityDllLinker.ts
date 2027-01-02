@@ -156,6 +156,7 @@ type AbilityHookOptions = {
     scoped: boolean;
     usesKnownMoves: boolean;
     usesStatStageConditions: boolean;
+    hasEditedFlowerGift: boolean;
     usesConditionSubjects: boolean;
 };
 
@@ -210,7 +211,7 @@ function linkCopiedHook(rpm: RpmModule, context: AbilityRuntimeContext, {
 export function linkAbilityRuntimeHooks(rpm: RpmModule, context: AbilityRuntimeContext, entries: ReadonlyMap<number, AbilityRuleSet>, {
     previewHook, popupGroups, library, priority, recipes, allowItemMoveParamHook, battleMessages, zenMode,
     convertType, statSource, hasFieldCondition, hasSideCondition, environment, strikes, protectionBypass,
-    weatherMoves, statusExtensions, scoped, usesKnownMoves, usesConditionSubjects, usesStatStageConditions,
+    weatherMoves, statusExtensions, scoped, usesKnownMoves, usesConditionSubjects, usesStatStageConditions, hasEditedFlowerGift,
 }: AbilityHookOptions): void {
     const named = (name: string) => requireAbilitySymbol(rpm, name);
     const writeNativeService = (name: string, pointerAddress: number) => {
@@ -223,6 +224,12 @@ export function linkAbilityRuntimeHooks(rpm: RpmModule, context: AbilityRuntimeC
     ABILITY_RULE_API.forEach((name, index) => {
         if (name) writeNativeService(name, api + index * 4);
     });
+    if (hasEditedFlowerGift) {
+        const flowerGiftApi = named("AbilityFlowerGiftApi").address;
+        ["CheckFlowerGiftEnablePokemon", "GetWeather", "IsAllyMonID"].forEach((name, index) => {
+            writeNativeService(name, flowerGiftApi + index * 4);
+        });
+    }
     if (library || recipes) {
         writeNativeService("BtlCalc_GetEffectivenessCategory", api + 34 * 4);
         writeNativeService("PML_MoveGetParam", api + 35 * 4);

@@ -1,5 +1,5 @@
 import type { AbilityRuleSet } from "./abilityRules";
-import { nativeAbilityEvents, type NativeAbilityProfile } from "./abilityNativeRuntime";
+import { flowerGiftStatMask, nativeAbilityEvents, type NativeAbilityProfile } from "./abilityNativeRuntime";
 import { recipeAbilityEffect, recipeAbilityParameter } from "./abilityRecipeEffects";
 import { libraryAbilityEffect } from "./abilityLibraryEffects";
 
@@ -15,6 +15,10 @@ export function abilityRuleEvents(rule: AbilityRuleSet, profiles: NativeAbilityP
       const profile = profiles.find(p => p.id === Number(effect.kind.slice(14)));
       if (!profile) throw new Error(`Missing native ability profile: ${effect.kind}`);
       nativeAbilityEvents(profile, effect).forEach(e => add(e.event));
+      const boost = flowerGiftStatMask(effect);
+      if (boost & ((1 << 1) | (1 << 3))) add(0x3b);
+      if (boost & ((1 << 2) | (1 << 4))) add(0x3c);
+      if (boost & (1 << 5)) add(0x13);
       // The client trapping query needs the current live flow before its first
       // menu check, including when the ability is acquired by swapping.
       if (profile.id === 42) add(0x55, 0x8a);

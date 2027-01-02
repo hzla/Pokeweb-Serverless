@@ -444,6 +444,16 @@ static void recipeEffect(void*item,void*f,u8 owner,const volatile u8*e,u32 event
     p[15]=ids[n];POP(f,p);}popup(f,3,owner);return;
  }
  if(kind==151&&event==0x5b&&entrySource==VALUE(3)&&VALUE(0x1f)==e[5]&&VALUE(2)==owner&&(s32)VALUE(0x20)<0&&VALUE(3)!=owner&&present(f,VALUE(3))&&STAT(MON(f,VALUE(3)),16)==e[4]){
+#ifdef ABILITY_EDITABLE_STAT_ABILITIES
+  /* Boost-only observes the same attempt without changing its result. */
+  u32 blocks=e[6]!=2,boosts=e[6]!=1;
+  if((!blocks||REWRITE(0x41,1))&&!preview(f)){
+#ifdef ABILITY_BATTLE_MESSAGES
+   if(blocks)guardMessage(f,owner,owner,198);
+#endif
+   if(boosts)recipeStage(item,f,owner,owner,e[1],signedValue,100);
+  }
+#else
   if(REWRITE(0x41,1)&&!preview(f)){
 #ifdef ABILITY_BATTLE_MESSAGES
    guardMessage(f,owner,owner,198);
@@ -451,7 +461,9 @@ static void recipeEffect(void*item,void*f,u8 owner,const volatile u8*e,u32 event
 #ifndef ABILITY_STAT_POPUPS
    popup(f,2,owner);
 #endif
-   recipeStage(item,f,owner,owner,e[1],signedValue,100);popup(f,3,owner);}return;
+   recipeStage(item,f,owner,owner,e[1],signedValue,100);popup(f,3,owner);}
+#endif
+  return;
  }
  if(kind==152){
   u32 activate=0;

@@ -3,7 +3,7 @@ import { isVanillaAbilityRule } from "./abilityNativeRuntime";
 import type { AbilityRuleSet } from "./abilityRules";
 import type { ProjectState } from "./projectStore";
 import { encodeGen5TextBank } from "./text";
-import { getTextBank, parseTextEntryId, updateTextEntry } from "./textModel";
+import { addTextEntries, getTextBank, parseTextEntryId, updateTextEntry } from "./textModel";
 import vanillaAbilityNames from "../assets/data/vanilla_abilities.txt?raw";
 import vanillaAbilityDescriptions from "../assets/data/vanilla_ability_descriptions.txt?raw";
 
@@ -23,6 +23,26 @@ export function normalizeAbilityDescription(text: string): string {
   encodeGen5TextBank([["0_0", value, 0]]);
   return value;
 }
+
+export function setAbilityName(project: ProjectState, id: number, name: string): void {
+  const descriptionBank = project.session.baseRom === "BW" ? 183 : 375;
+  for (const bankId of project.session.baseRom === "BW" ? [285, 182, 183] : [487, 374, 375]) {
+    const bank = getTextBank(project, "message_texts", bankId);
+    if (!bank.length)
+      throw new Error("Ability name text banks are unavailable.");
+    if (bank.length <= id)
+      addTextEntries(project, "message_texts", bankId, id + 1 - bank.length);
+    if (bankId !== descriptionBank || !bank[id]?.[1])
+      updateTextEntry(project, "message_texts", bankId, id, bankId === descriptionBank ? "Custom battle ability." : name);
+  }
+  for (const record of project.narcs.personal?.records.values() ?? []) {
+    if (!record.raw || !record.readable) continue;
+    for (const [field, value] of Object.entries(record.raw)) {
+      if (/^ability_\d+$/u.test(field) && value === id) record.readable[field] = name;
+    }
+  }
+}
+
 function descriptionEntry(project: ProjectState, id: number) {
   if (!isGen5Project(project) || !Number.isInteger(id) || id < 1 || id > 255) throw Error("Choose a Gen 5 ability ID between 1 and 255.");
   if (!project.narcs.message_texts) throw Error("Ability description text is unavailable. Load Message Texts with the ROM.");

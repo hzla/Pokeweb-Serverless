@@ -46,7 +46,8 @@ describe('expanded standalone ability recipes',()=>{
  });
  it('uses ability names and a bounded effectiveness picker in the editor',()=>{
   const{project}=makeItemEffectsProject();project.texts.banks.abilities=Array.from({length:256},(_,id)=>id===22?'Intimidate':`Ability ${id}`);
-  const guard=renderItemRuleForm(project,{effects:[abilityImport(275).rule.effects[0]],conditions:all,consumable:false},{ability:true,definitions:ABILITY_RULE_EFFECTS});expect(guard).toContain('Original (22 · Intimidate)');expect(guard).toContain('Stat drop to block');
+  const guard=renderItemRuleForm(project,{effects:[abilityImport(275).rule.effects[0]],conditions:all,consumable:false},{ability:true,definitions:ABILITY_RULE_EFFECTS});expect(guard).toContain('Original (22 · Intimidate)');expect(guard).toContain('Incoming stat drop');
+  for (const response of ['Block and boost', 'Block only', 'Boost only']) expect(guard).toContain(response);
   const shell=renderItemRuleForm(project,{...abilityImport(308).rule,consumable:false},{ability:true,definitions:ABILITY_RULE_EFFECTS});expect(shell).toContain('½×');expect(shell).toContain('¼×');expect(shell).not.toContain('<input data-rule-effect-value');
   const encoded=encodeAbilityRules(new Map([[165,validateAbilityRule({effects:[{kind:'abilityRecipe:intimidateCounter',value:2,parameters:{stat:3,sourceAbility:239,sourceStat:2}}],conditions:all})]])),at=512+8;expect([encoded[at],encoded[at+1],encoded[at+4],encoded[at+5],encoded[at+7]]).toEqual([151,3,239,2,1]);
  });

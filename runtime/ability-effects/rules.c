@@ -38,6 +38,34 @@ PUBLIC const volatile u8 AbilityRuleEventCounts[256]={0};
 #define POP(f,p) FN(10,void(*)(void*,void*))(f,p)
 #define REWRITE(k,v) FN(28,u32(*)(u32,u32))(k,v)
 #define CHECK(p,k) FN(30,u32(*)(void*,u32))(p,k)
+#ifdef ABILITY_EDITABLE_STAT_ABILITIES
+/* Keep the donor's native species, weather and ally checks. */
+PUBLIC const volatile u32 AbilityFlowerGiftApi[3]={0};
+static void flowerGiftBoost(void*f,u8 owner,u32 mask,u32 event){
+ u32 stat;
+ u8 target;
+ switch(event){
+ case 0x3b:{
+  u32 category=FN(17,u32(*)(u32))(VALUE(0x12));
+  if(category!=1&&category!=2)return;
+  stat=category==1?1:3;target=VALUE(3);break;
+ }
+ case 0x3c:{
+  u32 category=VALUE(0x1a);
+  if(category!=1&&category!=2)return;
+  stat=category==1?2:4;target=VALUE(4);break;
+ }
+ case 0x13:
+  stat=5;target=VALUE(2);break;
+ default:
+  return;
+ }
+ if(!(mask&(1u<<stat)))return;
+ if(!((u32(*)(void*,u8))(uintptr_t)AbilityFlowerGiftApi[0])(f,owner))return;
+ if(((u32(*)(void*))(uintptr_t)AbilityFlowerGiftApi[1])(f)!=1)return;
+ if(((u32(*)(u8,u8))(uintptr_t)AbilityFlowerGiftApi[2])(owner,target))MUL(6144);
+}
+#endif
 static u32 bypassProbe;
 #ifndef ABILITY_EFFECT_SLOTS
 #define ABILITY_EFFECT_SLOTS 16
@@ -501,6 +529,9 @@ static void dispatch(void*item,void*f,u8 owner,u32*w,u32 event){
   if(kind==164){actionSplash(f,owner,e,event,nativeWork[owner][n]);continue;}
 #endif
   if(kind==128&&owner<32){const Event*table=*(const Event*const*)(e+8);
+#ifdef ABILITY_EDITABLE_STAT_ABILITIES
+   if(e[12]==122&&e[1])flowerGiftBoost(f,owner,e[1],event);
+#endif
    for(u32 j=0;j<e[14];++j)if(table[j].event==event){u32 saved[7];for(u32 k=0;k<7;++k)saved[k]=nativeWork[owner][n][k];table[j].callback(item,f,owner,nativeWork[owner][n]);if(preview(f))for(u32 k=0;k<7;++k)nativeWork[owner][n][k]=saved[k];break;}
    continue;
   }

@@ -16,7 +16,7 @@ import {
     readMoveClassOverrides, type AbilityRuntimeContext,
 } from "./abilityRuntimeContext";
 import { defaultMoveDllFlags, moveDllFlags } from "./abilityMoveClasses";
-import { normalizeAbilityDescription, updateAbilityDescription } from "./abilityTextModel";
+import { setAbilityName, normalizeAbilityDescription, updateAbilityDescription } from "./abilityTextModel";
 import { installCodeInjectionPatch, stageInstalledCodeInjectionDlls, withProjectMutationLock } from "./codeInjectionInstall";
 import { customMoveFlagName, emptyCustomMoveFlags, MAX_CUSTOM_MOVE_FLAGS, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
 import { ensureFileSystemState, setRomFileReplacement } from "./fileSystemModel";
@@ -25,7 +25,6 @@ import { getPmcInstallStatus, listCodeInjectionDlls, stageCodeInjectionDll } fro
 import type { ProjectState } from "./projectStore";
 import { detectSpecifyTrainerNaturesPatch, specifyTrainerNatures } from "./romPatchModel";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
-import { addTextEntries, getTextBank, updateTextEntry } from "./textModel";
 
 // The editor's entry points also expose the read and build operations used by
 // other editors and ROM tooling.
@@ -95,24 +94,6 @@ export function prepareAbilityMoveParamForItem(project:ProjectState,providerPres
     return {chain,module,...(chain?{address:Number(module.metadata.PokewebMoveParamAddress)}:{})};
 }
 
-function setName(project: ProjectState, id: number, name: string): void {
-    const descriptionBank = project.session.baseRom === "BW" ? 183 : 375;
-    for (const bankId of project.session.baseRom === "BW" ? [285, 182, 183] : [487, 374, 375]) {
-        const bank = getTextBank(project, "message_texts", bankId);
-        if (!bank.length)
-            throw new Error("Ability name text banks are unavailable.");
-        if (bank.length <= id)
-            addTextEntries(project, "message_texts", bankId, id + 1 - bank.length);
-        if (bankId !== descriptionBank || !bank[id]?.[1])
-            updateTextEntry(project, "message_texts", bankId, id, bankId === descriptionBank ? "Custom battle ability." : name);
-    }
-    for (const record of project.narcs.personal?.records.values() ?? []) {
-        if (!record.raw || !record.readable) continue;
-        for (const [field, value] of Object.entries(record.raw)) {
-            if (/^ability_\d+$/u.test(field) && value === id) record.readable[field] = name;
-        }
-    }
-}
 export type AbilityEdit = {
     abilityId: number;
     rules: AbilityRuleSet;
@@ -152,7 +133,7 @@ export async function configureAbilityRuleSets(project: ProjectState, edits: rea
             for (const name of ["message_texts", "personal"] as const)
                 if (project.narcs[name]) staged.narcs[name] = structuredClone(project.narcs[name]);
             for (const edit of checked) {
-                if (edit.name) setName(staged, edit.abilityId, edit.name);
+                if (edit.name) setAbilityName(staged, edit.abilityId, edit.name);
                 if (edit.description !== undefined) updateAbilityDescription(staged, edit.abilityId, edit.description);
             }
             project.texts = staged.texts;
@@ -190,7 +171,7 @@ export async function configureAbilityRuleSets(project: ProjectState, edits: rea
         stageAbilityDll(staged, stagedAbility);
         for (const edit of checked) {
             if (edit.name)
-                setName(staged, edit.abilityId, edit.name);
+                setAbilityName(staged, edit.abilityId, edit.name);
             if (edit.description !== undefined) updateAbilityDescription(staged, edit.abilityId, edit.description);
             recordFieldChange(staged, "message_texts", edit.name ?? `Ability ${edit.abilityId}`, "Battle effects", "Previous effect", JSON.stringify(edit.rules), { key: `ability-rules:${edit.abilityId}` });
         }

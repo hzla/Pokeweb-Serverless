@@ -39,7 +39,8 @@ compact={}
 shadow_tag='--shadow-tag' in sys.argv
 move_flag_conditions='--move-flag-conditions' in sys.argv
 traps='--traps' in sys.argv
-custom_setters='--custom-field-setters' in sys.argv or shadow_tag or move_flag_conditions
+editable_stat_abilities='--editable-stat-abilities' in sys.argv
+custom_setters='--custom-field-setters' in sys.argv or shadow_tag or move_flag_conditions or editable_stat_abilities
 stat_stage_conditions='--stat-stage-conditions-only' in sys.argv or custom_setters or traps
 effect_conditions='--effect-conditions-only' in sys.argv or stat_stage_conditions
 field_conditions='--field-conditions-only' in sys.argv or effect_conditions
@@ -62,6 +63,8 @@ if move_flag_conditions:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeMoveFlagConditions.json'
 if traps:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeTraps.json'
+if editable_stat_abilities:
+    native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeEditableStatAbilities.json'
 if effect_conditions and os.environ.get('ABILITY_EFFECT_CONDITION_OUTPUT'):
     native_flags_path=Path(os.environ['ABILITY_EFFECT_CONDITION_OUTPUT']).resolve()
 compact_mode='--compact-only' in sys.argv or native_flags
@@ -70,6 +73,10 @@ variants=[(suffix,defines,asset,fast,slots) for suffix,defines,asset,fast in var
 if field_conditions:
     variants += [(suffix,defines,asset+'-form',fast,slots) for suffix,defines,asset,fast,slots in variants if '-DABILITY_RECIPES' in defines]
 for suffix,defines,asset,fast,slots in variants:
+    if editable_stat_abilities:
+        defines=defines+['-DABILITY_EDITABLE_STAT_ABILITIES']
+        if '-DABILITY_LIBRARY' in defines: defines+=['-DABILITY_MOVE_FLAG_CONDITIONS']
+        if '-DABILITY_CLIENT_TRAPS' in defines: defines+=['-DABILITY_SHADOW_TAG']
     if traps:
         # The menu hook needs none of the recipe engine, which is most of the client variants' size.
         if '-DABILITY_RECIPES' in defines: continue
@@ -86,7 +93,7 @@ for suffix,defines,asset,fast,slots in variants:
     if custom_setters:
         if '-DABILITY_RECIPES' in defines:
             defines=defines+['-DCUSTOM_FIELD_SETTERS']
-        elif not move_flag_conditions: continue
+        elif not (move_flag_conditions or editable_stat_abilities): continue
     stat_source="--stat-source-only" in sys.argv or compact_mode
     action_results="--action-results-only" in sys.argv or stat_source
     custom_flags="--custom-flags-only" in sys.argv or action_results

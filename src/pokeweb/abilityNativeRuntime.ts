@@ -40,8 +40,28 @@ export type NativeAbilityProfile = {
         original: number;
     }>;
 };
-export const NATIVE_ABILITY_PROFILES = bindings.profiles as NativeAbilityProfile[];
+const FLOWER_GIFT_ID = 122;
+const FLOWER_GIFT_BOOSTS = [
+    { key: "firstBoostedStat", label: "First boosted stat", original: 1 },
+    { key: "secondBoostedStat", label: "Second boosted stat", original: 4 },
+] as const;
+const FLOWER_GIFT_STAT_LABELS = { 1: "Attack", 2: "Defense", 3: "Sp. Atk", 4: "Sp. Def", 5: "Speed" };
+const flowerGiftParameters: NativeAbilityParameter[] = FLOWER_GIFT_BOOSTS.map(field => ({
+    ...field, kind: "stat", min: 1, max: 5, step: 1, labels: FLOWER_GIFT_STAT_LABELS, sites: [],
+}));
+
+export const NATIVE_ABILITY_PROFILES = (bindings.profiles as NativeAbilityProfile[]).map(profile =>
+    profile.id === FLOWER_GIFT_ID ? { ...profile, parameters: flowerGiftParameters } : profile);
 export function nativeAbilityProfile(kind: string): NativeAbilityProfile | undefined { return kind.startsWith("nativeAbility:") ? NATIVE_ABILITY_PROFILES.find(p => p.id === Number(kind.slice(14))) : undefined; }
+
+/** An empty mask keeps the native stat callbacks in use. */
+export function flowerGiftStatMask(effect: AbilityRuleEffect): number {
+    if (effect.kind !== "nativeAbility:122") return 0;
+    const [first, second] = FLOWER_GIFT_BOOSTS.map(field => effect.parameters?.[field.key] ?? field.original);
+    if (first === second) throw Error("Choose two different stats for Flower Gift.");
+    const mask = (1 << first) | (1 << second);
+    return mask === ((1 << 1) | (1 << 4)) ? 0 : mask;
+}
 
 /** This ability's stock callbacks with their stock settings. */
 export function isVanillaAbilityRule(id: number, rule: AbilityRuleSet): boolean {
@@ -67,7 +87,10 @@ export function isVanillaAbilityRule(id: number, rule: AbilityRuleSet): boolean 
 }
 
 export function nativeAbilityEvents(profile: NativeAbilityProfile, effect: AbilityRuleEffect) {
-    return profile.events.filter(e => (profile.eventGates ?? []).filter(g => g.handler === e.handler).every(g => g.anyOf.some(c => (effect.parameters?.[c.key] ?? c.original) === c.equals)));
+    const changedFlowerGift = flowerGiftStatMask(effect);
+    return profile.events.filter(e =>
+        !(changedFlowerGift && (e.handler === "HandlerFlowerGiftPower" || e.handler === "HandlerFlowerGiftSpecialDefense"))
+        && (profile.eventGates ?? []).filter(g => g.handler === e.handler).every(g => g.anyOf.some(c => (effect.parameters?.[c.key] ?? c.original) === c.equals)));
 }
 export function linkNativeAbilities(
     rpm: RpmModule,
@@ -198,7 +221,10 @@ export function linkNativeAbilities(
             if (!profile)
                 return;
             const events = nativeAbilityEvents(profile, effect);
-            const callbacks = events.map(e => linkHandler(e.handler, effect, profile)), table = new Uint8Array(events.length * 8);
+            // Flower Gift's selectors only change the stat callbacks. The
+            // retained native callbacks can be shared directly.
+            const nativeEffect = flowerGiftStatMask(effect) ? { ...effect, parameters: undefined } : effect;
+            const callbacks = events.map(e => linkHandler(e.handler, nativeEffect, profile)), table = new Uint8Array(events.length * 8);
             events.forEach((e, i) => writeU32(table, i * 8, e.event));
             const key=JSON.stringify(events.map((e,i)=>[e.event,callbacks[i]]));
             let symbol = deduplicate ? eventTables.get(key) : undefined;

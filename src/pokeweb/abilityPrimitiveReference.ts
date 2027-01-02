@@ -45,7 +45,7 @@ export const ABILITY_PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = 
   "abilityRecipe:hazard": "Place chosen hazards on the opposing side after taking matching move damage.",
   "abilityRecipe:retaliate": "Damage the attacker based on HP lost to the move that knocks the holder out.",
   "abilityRecipe:perish": "Apply a Perish count to the holder and attacker after a matching damaging hit.",
-  "abilityRecipe:intimidateCounter": "Block a chosen ability’s entry stat drop and raise a chosen stat instead.",
+  "abilityRecipe:intimidateCounter": "Block a chosen ability’s entry stat drop, raise a chosen stat in response, or do both.",
   "abilityRecipe:windAbsorb": "Block matching moves and raise a chosen stat; optionally react to Tailwind too.",
   "abilityRecipe:moveGuard": "Block matching moves aimed at the holder, optionally allowing its own moves.",
   "abilityRecipe:fieldEntry": "Start a native or custom field condition on entry or ability gain. Custom fields use the duration and messages set in Field conditions.",
