@@ -1,6 +1,7 @@
 import { typeNamesForProject } from "../../pokeweb/constants";
 import { pageZones, type AuthoringTrainer, type AuthoringZone, type MastersheetAuthoringIndex } from "../../pokeweb/mastersheetAuthoring";
 import { normalizeName, type MastersheetCatalog, type MastersheetDocument, type MsPage } from "../../pokeweb/mastersheetDocument";
+import { parseGiftPokemonReference } from "../../pokeweb/mastersheetModel";
 import type { ProjectState } from "../../pokeweb/projectStore";
 import { cleanDisplayText } from "../../pokeweb/text";
 import { tmTypePalette } from "../../pokeweb/tmModel";
@@ -219,15 +220,24 @@ function itemNames(project: ProjectState): Array<[number, string]> {
 
 function speciesResults(host: EditorHost, query: string, context: PickerContext): string {
   const text = normalizeName(query);
-  const current = context.current ? normalizeName(context.current) : "";
-  const names = (host.project.texts.banks.pokedex ?? []).map((raw, id) => [id, cleanDisplayText(String(raw ?? "")).trim()] as [number, string]).slice(1).filter(([, name]) => name && name !== "-");
-  const matches = text
-    ? [...names.filter(([, name]) => normalizeName(name).startsWith(text)), ...names.filter(([, name]) => !normalizeName(name).startsWith(text) && normalizeName(name).includes(text))]
-    : names.filter(([, name]) => normalizeName(name) === current);
+  const catalog = host.catalog();
+  const written = context.current && parseGiftPokemonReference(context.current);
+  const current = written ? catalog.giftPokemon(written.name, written.ref) : undefined;
+  const options = catalog.giftPokemonOptions();
+  const numbered = /^#?(\d+)(?:\s*\/\s*(\d+))?$/u.exec(query.trim());
+  const matches = numbered
+    ? options.filter(({ species, form, personalId }) => numbered[2] === undefined
+      ? species === Number(numbered[1]) || personalId === Number(numbered[1])
+      : species === Number(numbered[1]) && form === Number(numbered[2]))
+    : text
+      ? [...options.filter(({ name }) => normalizeName(name).startsWith(text)),
+        ...options.filter(({ name }) => !normalizeName(name).startsWith(text) && normalizeName(name).includes(text))]
+      : options.filter((option) => option.species === current?.species)
+        .sort((left, right) => Number(right.ref === current?.ref) - Number(left.ref === current?.ref));
   if (!matches.length) return `<p class="mse-pop__note">${text ? `No Pokémon matches “${esc(query)}”.` : "Type a Pokémon's name."}</p>`;
-  return `<ul class="mse-options">${matches.slice(0, 40).map(([id, name]) => `
-    <li><button type="button" class="mse-option -line${normalizeName(name) === current ? " -on" : ""}" data-pick-value="${esc(name)}">
-      <span class="mse-option__name">${image(assetKeys.icon(id, 0), "msv-icon")}${esc(name)}</span><span class="mse-option__id">#${id}</span>
+  return `<ul class="mse-options">${matches.slice(0, 40).map(({ name, species, form, ref }) => `
+    <li><button type="button" class="mse-option -line${ref === current?.ref ? " -on" : ""}" data-pick-value="${esc(`${name} [#${ref}]`)}">
+      <span class="mse-option__name">${image(assetKeys.icon(species, form), "msv-icon")}${esc(name)}</span><span class="mse-option__id">#${species}${form ? ` / ${form}` : ""}</span>
     </button></li>`).join("")}</ul>`;
 }
 

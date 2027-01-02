@@ -20,8 +20,10 @@ export { assetKeys, type AssetKey, type AssetProvider } from "../../packages/mas
  * 6: trainer scenes turn the camera when the map hides the trainer (Celestial Tower).
  * 7: ...and bring it in front of the wall when no turn clears it.
  * 8: party icons take their palette from the icon's palette entry, as the Pokémon editor does.
+ * 9: field snapshots include current overworld edits.
+ * 10: field snapshots resolve sprites from the expanded overworld registry.
  */
-const RENDER_VERSION = 8;
+export const RENDER_VERSION = 10;
 
 /** What trainer scenes are drawn from: where each trainer stands. The document has it, and so does the bundle. */
 type SceneSource = { trainers: Record<number, { placements: MsPlacement[] }> };

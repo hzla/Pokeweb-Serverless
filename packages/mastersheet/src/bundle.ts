@@ -49,7 +49,8 @@ export type MsBlockContent =
    * `tmType` is set for icons written as "TM Fire" / "HM Water": a TM disc in that type's colour.
    */
   | { kind: "items"; title: string; description: string; entries: Array<{ name: string; itemId?: number; tmType?: string; note?: string }> }
-  | { kind: "gifts"; title: string; description: string; entries: Array<{ name: string; personalId?: number; note?: string }> }
+  /** A gift's form selects its sprite even if it shares a personal record with the base form. */
+  | { kind: "gifts"; title: string; description: string; entries: Array<{ name: string; personalId?: number; form?: number; note?: string }> }
   | { kind: "notice"; title: string; text: string; color?: string; frame: "sign" | "system" };
 
 export type MsTrainerRole = "mandatory" | "optional" | "rematch" | "other";

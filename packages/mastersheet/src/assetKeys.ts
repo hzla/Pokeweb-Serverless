@@ -89,7 +89,7 @@ export function mastersheetBundleAssetKeys(bundle: MastersheetBundle): string[] 
     keys.add(assetKeys.icon(mon.species, mon.form));
   }
   for (const id of Object.keys(bundle.items)) keys.add(assetKeys.item(Number(id)));
-  // A form without a record of its own (Poliwag form 1) is only named where it's used: in parties and wild slots.
+  // A form without a record of its own is only named where it's used: in parties, wild slots, and gifts.
   for (const trainer of Object.values(bundle.trainers)) {
     for (const mon of trainer.party) keys.add(assetKeys.pokemon(mon.species, mon.form));
     keys.add(trainer.placements.length ? assetKeys.scene(trainer.id) : assetKeys.trainer(trainer.classId));
@@ -103,6 +103,12 @@ export function mastersheetBundleAssetKeys(bundle: MastersheetBundle): string[] 
       if (block.kind === "encounter") {
         const zone = encounterMapZone(bundle.encounters[block.tableId]?.zones ?? [], page.title);
         if (zone) keys.add(assetKeys.map(zone.zoneId));
+      }
+      if (block.kind === "gifts") {
+        for (const entry of block.entries) {
+          const mon = entry.personalId === undefined ? undefined : bundle.pokemon[entry.personalId];
+          if (mon && entry.form !== undefined) keys.add(assetKeys.pokemon(mon.species, entry.form));
+        }
       }
       if (block.kind === "items") {
         for (const entry of block.entries) {

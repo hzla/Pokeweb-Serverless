@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildMastersheetDocument, slugify, titleCase } from "../pokeweb/mastersheetDocument";
-import type { ProjectState } from "../pokeweb/projectStore";
+import { NARC } from "../nds/narc";
+import { renderPicker, type EditorHost } from "../mastersheetViewer/editor/pickers";
+import { buildMastersheetDocument, createMastersheetCatalog, slugify, titleCase } from "../pokeweb/mastersheetDocument";
+import { mastersheetMarkdownFromMasterData, parseMastersheetMarkdown } from "../pokeweb/mastersheetModel";
+import { createNarcStore, type ProjectState } from "../pokeweb/projectStore";
 
 const SOURCE = [
   "# Cascade White",
@@ -97,6 +100,37 @@ describe("mastersheet document", () => {
     expect(titleCase("STENCH")).toBe("Stench");
     expect(titleCase("SAND VEIL")).toBe("Sand Veil");
     expect(titleCase("Run Away")).toBe("Run Away");
+  });
+
+  it("keeps distinct gift forms even when the ROM repeats the name or uses a shared personal record", () => {
+    const project = makeProject();
+    const archive = new NARC();
+    const store = project.narcs.personal = createNarcStore("personal", "personal", 0, archive);
+    for (const [id, name, count, first] of [[201, "Unown", 28, 0], [272, "Magearna", 2, 864], [864, "Magearna", 1, 0]] as const) {
+      const bytes = Uint8Array.of(0);
+      store.rawFiles[id] = bytes;
+      store.records.set(id, { id, bytes, raw: { num_forms: count, form_id: first }, readable: { name } });
+      project.texts.banks.pokedex![id] = name;
+    }
+    store.fileCount = store.rawFiles.length;
+
+    const catalog = createMastersheetCatalog(project);
+    const picker = renderPicker({ catalog: () => catalog } as EditorHost, "species", "", { current: "Magearna" });
+    expect(picker).toContain('data-pick-value="Magearna [#272/0]"');
+    expect(picker).toContain('data-pick-value="Magearna-Original [#272/1]"');
+    expect(picker).toContain("icons/272-0.png");
+    expect(picker).toContain("icons/272-1.png");
+
+    const source = "!gifts\nMagearna\nMagearna-Original [#272/1], Gift note\nUnown Form 1 [#201/1]\nend";
+    const doc = buildMastersheetDocument(project, source);
+    expect(doc.pages[0]?.blocks[0]).toMatchObject({ kind: "gifts", entries: [
+      { name: "Magearna", personalId: 272 },
+      { name: "Magearna-Original", personalId: 864, form: 1, note: "Gift note" },
+      { name: "Unown Form 1", personalId: 201, form: 1 },
+    ] });
+    const { masterData } = parseMastersheetMarkdown(source, project);
+    expect(masterData[0]?.giftPokemonList).toEqual(["Magearna", "Magearna-Original", "Unown Form 1"]);
+    expect(mastersheetMarkdownFromMasterData(masterData).trim()).toBe(source);
   });
 });
 

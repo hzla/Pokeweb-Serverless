@@ -120,6 +120,11 @@ const romRoutes = new WeakMap<Uint8Array, MegaRoute[]>();
  * for a project made from a ROM that already has Mega Evolution, the ones in the ROM's Mega DLL.
  */
 export function megaFormPersonalIds(project: ProjectState): Set<number> {
+  return new Set(megaFormSourceSpecies(project).keys());
+}
+
+/** The source species for each personal record targeted by a Mega Evolution route. */
+export function megaFormSourceSpecies(project: ProjectState): Map<number, number> {
   let routes = project.codeInjection?.megaEvolution?.routes;
   if (!routes && megaEvolutionVersion(project) && project.originalRomBytes) {
     routes = romRoutes.get(project.originalRomBytes);
@@ -132,18 +137,20 @@ export function megaFormPersonalIds(project: ProjectState): Set<number> {
       romRoutes.set(project.originalRomBytes, routes);
     }
   }
-  const ids = new Set<number>();
+  const speciesByForm = new Map<number, number>();
   for (const route of routes ?? []) {
     if (route.targetForm <= 0) continue;
     try {
       const raw = decodeRecord(project, "personal", route.species).raw ?? {};
       const first = Number(raw.form_id ?? 0);
-      if (first > 0 && route.targetForm < Number(raw.num_forms ?? 1)) ids.add(first + route.targetForm - 1);
+      if (first > 0 && route.targetForm < Number(raw.num_forms ?? 1)) {
+        speciesByForm.set(first + route.targetForm - 1, route.species);
+      }
     } catch {
       // A route to a species the ROM doesn't have.
     }
   }
-  return ids;
+  return speciesByForm;
 }
 
 /** The route table, without routes whose Mega form was deleted since (the runtime can't use them either). */

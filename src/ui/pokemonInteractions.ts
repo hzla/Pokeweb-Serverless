@@ -10,6 +10,7 @@ import {
   insertPokemonEggMove,
   insertPokemonLearnsetMove,
   pokemonMatchesSearch,
+  pokemonSpeciesGeneration,
   updatePokemonEggMove,
   updatePokemonField,
   updatePokemonTmCompatibility,
@@ -22,6 +23,7 @@ import {
   type DeletePokemonFormResult,
 } from "../pokeweb/pokemonFormModel";
 import { findPokemonPersonalFormOwner, pokemonSpeciesLabel } from "../pokeweb/pokemonLabels";
+import { megaFormSourceSpecies } from "../pokeweb/megaEditorModel";
 import { updatePokemonTextName } from "../pokeweb/pokemonTextModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import {
@@ -590,9 +592,16 @@ export function filterPokemon(
 ): HTMLElement[] {
   const visible: HTMLElement[] = [];
   const unfiltered = !searchText.split(",").some((term) => term.trim()) && generations.size === 0 && types.size === 0;
+  const megaSources = generations.size ? megaFormSourceSpecies(project) : undefined;
   root.querySelectorAll<HTMLElement>("[data-pokemon-row]").forEach((card) => {
     const speciesId = Number(card.dataset.pokemonRow);
-    const show = Number.isInteger(speciesId) && (!only || only.has(speciesId)) && (unfiltered || pokemonMatchesSearch(getPokemonSummaryRecord(project, speciesId), searchText, generations, types, [pokemonSpeciesLabel(project, speciesId)]));
+    let show = Number.isInteger(speciesId) && (!only || only.has(speciesId));
+    if (show && !unfiltered) {
+      const record = getPokemonSummaryRecord(project, speciesId);
+      const source = megaSources?.get(speciesId);
+      if (source !== undefined) record.gen = pokemonSpeciesGeneration(project, source);
+      show = pokemonMatchesSearch(record, searchText, generations, types, [pokemonSpeciesLabel(project, speciesId)]);
+    }
     card.style.display = show ? "" : "none";
     if (show) visible.push(card);
   });

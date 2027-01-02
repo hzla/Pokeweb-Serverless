@@ -482,7 +482,7 @@ This mastersheet has nothing in it yet. Write it in Pokeweb's Mastersheet editor
       const open = mon ? ` data-open="pokemon-${mon.personalId}"` : "";
       return `
       <li class="msv-mon -gift">
-        ${mon ? `<button type="button" class="msv-mon__sprite"${open} aria-label="${esc(name)} details">${asset(assetKeys.pokemon(mon.species, mon.form), "", "msv-front")}</button>` : `<span class="msv-mon__sprite"></span>`}
+        ${mon ? `<button type="button" class="msv-mon__sprite"${open} aria-label="${esc(name)} details">${asset(assetKeys.pokemon(mon.species, entry.form ?? mon.form), "", "msv-front")}</button>` : `<span class="msv-mon__sprite"></span>`}
         <p class="msv-mon__id">${mon ? `<button type="button" class="msv-mon__name"${open} title="${esc(name)}">${esc(name)}</button>` : `<span class="msv-mon__name">${esc(name)}</span>`}</p>
         ${typeChips(mon?.types ?? [])}
         ${note && normalizeName(note) !== normalizeName(name) ? `<p class="msv-gift__note">${esc(note)}</p>` : ""}

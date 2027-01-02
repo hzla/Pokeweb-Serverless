@@ -155,13 +155,15 @@ export function parseMastersheetMarkdown(markdown: string, project?: ProjectStat
     if (stripped.startsWith("!gifts")) {
       const title = stripped.slice("!gifts".length).trim();
       const block = parseBlockList(source, index + 1);
+      const gifts = block.names.map(parseGiftPokemonReference);
       if (!block.ended) warnings.push({ line: lineNumber, message: `!gifts "${title || "(untitled)"}" is missing an end line.`, blocking: false });
       lineEnd = block.ended ? block.endIndex + 1 : block.endIndex;
       masterData.push({
         tag: "gifts",
         giftsTitle: title,
         giftsDescription: block.description,
-        giftPokemonList: block.names,
+        giftPokemonList: gifts.map((gift) => gift.name),
+        ...(gifts.some((gift) => gift.ref) ? { giftPokemonRefs: gifts.map((gift) => gift.ref ?? null) } : {}),
         giftPokemonDescriptions: block.descriptions,
       });
       index = block.ended ? block.endIndex + 1 : block.endIndex;
@@ -382,8 +384,14 @@ function mastersheetElementToMarkdown(value: unknown): string {
       return `!skip ${(Array.isArray(value.skips) ? value.skips : []).join(", ")}`;
     case "items":
       return blockListToMarkdown("!items", value.itemsTitle, value.itemsDescription, value.itemList, value.itemDescriptions);
-    case "gifts":
-      return blockListToMarkdown("!gifts", value.giftsTitle, value.giftsDescription, value.giftPokemonList, value.giftPokemonDescriptions);
+    case "gifts": {
+      const refs = Array.isArray(value.giftPokemonRefs) ? value.giftPokemonRefs : [];
+      const names = Array.isArray(value.giftPokemonList) ? value.giftPokemonList.map((name, index) => {
+        const ref = refs[index];
+        return typeof ref === "string" && /^\d+\/\d+$/u.test(ref) ? `${name} [#${ref}]` : name;
+      }) : [];
+      return blockListToMarkdown("!gifts", value.giftsTitle, value.giftsDescription, names, value.giftPokemonDescriptions);
+    }
     case "notif": {
       const parts = [String(value.notificationTitle ?? "").trim(), String(value.text ?? "").trim()].filter((part) => part !== "");
       const color = String(value.fontColor ?? "").trim();
@@ -883,6 +891,12 @@ function splitWithLineBreaks(text: string): string[] {
 
 export function parseMastersheetBlockList(source: string[], startIndex: number): BlockListParseResult {
   return parseBlockList(source, startIndex);
+}
+
+/** Gift references keep the display name and the ROM's species/form pair together. */
+export function parseGiftPokemonReference(value: string): { name: string; ref?: string } {
+  const match = /^(.+?)\s+\[#(\d+)\/(\d+)\]$/u.exec(value);
+  return match ? { name: match[1]!, ref: `${Number(match[2])}/${Number(match[3])}` } : { name: value };
 }
 
 function parseBlockList(source: string[], startIndex: number): BlockListParseResult {

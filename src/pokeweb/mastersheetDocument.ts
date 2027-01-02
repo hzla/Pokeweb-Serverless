@@ -14,7 +14,8 @@ import {
 } from "./mastersheetModel";
 import { getHeaderEncounterId, parseHeaders } from "./headerModel";
 import { getTrainerCount, getTrainerRecord, getAutofilledTrainerPokemonMoveIds, type TrainerPokemonSlot } from "./trainerModel";
-import { getPokemonSummaryRecord } from "./pokemonModel";
+import { getPokemonSummaryRecord, isPokemonPersonalRecord } from "./pokemonModel";
+import { pokemonFormSpeciesLabel } from "./pokemonFormLabels";
 import { findPokemonPersonalFormOwner } from "./pokemonLabels";
 import { cleanDisplayText } from "./text";
 import { getTextBank } from "./textModel";
@@ -133,12 +134,20 @@ export type MastersheetCatalog = {
   /** Any trainer in the ROM, whether or not the sheet uses it. */
   trainer(id: number): MsTrainer | undefined;
   trainerCount(): number;
-  /** Item and species IDs by name, the way the sheet's lists resolve them. */
   itemId(name: string): number | undefined;
-  speciesId(name: string): number | undefined;
+  giftPokemonOptions(): readonly MsGiftPokemon[];
+  giftPokemon(name: string, ref?: string): MsGiftPokemon | undefined;
   /** IDs of every wild table that at least one zone uses, in ID order. */
   wildTableIds(): number[];
   pokemon(personalId: number): MsPokemon | undefined;
+};
+
+type MsGiftPokemon = {
+  ref: string;
+  name: string;
+  personalId: number;
+  species: number;
+  form: number;
 };
 
 export function createMastersheetCatalog(project: ProjectState, document?: MastersheetDocument): MastersheetCatalog {
@@ -154,7 +163,8 @@ export function createMastersheetCatalog(project: ProjectState, document?: Maste
     trainer: (id) => resolver.trainer(id),
     trainerCount: () => getTrainerCount(project),
     itemId: (name) => resolver.itemId(name),
-    speciesId: (name) => resolver.speciesId(name),
+    giftPokemonOptions: () => resolver.giftPokemonOptions(),
+    giftPokemon: (name, ref) => resolver.giftPokemon(name, ref),
     wildTableIds: () => (ids ??= [...resolver.encounterZones().keys()].filter((id) => id < getEncounterCount(project)).sort((a, b) => a - b)),
     pokemon: (personalId) => resolver.pokemonEntry(personalId),
   };
@@ -319,19 +329,22 @@ function buildPages(
           src,
         });
         break;
-      case "gifts":
+      case "gifts": {
+        const refs = Array.isArray(element.giftPokemonRefs) ? element.giftPokemonRefs : [];
         push({
           kind: "gifts",
           title: String(element.giftsTitle ?? ""),
           description: String(element.giftsDescription ?? ""),
-          entries: zipEntries(element.giftPokemonList, element.giftPokemonDescriptions).map(([name, note]) => {
-            const personalId = resolver.speciesId(name);
-            if (personalId !== undefined) resolver.pokemonEntry(personalId);
-            return { name: personalId !== undefined ? resolver.pokemonEntry(personalId)?.name ?? name : name, personalId, note };
+          entries: zipEntries(element.giftPokemonList, element.giftPokemonDescriptions).map(([name, note], index) => {
+            const gift = resolver.giftPokemon(name, refs[index]);
+            if (!gift) return { name, note };
+            resolver.pokemonEntry(gift.personalId);
+            return { name: gift.name, personalId: gift.personalId, ...(gift.form ? { form: gift.form } : {}), note };
           }),
           src,
         });
         break;
+      }
       case "notif":
         push({ kind: "notice", title: String(element.notificationTitle ?? ""), text: String(element.text ?? ""), color: typeof element.fontColor === "string" ? element.fontColor : undefined, frame: element.noticeFrame === "system" ? "system" : "sign", src });
         break;
@@ -403,6 +416,8 @@ class Resolver {
   private moveIds?: Map<string, number>;
   private itemIds?: Map<string, number>;
   private speciesIds?: Map<string, number>;
+  private giftOptions?: MsGiftPokemon[];
+  private giftNames?: Map<string, MsGiftPokemon>;
   private placements?: Map<number, MsPlacement[]>;
   private zonesByEncounter?: Map<number, Array<{ zoneId: number; name: string }>>;
 
@@ -605,9 +620,47 @@ class Resolver {
     return id === undefined ? undefined : cleanDisplayText(String(this.project.texts.banks.items?.[id] ?? name));
   }
 
-  speciesId(name: string): number | undefined {
+  giftPokemonOptions(): readonly MsGiftPokemon[] {
+    if (this.giftOptions) return this.giftOptions;
+    const names = this.project.texts.banks.pokedex ?? [];
+    const options: MsGiftPokemon[] = [];
+    names.forEach((rawName, species) => {
+      const name = cleanDisplayText(String(rawName ?? "")).trim();
+      if (!species || !name || /^(?:-|\?+)$/u.test(name) || !isPokemonPersonalRecord(this.project, species)
+        || findPokemonPersonalFormOwner(this.project, species)) return;
+      const raw = decodeRecord(this.project, "personal", species).raw;
+      const count = Math.max(1, raw?.num_forms ?? 1);
+      const firstForm = raw?.form_id ?? 0;
+      for (let form = 0; form < count; form++) {
+        const candidate = firstForm + form - 1;
+        const personalId = form && firstForm > 0 && isPokemonPersonalRecord(this.project, candidate) ? candidate : species;
+        const label = form ? pokemonFormSpeciesLabel(name, form, names[personalId]) : name;
+        options.push({ ref: `${species}/${form}`, name: label, personalId, species, form });
+      }
+    });
+    return (this.giftOptions = options);
+  }
+
+  giftPokemon(name: string, ref?: string): MsGiftPokemon | undefined {
+    const options = this.giftPokemonOptions();
+    if (ref) return options.find((option) => option.ref === ref);
+    if (!this.giftNames) {
+      this.giftNames = new Map();
+      // A plain species name keeps meaning its base form, even when a form shares its name in the ROM.
+      for (const option of [...options.filter((entry) => !entry.form), ...options.filter((entry) => entry.form)]) {
+        const key = normalizeName(option.name);
+        if (!this.giftNames.has(key)) this.giftNames.set(key, option);
+      }
+    }
+    const key = normalizeName(name);
+    const named = this.giftNames.get(key);
+    if (named) return named;
+
+    // Existing sheets can also refer to an alternate record by its distinct name from the ROM's text bank.
     this.speciesIds ??= nameIndex(this.project.texts.banks.pokedex ?? []);
-    return this.speciesIds.get(normalizeName(name));
+    const id = this.speciesIds.get(key);
+    const mon = id === undefined ? undefined : this.pokemonEntry(id);
+    return mon && { ref: `${mon.species}/${mon.form}`, name: mon.form ? name : mon.name, personalId: mon.personalId, species: mon.species, form: mon.form };
   }
 
   /** Common-script trainers stand in the overworld: NPCs whose script is 3000–3999 or 5000–5999 (trainer = script % 1000). */

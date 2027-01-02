@@ -92,7 +92,7 @@ Blocks, by `kind`:
 | `trainer` | `trainerId`, `role` (`mandatory`, `optional`, `rematch`, `other`), `notes` (inline parts) |
 | `encounter` | `tableId` |
 | `items` | `title`, `description`, `entries`: `{ name, itemId?, tmType?, note? }`. `itemId` only picks the icon; `tmType` ("Fire") means a TM disc in that type's colour. |
-| `gifts` | `title`, `description`, `entries`: `{ name, personalId?, note? }` |
+| `gifts` | `title`, `description`, `entries`: `{ name, personalId?, form?, note? }`. When present, `form` selects the sprite for that gift, including forms that share a personal record with the base species. |
 | `notice` | `title`, `text`, `color?` (`#469e62`), `frame` (`"sign"` or `"system"`) |
 
 An inline part is either `{ "type": "text", "text": "…" }` or `{ "type": "link", "text": "…", "href": "…" }`.

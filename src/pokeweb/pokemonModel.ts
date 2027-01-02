@@ -280,7 +280,7 @@ export function getPokemonSummaryRecord(project: ProjectState, id: number): Poke
 
   return {
     id,
-    gen: pokemonGeneration(nationalNumberOf(project, id)),
+    gen: pokemonSpeciesGeneration(project, id),
     personal: personalRecord.readable,
     rawPersonal: personalRecord.raw,
   };
@@ -1234,8 +1234,9 @@ function titleize(value: string | number): string | number {
     .join("");
 }
 
-/** The generation of a national number (an added species' is its own; retail's form records count as Gen 5). */
-function pokemonGeneration(id: number): number {
+/** The generation of a species' national number. */
+export function pokemonSpeciesGeneration(project: ProjectState, species: number): number {
+  const id = nationalNumberOf(project, species);
   if (id <= 151) return 1;
   if (id <= 251) return 2;
   if (id <= 386) return 3;

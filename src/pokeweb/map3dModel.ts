@@ -16,6 +16,7 @@ import { getMatrixBytes, loadMatrixEditorData, resolveMatrixCellGraphicsHeader a
 export { resolveMatrixCellGraphicsHeader as resolveMap3dMatrixCellHeader } from "./matrixModel";
 import { parseGen5MatrixFile } from "./gen5MatrixModel";
 import { getMapReplacementBytes, replacementRules, resolveSeasonalMatrix, seasonalAreaId } from "./seasonalMatrixModel";
+import { FOLLOWER_DIRECTIONS, FOLLOWING_CODE_BASE, FOLLOWING_STOCK_ROWS, followerAnimationSelector, followerPreview } from "./followingPokemonModel";
 
 const MATRIX_PATH = "a/0/0/9";
 export const MAP_CHUNKS_PATH = "a/0/0/8";
@@ -308,6 +309,7 @@ type LazyArchives = {
   textureSrt: NARC;
   texturePat: NARC;
   npcRegistry: Uint8Array;
+  registryEntries?: NpcRegistryEntry[];
   moveModelResources: NARC;
   entities: NARC;
   buildingTexExt: NARC;
@@ -1043,8 +1045,8 @@ async function loadArchives(project: ProjectState): Promise<LazyArchives> {
     textures: currentArchive(MAP_TEXTURES_PATH),
     textureSrt: currentArchive(MAP_SRT_PATH),
     texturePat: currentArchive(MAP_PAT_PATH),
-    npcRegistry: firstFile(new NARC(rom.getFileByName(baseRom === "BW2" ? MMODEL_INDEX_BW2_PATH : MMODEL_INDEX_BW_PATH))) ?? new Uint8Array(),
-    moveModelResources: new NARC(rom.getFileByName(baseRom === "BW2" ? MMODEL_RES_BW2_PATH : MMODEL_RES_BW_PATH)),
+    npcRegistry: firstFile(currentArchive(baseRom === "BW2" ? MMODEL_INDEX_BW2_PATH : MMODEL_INDEX_BW_PATH)) ?? new Uint8Array(),
+    moveModelResources: currentArchive(baseRom === "BW2" ? MMODEL_RES_BW2_PATH : MMODEL_RES_BW_PATH),
     entities: new NARC(rom.getFileByName(baseRom === "BW2" ? ZONE_ENTITIES_BW2_PATH : ZONE_ENTITIES_BW_PATH)),
     buildingTexExt: currentArchive(baseRom === "BW2" ? BMODEL_TEX_EXT_BW2_PATH : BMODEL_TEX_EXT_BW_PATH),
     buildingTexInt: currentArchive(baseRom === "BW2" ? BMODEL_TEX_INT_BW2_PATH : BMODEL_TEX_INT_BW_PATH),
@@ -1634,12 +1636,12 @@ function parseZoneEntityData(data: Uint8Array, warnings: string[] = []): ParsedZ
 
 function loadNpcModels(archives: LazyArchives, npcs: ParsedNpcEntity[], warnings: string[]): Map3dNpcModel[] {
   if (npcs.length === 0) return [];
-  const registry = parseNpcRegistry(archives.npcRegistry);
+  const registry = archives.registryEntries ??= parseNpcRegistry(archives.npcRegistry);
   const primitiveCache = new Map<string, NpcModelResource>();
   const out: Map3dNpcModel[] = [];
 
   for (const npc of npcs) {
-    const normalizedObjCode = normalizeObjCode(archives.baseRom, npc.objCode);
+    const normalizedObjCode = normalizeObjCode(archives.baseRom, npc.objCode, registry);
     const entry = registry[normalizedObjCode];
     if (!entry) {
       warnings.push(`NPC ${npc.uid} references unknown objCode ${npc.objCode}`);
@@ -1647,13 +1649,15 @@ function loadNpcModels(archives: LazyArchives, npcs: ParsedNpcEntity[], warnings
     }
     const resourceId = entry.resourceIndices[0] ?? -1;
     if (resourceId < 0) continue;
-    const resourceKey = `${resourceId}:${entry.spriteControllerType}:${entry.billboardSize}`;
+    const extended = npc.objCode >= FOLLOWING_CODE_BASE && normalizedObjCode >= FOLLOWING_STOCK_ROWS;
+    const resourceKey = `${resourceId}:${entry.spriteControllerType}:${entry.billboardSize}:${extended}`;
     let cached = primitiveCache.get(resourceKey);
     if (!cached) {
-      cached = loadNpcModelResource(archives, entry, resourceId, warnings);
+      cached = loadNpcModelResource(archives, entry, resourceId, warnings, extended);
       primitiveCache.set(resourceKey, cached);
     }
-    const primitives = cached.modelType === "sprite" && cached.spriteFrames ? buildNpcSpritePrimitive(cached.spriteFrames, npc.faceDirection) : cached.primitives;
+    const direction = extended ? FOLLOWER_DIRECTIONS[npc.faceDirection] ?? "down" : map3dNpcSpriteDirection(npc.faceDirection);
+    const primitives = cached.spriteFrames ? buildNpcSpritePrimitive(cached.spriteFrames, direction) : cached.primitives;
     out.push({
       uid: npc.uid,
       objCode: npc.objCode,
@@ -1662,7 +1666,7 @@ function loadNpcModels(archives: LazyArchives, npcs: ParsedNpcEntity[], warnings
       x: npc.x + entry.wPosOffX,
       y: npc.y + entry.wPosOffY,
       z: npc.z + entry.wPosOffZ,
-      rotationY: npcModelRotationY(npc.faceDirection),
+      rotationY: extended ? [180, 0, -90, 90][npc.faceDirection] ?? 0 : npcModelRotationY(npc.faceDirection),
       movement: npc.movement,
       spriteFrames: cached.spriteFrames,
       primitives,
@@ -1709,6 +1713,7 @@ function loadNpcModelResource(
   entry: NpcRegistryEntry,
   resourceId: number,
   warnings: string[],
+  extended: boolean,
 ): NpcModelResource {
   const bytes = archives.moveModelResources.files[resourceId];
   if (!bytes) {
@@ -1722,14 +1727,30 @@ function loadNpcModelResource(
       return { modelType: "model", primitives: buildModelPrimitives(readNitroResources(bytes), warnings) };
     }
     if (readAscii(bytes, 0, 4) === "BTX0") {
-      const spriteFrames = buildNpcSpriteFrames(readNitroResources(bytes), entry, resourceId, warnings);
-      return { modelType: "sprite", primitives: spriteFrames ? buildNpcSpritePrimitive(spriteFrames, 2) : [], spriteFrames };
+      const spriteFrames = extended
+        ? buildExtendedNpcSpriteFrames(bytes, entry, resourceId)
+        : buildNpcSpriteFrames(readNitroResources(bytes), entry, resourceId, warnings);
+      return { modelType: "sprite", primitives: [], spriteFrames };
     }
     warnings.push(`NPC model resource ${resourceId} has unsupported stamp ${readAscii(bytes, 0, 4)}`);
   } catch (error) {
     warnings.push(`NPC model resource ${resourceId}: ${error instanceof Error ? error.message : String(error)}`);
   }
   return { modelType: "model", primitives: [] };
+}
+
+function buildExtendedNpcSpriteFrames(bytes: Uint8Array, entry: NpcRegistryEntry, resourceId: number): Map3dNpcSpriteFrames {
+  const controllerType = entry.spriteControllerType;
+  const profile = controllerType === followerAnimationSelector("pokemon-mirrored") ? "pokemon-mirrored" : "pokemon-asymmetric";
+  const [width, height] = MMDL_BILLBOARD_SIZES[entry.billboardSize] ?? MMDL_BILLBOARD_SIZES[0];
+  const framesByDirection: Map3dNpcSpriteFrames["framesByDirection"] = {};
+  for (const direction of FOLLOWER_DIRECTIONS) {
+    framesByDirection[direction] = [0, 10].map((tick) => ({
+      ...followerPreview(bytes, profile, direction, tick),
+      name: `npc_resource_${resourceId}_${direction}_${tick}`,
+    }));
+  }
+  return { width, height, framesByDirection, controllerType };
 }
 
 export function buildNpcSpriteFrames(resources: NitroResources, entry: NpcRegistryEntry, resourceId: number, warnings: string[], directionCodes = NPC_SPRITE_DIRECTION_CODES,includeNativeTextures=false): Map3dNpcSpriteFrames | undefined {
@@ -1759,8 +1780,8 @@ export function buildNpcSpriteFrames(resources: NitroResources, entry: NpcRegist
   return { width, height, framesByDirection,controllerType:entry.spriteControllerType,...(includeNativeTextures?{nativeTextures:resources.textures.map(texture=>decodeTexture(texture,palette))}:{} ) };
 }
 
-function buildNpcSpritePrimitive(spriteFrames: Map3dNpcSpriteFrames, faceDirection: number): Map3dPrimitive[] {
-  const texture = npcSpriteFrame(spriteFrames, map3dNpcSpriteDirection(faceDirection), 0) ?? firstNpcSpriteFrame(spriteFrames);
+function buildNpcSpritePrimitive(spriteFrames: Map3dNpcSpriteFrames, direction: Map3dNpcSpriteDirection): Map3dPrimitive[] {
+  const texture = npcSpriteFrame(spriteFrames, direction, 0) ?? firstNpcSpriteFrame(spriteFrames);
   if (!texture) return [];
   const halfWidth = spriteFrames.width / 2;
   return [
@@ -1809,8 +1830,10 @@ const NPC_SPRITE_DIRECTION_CODES: Record<Map3dNpcSpriteDirection, number> = {
 
 const NPC_SPRITE_FRAMES_PER_DIRECTION = [0, 3, 2, 3, 0, 1, 3, 0, 0, 0, 4, 0, 4, 2, 2, 2, 3, 3, 3, 3, 3, 3, 0, 0, 0, 0, 0, 3, 3, 3, 3, 3, 2, 2, 0];
 
-function normalizeObjCode(baseRom: BaseRom, objCode: number): number {
+function normalizeObjCode(baseRom: BaseRom, objCode: number, registry: NpcRegistryEntry[]): number {
   if (baseRom === "BW2") {
+    const extended = FOLLOWING_STOCK_ROWS + objCode - FOLLOWING_CODE_BASE;
+    if (objCode >= FOLLOWING_CODE_BASE && registry[extended]?.uid === objCode) return extended;
     if (objCode >= 377) {
       if (objCode < 4096 || objCode > 4716) {
         objCode = objCode < 8192 || objCode > 8203 ? 10 : objCode - 7195;
