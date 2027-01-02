@@ -6,7 +6,9 @@ import { BW2_NARCS, BW_NARCS, HEADER_NARCS, type BaseRom, type NarcDefinition, t
 import { exportModifiedRom } from "./exportRom";
 import { getNarcFormats } from "./formats";
 import { compileMoveAnimation, getMoveAnimationTargetInfo } from "./moveAnimationModel";
-import { listCodeInjectionDlls, prepareBw2TestBattleCodeInjection, stageCodeInjectionDll } from "./pmcModel";
+import { listCodeInjectionDlls, prepareBw2TestBattleCodeInjection, setEffectsGameHeap, stageCodeInjectionDll } from "./pmcModel";
+import { EFFECT_HEAP_PATHS } from "./pmcEffectsHeap";
+import { getPmcMemoryEstimate } from "./pmcMemoryModel";
 import { detectBw2Upgrade } from "./black2UpgradeModel";
 import { configureHarnessRuntime, patchHarnessExpandedPartyGuard, patchHarnessSave, patchHarnessTrainer, validateHarnessRom } from "./battleHarness";
 import { decodeTrainerPools, TRAINER_POOLS_PATH } from "./trainerPartyPools";
@@ -221,8 +223,8 @@ export async function buildTestBattleDownloads(project: ProjectState, trainerId:
     return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchHarnessSave(party, project, { trainerId }))) };
   }
 
-  const roster = options.rosterSource === undefined ? undefined : { trainerId, source: options.rosterSource };
-  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options, roster), loadTestBattleSave(config)]);
+  const opponent = { trainerId, rosterSource: options.rosterSource };
+  const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options, opponent), loadTestBattleSave(config)]);
   const save = normalizeLoadedTestBattleSave(project, config, loadedSave);
   const trainerPatchedRom = patchTestBattleTrainerSlot(baseRomBytes, project, config, trainerId);
   const { romBytes, npc } = patchTestBattleOverworldNpc(trainerPatchedRom, project, config, save, trainerId);
@@ -278,7 +280,7 @@ export async function buildMoveTestBattleDownloads(project: ProjectState, moveId
   return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchedSaveBytes)) };
 }
 
-export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu, prepareBw2Preview }: TestBattleBootOptions = {}, roster?: { trainerId: number; source: number }): Promise<Uint8Array> {
+export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu, prepareBw2Preview }: TestBattleBootOptions = {}, opponent?: { trainerId: number; rosterSource?: number }): Promise<Uint8Array> {
   if (project.session.baseRom === "BW" && skipBwMenu) {
     const source = project.originalRomBytes ?? await loadActiveRomBytes();
     if (!source) throw new Error("Reconnect the source ROM before testing.");
@@ -290,7 +292,7 @@ export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMen
   if (project.session.baseRom !== "BW2") return exportModifiedRom(project, { preserveOriginalLength: true });
   const temporaryProject = structuredClone(project) as ProjectState;
   if (prepareBw2Preview) await prepareBw2Preview(temporaryProject);
-  if (roster) forceTestBattleRoster(project, temporaryProject, roster.trainerId, roster.source);
+  if (opponent?.rosterSource !== undefined) forceTestBattleRoster(project, temporaryProject, opponent.trainerId, opponent.rosterSource);
   if (supportsAutomaticTestBattle(temporaryProject) && detectBw2Upgrade(temporaryProject) === "white2-upgrade") {
     const bytes = project.originalRomBytes ?? await loadActiveRomBytes();
     if (!bytes) throw new Error("Reload the ROM before preparing White2Upgrade startup.");
@@ -301,6 +303,7 @@ export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMen
   if (supportsTrainerBattleStart(temporaryProject) && listCodeInjectionDlls(temporaryProject).some(module => module.fileName === harnessFilename(temporaryProject))) {
     await stageBattleHarness(temporaryProject, 0, 0);
   }
+  if (opponent) await prepareTestBattleEffectsHeap(temporaryProject);
   return exportModifiedRom(temporaryProject, { preserveOriginalLength: true });
 }
 
@@ -320,6 +323,22 @@ async function stageBattleHarness(project: ProjectState, trainerId: number, rule
   stageCodeInjectionDll(project, harnessFilename(project), configureHarnessRuntime(new Uint8Array(await response.arrayBuffer()), trainerId, rule, music, version));
 }
 
+async function prepareTestBattleEffectsHeap(project: ProjectState): Promise<void> {
+  const pmc = project.codeInjection?.pmc;
+  if (pmc?.overlayId !== 344 || pmc.effectsGameHeap) return;
+  project.originalRomBytes ??= await loadActiveRomBytes();
+  const { capBytes, battle, modules } = getPmcMemoryEstimate(project);
+  if (battle.loadingPeakBytes <= capBytes || !modules.some(module => EFFECT_HEAP_PATHS.has(module.path))) return;
+  // The test ROM is disposable. Preserve installed effects and make room for
+  // the battle overlay and its patches using the verified BW2 heap profile.
+  try {
+    await setEffectsGameHeap(project, true);
+  } catch (error) {
+    // Estimates are conservative. Let other PMC profiles use their existing boot path.
+    console.warn("Could not move battle effects to the game heap for Test Battle.", error);
+  }
+}
+
 async function exportAutomaticTestBattleRom(project: ProjectState, trainerId: number, rosterSource?: number): Promise<Uint8Array> {
   const temporaryProject = structuredClone(project) as ProjectState;
   if (rosterSource !== undefined) forceTestBattleRoster(project, temporaryProject, trainerId, rosterSource);
@@ -335,6 +354,7 @@ async function exportAutomaticTestBattleRom(project: ProjectState, trainerId: nu
   if (detectBw2Upgrade(temporaryProject) === "white2-upgrade") patchHarnessExpandedPartyGuard(temporaryProject, rom.loadArm9Overlays([36]).get(36)!);
   await prepareBw2TestBattleCodeInjection(temporaryProject);
   await stageBattleHarness(temporaryProject, trainerId, rule, music);
+  await prepareTestBattleEffectsHeap(temporaryProject);
   return exportModifiedRom(temporaryProject, { preserveOriginalLength: true });
 }
 

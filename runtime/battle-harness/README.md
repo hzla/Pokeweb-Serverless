@@ -8,6 +8,10 @@ Ordinary exports do not include this test launcher.
 The trainer editor offers From Overworld and From Battle Start on US revision-0
 Black 2 and White 2. Clicking Test Battle directly keeps Black 2 on overworld
 startup and White 2 on direct startup. Use the overworld route for VS banners.
+
+When the estimated battle load exceeds the PMC budget, either trainer launch
+can move ability, move, and item effects to the game heap on compatible
+Black 2 or White 2 loaders. The setting applies to the temporary test ROM.
 The browser retargets the bundled White 2 template for Black 2 in
 `src/pokeweb/battleHarness.ts`. Recheck the literal offsets when rebuilding.
 Native hook signatures are checked. The CLI below targets White 2.

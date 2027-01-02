@@ -14,6 +14,7 @@ const native = vi.hoisted(() => ({
   party: vi.fn((save: Uint8Array) => save.slice()),
   move: vi.fn((save: Uint8Array) => save.slice()),
   prepareBw: vi.fn(), prepare: vi.fn(), stage: vi.fn(), export: vi.fn(), romSave: vi.fn(),
+  memory: vi.fn(), useGameHeap: vi.fn(),
 }));
 vi.mock("../pokeweb/battleHarness", async original => ({
   ...await original<typeof import("../pokeweb/battleHarness")>(),
@@ -32,7 +33,9 @@ vi.mock("../pokeweb/bwTestMenuSkip", () => ({ prepareBwTestMenuSkip: native.prep
 vi.mock("../pokeweb/pmcModel", () => ({
   prepareBw2TestBattleCodeInjection: native.prepare, stageCodeInjectionDll: native.stage,
   listCodeInjectionDlls: (project: ProjectState) => project.codeInjection?.modules ?? [],
+  setEffectsGameHeap: native.useGameHeap,
 }));
+vi.mock("../pokeweb/pmcMemoryModel", () => ({ getPmcMemoryEstimate: native.memory }));
 vi.mock("../nds/rom", () => ({ NintendoDSRom: class {
   filenames = { idOf: () => 99 };
   files = { 99: (() => { const narc = new NARC(); narc.files = Array.from({ length: 54 }, () => new Uint8Array(8)); return narc.save(); })() };
@@ -109,6 +112,26 @@ describe("Pokeweb automatic battle boot", () => {
       expect(native.stage).not.toHaveBeenCalled();
       expect(native.validate).not.toHaveBeenCalled();
     }
+  });
+
+  it.each(["battle", "overworld"] as const)("uses the game heap in a temporary %s launch when battle patches exceed the PMC budget", async start => {
+    const source = project();
+    source.codeInjection!.pmc = { overlayId: 344 } as NonNullable<NonNullable<ProjectState["codeInjection"]>["pmc"]>;
+    native.memory.mockReturnValueOnce({
+      capBytes: 200 * 1024, battle: { loadingPeakBytes: 210 * 1024 },
+      modules: [{ path: "patches/AbilityEffects.dll" }],
+    });
+    native.useGameHeap.mockImplementationOnce((temporary: ProjectState, enabled: boolean) => {
+      temporary.codeInjection!.pmc!.effectsGameHeap = enabled;
+    });
+    native.export.mockRejectedValueOnce(new Error("execution stops at export"));
+    await expect(buildTestBattleDownloads(source, 123, { start })).rejects.toThrow("execution stops at export");
+    const temporary = native.export.mock.calls[0]![0];
+    expect(temporary).not.toBe(source);
+    expect(native.useGameHeap).toHaveBeenCalledTimes(1);
+    expect(native.useGameHeap).toHaveBeenCalledWith(temporary, true);
+    expect(temporary.codeInjection.pmc.effectsGameHeap).toBe(true);
+    expect(source.codeInjection!.pmc.effectsGameHeap).toBeUndefined();
   });
 
   it("keeps the selected move and pending animation on the automatic battle path", async () => {
