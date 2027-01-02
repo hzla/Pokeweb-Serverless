@@ -27,7 +27,7 @@ export function planBw2HelperFrames(program: Program): HelperFrames {
   const scan = (node: unknown): void => {
     if (typeof node === "number") { if (node >= BW2_SCRATCH_WORK_FIRST && node < BW2_SCRATCH_WORK_END) unavailable.add(node); }
     else if (Array.isArray(node)) node.forEach(scan);
-    else if (node && typeof node === "object") for (const [key, value] of Object.entries(node)) if (key !== "line" && key !== "column" && key !== "endLine" && key !== "sourceEnd") scan(value);
+    else if (node && typeof node === "object") for (const [key, value] of Object.entries(node)) if (key !== "line" && key !== "column" && key !== "endLine" && key !== "sourceEnd" && key !== "branchLines") scan(value);
   };
   scan(program);
   // Raw data encodes words as individual bytes rather than number operands.

@@ -1,3 +1,6 @@
+import { describeLevelRule, lessonLevelScripts, missingLevelRule } from "../pokeweb/academyLevelScripts";
+import { renderLevelScriptEditor } from "./levelScriptEditor";
+import { installPokemonOverworldSprites, pokemonOverworldSpritesStatus, preparePokemonOverworldSprites } from "../pokeweb/pokemonOverworldSprites";
 import { scriptGlobals } from "../pokeweb/bw2ScriptGlobals";
 import { macroExample } from "../pokeweb/bw2ScriptReference";
 import { labPresets } from "../pokeweb/academyLabs";
@@ -11,6 +14,8 @@ import { lessonExample } from "../pokeweb/academyExamples";
 import { lessonById, lessonNumber, nextLesson, scriptLessons, units, type ScriptLesson } from "../pokeweb/scriptLessons";
 import {
   checkLesson,
+  encounterSpecies,
+  encounterSolution,
   composeSource,
   lessonSource,
   lastLessonEntry,
@@ -117,8 +122,12 @@ function relatedExamples(id: number) {
 
 function hint(s: LessonSession) {
   const { lesson: l, example: e, room: r } = s;
+  if (s.draft.levels) return l.id === 134 ? "Work is the ID assigned to stage. Fire when is the value you're checking it against."
+    : l.id === 135 ? "Both rules use the same work. Change Fire when and Script ID for the second visit."
+    : "Look for the entry that sets or clears the guard's flag. That one needs to run before the NPCs load.";
   if(s.trace)return s.trace.label+" → "+s.trace.value;
   if(textRepairs[l.id])return textRepairs[l.id];
+  if (l.id === 133) return `Virizion → SPECIES_VIRIZION\nSnivy (patch) → SPECIES_SNIVY\nScript → ${r.entry}\nEvent flag → ${s.bindings.flag}\n\nif encounter_result == 0\n  set_flag ${s.bindings.flag}\n  actor_delete ${s.bindings.actor}\nend`;
   if(l.id===58)return "NPC "+(s.bindings.actor+1)+" → Entry "+(r.entry+1);
   if(l.id===66)return "Event flag → 0";
   if (l.id===67) return "Sight range → 1 · Facing → Down";
@@ -318,6 +327,9 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       (pair: unknown) =>
         Array.isArray(pair) && Number.isInteger(pair[0]) && pair[0] >= 0 && pair[0] < 16384 && typeof pair[1] === "string",
     ) &&
+    (!start.levels || (Array.isArray(saved.draft.levels) && saved.draft.levels.every((row: Record<string, number>) =>
+      row && [1, 2, 3, 4].includes(row.type) && Number.isInteger(row.entry) &&
+      (row.type !== 1 || (Number.isInteger(row.work) && Number.isInteger(row.value)))))) &&
     Array.isArray(saved.draft.actors) &&
     saved.draft.actors.length <= 12 &&
     saved.draft.actors.length >= start.actors.length &&
@@ -341,9 +353,10 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
     version = 0,
     testing = false;
   let message = s.existing || (id === 3 && !d.texts[s.base]) ? r.speaker.message : Math.min(s.base, d.texts.length - 1);
-  let panel = textRepairs[id]||id===52?"text":s.door || s.pickup || [2, 4, 6, 18, 24, 36,51,58,66,67,69,94].includes(id) ? "world" : id === 3 && !d.added ? "text" : "code";
+  let panel = textRepairs[id]||id===52?"text":s.door || s.pickup || [134, 135, 2, 4, 6, 18, 24, 36,51,58,66,67,69,94,133].includes(id) ? "world" : id === 3 && !d.added ? "text" : "code";
   const q = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const steps = guide(s);
+  const patch = id === 133 ? pokemonOverworldSpritesStatus(s.p) : undefined;
   const note=id===57?"Grass "+b.starters![0]+" · Fire "+b.starters![1]+" · Water "+b.starters![2]:
   id===5?"Sign styles · :info, :town, :post, :road":
   id===65?"Pickup flags "+b.flag+" and "+b.spare:
@@ -351,9 +364,9 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
   b.duo?"Doubles team "+b.duo+" · "+(s.p.texts.banks.tr_names?.[b.duo]??""):
   id===76?"Introduction → Message "+s.base:
   guardLessons.includes(id)?"Origin ("+b.x+", "+b.y+") · Stage 1 → Entry "+(r.entry+1):"";
-  const showFields = !!s.trace || [4,18,22,23,24,36,58,66,67,77,78].includes(id) || !!textRepairs[id];
+  const showFields = !!d.levels || !!s.trace || [4,18,22,23,24,36,58,66,67,77,78].includes(id) || !!textRepairs[id];
   const useSteps = s.existing && id!==125;
-  const solution = showFields ? hint(s) : useSteps ? steps.join("\n") : e.solution;
+  const solution = d.levels ? lessonLevelScripts(id, b).map(describeLevelRule).join("\n") : showFields ? hint(s) : useSteps ? steps.join("\n") : e.solution;
   root.innerHTML = `<section class="academy ow-scope${read(GUIDE_KEY) === "collapsed" ? " is-collapsed" : ""}">${bar}
   <p class="ac-step-strip" id="ac-step-strip" aria-live="polite"></p>
   <div class="ac-grid">
@@ -392,8 +405,15 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
         <p><code>trainer_card_get_sex</code> returns 0 for Nate and 1 for Rosa. If you picked Nate we hide Nate and clear Rosa’s spawn flag so she shows up.</p>
         <p>We add <code>starter_pokemon_type</code> to the first trainer ID for that partner. For example, picking the Fire starter adds 1 to Rosa’s first ID of 363 so she’ll use team 364.</p>
       </details>` : ""}
+      ${id === 133 ? `<details id="ac-sprite-patch" ${patch === "ready" && d.actors[0] && !encounterSpecies(s) && d.code.includes("SPECIES_SNIVY") ? "open" : ""}><summary>Pokémon Overworld Sprites patch</summary>
+        <p>Snivy doesn't have an NPC sprite in vanilla BW2. In your project go to <b>Code Injection → Minor Features/Add-ons → Pokémon Overworld Sprites</b> and click <b>Apply Patch</b>.</p>
+        <p>Search for Snivy in the sprite picker. Pick a regular sprite and use <code>SPECIES_SNIVY</code> in both commands. Snivy's species ID is 495, but its sprite ID depends on your ROM.</p>
+        <p>When adding this to your own map, use a free event flag and change <code>actor_delete</code> to use the new NPC's Object ID.</p>
+        <div id="ac-sprite-status">${s.spriteError ? esc(s.spriteError) : patch === "unsupported" ? "The patch requires US Black 2 or White 2 revision 0. You can still use Virizion." :
+          patch === "installed" ? "Installed · You can use Snivy in this lesson." : button("practice-sprites", "Apply to practice copy only")}</div>
+      </details>` : ""}
       ${relatedExamples(id)}
-      <details><summary>Show solution</summary><pre>${showFields || useSteps ? formatAcademyCopy(solution) : esc(solution)}</pre>${!useSteps && (!showFields || textRepairs[id]) ? button("solution", "Use example") : ""}</details>`}
+      <details><summary>Show solution</summary><pre id="ac-solution">${showFields || useSteps ? formatAcademyCopy(solution) : esc(solution)}</pre>${!useSteps && (!showFields || textRepairs[id]) ? button("solution", "Use example") : ""}</details>`}
     </aside>
     <section class="ac-center">
       ${
@@ -473,6 +493,22 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       else step = 2;
     }
     if (id === 3) step = !d.texts[s.base]?.trim() ? 0 : d.added && d.code !== start.code ? 2 : 1;
+    if (id === 133) {
+      const species = encounterSpecies(s);
+      const ready = d.added && !d.code.includes("SPECIES_ZAPDOS") && d.code.includes("set_flag " + b.flag);
+      step = !species || d.actors[0].flag !== b.flag ? 0 : ready ? 2 : 1;
+      q("#ac-solution").textContent = encounterSolution(s);
+      steps[1] = l.task.replace("SPECIES_VIRIZION", academySpeciesName(species ?? 640));
+      q('[data-act="step1"] .ac-prose').innerHTML = formatAcademyCopy(steps[1]);
+      const rail = q('.ac-rail-step[data-act="step1"]');
+      rail.title = plainAcademyCopy(steps[1]);
+      rail.setAttribute("aria-label", "Step 2: " + rail.title);
+    }
+    if (d.levels) {
+      const missing = missingLevelRule(id, b, d.levels);
+      step = !missing && d.levels.length === lessonLevelScripts(id, b).length ? 2 :
+        id === 134 ? Number(!!q(".ow-level-form")) : id === 136 ? Number(panel === "world") : Number(!!d.levels.length);
+    }
     if(s.trace&&d.response===-1)step=0;
     if (checked) step = 2;
     root.querySelectorAll<HTMLButtonElement>(".ac-step, .ac-rail-step").forEach((el) => {
@@ -633,6 +669,26 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
 
   function drawWorld() {
     const a = d.actors[d.selected];
+    if (d.levels) {
+      const world = q("#ac-world");
+      renderLevelScriptEditor(world, {
+        file: r.file, level: r.level, rows: d.levels, bw2: true,
+        save(rows) {
+          if (rows.some(row => row.entry < r.entry || row.entry > lastLessonEntry(s)))
+            throw Error("Choose one of the practice entries shown under Script.");
+          d.levels = rows;
+          changed();
+          flow();
+          map.redraw?.();
+        },
+        open(entry) {
+          show("code");
+          const line = d.code.split("\n").findIndex(text => new RegExp("entry:\\s*" + entry + "\\s+do").test(text));
+          if (line >= 0) editor.focusError({ line: line + 1, column: 1 });
+        },
+      });
+      return;
+    }
     // The Overworlds editor's own inspector rows and groups, keyed by this lesson's field names. A negative value is
     // unset and shows as an empty field.
     const row = (key: string, label: string, value: number, more: Partial<SidebarField> = {}) => {
@@ -695,7 +751,7 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       );
     } else {
       // The NPC picker also offers Add NPC in placement exercises.
-      const adds = [2, 6].includes(id);
+      const adds = [2, 6].includes(id) || (id === 133 && !a);
       const trainer = trainerPlacements.includes(id) || (id===127 && ["sight","defeated"].includes(d.preset));
       if (d.actors.length || adds)
         html += `<div class="ow-block ow-pick">${
@@ -791,7 +847,7 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       show("text");
       return;
     }
-    if (s.sign || s.door || [26,1,51,52,53,117,94,98,101,106].includes(id)) {
+    if (d.levels || s.sign || s.door || [26,1,51,52,53,117,94,98,101,106].includes(id)) {
       show("world");
       return;
     }
@@ -851,10 +907,12 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
         }
         const previewActor = id === 104 ? partnerPresets[d.preset].actorIndex
           : id===126 && d.preset==="first" ? 1 : id===126 && d.preset==="second" ? 0 : undefined;
+        const guardGone = d.levels?.some(row => row.type === 2 && row.entry === r.entry + 1) && (id === 136 || id === 137) && d.preset === "stage1";
+        const caught = guardGone || id === 133 && d.preset === "claimed" && d.actors[0]?.flag === b.flag;
         const active = s.trigger ? d.point : d.actors[previewActor ?? d.selected] ?? d.point;
         let html = d.actors
           .map((a, i) =>
-            (previewActor !== undefined && i !== previewActor) || (id===126 && d.preset==="claimed") ? "" : renderNpc(
+            caught || (previewActor !== undefined && i !== previewActor) || (id===126 && d.preset==="claimed") ? "" : renderNpc(
               s.p,
               {
                 ...a,
@@ -886,7 +944,7 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
             screen,
             false,
           );
-        if (id!==126 || d.preset!=="claimed") html += marker(
+        if (!caught && (id!==126 || d.preset!=="claimed")) html += marker(
           active,
           s.trigger ? "T" : s.door ? "W" : id === 5 ? "S" : hiddenPickups.includes(id) && d.linked ? "H" : "",
           s.trigger && id!==106 ? "ac-target ac-trigger-drag" : hiddenPickups.includes(id) && d.linked ? "ac-target ac-hidden-pickup" : "ac-target",
@@ -942,6 +1000,19 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
   showWarpMap([114,130].includes(id) && d.preset==="annex");
   function flow() {
     const box = q("#ac-flow");
+    if (d.levels) {
+      const stage = d.preset === "stage1" ? 1 : d.preset === "stage2" ? 2 : 0;
+      const selected = d.levels.filter(row => row.type === 1 && row.work === b.stage && row.value === stage);
+      const spawn = d.levels.filter(row => row.type === 2);
+      const entries = [...spawn, ...selected].map(row => "Entry " + row.entry);
+      box.textContent = "Work 0x" + b.stage.toString(16).toUpperCase() + " = " + stage + " → " + (entries.join(" → ") || "No matching entry");
+      return;
+    }
+    if (id === 133) {
+      const npc = d.actors[0];
+      box.textContent = npc ? `NPC ${b.actor} · ${npc.script ? "Entry " + npc.script : "No script"} · ${npc.flag ? "Flag " + npc.flag : "No flag"}` : "Pick a tile for your encounter.";
+      return;
+    }
     if (id===127) {
       box.textContent=["sight","defeated"].includes(d.preset)?"Sight → global script 3005 → trainer 5":"Talk → entry "+r.entry+" → trainer 5";
       return;
@@ -1021,7 +1092,7 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
   q<HTMLSelectElement>("#ac-state").onchange = (event) => {
     d.preset = (event.target as HTMLSelectElement).value;
     if ((s.trigger || id===127) && panel === "world") drawWorld();
-    if (id === 104 || id===106 || id===126) map.redraw?.();
+    if (d.levels || id === 104 || id===106 || id===126 || id===133) map.redraw?.();
     if (id===128) updateRoute();
     if ([114,130].includes(id)) showWarpMap(d.preset==="annex");
     played = false;
@@ -1059,7 +1130,9 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       played = true;
       status(
         (result.menuSkip ? "" : "Choose Continue. ") +
-          (id === 26
+          (d.levels ? "Check what happens when you enter the room. " : id === 133 && d.preset === "claimed"
+            ? "Check that the Pokémon is gone. "
+            : id === 26
             ? "Watch the arrival cutscene. "
             : s.trigger || s.door
               ? "Step forward. "
@@ -1103,8 +1176,31 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       return;
     }
     const action = (event.target as HTMLElement).closest("button")?.dataset.act;
-    if (!action) return;
+    if (!action) {
+      if (d.levels) updateNext();
+      return;
+    }
     if (["check","test","copy"].includes(action)) syncAddedEntries();
+    if (action === "practice-sprites" && id === 133) {
+      const install = q<HTMLButtonElement>('[data-act="practice-sprites"]');
+      if (testing || install.disabled) return;
+      test.disabled = true;
+      install.disabled = true;
+      install.textContent = "Loading sprites…";
+      void installPokemonOverworldSprites(s.p).then(() => preparePokemonOverworldSprites(s.p)).then(() => {
+        if (stopped) return;
+        q("#ac-sprite-status").textContent = "Installed in practice only. Search for Snivy in the sprite picker.";
+        changed();
+        show("world");
+        map.redraw?.();
+      }).catch(error => {
+        if (stopped) return;
+        install.disabled = false;
+        install.textContent = "Try again";
+        status(msg(error), true);
+      }).finally(() => { test.disabled = false; });
+      return;
+    }
     if (action === "lessons") {
       openLessons();
       return;
@@ -1141,9 +1237,21 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
     }
     if (action.startsWith("step")) {
       const n = Number(action.slice(4));
+      if (d.levels) {
+        if (n === 2) test.focus();
+        else if (n === 0 && id === 136) show("code");
+        else if (panel !== "world") show("world");
+        return;
+      }
       if (id===117) {
         if(n===1)response.focus();
         else show(n===0?"world":"text");
+        return;
+      }
+      if (id === 133) {
+        show(n === 1 ? "code" : "world");
+        if (n === 1 && !d.added) q('[data-act="entry"]').focus();
+        if (n === 2 && d.actors[0]?.script === r.entry) test.focus();
         return;
       }
       if(id===132 && n===0){show("whole");return;}
@@ -1189,7 +1297,7 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       return;
     }
     if (action === "test") {
-      if(id===98||id===69){try{checkLesson(s);}catch(error){report(error);return;}}
+      if(d.levels||id===98||id===69||id===133){try{checkLesson(s);}catch(error){report(error);return;}}
       void play();
       return;
     }
@@ -1213,6 +1321,11 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
       return;
     }
     if (action === "copy" && !s.mapOnly) {
+      if (id === 133 && !d.added) {
+        show("code");
+        status("Click Add entry to start the encounter script.");
+        return;
+      }
       if (!navigator.clipboard) {
         status("Select the script and copy it manually.", true);
         return;
@@ -1238,13 +1351,15 @@ function workspace(root: HTMLElement, s: LessonSession, bar: string, key: string
     if (action === "entry") {
       d.added = true;
       entryState();
+      changed();
       editor.refreshLayout?.();
     }
     if (action === "solution") {
       if(textRepairs[id]){displayText(s.base);show("text");area.value=textRepairs[id];area.dispatchEvent(new Event("input"));return;}
       d.added = true;
       entryState();
-      editor.setValue(e.solution);
+      editor.setValue(id === 133 ? encounterSolution(s) : e.solution);
+      if (id === 133) changed();
       show("code");
       if (id === 3 && !d.texts[s.base]) status("Add your greeting in Texts and link the NPC in Overworld.");
       return;

@@ -18,6 +18,8 @@ export type Bw2MapPreview = {
 };
 type PracticeDrag = (x: number, y: number, dropped: boolean) => void;
 type Options = {
+  onNpc?: (scene: OverworldScene, index: number) => void;
+  pendingNpc?: { events: number; index: number; entry: number };
   practice?: {
     center: { x: number; y: number };
     pick: (x: number, y: number) => void;
@@ -63,6 +65,16 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
     <p id="bw2-map-focus" class="bw2-map-focus" aria-live="polite">${landingMode ? escapeHtml(landingMessage) : "Place the cursor inside an entry, helper or movement to highlight its assigned entities."}</p>
     <div class="bw2-map-stage"><canvas class="bw2-map-canvas" aria-label="${landingMode ? "Destination map with Fly landing marker" : "2D map with overworld entities"}"></canvas><div class="overworld-entities bw2-map-entities"></div><p class="bw2-map-message bw2-map-loading">Loading map…</p></div>
     <p class="bw2-map-legend">Event placements: NPCs · signs · triggers · warps. ${landingMode ? "Cyan crosshair: Fly landing tile. Preview uses spring terrain; height and collision are not validated." : "Solid red outlines mark assigned entities; dashed red outlines mark other command actors."}</p>`;
+  const npcChoice = options.onNpc && choices.length ? document.createElement("select") : undefined;
+  if (npcChoice) {
+    npcChoice.setAttribute("aria-label", "Select NPC on map");
+    npcChoice.hidden = true;
+    root.querySelector(".bw2-map-heading")?.append(npcChoice);
+    root.classList.add("bw2-map-pick");
+    npcChoice.onchange = () => {
+      if (scene && npcChoice.value) options.onNpc?.(scene, Number(npcChoice.value));
+    };
+  }
   const choiceSelect = root.querySelector<HTMLSelectElement>("#bw2-map-choice")!;
   const stage = root.querySelector<HTMLElement>(".bw2-map-stage")!;
   const canvas = root.querySelector<HTMLCanvasElement>(".bw2-map-canvas")!;
@@ -70,7 +82,7 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
   const status = root.querySelector<HTMLElement>(".bw2-map-loading")!;
   const focusText = root.querySelector<HTMLElement>("#bw2-map-focus")!;
   let tileSize = 8, panX = 0, panY = 0, framed = false;
-  let pointer: { id: number; x: number; y: number; panX: number; panY: number; drag?: PracticeDrag } | undefined;
+  let pointer: { id: number; x: number; y: number; panX: number; panY: number; npcIndex?: string; drag?: PracticeDrag } | undefined;
   let highlightedKey = "";
   const bounds = () => terrain ? mapRenderTileBounds(terrain) : scene ? mapGridBounds(scene) : { x: 0, y: 0, width: 1, height: 1 };
   const worldToScreen = (x: number, y: number) => ({ x: panX + x * tileSize, y: panY + y * tileSize, tileSize });
@@ -144,6 +156,16 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
     if (!scene) return;
     if (landingMode) { renderLanding(); return; }
     selected = new Set(bw2ScriptAssignedEntities(scene, focus?.entries ?? []).map(entityKey));
+    const pending = options.pendingNpc;
+    if (pending && pending.events === scene.overworldId) {
+      const key = "npc:" + pending.index;
+      selected.delete(key);
+      if (focus?.entries.includes(pending.entry)) selected.add(key);
+    }
+    if (npcChoice) {
+      const npc = scene.npcs.filter(n => selected.has("npc:" + n.index));
+      npcChoice.value = npc.length === 1 ? String(npc[0].index) : "";
+    }
     commandTarget = bw2ScriptNpcCommandTarget(project, sourceLine, scene, overlayId, constants);
     const entries = focus?.entries.join(", ");
     focusText.textContent = !focus ? "Place the cursor inside an entry, helper or movement to highlight its assigned entities." : `${focus.kind === "helper" ? "Helper" : focus.kind === "movement" ? "Movement" : "Script"} ${focus.name}${entries ? ` · ${focus.entries.length === 1 ? "entry" : "caller entries"} ${entries}` : " · no public caller"} · ${selected.size ? `${selected.size} assigned ${selected.size === 1 ? "entity" : "entities"}` : "no entity assignment (map event or unassigned entry)"}${commandTarget ? ` · command actor ${scene.npcs.find((npc) => npc.index === commandTarget!.index)?.overworldId}` : ""}`;
@@ -161,6 +183,7 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
     }
   }
   async function open(choice: Bw2ScriptMapChoice): Promise<void> {
+    if (npcChoice) npcChoice.hidden = true;
     const request = ++token; scene = undefined; terrain = undefined; framed = false; highlightedKey = "";
     entities.innerHTML = ""; canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
     status.hidden = false; status.textContent = "Loading map…";
@@ -168,6 +191,16 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
       await ensureMapResources(project);
       if (stopped || request !== token) return;
       scene = getOverworldScene(project, choice.overworldId, choice.headerRowId);
+      if (npcChoice) {
+        npcChoice.hidden = !scene.npcs.length;
+        const raw = scene.raw;
+        npcChoice.replaceChildren(new Option("Select NPC…", ""), ...scene.npcs.map(n => {
+          const pending = options.pendingNpc;
+          const value = pending?.events === choice.overworldId && pending.index === n.index
+            ? pending.entry : Number(raw["npc_" + n.index + "_script_id"]);
+          return new Option("NPC " + n.index + " · " + (value ? "Script " + value : "No script"), String(n.index));
+        }));
+      }
       fit(); updateFocus();
       const cache = mapCache.get(project) ?? new Map<string, Promise<OverworldMapRender>>(); mapCache.set(project, cache);
       const key = `${choice.zoneId}:${project.narcs.maps?.revision ?? 0}:${project.narcs.matrix?.revision ?? 0}:${project.narcs.headers?.revision ?? 0}:${project.narcs.map_replace?.revision ?? 0}`;
@@ -202,7 +235,8 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
     if (event.button !== 0) return;
     const tile = pointerTile(event);
     const drag = options.practice?.drag?.(tile.x, tile.y);
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, panX, panY, drag };
+    const npcIndex = options.onNpc ? (event.target as HTMLElement).closest<HTMLElement>('[data-kind="npc"]')?.dataset.index : undefined;
+    pointer = { npcIndex, id: event.pointerId, x: event.clientX, y: event.clientY, panX, panY, drag };
     stage.setPointerCapture(event.pointerId);
   });
   stage.addEventListener("pointermove", (event) => {
@@ -220,7 +254,10 @@ export function installBw2MapPreview(project: ProjectState, root: HTMLElement, o
     const start = pointer;
     if (!start || start.id !== event.pointerId) return;
     pointer = undefined;
-    if (!options.practice || event.type !== "pointerup") return;
+    if (event.type !== "pointerup") return;
+    if (scene && start.npcIndex !== undefined && Math.hypot(event.clientX-start.x, event.clientY-start.y) < 5)
+      options.onNpc?.(scene, Number(start.npcIndex));
+    if (!options.practice) return;
     const tile = pointerTile(event);
     if (start.drag) start.drag(tile.x, tile.y, true);
     else if (Math.hypot(event.clientX-start.x, event.clientY-start.y) < 5) options.practice.pick(tile.x, tile.y);

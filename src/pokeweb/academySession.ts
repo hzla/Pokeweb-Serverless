@@ -1,9 +1,12 @@
+import { levelLessons, lessonLevelScripts, missingLevelRule, describeLevelRule } from "./academyLevelScripts";
+import { mapLevelScripts, type LevelScript } from "./levelScripts";
 import { parseBw2Script } from "./bw2ScriptCompiler/parser";
 import { GIVE_ITEM_ONCE_GLOBAL } from "./bw2ScriptCompiler/macros";
 import { scanGen5InGameTrades } from "./ingameTradeModel";
 import { SaveDocument } from "./save/document";
 import { EventWork } from "./save/eventWork";
 import { getTestBattleConfigForProject, loadTestBattleSave } from "./testBattle";
+import { pokemonOverworldSpriteSpecies, preparePokemonOverworldSprites } from "./pokemonOverworldSprites";
 import { supportsPokeAdd } from "./pokeAddRuntime";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
@@ -19,7 +22,7 @@ import { globalCallers, globalTarget as resolveGlobal, scriptGlobals } from "./b
 import { globalName } from "./bw2ScriptCompiler/globalScripts";
 import {decodeRecord} from "./projectStore";
 import {detectStartersFromScriptBytes} from "./starterModel";
-import {battlePrizes,advancedFlags,advancedStages,guardLessons,stationary,trainerPlacements,textRepairs,partnerPresets,partnerSprites,partnerTrainerIds} from "./academyAdvanced";
+import {academySpeciesName,battlePrizes,advancedFlags,advancedStages,onLoad,guardLessons,stationary,trainerPlacements,textRepairs,partnerPresets,partnerSprites,partnerTrainerIds} from "./academyAdvanced";
 import { suggestItemFlag,usedEventFlags } from "./overworldShortcutModel";
 import { compileBw2ProjectScript, decompileBw2ProjectScript } from "./bw2ScriptModel";
 import { decompileBw2Script, compileBw2Script, Bw2ScriptCompileError } from "./bw2ScriptCompiler";
@@ -44,6 +47,7 @@ export type PracticeActor = Point & {
   flag: number;
 };
 export type LessonDraft = {
+  levels?: LevelScript[];
   response?:number;
   code: string;
   texts: string[];
@@ -197,7 +201,7 @@ function readRoom(p: ProjectState, row: number) {
     level: Number(h.level_script_id),
   };
 }
-function rooms(p: ProjectState) {
+function rooms(p: ProjectState, needsLevel: boolean) {
   const rows = Object.keys(p.headers!.rows).map(Number);
   const result: Room[] = [];
   const priority = [323, 128, 135, 92, 442, 415];
@@ -213,6 +217,7 @@ function rooms(p: ProjectState) {
       )
         continue;
       const room = readRoom(p, row);
+      if (needsLevel && (mapLevelScripts(p, row).readOnly || room.entry > 1997)) continue;
       result.push(room);
       if (result.length === 2) break;
     } catch {
@@ -261,17 +266,22 @@ export function newActor(point: Point, script: number, sprite = 20): PracticeAct
 export async function openLesson(project: ProjectState, id: number) {
   const p = await prepareAcademy(project,id);
   if (id === 103 && !supportsPokeAdd(p)) throw Error("This lesson requires US Black 2 or White 2 revision 0.");
-  const [practiceRoom, second] = rooms(p);
+  let spriteError: string | undefined;
+  if (id === 133) {
+    try { await preparePokemonOverworldSprites(p); }
+    catch (error) { spriteError = error instanceof Error ? error.message : String(error); }
+  }
+  const [practiceRoom, second] = rooms(p, levelLessons.includes(id) || onLoad.includes(id));
   const routeSign = id === 5 ? routeSignRoom(p, practiceRoom) : undefined;
   const room = routeSign?.room ?? practiceRoom;
-  if (!second && [23, 27, 28, 50,98,99,114,126,130,131].includes(id)) throw Error("A second editable room is required for travel.");
+  if (!second && [23, 27, 28, 50,98,99,114,126,130,131, ...levelLessons].includes(id)) throw Error("A second editable room is required for travel.");
   const destination = second ?? room;
   if (id===127 && (p.narcs.trdata!.fileCount<=5 || !decodeRecord(p,"trdata",5).raw?.num_pokemon))
     throw Error("The trainer comparison needs a team for trainer 5.");
   if (id === 104 && partnerTrainerIds.some(trainer => trainer >= p.narcs.trdata!.fileCount || !decodeRecord(p, "trdata", trainer).raw?.num_pokemon)) {
     throw Error("This lesson needs Nimbasa’s partner and opponent trainer records.");
   }
-  const needsFlag = [126,127,128,131].includes(id) || id === 104 || advancedFlags.includes(id)||[8, 11, 12, 13, 15, 18, 19, 21, 29, 30, 31, 32, 39, 41, 42, 50].includes(id);
+  const needsFlag = [126,127,128,131,133,136,137].includes(id) || id === 104 || advancedFlags.includes(id)||[8, 11, 12, 13, 15, 18, 19, 21, 29, 30, 31, 32, 39, 41, 42, 50].includes(id);
   const twoFlags = id === 126 || id === 111 || id === 65 || id === 104 || battlePrizes.includes(id);
   const flags = id === 60 || twoFlags ? usedEventFlags(p) : undefined;
   let flag = needsFlag ? suggestItemFlag(p,flags) : undefined;
@@ -297,7 +307,8 @@ export async function openLesson(project: ProjectState, id: number) {
     for (const bytes of p.narcs.scripts!.rawFiles) {
       for (let i = 1; i < bytes.length; i++) if (bytes[i] === 0x40 || bytes[i] === 0x41) used.add((bytes[i] << 8) | bytes[i - 1]);
     }
-  let stage = 0x41ae;
+  // Persistent Season can reserve 0x41AE without referencing it in a field script.
+  let stage = levelLessons.includes(id) ? 0x41ad : 0x41ae;
   while (stage > 0x4000 && used.has(stage)) stage--;
   if (stage === 0x4000) throw Error("No unreferenced stage variable found.");
   const starters=id===57?(p.starters?.speciesIds??detectStartersFromScriptBytes(p.narcs.scripts!.rawFiles[854]??new Uint8Array())??[495,498,501]):undefined;
@@ -379,10 +390,10 @@ export async function openLesson(project: ProjectState, id: number) {
     example.definitions=example.definitions.replace("movement_alignment 2\n","");
   }
   const actors: PracticeActor[] = [];
-  if (!stationary.includes(id)&&![117,51,52,53,77,78,98,1, 2, 5, 6, 8, 9, 22, 23, 24, 25, 26, 34, 48].includes(id))
+  if (!stationary.includes(id)&&![133,117,51,52,53,77,78,98,1, 2, 5, 6, 8, 9, 22, 23, 24, 25, 26, 34, 48].includes(id))
     actors.push(newActor(room.spot, id === 3 || trainerPlacements.includes(id) ? room.speaker.script : room.entry));
   if (id===106) actors[0]=newActor({x:room.spot.x-1,y:room.spot.y-1},room.speaker.script);
-  if ([19, 41,61,66,84,85].includes(id)) actors[0].flag = bindings.flag;
+  if ([19, 41,61,66,84,85,136,137].includes(id)) actors[0].flag = bindings.flag;
   if (id === 104) {
     actors[0] = newActor(room.spot, room.entry + 1, partnerSprites.Rosa);
     actors.push(newActor({ x: room.spot.x + 1, y: room.spot.y }, room.entry + 1, partnerSprites.Nate));
@@ -404,13 +415,14 @@ export async function openLesson(project: ProjectState, id: number) {
   const texts = room.messages.slice();
   while (texts.length < base) texts.push("");
   const draft: LessonDraft = {
+    ...(levelLessons.includes(id) ? { levels: [] } : {}),
     ...(trace?{response:-1}:{}),
     actors,
     selected: 0,
     point: triggerPoint ?? { x: point.x, y: point.y },
     texts: [...texts, ...more],
     code: existing.includes(id) && id!==125 ? room.speaker.snippet : example.start,
-    added: id !== 3,
+    added: id !== 3 && id !== 133,
     linked: id===77||id===78,
     width: id===106?2:1,
     height: 1,
@@ -450,6 +462,7 @@ export async function openLesson(project: ProjectState, id: number) {
     p,
     trace,
     globalTarget,
+    spriteError,
     mapCommands: id===130 ? [room,destination].map(r=>resolveBw2ScriptOverlay(p,r.file).description):undefined,
     importChecks: id===132 ? importExamples(p,room):undefined,
     sign: routeSign?.sign,
@@ -462,7 +475,7 @@ export async function openLesson(project: ProjectState, id: number) {
     draft,
     base,
     existing: existing.includes(id),
-    actorLesson: [2, 3, 4, 6, 18, 19, 36,58,66,67,69,125].includes(id),
+    actorLesson: [2, 3, 4, 6, 18, 19, 36,58,66,67,69,125,133].includes(id),
     mapOnly: [8, 9, 22, 23, 36,67,69,77,78].includes(id),
     door: [22, 23].includes(id),
     trigger: [24, 25, 34, 48, 106].includes(id),
@@ -542,7 +555,7 @@ export function composeSource(s: LessonSession, code = s.draft.code) {
 }
 export function lastLessonEntry(s:LessonSession) {
   if (s.existing) return s.room.entry - 1 + lessonSource(s).added.length;
-  return s.room.entry + Number([58,65,104,126,129].includes(s.lesson.id)) - Number(!s.draft.added);
+  return s.room.entry + (s.lesson.id === 137 ? 2 : Number([58,65,104,126,129,135,136].includes(s.lesson.id))) - Number(!s.draft.added);
 }
 export function writePracticeTexts(project: ProjectState, room: Room, texts: string[]) {
   texts.forEach((value, index) => {
@@ -605,7 +618,7 @@ export function checkScript(s: LessonSession, code = s.draft.code) {
             : undefined);
     }
     if (s.lesson.id > 50 && !s.existing) {
-      const needed = [58, 65, 95, 102, 104, 126, 129].includes(s.lesson.id) ? 2 : 1;
+      const needed = s.lesson.id === 137 ? 3 : [58, 65, 95, 102, 104, 126, 129, 135, 136].includes(s.lesson.id) ? 2 : 1;
       for (let n = entry; n < entry + needed; n++) {
         const offset = result.entries.find(e => e.entry === n)?.offset;
         if (!instructions.some(c => c.offset === offset)) throw Error(`Keep entry ${n} linked to this event.`);
@@ -628,6 +641,17 @@ export function checkScript(s: LessonSession, code = s.draft.code) {
   }
 }
 
+export function encounterSpecies(s: LessonSession) {
+  const sprite = s.draft.actors[0]?.sprite;
+  if (sprite === undefined) return;
+  const species = sprite === 117 ? 640 : pokemonOverworldSpriteSpecies(s.p, sprite);
+  if (species === 640 || species === 495) return species;
+}
+
+export function encounterSolution(s: LessonSession) {
+  return s.example.solution.replaceAll("SPECIES_VIRIZION", academySpeciesName(encounterSpecies(s) ?? 640));
+}
+
 export function checkLesson(s: LessonSession) {
   const {
     lesson: { id, task },
@@ -636,7 +660,30 @@ export function checkLesson(s: LessonSession) {
     second,
     bindings: b,
   } = s;
+  if (levelLessons.includes(id)) {
+    const rows = d.levels ?? [];
+    const missing = missingLevelRule(id, b, rows);
+    if (missing) throw Error("In Overworld → Level Scripts add or edit this rule. " + describeLevelRule(missing));
+    if (rows.length !== lessonLevelScripts(id, b).length) throw Error("Remove the extra level script.");
+    if ((id === 136 || id === 137) && d.actors[0]?.flag !== b.flag) throw Error("Keep the guard's event flag set to " + b.flag + ".");
+  }
+  const species = id === 133 ? encounterSpecies(s) : undefined;
+  if (id === 133) {
+    const npc = d.actors[0];
+    if (!npc) throw Error("Pick a free tile in Overworld and click Add NPC.");
+    if (!species) throw Error("Choose Virizion (117), or use Snivy with Pokémon Overworld Sprites enabled.");
+    if (npc.flag !== b.flag) throw Error("Set the NPC’s Event flag to " + b.flag + " in Overworld.");
+  }
   const actual = s.mapOnly ? [] : checkScript(s);
+  if (species) {
+    for (const name of ["pv_play", "call_wild_battle_ex"]) {
+      if (actual.find(c => c.name === name)?.values[0] !== species) throw Error("Use " + academySpeciesName(species) + " in " + name + " to match the sprite.");
+    }
+    if (!actual.some(c => c.name === "actor_delete" && c.values[0] === b.actor))
+      throw Error("Use actor_delete " + b.actor + " to remove this NPC by its Object ID.");
+    if (!actual.some(c => c.name === "set_flag" && c.values[0] === b.flag))
+      throw Error("Add set_flag " + b.flag + " inside the caught branch, before actor_delete " + b.actor + ".");
+  }
   if(s.trace && d.response!==s.trace.value)throw Error("Check the number you entered for "+s.trace.label+" against the ROM data.");
   if (id===128) {
     const question = actual.findIndex(c=>c.name==="yes_no_win");
@@ -714,13 +761,15 @@ export function checkLesson(s: LessonSession) {
   }
   if ((id === 24 && d.width !== 2) || (id === 36 && d.sight !== 3)) throw Error(task);
   if (!s.existing) {
-    const expected = checkScript(s, s.example.solution);
+    const solution = id === 133 ? encounterSolution(s) : s.example.solution;
+    const expected = checkScript(s, solution);
     if (id > 50) {
       const mismatch = expected.findIndex((c, i) => c.key !== actual[i]?.key);
       if (mismatch >= 0 || actual.length !== expected.length) {
         const line = mismatch >= 0 ? expected[mismatch].line : actual[expected.length].line;
-        const instruction = s.example.solution.split("\n")[line - 1]?.trim();
-        throw Error(instruction ? task + " Compare your script with `" + instruction + "`." : task);
+        const instruction = solution.split("\n")[line - 1]?.trim();
+        const guidance = species ? "Check the order of the battle commands and the caught branch." : task;
+        throw Error(instruction ? guidance + " Compare your script with `" + instruction + "`." : guidance);
       }
     }
     // Keep branch destinations aligned with the matched commands. Extra
@@ -754,7 +803,7 @@ export function validatePlacement(s: LessonSession) {
     room: r,
     lesson: { id },
   } = s;
-  if ([2, 6].includes(id) && !d.actors.length) throw Error("Place an NPC on a free tile first.");
+  if ([2, 6, 133].includes(id) && !d.actors.length) throw Error("Place an NPC on a free tile first.");
   if(guardLessons.includes(id)||id===69){
     const a=d.actors[0];
     if(!same(a,r.spot)||(id===69&&a.direction!==1))throw Error("Keep the marked tile and face down so the tile to the right stays free.");

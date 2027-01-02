@@ -1,3 +1,4 @@
+import { renderMapLevelScripts } from "./levelScriptEditor";
 import {
   addOverworldEntity,
   deleteOverworldEntity,
@@ -53,7 +54,7 @@ const GEN5_STAGE_PADDING = 48;
 const MAX_ZOOM = 3;
 
 type OverworldViewMode = "permissions" | "map";
-type SidebarTab = OverworldEntityKind | "permissions";
+type SidebarTab = OverworldEntityKind | "permissions" | "levels";
 
 /** What each overworld had open, so leaving for another tab and coming back lands on the same entity and tab. */
 type OverworldViewMemory = { kind: OverworldEntityKind; tab: SidebarTab; selection?: OverworldEntitySelection };
@@ -323,7 +324,7 @@ export function renderOverworldEditor(
   const saved = readEditorView(project, "overworld", overworldId) as Partial<OverworldViewMemory> | undefined;
   const savedKind = saved?.kind, savedTab = saved?.tab, savedSelection = saved?.selection;
   const storedView = savedKind && OVERWORLD_ENTITY_KINDS.includes(savedKind) && savedTab &&
-    (savedTab === "permissions" || OVERWORLD_ENTITY_KINDS.includes(savedTab))
+    (savedTab === "permissions" || (savedTab === "levels" ? !isGen4 : OVERWORLD_ENTITY_KINDS.includes(savedTab)))
     ? { kind: savedKind, tab: savedTab, selection: savedSelection && OVERWORLD_ENTITY_KINDS.includes(savedSelection.kind) &&
       Number.isSafeInteger(savedSelection.index) && savedSelection.index >= 0 ? savedSelection : undefined } : undefined;
   const remembered = memories.get(overworldId) ?? storedView;
@@ -364,8 +365,10 @@ export function renderOverworldEditor(
         </header>
         <div class="md-tabs ow-tabs" role="tablist" aria-label="Edit">
           ${OVERWORLD_ENTITY_KINDS.map((kind) => `<button class="uv-tab ow-entity-tab" data-sidebar-tab="${kind}" type="button" role="tab" aria-selected="${kind === activeSidebarTab}">${escapeHtml(LAYER_LABELS[kind])}</button>`).join("")}
-          ${isGen4 ? "" : `<button class="uv-tab ow-entity-tab" data-sidebar-tab="permissions" type="button" role="tab" aria-selected="false">Permissions</button>`}
+          ${isGen4 ? "" : `<button class="uv-tab ow-entity-tab" data-sidebar-tab="levels" type="button" role="tab" aria-selected="false">Level Scripts</button>
+          <button class="uv-tab ow-entity-tab" data-sidebar-tab="permissions" type="button" role="tab" aria-selected="false">Permissions</button>`}
         </div>
+        <div id="ow-level-scripts" hidden></div>
         <div id="entity-sidebar-content" class="ow-entity-panel">
           <div class="ow-block ow-pick">
             <div class="ow-pick-row">
@@ -1499,9 +1502,14 @@ export function renderOverworldEditor(
     const addButton = root.querySelector<HTMLButtonElement>("#add-entity");
     const deleteButton = root.querySelector<HTMLButtonElement>("#del-entity");
     const permissionsActive = activeSidebarTab === "permissions";
-    if (entitySidebarContent) entitySidebarContent.hidden = permissionsActive;
+    const levelPanel = root.querySelector<HTMLElement>("#ow-level-scripts")!;
+    const levelsActive = activeSidebarTab === "levels";
+    if (levelsActive && levelPanel.hidden) renderMapLevelScripts(levelPanel, project, scene.headerRowId, onDirty, onOpenScript);
+    levelPanel.hidden = !levelsActive;
+    if (entitySidebarContent) entitySidebarContent.hidden = permissionsActive || levelsActive;
     if (permissionSidebarContent) permissionSidebarContent.hidden = !permissionsActive;
     stageEl.classList.toggle("-tiles", permissionsActive);
+    if (levelsActive) return;
     if (permissionsActive) {
       updatePermissionPanel();
       return;
@@ -1529,6 +1537,15 @@ export function renderOverworldEditor(
       if (entity) {
         bindEntityFieldEvents(fieldsHost);
         adjustSpriteDirections(fieldsHost);
+        if (entity.kind === "npc" && onOpenScript && project.session.baseRom === "BW2" && project.narcs.scripts) {
+          const pane = document.createElement("section");
+          pane.className = "ow-interaction";
+          fieldsHost.querySelector(".ow-row.-script")?.after(pane);
+          void import("./bw2NpcInspector").then(({ renderNpcInspector }) => {
+            if (pane.isConnected) return renderNpcInspector(pane, project,
+              { events: overworldId, index: entity.index, header: headerRowId }, onOpenScript);
+          }).catch(error => { if (pane.isConnected) pane.textContent = error instanceof Error ? error.message : String(error); });
+        }
       }
     }
     const actionsHost = root.querySelector<HTMLDivElement>("#entity-actions");
@@ -1555,7 +1572,7 @@ export function renderOverworldEditor(
   };
 
   function addEntity(): void {
-    if (activeSidebarTab === "permissions") return;
+    if (activeSidebarTab === "levels" || activeSidebarTab === "permissions") return;
     const index = addOverworldEntity(project, overworldId, activeKind);
     selectedEntity = { kind: activeKind, index };
     const position = defaultNewEntityPosition();
@@ -1565,7 +1582,7 @@ export function renderOverworldEditor(
   }
 
   async function deleteSelectedEntity(): Promise<void> {
-    if (activeSidebarTab === "permissions" || !selectedEntity) return;
+    if (activeSidebarTab === "levels" || activeSidebarTab === "permissions" || !selectedEntity) return;
     const selection = selectedEntity;
     const entities = visibleEntitiesByKind(selection.kind);
     const position = entities.findIndex((entity) => entity.index === selection.index);
@@ -1615,7 +1632,7 @@ export function renderOverworldEditor(
 
   root.querySelector<HTMLButtonElement>("#add-entity")?.addEventListener("click", addEntity);
   root.querySelector<HTMLButtonElement>("#add-trainer")?.addEventListener("click", () => {
-    if (activeSidebarTab === "permissions") return;
+    if (activeSidebarTab === "levels" || activeSidebarTab === "permissions") return;
     const labels = overworldFileOptions(project);
     openTrainerShortcut(root, project, {
       overworldId,
@@ -1632,7 +1649,7 @@ export function renderOverworldEditor(
     });
   });
   root.querySelector<HTMLButtonElement>("#add-item")?.addEventListener("click", () => {
-    if (activeSidebarTab === "permissions") return;
+    if (activeSidebarTab === "levels" || activeSidebarTab === "permissions") return;
     openItemShortcut(root, project, {
       overworldId,
       position: defaultNewEntityPosition(),
@@ -1685,6 +1702,10 @@ export function renderOverworldEditor(
       activeSidebarTab = tab;
       if (tab === "permissions") {
         if (!layerPrefs.permissions) setLayer("permissions", true);
+      } else if (tab === "levels") {
+        selectedTile = undefined;
+        if (tileEditor) tileEditor.style.display = "none";
+        draw();
       } else {
         activeKind = tab;
         selectedEntity = normalizeVisibleSelection(selectedEntity?.kind === tab ? selectedEntity : undefined, activeKind);
@@ -1951,7 +1972,7 @@ export function renderOverworldEditor(
       setViewMode(state.viewMode === "permissions" ? "map" : "permissions");
       return;
     }
-    if (activeSidebarTab === "permissions") return;
+    if (activeSidebarTab === "levels" || activeSidebarTab === "permissions") return;
     if (event.key === "Delete" || event.key === "Backspace") {
       if (!selectedEntity) return;
       event.preventDefault();

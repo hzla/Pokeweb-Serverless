@@ -414,6 +414,13 @@ export function pokemonOverworldSpriteSheet(project: ProjectState, species: numb
     [0, 10].map(tick => followerPreview(resource, entry.animationProfile, direction, tick))));
 }
 
+/** The NPC stores a sprite code, which can vary with the installed bank. */
+export function pokemonOverworldSpriteSpecies(project: ProjectState, id: number): number | undefined {
+  const entry = catalogs.get(project)?.entries.get(id);
+  if (entry && !entry.placeholder && entry.key.form === 0) return entry.key.species;
+  return undefined;
+}
+
 export function pokemonOverworldSpriteLabels(project: ProjectState): Map<number, string> {
   const labels = new Map<number, string>();
   for (const [id, entry] of catalogs.get(project)?.entries ?? []) {

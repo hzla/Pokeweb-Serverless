@@ -1,3 +1,5 @@
+import { lessonLevelScripts } from "../pokeweb/academyLevelScripts";
+import { readLevelScripts } from "../pokeweb/levelScripts";
 import { isDeepStrictEqual } from "node:util";
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
@@ -10,7 +12,8 @@ import { SaveDocument } from "../pokeweb/save/document";
 import { Trainer } from "../pokeweb/save/trainer";
 import { EventWork } from "../pokeweb/save/eventWork";
 import { scenarios,lessonSave, materializeLesson } from "../pokeweb/academyBuild";
-import { checkLesson, checkScript, lessonSource, lastLessonEntry, newActor, openLesson, practiceCopy, spawnFor, type LessonSession } from "../pokeweb/academySession";
+import { installPokemonOverworldSprites, pokemonOverworldSpriteLabels, pokemonOverworldSpritesStatus, preparePokemonOverworldSprites } from "../pokeweb/pokemonOverworldSprites";
+import { checkLesson, checkScript, encounterSolution, lessonSource, lastLessonEntry, newActor, openLesson, practiceCopy, spawnFor, type LessonSession } from "../pokeweb/academySession";
 import { compileBw2Script, decompileBw2Script } from "../pokeweb/bw2ScriptCompiler";
 import { appendBw2ScriptText, bw2ScriptTextEntries } from "../pokeweb/bw2ScriptTextModel";
 import { loadProjectFromRomBytes } from "../pokeweb/loader";
@@ -47,6 +50,16 @@ describe("Scripting lessons", () => {
     practice.session.fileIds.moves = 500;
     practice.texts.banks.moves![1] = "Practice";
     expect(p).toEqual(before);
+  });
+  it("sets the encounter flag only on the caught preset and supplies a Master Ball", () => {
+    const raw = new Uint8Array(readFileSync(new URL("../assets/testbattle/test.sav", import.meta.url)));
+    expect(scenarios(133)).toEqual(["fresh", "claimed"]);
+    for (const preset of scenarios(133)) {
+      const s = { lesson: { id: 133 }, draft: { preset } } as LessonSession;
+      const doc = SaveDocument.open(lessonSave(raw, s, 1400));
+      expect(new EventWork(doc).flag(1400)).toBe(preset === "claimed");
+      expect(readBag(doc, () => undefined).pockets[0]).toContainEqual(expect.objectContaining({ item: 1, count: 1 }));
+    }
   });
   it("starts every reward scenario from the original disposable save", () => {
     const raw = new Uint8Array(readFileSync(new URL("../assets/testbattle/test.sav", import.meta.url)));
@@ -108,7 +121,7 @@ describe("Scripting lessons", () => {
     expect(scenarios(104)).toHaveLength(expected.length);
   });
   it("preserves stable IDs and places tracing in the introductory units", () => {
-    expect(scriptLessons.map((l) => l.id).sort((a,b)=>a-b)).toEqual(Array.from({ length: 132 }, (_, i) => i + 1));
+    expect(scriptLessons.map((l) => l.id).sort((a,b)=>a-b)).toEqual(Array.from({ length: 137 }, (_, i) => i + 1));
     expect(scriptLessons.slice(0,12).map(l=>l.id)).toEqual([117,118,119,120,121,122,123,124,1,51,52,53]);
     expect(scriptLessons.filter(l=>l.id>=54 && l.id<=56).map(l=>l.unit)).toEqual([2,2,2]);
     expect([...new Set(scriptLessons.map((l) => l.unit))]).toEqual(units.map((_, i) => i));
@@ -118,6 +131,14 @@ describe("Scripting lessons", () => {
     expect(new Set(scriptLessons.map(l=>lessonNumber(l.id))).size).toBe(scriptLessons.length);
     expect(matches("0.1")).toEqual([117]);
     expect(matches("2")).toEqual([51]);
+    expect(lessonNumber(41)).toBe("49");
+    expect(nextLesson(41)?.id).toBe(133);
+    expect(lessonNumber(133)).toBe("50");
+    expect(nextLesson(133)?.id).toBe(42);
+    expect(matches("pokemon overworld sprites")).toContain(133);
+    expect(scriptLessons.filter(l => units[l.unit] === "Level scripts").map(l => l.id)).toEqual([134,135,136,137]);
+    expect(nextLesson(102)?.id).toBe(134);
+    expect(nextLesson(137)?.id).toBe(103);
     expect(nextLesson(124)?.id).toBe(1);
     expect(nextLesson(56)?.id).toBe(129);
     expect(matches("character")).toEqual(matches("NPC"));
@@ -142,7 +163,7 @@ describe("Scripting lessons", () => {
         expect(plainAcademyCopy(line),lesson.title).not.toContain("`");
       }
     }
-    expect(scriptLessons.filter(l=>lessonTopics(l.id).includes("challenges"))).toHaveLength(13);
+    expect(scriptLessons.filter(l=>lessonTopics(l.id).includes("challenges"))).toHaveLength(15);
   });
   it.each([[119,120],[121,122],[123,124]])("compiles lessons %i and %i to the same commands", (long,short) => {
     function bytes(id: number) {
@@ -180,6 +201,11 @@ function solve(s: LessonSession) {
     room: r,
     lesson: { id },
   } = s;
+  if (d.levels) d.levels = lessonLevelScripts(id, s.bindings);
+  if (id === 133) {
+    d.added = true;
+    d.actors.push({ ...newActor(r.spot, r.entry, 117), flag: s.bindings.flag });
+  }
   if(id===125)d.actors[0].script=r.entry;
   if (!s.existing || id===125) d.code = s.example.solution;
   if(s.trace)d.response=s.trace.value;
@@ -221,6 +247,47 @@ function solve(s: LessonSession) {
 
 for (const name of ["cleanwhite2.nds", "cleanblack2.nds"]) {
   const path = new URL("../../../" + name, import.meta.url);
+  it.skipIf(!romFixtureExists(path))("adds a matching static encounter with stock and patched sprites in " + name, async () => {
+    const project = await loadProjectFromRomBytes(new Uint8Array(readFileSync(path)), name, {
+      selectedNarcs: ["headers", "story_texts", "trdata", "scripts", "maps", "matrix", "overworlds"],
+    });
+    const s = await openLesson(project, 133);
+    const { draft, room } = s;
+    expect(draft.added).toBe(false);
+    expect(draft.actors).toHaveLength(0);
+    expect(lastLessonEntry(s)).toBe(room.entry - 1);
+    const npc = newActor(room.spot, 0, 117);
+    draft.actors.push(npc);
+    expect(() => checkLesson(s)).toThrow(/Event flag/);
+    npc.flag = s.bindings.flag;
+    expect(() => checkLesson(s)).toThrow(/Add entry/);
+    draft.added = true;
+    expect(() => checkLesson(s)).toThrow(/pv_play/);
+    draft.code = s.example.start.replaceAll("SPECIES_ZAPDOS", "SPECIES_VIRIZION");
+    expect(() => checkLesson(s)).toThrow(/set_flag/);
+    draft.code = s.example.solution;
+    expect(() => checkLesson(s)).toThrow(/Set Script/);
+    npc.script = room.entry;
+    checkLesson(s);
+    expect(lessonSource(s).source.startsWith(room.source)).toBe(true);
+
+    vi.stubGlobal("fetch", async (url: URL) => new Response(new Uint8Array(readFileSync(url))));
+    try {
+      await installPokemonOverworldSprites(s.p);
+      await preparePokemonOverworldSprites(s.p);
+    } finally { vi.unstubAllGlobals(); }
+    const snivy = [...pokemonOverworldSpriteLabels(s.p)].find(([,label]) => label.startsWith("Snivy (male)"));
+    expect(snivy).toBeDefined();
+    npc.sprite = snivy![0];
+    expect(() => checkLesson(s)).toThrow(/SPECIES_SNIVY/);
+    draft.code = encounterSolution(s);
+    checkLesson(s);
+    const built = await materializeLesson(s);
+    const scene = getOverworldScene(built.project, room.scene.overworldId, room.scene.headerRowId);
+    expect(scene.npcs.at(-1)?.spriteId).toBe(npc.sprite);
+    expect(pokemonOverworldSpritesStatus(built.project)).toBe("installed");
+    expect(pokemonOverworldSpritesStatus(project)).toBe("ready");
+  }, 60000);
   it.skipIf(!romFixtureExists(path))("appends extra conversations without replacing existing entries in " + name, async () => {
     const project = await loadProjectFromRomBytes(readFileSync(path), name, {
       selectedNarcs: ["headers", "story_texts", "trdata", "scripts", "maps", "matrix", "overworlds"],
@@ -296,6 +363,12 @@ for (const name of ["cleanwhite2.nds", "cleanblack2.nds"]) {
         try { materialized = await materializeLesson(s); }
         finally { if (id === 103) vi.unstubAllGlobals(); }
         const { project, flag } = materialized;
+        if (s.draft.levels) {
+          materializeProjectEdits(project);
+          const bytes = project.narcs.scripts!.rawFiles[s.room.level];
+          expect(readLevelScripts(bytes).rows).toEqual(s.draft.levels);
+          expect(project.narcs.overworlds!.rawFiles[s.room.scene.overworldId].slice(-bytes.length)).toEqual(bytes);
+        }
         if ([94, 95, 98, 101, 102].includes(id)) {
           materializeProjectEdits(project);
           const bytes = project.narcs.scripts!.rawFiles[s.room.level];
@@ -307,6 +380,14 @@ for (const name of ["cleanwhite2.nds", "cleanblack2.nds"]) {
         if ([98,99,114,126,130,131].includes(id)) {
           const door = getOverworldScene(project, s.second.scene.overworldId, s.second.scene.headerRowId).warps[s.second.door.index];
           expect([door.targetZone, door.targetWarpId]).toEqual([s.room.zone, s.room.door.index]);
+        }
+        if (id === 133) {
+          const scene = getOverworldScene(project, s.room.scene.overworldId, s.room.scene.headerRowId);
+          const npc = scene.npcs.at(-1)!;
+          expect(scene.npcs.length).toBe(s.room.scene.npcs.length + 1);
+          expect([npc.spriteId, npc.overworldId]).toEqual([117, s.bindings.actor]);
+          expect(scene.raw["npc_" + npc.index + "_script_id"]).toBe(s.room.entry);
+          expect(scene.raw["npc_" + npc.index + "_overworld_flag"]).toBe(flag);
         }
         if (id===127) {
           const script=(practice:typeof project) => {
@@ -439,7 +520,7 @@ for (const name of ["cleanwhite2.nds", "cleanblack2.nds"]) {
               if (preset==="pcFull") for(let box=0;box<24;box++) expect(storage.box(box).filter(Boolean)).toHaveLength(30);
             }
             if ([107,108,110,112,115].includes(id)) expect(state.flag(flag)).toBe(preset==="claimed");
-            if ([59, 64, 94, 95, 96, 97, 99, 100, 101, 102].includes(id))
+            if ([59, 64, 94, 95, 96, 97, 99, 100, 101, 102, 134, 135, 136, 137].includes(id))
               expect(state.work(s.bindings.stage)).toBe(preset === "stage2" ? 2 : preset === "stage1" ? 1 : 0);
             if (id === 62) expect(state.flag(state.layout.trainerBase + 5)).toBe(preset === "defeated");
             if (id === 66) expect(state.flag(flag)).toBe(true);

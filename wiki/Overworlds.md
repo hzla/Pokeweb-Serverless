@@ -10,6 +10,16 @@ Load a Black 2 or White 2 ROM and open **Headers → Learn Scripting**. Choose a
 
 Practice uses a copy of the loaded project with applied edits. Lesson drafts and progress stay in this browser. **Reset lesson** clears the current exercise. To use an idea in your project, use **Copy code** and check the entry, message, NPC and flag IDs in your project before applying it.
 
+## NPC interactions
+
+In Black 2 and White 2, select an NPC and look under **Script**. **Says** previews dialogue and **Does** lists recognized actions from the applied script. These summaries can include several possible branches. Check **Also used by** for other events using the same local entry.
+
+- **Open** beside the script ID opens the current entry in the [Script Editor](Script-Editor).
+- **New script** starts a new entry from the selected template. Choose dialogue, a yes/no question, an item offer, a Pokémon gift, party healing, a trainer battle or a wild battle. Pokémon gifts require US Black 2 or White 2 revision 0 and the `poke_add` runtime.
+- **Make a private copy** creates a local entry with its own dialogue and copies the local helpers and movements it needs. Flags, explicit work slots and game data such as trainer teams remain shared. Pokeweb blocks copies it cannot isolate, including some menus, global calls and messages chosen at runtime.
+
+Review the NPC and entry above the draft. **Compile & Apply** assigns the new entry to that NPC. **Discard draft** drops all unapplied edits in the file and keeps the original assignment. Finish an existing draft before starting another interaction in that file. If multiple map headers use the same event file, Pokeweb disables new assignments. Use the existing trainer and pickup controls for dedicated trainer and item scripts.
+
 ## Saved script source
 
 In the Black 2 and White 2 script editor, **Compile & Apply** saves the applied source, including names, formatting and both standalone and inline `#` comments. Quoted dialogue becomes message IDs when applied. **Commit** records this source with the current version. Use **Export with history** to take it to another browser. Unapplied drafts stay in the current browser.
@@ -23,7 +33,8 @@ In the Black 2 and White 2 script editor, **Compile & Apply** saves the applied 
 | `headers` | Finds which header uses the selected overworld ID. |
 | `matrix` | Places the map chunks for the zone. |
 | `maps` | Provides tile permission layers. |
-| `overworlds` | Stores NPCs, warps, triggers, and furniture. |
+| `overworlds` | Stores NPCs, warps, triggers, furniture and the map’s copy of the level scripts. |
+| `scripts` | Stores Gen 5 level script tables and the entries they run. |
 
 ## Main Controls
 
@@ -97,6 +108,18 @@ Warp records send the player to another map/zone.
 | width | Warp trigger width in tiles. | `1`, `2` |
 | height | Warp trigger height in tiles. | `1`, `3` |
 | unknown | Raw directionality/control field. Use donor warps. | `0` |
+
+## Level Scripts
+
+In Black, White, Black 2 and White 2, open **Overworlds → Level Scripts**. The file number at the top is the level script table. **Script ID** points to an entry in the map's main script file or a global script. In BW2, use **Open** to see the entry in the [Script Editor](Script-Editor).
+
+- For a welcome message, apply the dialogue entry first. Click **Add level script**, choose **1 · On entry if work matches**, enter a saved **Work** ID and set **Fire when** to `0`. Enter the script entry number and click **Add**. Set that same work to `1` at the end of the entry to skip the message on later visits. Choose a work your project isn't using for anything else.
+- For an NPC that should disappear after an event, choose **2 · Before NPCs spawn**. Have the entry check your progress and set or clear the NPC's event flag. Keep dialogue and waits out of this entry.
+- Types 3 and 4 retain their numeric names. Their timing is unverified.
+
+**Remove** deletes the rule and keeps its target script. Pokeweb updates the level script file and the overworld copy together. If another zone shares either file, the copies disagree, or Pokeweb can't interpret the table, editing is disabled.
+
+To practice, open **Learn Scripting → Level scripts** with a BW2 ROM. The lessons start with an empty table and use the same controls on a practice copy.
 
 ## Trigger Fields
 

@@ -43,11 +43,31 @@
   margin-top: 3px;
 }
 
+.ow-level-form fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
+:is(#overworld-editor, .ow-scope) .ow-level-form fieldset[hidden] { display: none; }
+.ow-level-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+:is(#ow-level-scripts, .ow-level-form) [role="alert"] { color: var(--danger); }
+.ow-level-form [role="alert"]:empty { display: none; }
+:is(#overworld-editor, .ow-scope) .ow-level-form .ow-row { grid-template-columns: 78px minmax(0,1fr); }
+
 #overworld-editor .ow-tabs {
   display: flex;
   flex: 0 0 auto;
   padding: 0 8px;
   border-bottom: 1px solid var(--ink-3);
+}
+
+#overworld-editor.-gen5 .ow-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  padding-right: 16px;
 }
 
 #overworld-editor .ow-tabs .uv-tab {

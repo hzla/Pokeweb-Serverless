@@ -18,6 +18,7 @@ export type LessonBindings = {
   y: number;
 };
 export function exampleTexts(id: number): string[] {
+  if (id === 133) return [];
   if (labTexts[id]) return labTexts[id];
   if (projectTexts[id]) return projectTexts[id];
   if(id>50)return advancedTexts(id);
@@ -47,7 +48,7 @@ const indent = (body: string) =>
 export function lessonExample(id: number, b: LessonBindings) {
   if (labTexts[id]) return labExample(id,b);
   if (projectTexts[id]) return projectExample(id,b);
-  if(id>50)return advancedExample(id,b);
+  if(id>50 && id!==133)return advancedExample(id,b);
   const { entry, actor, other, flag, stage, messages: m, destination: d } = b;
   const talk = (i: number) => `say message: ${m[i]}`;
   const message = (i: number) => `announce ${m[i]}`;
@@ -223,6 +224,12 @@ export function lessonExample(id: number, b: LessonBindings) {
         choose("encounter_result == 0", remember + `\nactor_delete ${actor}`, message(2));
       edit(remember);
       break;
+    case 133:
+      body = wild("SPECIES_VIRIZION", 45) + "\nwild_battle_get_result encounter_result\n" +
+        choose("encounter_result == 0", remember + `\nactor_delete ${actor}`);
+      edit(remember, "# Set the NPC's event flag here");
+      starterBody = body.replaceAll("SPECIES_VIRIZION", "SPECIES_ZAPDOS").replace(remember, initial);
+      break;
     case 42:
       body = choose(seen, talk(2), badge(trainer(remember + "\ngive_item item: ITEM_POTION, quantity: 1\n" + talk(1)), talk(3)));
       break;
@@ -299,6 +306,6 @@ export function lessonExample(id: number, b: LessonBindings) {
     .filter(([name]) => solution.includes(name) || (id === 7 && name === "ITEM_MASTER_BALL"))
     .map(([name, value]) => name + " = " + value)
     .join("\n");
-  const definitions = [itemDefinitions, academySpeciesDefinitions(solution + "\n" + start), workDefinitions].filter(Boolean).join("\n");
+  const definitions = [itemDefinitions, academySpeciesDefinitions(solution + "\n" + start + (id === 133 ? "\nSPECIES_SNIVY" : "")), workDefinitions].filter(Boolean).join("\n");
   return { start, solution, definitions, change, initial, travel };
 }

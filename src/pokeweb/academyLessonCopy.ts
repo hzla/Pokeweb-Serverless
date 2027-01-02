@@ -290,6 +290,13 @@ export const lessonCopy: Record<number, LessonCopy> = {
     "Add `set_flag {flag}` before `actor_delete` so the NPC also stays gone when the map reloads.",
     "Try running from the battle, then try catching Zapdos on a fresh save. Compare which result removes it.",
   ],
+  133: [
+    "Add a New Static Encounter",
+    "A static encounter is an NPC with a battle script. We'll add Virizion to an empty tile. If the Pokémon you want doesn't have a sprite in vanilla, see the Pokémon Overworld Sprites patch below.",
+    "Pick an empty tile and click `Add NPC`. Click the sprite preview and search for Virizion (117). Set `Event flag` to `{flag}`, the unused spawn flag for this lesson.",
+    "Under `Script`, click `Add entry`. Replace Zapdos with `SPECIES_VIRIZION` in both `pv_play` and `call_wild_battle_ex`. Add `set_flag {flag}` before `actor_delete {actor}` so catching it keeps it off the map.",
+    "Back in `Overworld`, set the NPC's `Script` to `{entry}`. Try running away, knocking it out and catching it with the Master Ball. Only catching it should keep it gone when you come back.",
+  ],
   42: [
     "Require a Badge to Battle a Trainer",
     "This trainer gives you a Potion after you beat them. We check the win flag first so even if you still have the required badge you can't keep battling them for more Potions.",
@@ -723,6 +730,34 @@ export const lessonCopy: Record<number, LessonCopy> = {
     "This NPC gives you an Adamant Tepig with Flame Charge. Currently its Attack IV is set to 10.",
     "Change `attack_iv` to `31`.",
     "Try `Full party`. The result stored in `delivery` is 1 for the party, 2 for the PC and 0 if there's no room in either.",
+  ],
+  134: [
+    "Add Your First Level Script",
+    "If you want a message to pop up as soon as you enter a map, you can use a level script. You don't have to put a trigger in front of every door.",
+    "In Overworld → Level Scripts click `Add level script`. Pick type 1. Here `stage` is work `{stage}`. In your own project pick a saved work you aren't already using.",
+    "Set Work to `{stage}`, Fire when to `0` and Script ID to `{entry}`. Click `Add`. That's the entry in the main script file, not the level script file ID `{level}`.",
+    "Open the entry and look at what happens after the message. Leave the room and come back. The message should only play once since `stage` is now 1.",
+  ],
+  135: [
+    "Run a Different Entry on Your Second Visit",
+    "You can use the same work for multiple level scripts. The first entry sets `stage` to 1 and the second sets it to 2.",
+    "Add a type 1 level script for work `{stage}`. When it's `0`, run entry `{entry}`.",
+    "Add another type 1 for the same work. This time set Fire when to `1` and Script ID to `{entry2}`.",
+    "Leave and come back twice. You should get a different message on your second visit and no message on your third. You can also start at `Stage 1` or `Stage 2`.",
+  ],
+  136: [
+    "Set an NPC's Spawn Flag Before the Map Loads",
+    "Say you want a guard to be gone by the time you get back. A type 2 level script runs before the game loads the NPCs, so you can set the guard's flag there.",
+    "Look at entry `{entry2}` under Script. It checks `stage` and sets or clears the guard's event flag `{flag}`. Entry `{entry}` is what the guard says when you talk to them.",
+    "In Overworld add a type 2 level script for entry `{entry2}`. There's no Fire when field since the entry itself checks `stage`. Keep dialogue in the NPC's entry.",
+    "Compare `First visit` and `Stage 1`. The guard should be there when `stage` is 0 and gone when it's 1.",
+  ],
+  137: [
+    "Challenge · Have a Guard Leave After a Cutscene",
+    "The guard tells you they're leaving. The next time you enter the room the guard should be gone and the cutscene shouldn't play again.",
+    "Open Script. One entry handles the guard's dialogue, one handles their spawn flag and one plays the cutscene. Add the level script that needs to run before the NPCs load.",
+    "Add a second level script to run the cutscene only when `stage` (work `{stage}`) is `0`. Check which entry sets it to `1`.",
+    "Test a first visit, walk out and come back. If the guard is still there, check which entry you used for type 2.",
   ],
   104: [
     "Change Your Partner Based on Gender and Starter",

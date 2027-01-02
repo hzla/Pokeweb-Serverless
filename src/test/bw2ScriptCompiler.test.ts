@@ -197,7 +197,7 @@ describe("Ruby-like BW2 script compiler", () => {
     [script("next"), /only valid inside a loop/],
     [script("main"), /only helpers can be called/],
     [script('say "Hello"'), /Text literals require a ROM project/],
-    ["script :main, entry: 1 do\nif true\nnop\nend", /Expected 'end'/],
+    ["script :main, entry: 1 do\nif true\nnop\nend", /Missing 'end'/],
     [`${script("tick")}\ndef tick(value)\nend`, /expects 1 arguments/],
     [`${script("tick 1")}\ndef tick\nend`, /expects 0 arguments/],
     [`${script("tick")}\ndef tick\ntick\nend`, /Recursive helper/],
@@ -207,6 +207,32 @@ describe("Ruby-like BW2 script compiler", () => {
   ])("rejects invalid source without returning bytes: %s", (source, message) => {
     expect(() => compileBw2Script(source)).toThrow(message);
     expect(() => compileBw2Script(source)).toThrow(Bw2ScriptCompileError);
+  });
+
+  it.each([
+    ["script :main, entry: 1 do\n  halt", "script", 1, 1],
+    ["def helper\n  nop\nmovement :walk do\nend", "def", 1, 1],
+    ["block :shared do\n  halt\ndef helper\nend", "block", 1, 1],
+    ["movement :walk do\n  walk_left 2\nscript :main, entry: 1 do\nend", "movement", 1, 1],
+    ["script :main, entry: 1 do\n  if true\n    while true\n      nop\n  else\n    halt\n  end\nend", "while", 3, 5],
+    ["script :main, entry: 1 do\n  case 1\n  when 1\n    if true\n      nop\n  when 2\n  end\nend", "if", 4, 5],
+    ["script :main, entry: 1 do\n  if true\n    if true\n      nop\n  end\n  end\n  until true\n    nop", "until", 7, 3],
+    ["script :main, entry: 1 do\n  unless true\n    nop\n  else\n    halt", "unless", 2, 3],
+    ["script :main, entry: 1 do\n  while true\n    if true\n      nop\n  end\nend", "if", 3, 5],
+    ["script :main, entry: 1 do\n  until true\n    nop\nend", "until", 2, 3],
+    ["script :main, entry: 1 do\n  case 1\n  when 1\n    nop\nend", "case", 2, 3],
+    ["script :main, entry: 1 do\n  if true\n    nop\n  end", "script", 1, 1],
+  ] as const)("locates the missing end in %s", (source, keyword, line, column) => {
+    expect(() => compileBw2Script(source)).toThrow(expect.objectContaining({
+      message: expect.stringContaining(`Missing 'end' for '${keyword}'`),
+      position: { line, column },
+    }));
+  });
+
+  it("accepts unindented ends and ignores inline conditions, quoted text and comments", () => {
+    expect(compileBw2Script(script("  if true\n    nop unless false # end\nend")).bytes)
+      .toEqual(compileBw2Script(script("if true\nnop unless false\nend")).bytes);
+    expect(() => compileBw2Script(script('  say "end" if true'))).toThrow(/Text literals require/);
   });
 
   it("reports precise source positions", () => {

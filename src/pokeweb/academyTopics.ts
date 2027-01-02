@@ -84,6 +84,7 @@ const UNIT_TOPICS: Record<string, string[]> = {
   "Flags and progression": ["flags"],
   "Advanced trainer battles": ["battles"],
   "Dynamic dialogue": ["text"],
+  "Level scripts": ["warps", "flags"],
   "Editing story events": ["flags"],
   "Custom gifts": ["pokemon"],
   "Partner events": ["battles"],
@@ -126,6 +127,7 @@ const LESSON_TOPIC_OVERRIDES: Record<number, string[]> = {
   125: ["+npcs","+text"], 126: ["+npcs","+items","+flags","+fixes"],
   127: ["+battles","+fixes"], 128: ["+choices","+fixes"],
   129: ["+reading","+items"], 130: ["+warps","+cutscenes"],
+  133: ["+challenges", "+npcs", "+pokemon", "+battles", "+flags"],
   131: ["+flags","+warps"], 132: ["+reading","+fixes"],
 };
 

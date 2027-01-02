@@ -31,6 +31,10 @@ export const textRepairs:Record<number,string>={
 };
 export function advancedTexts(id:number) {
  if(id===56)return ["Take this Potion!", "Good luck!"];
+ if(id===134)return ["Welcome to the village!"];
+ if(id===135)return ["Come back later. We're still setting up.", "We're open now!"];
+ if(id===136)return ["I'm on guard duty today."];
+ if(id===137)return ["I'm just about to leave.", "My shift is over. See you around!"];
  if(id===104)return ["Ready? We’ll battle together!", "Nice teamwork!"];
  if(id===103)return ["Tepig joined your party!", "Tepig was sent to the PC!", "Make room for Tepig and come back.", "Tepig is already yours!"];
  if(id===57)return ["Your friend is the one with\\nthe VAR(257, 0), isn't he?"];
@@ -57,7 +61,7 @@ export function advancedTexts(id:number) {
 }
 export const battlePrizes = [73, 75, 80];
 export const advancedFlags=[56,60,61,63,65,66,73,74,75,77,79,80,81,82,84,85,103,107,108,110,111,112,115];
-export const advancedStages=[59,64,94,95,96,97,98,99,100,101,102,106,107,108,111,112,116];
+export const advancedStages=[134,135,136,137,59,64,94,95,96,97,98,99,100,101,102,106,107,108,111,112,116];
 export const onLoad=[26,94,95,98,101,102,104];
 
 const partnerStarters = ["Grass", "Fire", "Water"] as const;
@@ -75,7 +79,7 @@ export const partnerPresets = Object.fromEntries([false, true].flatMap(female =>
 export const partnerOpponentTeams = [732, 733] as const;
 export const partnerSprites = { Rosa: 240, Nate: 231 } as const;
 export const partnerTrainerIds = [...Object.values(partnerPresets).map(preset => preset.trainer), ...partnerOpponentTeams];
-export const stationary=[94,101];
+export const stationary=[94,101,134,135];
 export const guardLessons=[95,102];
 export const trainerPlacements=[36,67,69];
 export const visiblePickups=[8,77];
@@ -150,7 +154,17 @@ export function advancedExample(id:number,b:LessonBindings){
  }
  case 92:body="word_set_player_name 0\nword_set_party_poke_name 1, 0\nword_set_party_poke_species 2, 0\n"+t(0);edit("word_set_party_poke_name 1, 0\n  word_set_party_poke_species 2, 0","word_set_party_poke_name 2, 0\nword_set_party_poke_species 1, 0");break;
  case 93:edit("finish_interaction","halt");break;
- case 94:case 101:body=msg(0)+"\nstage = 1";if(id===101)edit("stage = 1","stage = 0");break;
+ case 135:
+   body=msg(0)+"\nstage = 1";
+   extra=wrap(entry+1,msg(1)+"\nstage = 2");
+   break;
+ case 136:case 137:{
+   const spawn=branch("stage == 0","clear_flag "+flag,remember);
+   extra=`script :guard_spawn, entry: ${entry+1} do\n${indent(spawn)}\n  halt\nend`;
+   if(id===137)extra+="\n\n"+wrap(entry+2,msg(1)+"\nstage = 1");
+   break;
+ }
+ case 134:case 94:case 101:body=msg(0)+"\nstage = 1";if(id===101)edit("stage = 1","stage = 0");break;
  case 95:case 102:{
  const pos=`actor_set_g_pos ${actor}, ${b.x+1}, 0, ${b.y}, DIR_DOWN`;
  body=branch("stage == 0",t(0)+`\nmove_actor ${actor}, :aside\nstage = 1`,t(1));

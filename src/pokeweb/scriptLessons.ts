@@ -10,7 +10,7 @@ export const units = [
   "Trainers and encounters",
   "Movement and cutscenes",
   "Secret expedition",
-  "Troubleshooting scripts", "Flags and progression", "Advanced trainer battles", "Rewards and encounters", "Dynamic dialogue", "Editing story events", "Custom gifts", "Partner events", "Party services and events", "Quests and trades", "Advanced projects",
+  "Troubleshooting scripts", "Flags and progression", "Advanced trainer battles", "Rewards and encounters", "Dynamic dialogue", "Editing story events", "Level scripts", "Custom gifts", "Partner events", "Party services and events", "Quests and trades", "Advanced projects",
 ];
 const unitEnds = [6, 13, 21, 28, 35, 42, 48, 50, 58, 66, 76, 85, 93, 102, 103, 104, 108, 113, 116];
 export type ScriptLesson = { id: number; unit: number; title: string; concept: string; setup: string; task: string; challenge: string; prerequisites: readonly number[] };
@@ -25,7 +25,8 @@ const prerequisitesByLesson: Partial<Record<number, readonly number[]>> = {
   29: [3], 30: [11, 29], 31: [30], 32: [14, 30], 33: [3], 34: [16, 33],
   35: [14, 33],
   36: [2], 37: [29], 38: [14, 36], 39: [11, 38], 40: [37], 41: [39, 40],
-  42: [16, 38, 39],
+  134: [26, 94], 135: [134], 136: [18, 134], 137: [135, 136],
+  133: [2, 3, 18, 40, 41], 42: [16, 38, 39],
   43: [2, 3], 44: [1, 2], 45: [43], 46: [27, 40], 47: [43, 46],
   48: [25, 43, 44],
   49: [3, 14], 50: [27, 41, 42],
@@ -59,10 +60,11 @@ order[9] = [57,58,132];
 order[1].splice(1,0,51,52,53);
 order[1].push(125);
 order[2].splice(order[2].indexOf(10)+1,0,54,55,56,129);
-for (const [after,id] of [[65,126],[76,127],[93,128],[114,130],[100,131]]) {
+for (const [after,id] of [[41,133],[65,126],[76,127],[93,128],[114,130],[100,131]]) {
   const unit=order.find(ids=>ids.includes(after))!;
   unit.splice(unit.indexOf(after)+1,0,id);
 }
+order.splice(15, 0, [134, 135, 136, 137]);
 export const scriptLessons: ScriptLesson[] = order.flatMap((ids,unit)=>ids.map(id=>{
   const [title,concept,setup,task,challenge]=lessonCopy[id];
   return {id,unit,title,concept,setup,task,challenge,prerequisites:prerequisitesByLesson[id]??[]};

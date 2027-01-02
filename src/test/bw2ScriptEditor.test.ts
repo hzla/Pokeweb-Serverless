@@ -62,6 +62,31 @@ function fixture(version: "BW2" | "BW" = "BW2", extra: { autoDecompile?: boolean
 describe("BW2 script editor interactions", () => {
   beforeEach(() => { vi.useFakeTimers(); vi.clearAllMocks(); vi.mocked(resolveBw2ScriptOverlay).mockReturnValue({ kind: "unavailable", zones: [], description: "No source ROM in fixture." }); vi.stubGlobal("window", { location: { hostname: "localhost" }, confirm: vi.fn(() => true) }); });
   afterEach(() => { stopBw2ScriptEditor(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+  it("jumps to the missing if end in entry 1 instead of highlighting entry 2", () => {
+    const f = fixture();
+    f.definitionsEditors[0].setValue("work :battle_won, 0x8020\n");
+    f.editors[0].setValue([
+      "script :script_1, entry: 1 do",
+      "  trainer_battle_is_victory battle_won",
+      "  if (battle_won == 0x0001)",
+      "    call_trainer_battle_end",
+      "  if flag_set?(0x0966)",
+      "    clear_flag 0x02f3",
+      "  end",
+      "  halt",
+      "end",
+      "",
+      "script :script_2, entry: 2 do",
+      "  halt",
+      "end",
+    ].join("\n"));
+    f.node("compile").listeners.click();
+    expect(f.node("compile-status").textContent).toBe("Missing 'end' for 'if' before 'script_2' (Script line 3, column 3)");
+    expect(f.editors[0].setError).toHaveBeenLastCalledWith({ line: 3, column: 3 });
+    f.node("error-location").listeners.click();
+    expect(f.editors[0].focusError).toHaveBeenLastCalledWith({ line: 3, column: 3 });
+  });
+
   it("stages a new entry and movement in their proper tabs and applies both together", () => {
     const f = fixture(), original = f.project.narcs.scripts!.rawFiles[0].slice();
     expect(f.node("add-entry").disabled).toBe(true);

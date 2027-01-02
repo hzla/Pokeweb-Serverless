@@ -949,6 +949,7 @@ function renderApp(): void {
       canVisit("bw2Scripts") ? (target) => {
         const state = (project!.bw2ScriptEditor ??= { drafts: {} });
         state.focusEntry = target.entry;
+        if (state.drafts[target.fileId]?.pendingNpc) scheduleSave(currentProject);
         applyRouteState({ route: "bw2Scripts", scriptFileId: target.fileId });
       } : undefined,
     );

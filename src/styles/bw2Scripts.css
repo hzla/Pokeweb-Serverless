@@ -28,7 +28,10 @@
 /* File menu and compile buttons stay together at the right, also when the toolbar wraps. */
 .bw2-toolbar-actions { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 #bw2-draft-state { color: var(--g5-muted); font-size: 12px; white-space: nowrap; }
-#bw2-source-section { width: 240px; min-width: 0; font-size: 13px; }
+#bw2-source-section {
+  width: 240px; min-width: 0; padding: 5px 8px; font-size: 13px;
+  color: var(--text); background: var(--field); border: 1px solid var(--field-line);
+}
 .bw2-script-compile-actions { display: flex; gap: 8px; }
 .bw2-script-page .btn { cursor: pointer; gap: 4px; }
 
@@ -309,3 +312,80 @@ html #content-container .cm-editor.bw2-code-editor > .cm-scroller > .cm-content[
 .scr-ref-body dl > div { display: grid; grid-template-columns: minmax(100px, 20%) 1fr; border-bottom: 1px solid #393d50; padding: 6px 0; }
 .scr-ref-body dd { margin: 0; }
 .scr-ref-body small { display: inline-block; min-width: 52px; }
+
+/* Visual field scripts share the active Script document. */
+.bw2-visual-bar, #bw2-mode, .sb-head, .sb-row, .sb-add { display: flex; align-items: center; gap: 6px; }
+.bw2-visual-bar { flex-wrap: wrap; gap: 10px; }
+.bw2-visual-bar:not(:has(#bw2-mode, #bw2-discard-event:not([hidden]))) { display: none; }
+#bw2-mode { gap: 0; border: 1px solid var(--ink-3); border-radius: 4px; overflow: hidden; }
+#bw2-mode button, #bw2-blocks button {
+  border: none; background: transparent; color: var(--text-muted);
+  font: 600 14px var(--font-cond); padding: 5px 8px; cursor: pointer; border-radius: 2px;
+}
+#bw2-mode button { padding: 6px 18px; }
+#bw2-mode button[aria-pressed=true] { background: var(--ink-3); color: var(--text); }
+#bw2-mode button:hover, #bw2-blocks button:hover { color: var(--amber-text, var(--amber)); background: var(--ink-2); }
+#bw2-assignment { color: var(--amber-text, var(--amber)); font-size: 14px; }
+#bw2-discard-event[hidden], #bw2-blocks[hidden], .sb-warning[hidden] { display: none; }
+.bw2-script-split[data-view=both] { grid-template-columns: minmax(310px, 4fr) minmax(0, 5fr); }
+.bw2-script-split[data-view=both] .bw2-script-map,
+.bw2-script-split[data-view=blocks] .bw2-script-source-pane { display: none; }
+#bw2-blocks {
+  padding: 10px; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px;
+  background: var(--ink-1); border: 1px solid var(--ink-3); font: 14px var(--font);
+}
+#bw2-blocks fieldset {
+  min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px;
+  margin: 0; padding: 0; border: none;
+}
+#bw2-blocks fieldset:disabled { opacity: .6; pointer-events: none; }
+.sb-head strong { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 16px var(--font-cond); }
+.sb-warning, .ow-interaction [role=alert] { color: var(--danger); overflow-wrap: anywhere; }
+.sb-list { min-height: 0; overflow: auto; padding-right: 4px; overscroll-behavior: contain; }
+.sb-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 7px; }
+.sb-block {
+  background: var(--ink-2); padding: 5px 8px 8px; border: 1px solid var(--ink-3); border-left: 3px solid var(--field-line);
+  min-width: 0; overflow-wrap: anywhere; border-radius: 3px;
+}
+.sb-block[data-kind=macro] { border-left-color: var(--value); }
+.sb-block:has(> .sb-talk) { border-left-color: #859dee; }
+.sb-block:has(> .sb-branch) { background: var(--ink-0); }
+.sb-block.is-current, .sb-block:focus-within:not(:has(.sb-block:focus-within)) { border-color: var(--amber-text, var(--amber)); }
+#bw2-blocks .is-drop { box-shadow: inset 0 3px var(--amber-text, var(--amber)); }
+.sb-grip { color: var(--text-muted); cursor: grab; padding: 3px; }
+.sb-row { gap: 2px; flex-wrap: wrap; margin-bottom: 2px; }
+.sb-row small { color: var(--text-muted); }
+#bw2-blocks .sb-row button { padding: 4px 6px; }
+#bw2-blocks [data-act=focus] { text-align: left; color: var(--text); margin-right: auto; font-size: 15px; }
+.sb-block label { display: grid; grid-template-columns: minmax(72px, 28%) minmax(0,1fr); gap: 8px; align-items: center; margin-top: 5px; }
+.sb-block label span { color: var(--text-muted); font-size: 13px; }
+.sb-block .sb-talk { display: block; }
+.sb-branch { margin: 5px 0 2px 7px; padding-left: 10px; border-left: 1px solid var(--field-line); }
+.sb-branch > b { display: block; margin: 8px 0; }
+.sb-branch > label { margin-bottom: 8px; }
+#bw2-blocks :is(input,select,textarea), .ow-interaction select {
+  min-width: 0; width: 100%; box-sizing: border-box; background: var(--field); color: var(--text);
+  border: 1px solid var(--field-line); padding: 5px 8px; font: 14px var(--font); border-radius: 3px;
+}
+#bw2-blocks textarea { margin-top: 4px; resize: vertical; font-size: 15px; }
+#bw2-blocks .sb-add button { white-space: nowrap; background: var(--ink-3); color: var(--text); }
+#bw2-blocks .sb-slot { border: 1px dashed var(--ink-3); font-size: 13px; }
+.ow-interaction { display: grid; gap: 7px; min-width: 0; padding: 9px; background: var(--ink-1); border-left: 2px solid var(--field-line); }
+.ow-interaction-title, .ow-event-create { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.ow-event-create button { flex-shrink: 0; }
+.ow-event-summary { overflow: auto; max-height: 195px; font-size: 14px; overflow-wrap: anywhere; }
+.ow-event-summary b { color: var(--text-muted); font: 600 13px var(--font-cond); }
+.ow-event-summary p { margin: 3px 0 7px; }
+.ow-event-summary summary { cursor: pointer; color: var(--amber-text, var(--amber)); }
+@media (max-width: 1050px) and (min-width: 851px), (max-width: 700px) {
+  .bw2-script-split[data-view=both] { grid-template: minmax(0,1fr) minmax(0,1fr) / minmax(0,1fr); }
+  .bw2-script-workspace:has([data-view=both]) { height: 1000px; overflow: auto; }
+  .bw2-script-page:has([data-view=both]) { height: auto; }
+}
+.bw2-script-sidebar > .bw2-script-map { flex: none; padding: 8px; gap: 6px; }
+.bw2-script-sidebar .bw2-map-stage { flex: none; height: clamp(150px, 23vh, 280px); }
+.bw2-script-sidebar :is(.bw2-map-legend, .bw2-map-tools span, .bw2-map-heading h3) { display: none; }
+.bw2-script-sidebar .bw2-map-focus { min-height: auto; overflow-wrap: anywhere; }
+.bw2-map-heading select + select { margin-top: 6px; }
+.bw2-map-pick .bw2-map-entities [data-kind=npc] { pointer-events: auto; cursor: pointer; }
+.bw2-map-pick .bw2-map-entities [data-kind=npc]:hover { outline: 2px solid var(--amber-text, var(--amber)); }

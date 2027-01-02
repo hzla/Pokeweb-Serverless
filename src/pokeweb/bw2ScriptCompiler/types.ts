@@ -24,7 +24,7 @@ export type Expression = SourcePosition & (
   | { kind: "flag"; value: Value }
   | { kind: "binary"; operator: Comparison | "&&" | "||"; left: Expression; right: Expression }
 );
-export type Statement = SourcePosition & { sourceEnd?: SourcePosition } & (
+export type Statement = SourcePosition & { sourceEnd?: SourcePosition; endLine?: number; branchLines?: number[] } & (
   | { kind: "call"; name: string; args: Value[]; helperOnly?: boolean; result?: string }
   | { kind: "macro"; name: string; keywords: Record<string, Value>; menuOptions?: Value[]; result?: string }
   | { kind: "assign"; name: string; operator: "=" | "+=" | "-="; value: Value }

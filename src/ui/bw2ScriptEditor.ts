@@ -1,3 +1,6 @@
+import { renderNpcInspector } from "./bw2NpcInspector";
+import { resolveScriptId } from "../pokeweb/scriptIdModel";
+import { installScriptBlocks } from "./bw2ScriptBlocks";
 import { calledGlobal, globalArgumentHint, globalCallers, globalDetails, scriptGlobals, type ScriptGlobals } from "../pokeweb/bw2ScriptGlobals";
 import { bw2RomScriptConstants } from "../pokeweb/bw2ScriptCompiler/scriptConstants";
 import { installScriptReference } from "./bw2ScriptReference";
@@ -34,6 +37,7 @@ type Options = {
   autoDecompile?: boolean;
 };
 let dispose: (() => void) | undefined;
+const SHOW_SCRIPT_BLOCKS = false;
 let notesOpen = false;
 /** Where the cursor was in each file, so leaving the tab and coming back returns to the same line. */
 const cursorMemory = new WeakMap<ProjectState, Map<number, number>>();
@@ -56,6 +60,8 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   let editor: Bw2ScriptCodeEditor | undefined;
   let partEditors: Partial<Record<Bw2ScriptSourcePart, Bw2ScriptCodeEditor>> = {};
   let activePart: Bw2ScriptSourcePart | "texts" | "reference" = "script";
+  let blocks: ReturnType<typeof installScriptBlocks> | undefined;
+  let mode: "source" | "both" | "blocks" = "source";
   let settingSource = false;
   let restoringCursor = false;
   let mapPreview: Bw2ScriptMapPreview | undefined;
@@ -100,6 +106,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
         </div>
       </header>
       <aside class="bw2-script-sidebar" aria-label="Inspector">
+        <section id="bw2-npc-inspector" hidden></section>
         <section class="bw2-command-help" aria-labelledby="bw2-command-help-title"><h2 id="bw2-command-help-title" class="section-bar">Command &amp; work help</h2><div id="bw2-command-help">Click a command or work name in the source to see its meaning.</div></section>
         <section id="bw2-message-sidebar" class="bw2-script-message" aria-label="Referenced dialogue editor" hidden></section>
         ${supportsDialoguePortraits(project) ? '<section id="bw2-portraits" class="bw2-portrait-row" aria-label="Dialogue portrait" hidden></section>' : ""}
@@ -119,7 +126,16 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
           <div id="bw2-entry-impact" hidden></div>
           <button type="button" id="bw2-error-location" class="bw2-script-error-link" hidden></button>
         </div>
+        <div class="bw2-visual-bar">
+          ${SHOW_SCRIPT_BLOCKS ? `<div id="bw2-mode" role="group" aria-label="Script view">
+            <button type="button" data-mode="blocks">Blocks</button>
+            <button type="button" data-mode="both">Both</button>
+            <button type="button" data-mode="source">Source</button>
+          </div>` : ""}
+          <span id="bw2-assignment"></span><button class="btn sm -ghost" type="button" id="bw2-discard-event" hidden>Discard draft</button>
+        </div>
         <div class="bw2-script-split">
+          ${SHOW_SCRIPT_BLOCKS ? '<div id="bw2-blocks" aria-label="Visual script editor" hidden></div>' : ""}
           <div class="bw2-script-source-pane">
             <div class="bw2-script-tabs" role="tablist" aria-label="Script source sections">
               <button type="button" role="tab" id="bw2-script-tab" aria-controls="bw2-source-editor" aria-selected="true">Script</button>
@@ -168,6 +184,74 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   const fileMenuButton = root.querySelector<HTMLButtonElement>("#bw2-file-menu-button"), fileMenu = root.querySelector<HTMLElement>("#bw2-file-menu");
   const addEntry = root.querySelector<HTMLButtonElement>("#bw2-add-entry"), removeEntry = root.querySelector<HTMLButtonElement>("#bw2-remove-entry"), clearEntry = root.querySelector<HTMLButtonElement>("#bw2-clear-entry"), addMovement = root.querySelector<HTMLButtonElement>("#bw2-add-movement"), removeMovement = root.querySelector<HTMLButtonElement>("#bw2-remove-movement");
   if (!host || !definitionsHost || !scriptTab || !definitionsTab || !selector || !applyButton || !compileButton || !status || !errorButton || !draftStatus) return;
+  const blockHost = root.querySelector<HTMLElement>("#bw2-blocks");
+  const modeBar = root.querySelector<HTMLElement>("#bw2-mode");
+  const assignment = root.querySelector<HTMLElement>("#bw2-assignment");
+  const discardEvent = root.querySelector<HTMLButtonElement>("#bw2-discard-event");
+  const npcHost = root.querySelector<HTMLElement>("#bw2-npc-inspector");
+  const sidebar = root.querySelector<HTMLElement>(".bw2-script-sidebar");
+  mapHost?.addEventListener("change", event => {
+    if ((event.target as HTMLElement).id === "bw2-map-choice" && npcHost) {
+      npcHost.hidden = true;
+      npcHost.replaceChildren();
+    }
+  });
+  function installMap(preferredHeader?: number) {
+    if (!mapHost) return;
+    if (npcHost) { npcHost.hidden = true; npcHost.replaceChildren(); }
+    return installBw2ScriptMapPreview(project, mapHost, fileId, (scene, index) => {
+      if (stopped || !npcHost) return;
+      const pending = state.drafts[fileId]?.pendingNpc;
+      const npc = { events: scene.overworldId, header: scene.headerRowId, index };
+      const target = resolveScriptId(project, Number(scene.raw[`npc_${index}_script_id`]), fileId);
+      if (pending?.events === npc.events && index === pending.index) showEntry(pending.entry);
+      else if (target?.fileId === fileId) showEntry(previewEntryMapping?.[target.entry - 1] ?? target.entry);
+      const panel = document.createElement("div");
+      panel.className = "ow-interaction";
+      npcHost.hidden = false;
+      npcHost.replaceChildren(panel);
+      if (sidebar) sidebar.scrollTop = 0;
+      void renderNpcInspector(panel, project, npc, next => {
+        if (!panel.isConnected || stopped) return;
+        // When the selected event already belongs to this draft, keep CodeMirror's history.
+        if (next.fileId === fileId && editor?.getValue() === state.drafts[fileId]?.source) {
+          showEntry(next.entry); syncBlocks();
+        } else visitGlobal(next.fileId, next.entry);
+      }, true).catch(error => { panel.textContent = error instanceof Error ? error.message : String(error); });
+    }, preferredHeader);
+  }
+  function updateAssignment() {
+    const event = state.drafts[fileId]?.pendingNpc;
+    if (assignment) assignment.textContent = event
+      ? `Apply to assign entry ${event.entry} to NPC ${event.index} · Events ${event.events} (was ${event.previous || "none"})` : "";
+    if (discardEvent) discardEvent.hidden = !event;
+  }
+  function syncMode() {
+    if (!blockHost || !modeBar) return;
+    const visible = activePart === "script" ? mode : "source";
+    blockHost.hidden = visible === "source";
+    if (mapHost && sidebar) {
+      if (visible === "both" && mapHost.parentElement !== sidebar) sidebar.prepend(mapHost);
+      if (visible !== "both" && mapHost.parentElement === sidebar) blockHost.parentElement!.append(mapHost);
+    }
+    blockHost.parentElement!.dataset.view = visible;
+    for (const button of modeBar.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.mode === visible));
+    if (visible !== "blocks") partEditors.script?.refreshLayout?.();
+  }
+  function syncBlocks() {
+    if (!blocks || !editor || mode === "source") return;
+    if (applyButton!.disabled) blocks.pause(status!.className === "-error" ? "Fix the source to resume editing." : "Waiting for editable source…");
+    else blocks.update(editor.getValue(), editor.getCursor().line);
+  }
+  modeBar?.addEventListener("click", event => {
+    const next = (event.target as HTMLElement).dataset.mode;
+    if (next !== "source" && next !== "blocks" && next !== "both") return;
+    mode = next; selectPart("script"); syncBlocks();
+  });
+  discardEvent?.addEventListener("click", () => {
+    if (!state.drafts[fileId]?.pendingNpc || !window.confirm("Discard all unapplied changes in this file and keep the original NPC assignment?")) return;
+    decompileFromRom();
+  });
   const filePicker = installBw2ScriptFilePicker(project, selector, files, fileId);
   // A command's notes stay folded so the dialogue below stays in view; opening them keeps them open while moving on.
   help?.addEventListener("toggle", (event) => { const details = event.target as HTMLElement; if (details.matches?.(".bw2-command-more")) notesOpen = (details as HTMLDetailsElement).open; }, true);
@@ -203,6 +287,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   const tabs = [["script", scriptTab], ["definitions", definitionsTab], ["texts", textsTab], ["reference", referenceTab]] as const;
   function selectPart(part: typeof tabs[number][0]): void {
     activePart = part;
+    syncMode();
     host!.hidden = part !== "script";
     definitionsHost!.hidden = part !== "definitions";
     if (textsHost) textsHost.hidden = part !== "texts";
@@ -242,6 +327,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     const section = local?.part === "definitions" ? "Definitions" : "Script";
     status!.textContent = local && error instanceof Error ? error.message.replace(/\(line \d+, column \d+\)$/, `(${section} line ${local.position.line}, column ${local.position.column})`) : error instanceof Error ? error.message : String(error);
     status!.className = "-error";
+    blocks?.pause("Fix the source to resume editing.");
     applyButton!.disabled = true;
     if (impact) impact.hidden = true;
     lastError = error instanceof Bw2ScriptCompileError ? error.position : undefined;
@@ -264,11 +350,13 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     lastError = undefined;
     editor?.setError();
     applyButton!.disabled = proof?.editable === false;
-    const editable = Boolean(state.drafts[fileId]?.imported) && proof?.editable !== false;
+    updateAssignment();
+    syncBlocks();
+    const editable = Boolean(state.drafts[fileId]?.imported) && !state.drafts[fileId]?.pendingNpc && proof?.editable !== false;
     for (const button of [addEntry, removeEntry, clearEntry, addMovement, removeMovement]) if (button) button.disabled = !editable;
     if (impact) {
       const change = result.entryChanges; impact.hidden = !change;
-      impact.textContent = change ? `${change.oldCount} → ${change.newCount} entries · ${counted(change.references.length, "assignment")} ${applied ? "updated" : "will update"}` : "";
+      impact.textContent = change ? `${change.oldCount} → ${change.newCount} entries · ${counted(change.references.length + Number(!!state.drafts[fileId]?.pendingNpc), "assignment")} ${applied ? "updated" : "will update"}` : "";
       if (change?.references.length) impact.innerHTML = `<p>${escapeHtml(impact.textContent)}</p><details><summary>View assignment changes</summary><ul>${change.references.map((ref) => `<li>${escapeHtml(ref.location)}: ${ref.before} → ${ref.after}</li>`).join("")}</ul></details>`;
     }
     if (editor) updateCursor(editor.getCursor());
@@ -290,9 +378,11 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     if (!restoringCursor) rememberCursorLine(cursor.line);
     const overlayId = state.drafts[fileId]?.imported?.overlayId ?? (overlaySelector?.value === "auto" ? overlayContext?.overlayId : overlaySelector?.value ? Number(overlaySelector.value) : undefined);
     const focus = sourceContext.focusAt(cursor.line);
+    if (activePart === "script" && mode !== "source") blocks?.focus(cursor.line);
     setStructureTarget(focus);
     if (sectionSelect) sectionSelect.value = focus?.line.toString() ?? "";
-    const mapFocus = focus && previewEntryMapping ? { ...focus, entries: previewEntryMapping.flatMap((entry, index) => focus.entries.includes(entry) ? [index + 1] : []) } : focus;
+    const pending = state.drafts[fileId]?.pendingNpc;
+    const mapFocus = focus && pending && focus.entries.includes(pending.entry) ? focus : focus && previewEntryMapping ? { ...focus, entries: previewEntryMapping.flatMap((entry, index) => focus.entries.includes(entry) ? [index + 1] : []) } : focus;
     mapPreview?.setFocus(mapFocus, cursor.text, overlayId, sourceContext.constantBindings);
     const call = sourceContext.callAt(cursor.line);
     portraits?.refresh();
@@ -476,6 +566,8 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
   }
   function openFile(navigating = false): void {
     globals = scriptGlobals(project, fileId);
+    blocks = undefined;
+    updateAssignment();
     if (savedButton) savedButton.hidden = !projectScriptSources(project)?.[fileId];
     const saved = readEditorView(project, "script", fileId);
     const line = cursorMemory.get(project)?.get(fileId) ?? (typeof saved === "number" && Number.isSafeInteger(saved) && saved > 0 ? saved : undefined);
@@ -487,8 +579,8 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     editor?.destroy();
     mapPreview?.destroy();
     texts?.destroy();
-    texts = messageSidebar && textsHost ? installBw2ScriptTexts(project, messageSidebar, textsHost, fileId, options.onApply, () => selectPart("texts")) : undefined;
-    mapPreview = mapHost ? installBw2ScriptMapPreview(project, mapHost, fileId) : undefined;
+    texts = messageSidebar && textsHost ? installBw2ScriptTexts(project, messageSidebar, textsHost, fileId, () => { options.onApply(); syncBlocks(); }, () => selectPart("texts")) : undefined;
+    mapPreview = installMap();
     if (help) help.textContent = "Click a command or work name in the source to see its meaning.";
     overlayContext = resolveBw2ScriptOverlay(project, fileId);
     updateOverlaySelector();
@@ -514,6 +606,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
       lastError = undefined;
       status!.className = "";
       status!.textContent = "Checking source…";
+      blocks?.pause("");
       draftStatus!.textContent = "Source draft · not applied";
       try { saveBw2ScriptDraft(project, fileId, text); options.onDraftChange(); }
       catch (error) { showError(error); return; }
@@ -544,6 +637,21 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
       },
       destroy: () => { partEditors.script?.destroy(); partEditors.definitions?.destroy(); partEditors = {}; },
     };
+    if (blockHost) blocks = installScriptBlocks(project, blockHost, fileId, {
+      replace: (before, text, line) => {
+        if (!editor || before !== editor.getValue()) throw Error("Source changed. Select the block again.");
+        const parts = sourceParts();
+        const local = bw2ScriptPartPosition(parts, { line, column: 1 });
+        const next = splitBw2ScriptSource(text);
+        if (next.definitions !== parts.definitions || local.part !== "script" || joinBw2ScriptSource(next) !== text)
+          throw Error("This edit crosses the Definitions boundary. Edit the source directly.");
+        compileBw2ProjectScript(project, fileId, text);
+        partEditors.script!.editBlock!(next.script, local.position.line);
+        validate();
+      },
+      focus: line => editor?.focusError({ line, column: 1 }),
+      history: forward => { partEditors.script?.history?.(forward); validate(); },
+    });
     selectPart("script");
     if (editor.getCursor) updateCursor(editor.getCursor());
     // A file opens decompiled: there is nothing to edit until it is, and a draft of the user's own stays as it is.
@@ -552,6 +660,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
       !equalBytes(draft.imported.expectedCurrentBytes, project.narcs.scripts!.rawFiles[fileId]);
     if ((navigating || options.autoDecompile) && count > 0 && (!draft || stale)) decompileFromRom();
     else if (draft) validate();
+    else syncBlocks();
     const focus = state.focusEntry;
     delete state.focusEntry;
     restoringCursor = false;
@@ -584,9 +693,12 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     clearTimer();
     if (stopped || !editor) return;
     try {
+      const hadNpc = state.drafts[fileId]?.pendingNpc;
       const result = decompileBw2ProjectScript(project, fileId, overlaySelector?.value === "auto" ? {} : { overlayId: overlaySelector?.value ? Number(overlaySelector.value) : undefined });
       if (overlaySelector?.value === "auto") updateOverlaySelector();
       editor.setValue(result.source);
+      if (hadNpc) { mapPreview?.destroy(); mapPreview = installMap(hadNpc.header); }
+      updateAssignment();
       options.onDraftChange();
       validate();
       draftStatus!.textContent = result.sourceStatus ?? `Imported from ROM · ${counted(result.stats.structuredBlocks, "recovered block")}`;
@@ -615,6 +727,7 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
     const applyingFile = fileId;
     try {
       const source = editor.getValue();
+      const npc = state.drafts[fileId]?.pendingNpc;
       const pending = applyBw2ProjectScript(project, applyingFile, source);
       if (pending instanceof Promise) {
         applying = true;
@@ -632,15 +745,17 @@ export function renderBw2ScriptEditor(project: ProjectState, root: HTMLElement, 
       const appliedSource = state.drafts[fileId]?.appliedSource;
       if (appliedSource !== undefined && appliedSource !== source) editor.setValue(appliedSource);
       showResult(result, true);
+      if (npc && impact) impact.textContent = `Assigned entry ${npc.entry} to NPC ${npc.index} · Events ${npc.events}`;
       if (savedButton) savedButton.hidden = false;
       draftStatus.textContent = "Applied source";
       filePicker.update({ id: fileId, entries: result.entries.length, size: result.bytes.length });
       options.onApply();
-      if (result.entryChanges?.references.length && mapHost) { mapPreview?.destroy(); mapPreview = installBw2ScriptMapPreview(project, mapHost, fileId); updateCursor(editor.getCursor()); }
+      if ((npc || result.entryChanges?.references.length) && mapHost) { mapPreview?.destroy(); mapPreview = installMap(npc?.header); updateCursor(editor.getCursor()); }
+      if (npc) showEntry(npc.entry);
     } catch (error) { if (!stopped && fileId === applyingFile) showError(error); }
     finally { applying = false; }
   });
-  errorButton.addEventListener("click", () => { if (lastError) editor?.focusError(lastError); });
+  errorButton.addEventListener("click", () => { if (mode === "blocks") mode = "both"; if (lastError) editor?.focusError(lastError); });
   const portraitHost = root.querySelector<HTMLElement>("#bw2-portraits");
   if (portraitHost) portraits = installBw2ScriptPortraits(project, portraitHost, {
     getTarget: () => {

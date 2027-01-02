@@ -1,6 +1,8 @@
 import { labPresets } from "./academyLabs";
 import { projectPresets } from "./academyProjects";
-import { markDirty, type ProjectState } from "./projectStore";
+import { saveMapLevelScripts } from "./levelScripts";
+import { levelLessons } from "./academyLevelScripts";
+import type { ProjectState } from "./projectStore";
 import {
   getOverworldScene,
   addOverworldEntity,
@@ -59,7 +61,7 @@ function addActor(p: ProjectState, r: Room, a: PracticeActor, objectId?:number) 
 }
 export async function materializeLesson(s: LessonSession) {
   if (!s.mapOnly) checkScript(s);
-  if ([128,130].includes(s.lesson.id)) checkLesson(s);
+  if (levelLessons.includes(s.lesson.id) || [128,130,133].includes(s.lesson.id)) checkLesson(s);
   validatePlacement(s);
   const {
     room: r,
@@ -109,39 +111,15 @@ export async function materializeLesson(s: LessonSession) {
     move(p, r, sel, d.point);
     fields(p, r, sel, { script: r.entry, variable: b.stage, value: 0, type: 0, width: d.width, height: d.height });
   }
-  if (onLoad.includes(id)) {
-    const table = new Uint8Array(id === 104 ? 8 : 16);
-    const view = new DataView(table.buffer);
-    if (id === 104) {
-      // Type 2 runs synchronously before the map spawns its actors.
-      view.setUint16(0, 2, true);
-      view.setUint32(2, r.entry, true);
-    } else {
-      // Type 1 selects an entry from a saved work/value pair.
-      view.setUint16(0, 1, true);
-      view.setUint32(2, 2, true);
-      view.setUint16(8, b.stage, true);
-      view.setUint16(10, Number(guardLessons.includes(id)), true);
-      view.setUint16(12, r.entry + Number(guardLessons.includes(id)), true);
-    }
-    p.narcs.scripts!.rawFiles[r.level] = table;
-    p.narcs.scripts!.records.delete(r.level);
-    markDirty(p, "scripts", r.level);
-    // The runtime reads a second copy from the event file's footer.
-    const events = p.narcs.overworlds!,
-      bytes = events.rawFiles[ow];
-    const record = events.records.get(ow)!;
-    const start = bytes.length - Number(record.raw!.footer_length);
-    if (!Number.isInteger(start) || start < 8 || bytes.subarray(start).some(Boolean))
-      throw Error("This room has a custom event footer.");
-    const updated = new Uint8Array(start + table.length);
-    updated.set(bytes.subarray(0, start));
-    updated.set(table, start);
-    events.rawFiles[ow] = updated;
-    record.raw!.footer_length = table.length;
-    markDirty(p, "overworlds", ow);
+  if (d.levels) {
+    saveMapLevelScripts(p, r.scene.headerRowId, d.levels);
+  } else if (onLoad.includes(id)) {
+    const value = Number(guardLessons.includes(id));
+    saveMapLevelScripts(p, r.scene.headerRowId, id === 104
+      ? [{type: 2, entry: r.entry}]
+      : [{type: 1, work: b.stage, value, entry: r.entry + value}]);
   }
-  if (id === 126 || id === 98 || id === 99 || (second !== r && [61, 84, 85, 94, 95, 101, 102].includes(id))) {
+  if (id === 126 || id === 98 || id === 99 || (second !== r && [61, 84, 85, 94, 95, 101, 102, 133, ...levelLessons].includes(id))) {
     connect(p, second, r.zone, r.door.index);
     if (id !== 99) connect(p, r, second.zone, second.door.index);
   }
@@ -189,7 +167,7 @@ export function scenarios(id: number) {
   if([68,69,71,75].includes(id))keys.push("solo","pair");
   if((advancedFlags.includes(id)&&id!==66)||id===78||id===67||id===69)keys.push("claimed");
   if (advancedStages.includes(id) && id !== 98) keys.push("stage1");
-  if ([64, 99].includes(id)) keys.push("stage2");
+  if ([64, 99, 135].includes(id)) keys.push("stage2");
   if([81,82].includes(id))keys.push("full");
   if (battlePrizes.includes(id)) keys.push("pending");
   if (id === 73) keys.push("nearlyFull");
@@ -304,7 +282,7 @@ export function lessonSave(raw: Uint8Array, s: LessonSession, flag: number) {
     }
     party.setParty(team);
   }
-  if ([83, 84, 85].includes(id)) {
+  if ([83, 84, 85, 133].includes(id)) {
     const bag = readBag(doc, () => undefined);
     // Let learners compare capture, KO and escape on the same disposable save.
     bag.pockets[0] = [{ item: 1, count: 1 }, ...bag.pockets[0].filter(entry => entry.item !== 1)];

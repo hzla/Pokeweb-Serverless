@@ -1,3 +1,5 @@
+import { checkNpcAssignment, type NpcAssignment } from "./bw2NpcAssignment";
+import { updateOverworldEntityField } from "./overworldModel";
 import { BW2_SCRIPT_CONSTANTS, bw2RomScriptConstants } from "./bw2ScriptCompiler/scriptConstants";
 import { packScriptSource, projectScriptSources, storeScriptSource, unpackScriptSource } from "./scriptSources";
 import { recoverScriptComments } from "./bw2ScriptComments";
@@ -23,7 +25,7 @@ import { vanillaScriptNames } from "./bw2ScriptNames";
 import { scriptGlobals } from "./bw2ScriptGlobals";
 
 /** Source and its verification baseline are user work, including unapplied drafts. */
-export type Bw2ScriptDraft = { source: string; appliedSource?: string; entryMapping?: number[]; entryMappingSignature?: string; imported?: {
+export type Bw2ScriptDraft = { pendingNpc?: NpcAssignment; source: string; appliedSource?: string; entryMapping?: number[]; entryMappingSignature?: string; imported?: {
     baselineSource: string;
     baselineBytes: Uint8Array;
     expectedCurrentBytes: Uint8Array;
@@ -269,6 +271,8 @@ function planInlineDialogue(project: ProjectState, fileId: number, source: strin
         ids.set(text, Math.min(ids.get(text) ?? id, id));
       }
     }
+    // New interactions own their dialogue, even when a retail message has identical text.
+    if (project.bw2ScriptEditor?.drafts[fileId]?.pendingNpc) ids.clear();
     const additions: TextLiteral[] = [];
     for (const literal of references) {
       let id = ids.get(literal.text);
@@ -369,6 +373,8 @@ function compileResolvedBw2ProjectScript(project: ProjectState, fileId: number, 
       result.entryChanges = { oldCount: current.entries.length, newCount: result.entries.length, mapping: [...mapping], references: plan.references };
     }
   }
+  const pending = project.bw2ScriptEditor?.drafts[fileId]?.pendingNpc;
+  if (pending) checkNpcAssignment(project, fileId, pending, result);
   return result;
 }
 
@@ -411,6 +417,11 @@ export function replaceBw2ProjectScript(project: ProjectState, fileId: number, s
       commitTextBank(project, "story_texts", bankId, entries);
       recordGenericChange(project, "story_texts", `Added ${count} inline text entries to bank ${bankId}.`, `Text Bank ${bankId}`);
     }
+  }
+  const pending = project.bw2ScriptEditor?.drafts[fileId]?.pendingNpc;
+  if (pending) {
+    updateOverworldEntityField(project, pending.events, { kind: "npc", index: pending.index }, "script_id", pending.entry);
+    delete project.bw2ScriptEditor!.drafts[fileId].pendingNpc;
   }
   const scripts = project.narcs.scripts!;
   scripts.rawFiles[fileId] = result.bytes.slice();

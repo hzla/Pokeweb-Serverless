@@ -5,11 +5,17 @@ If you’ve written field scripts in Frost’s Editor or CTRMap PokeScript, star
 ## Open, edit, and apply
 
 1. Open **Headers → Scripts** in a Black 2 or White 2 project with the Scripts archive and original ROM available.
-2. Pick a script file by its ID or map assignment. If you started with an NPC, sign, or trigger, use its zone’s field-script file and look up its **Script** entry ID inside that file. Script file IDs and message IDs start at 0. Public script entries start at 1. A global script ID refers to a shared game routine.
+2. Pick a script file by its ID or map assignment. In **Overworlds**, you can also use **Open** beside an NPC, sign, or trigger script ID to jump directly to its entry. Script file IDs and message IDs start at 0. Public script entries start at 1. A global script ID refers to a shared game routine.
 3. Use **File → Decompile from ROM**. This replaces the current source draft with source reconstructed from the loaded ROM bytes. If the import is read-only, Pokeweb can show recovered code while preserving unsupported bytes. Leave **Command overlay** on **Auto** unless you know which dispatcher the file uses.
 4. Edit the draft and select **Compile** to check it. Click a source error to jump to its line. **Compile & Apply** stages the compiled file in the project. Export the ROM to play the applied edit. Source drafts are saved in the browser as you type. Use **File → Download saved source** when available to keep a separate text copy.
 
 An imported file can contain lower-level source such as `preserve_layout`, `label`, `jump`, `block`, or `data`. Keep these parts when making a targeted edit. They can hold shared code, branch targets, or data needed to reproduce the original file. The entry and movement controls handle structural edits. **Add entry** appends a slot, **Clear entry** keeps its ID and gives it a body that immediately halts, and **Remove entry** previews affected assignments before compacting later IDs. Pokeweb blocks renumbering when it cannot safely resolve a reference.
+
+## Inspect an NPC
+
+Click an NPC on the map preview or select one from the NPC list. The sidebar shows dialogue, recognized actions and other events using the local entry. The script editor jumps to the NPC’s local entry. For a global routine, use **Go to script** to open that file.
+
+Editing a shared entry changes the interaction for all its callers. To change one NPC, start with **Make a private copy** in [Overworlds](Overworlds). The assignment shown above the draft takes effect with **Compile & Apply**.
 
 ## Read the source
 

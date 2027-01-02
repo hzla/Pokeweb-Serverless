@@ -50,6 +50,7 @@ function tokenize(source: string): Token[] {
 }
 
 const PRECEDENCE: Readonly<Record<string, number>> = { "||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4 };
+const TOP_LEVEL = new Set(["script", "def", "block", "movement", "data", "work", "entry", "preserve_layout", "overlay", "condition_encoding", "movement_alignment"]);
 const RESERVED = new Set(["script", "def", "work", "if", "elsif", "else", "unless", "while", "until", "case", "when", "do", "end", "break", "next", "return", "true", "false", "call", "preserve_layout", "entry", "data", "block", "movement", "movement_alignment", "label", "jump", "overlay", "condition_encoding", "vm_compare", "stack_condition", "flag_set?"]);
 RESERVED.add("talk");
 for (const name of Object.keys(BW2_SCRIPT_MACROS)) RESERVED.add(name);
@@ -57,6 +58,8 @@ for (const name of Object.keys(BW2_SCRIPT_MACROS)) RESERVED.add(name);
 class Parser {
   private index = 0;
   private depth = 0;
+  private bodies: { opener: Token; stops: string[] }[] = [];
+  private missingEndHints = new Map<Token, Token>();
   constructor(private tokens: Token[]) {}
   private get token(): Token { return this.tokens[this.index]; }
   private take(): Token { return this.tokens[this.index++]; }
@@ -127,11 +130,39 @@ class Parser {
       return left;
     });
   }
-  private body(stops: string[]): Statement[] {
+  private checkBlockBoundary(opener: Token): void {
+    const next = this.token;
+    if (next.kind !== "eof" && !TOP_LEVEL.has(next.text)) {
+      if (!["else", "elsif", "when"].includes(next.text) || !this.bodies.some(body => body.stops.includes(next.text))) return;
+    }
+    const start = this.missingEndHints.get(opener) ?? opener;
+    const name = this.tokens[this.index + (next.text === "def" ? 1 : 2)];
+    const named = next.text === "def" || this.tokens[this.index + 1]?.text === ":";
+    const boundary = next.kind === "eof" ? "the end of the file" : `'${named && name?.kind === "word" ? name.text : next.text}'`;
+    this.fail(`Missing 'end' for '${start.text}' before ${boundary}`, start);
+  }
+  private closeBlock(opener: Token): number {
+    const end = this.expect("end");
+    // A parent’s 'end' can be consumed by an inner block. Use indentation
+    // only to locate a missing 'end' if we later run out of closing tokens.
+    const parent = this.bodies.at(-1)?.opener;
+    if (parent && end.line > opener.line && end.column === parent.column && end.column < opener.column) {
+      this.missingEndHints.set(parent, this.missingEndHints.get(opener) ?? opener);
+    }
+    this.missingEndHints.delete(opener);
+    this.lineEnd();
+    return end.line;
+  }
+  private body(opener: Token, stops = ["end"]): Statement[] {
     return this.nested(() => {
       const statements: Statement[] = [];
+      this.bodies.push({ opener, stops });
       this.newlines();
-      while (this.token.kind !== "eof" && !stops.includes(this.token.text)) statements.push(this.statement());
+      while (!stops.includes(this.token.text)) {
+        this.checkBlockBoundary(opener);
+        statements.push(this.statement());
+      }
+      this.bodies.pop();
       return statements;
     });
   }
@@ -209,42 +240,47 @@ class Parser {
       const inverted = this.take().text === "unless";
       const expression = this.expression();
       this.lineEnd();
-      const branches = [{ condition: inverted ? { ...position, kind: "not" as const, expression } : expression, body: this.body(["elsif", "else", "end"]) }];
-      while (this.accept("elsif")) {
+      const branches = [{ condition: inverted ? { ...position, kind: "not" as const, expression } : expression, body: this.body(position, ["elsif", "else", "end"]) }];
+      const branchLines = [position.line];
+      while (this.at("elsif")) {
+        branchLines.push(this.take().line);
         if (inverted) this.fail("Use 'else' with unless; elsif is only supported with if");
         const condition = this.expression();
         this.lineEnd();
-        branches.push({ condition, body: this.body(["elsif", "else", "end"]) });
+        branches.push({ condition, body: this.body(position, ["elsif", "else", "end"]) });
       }
       let otherwise: Statement[] = [];
+      if (this.at("else")) branchLines.push(this.token.line);
       const hasElse = this.accept("else");
-      if (hasElse) { this.lineEnd(); otherwise = this.body(["end"]); }
-      this.expect("end"); this.lineEnd();
-      return { ...position, kind: "if", branches, otherwise, hasElse };
+      if (hasElse) { this.lineEnd(); otherwise = this.body(position); }
+      const endLine = this.closeBlock(position);
+      return { ...position, kind: "if", branches, otherwise, hasElse, branchLines, endLine };
     }
     if (this.at("while") || this.at("until")) {
       const inverted = this.take().text === "until";
       const expression = this.expression();
       this.accept("do"); this.lineEnd();
-      const body = this.body(["end"]);
-      this.expect("end"); this.lineEnd();
-      return { ...position, kind: "loop", condition: inverted ? { ...position, kind: "not", expression } : expression, body };
+      const body = this.body(position);
+      const endLine = this.closeBlock(position);
+      return { ...position, kind: "loop", endLine, condition: inverted ? { ...position, kind: "not", expression } : expression, body };
     }
     if (this.accept("case")) {
       const subject = this.value();
       this.lineEnd();
       const cases: Extract<Statement, { kind: "case" }>["cases"] = [];
-      while (this.accept("when")) {
+      const branchLines: number[] = [];
+      while (this.at("when")) {
+        branchLines.push(this.take().line);
         const values: Value[] = [];
         do { values.push(this.value()); } while (this.accept(","));
         this.lineEnd();
-        cases.push({ values, body: this.body(["when", "else", "end"]) });
+        cases.push({ values, body: this.body(position, ["when", "else", "end"]) });
       }
       if (!cases.length) this.fail("case requires at least one when branch", position);
       let otherwise: Statement[] = [];
-      if (this.accept("else")) { this.lineEnd(); otherwise = this.body(["end"]); }
-      this.expect("end"); this.lineEnd();
-      return { ...position, kind: "case", subject, cases, otherwise };
+      if (this.at("else")) { branchLines.push(this.take().line); this.lineEnd(); otherwise = this.body(position); }
+      const endLine = this.closeBlock(position);
+      return { ...position, kind: "case", subject, cases, otherwise, branchLines, endLine };
     }
     if (this.at("break") || this.at("next") || this.at("return")) {
       statement = { ...position, kind: this.take().text as "break" | "next" | "return" };
@@ -327,17 +363,18 @@ class Parser {
         if (this.accept(",")) { this.expect("before"); this.expect(":"); this.expect(":"); before = this.name(); }
         this.expect("do"); this.lineEnd();
         const body: MovementStatement[] = [];
-        while (!this.at("end") && !this.at("")) {
+        while (!this.at("end")) {
+          this.checkBlockBoundary(position);
           const step = this.token;
           if (this.accept("label")) { this.expect(":"); body.push({ ...step, kind: "label", target: this.name() }); }
           else { const name = this.name(); body.push({ ...step, kind: "action", name, args: this.arguments() }); }
           this.lineEnd();
         }
-        const endLine = this.token.line; this.expect("end"); this.lineEnd();
+        const endLine = this.closeBlock(position);
         layout.push({ ...position, kind: "movement", name, body, endLine, before });
       } else if (this.accept("block")) {
         this.expect(":"); const name = this.name(); this.expect("do"); this.lineEnd();
-        const body = this.body(["end"]); const endLine = this.token.line; this.expect("end"); this.lineEnd();
+        const body = this.body(position); const endLine = this.closeBlock(position);
         const definition: Definition = { ...position, kind: "block", name, body, endLine };
         definitions.push(definition); layout.push(definition);
       } else if (this.accept("work")) {
@@ -347,7 +384,7 @@ class Parser {
       } else if (this.at("script")) {
         this.take(); this.expect(":"); const name = this.name(); this.expect(","); this.expect("entry"); this.expect(":");
         const entry = this.number(); this.expect("do"); this.lineEnd();
-        const body = this.body(["end"]); const endLine = this.token.line; this.expect("end"); this.lineEnd();
+        const body = this.body(position); const endLine = this.closeBlock(position);
         const definition: Definition = { ...position, kind: "script", name, entry, body, endLine };
         definitions.push(definition); layout.push(definition);
       } else if (this.accept("def")) {
@@ -366,7 +403,7 @@ class Parser {
           this.expect(")");
         }
         this.lineEnd();
-        const body = this.body(["end"]); const endLine = this.token.line; this.expect("end"); this.lineEnd();
+        const body = this.body(position); const endLine = this.closeBlock(position);
         const definition: Definition = { ...position, kind: "helper", name, body, endLine, ...(parameters.length ? { parameters } : {}) };
         definitions.push(definition); layout.push(definition);
       } else if (this.token.kind === "word" && /^[A-Z][A-Z_0-9]*$/.test(this.token.text)) {

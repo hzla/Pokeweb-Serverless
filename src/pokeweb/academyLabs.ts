@@ -1,6 +1,7 @@
 import type { LessonBindings } from "./academyExamples";
 
 export const labPresets: Record<number,Record<string,string>> = {
+  133:{fresh:"First visit",claimed:"Already caught"},
   123:{fresh:"No Potions",stack:"999 Potions"},
   124:{fresh:"No Potions",stack:"999 Potions"},
   126:{fresh:"Neither claimed",first:"First claimed",second:"Second claimed",claimed:"Both claimed",stack:"999 Potions"},

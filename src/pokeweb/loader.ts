@@ -173,7 +173,7 @@ export async function loadProjectFromRomBytes(bytes: Uint8Array, fileName = "cac
   }
 
   await reportLoadProgress(onProgress, "Extracting header NARCs");
-  const headerNarcs = headerDefinitionsFor(version.baseRom).filter(shouldExtract);
+  const headerNarcs = headerDefinitionsFor(version.baseRom).filter(def => shouldExtract(def) || (def.name === "scripts" && selectedNarcs.has("overworlds")));
   extractNarcSet(rom, project, headerNarcs);
 
   await reportLoadProgress(onProgress, "Decoding message banks");

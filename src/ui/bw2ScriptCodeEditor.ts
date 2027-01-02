@@ -1,6 +1,6 @@
 import { BW2_COMMAND_FACTS } from "../pokeweb/bw2ScriptCompiler/commandFacts";
 import { autocompletion } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
+import { undo, redo, defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands";
 import { EditorState, StateEffect, StateField, Text } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, drawSelection, highlightActiveLine, hoverTooltip, keymap, lineNumbers, showPanel, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { BW2_SCRIPT_COMMANDS, BW2_MOVEMENT_COMMANDS, BW2_SCRIPT_MACROS, bw2MovementByName, bw2ScriptMacroByName, type SourcePosition } from "../pokeweb/bw2ScriptCompiler";
@@ -142,6 +142,8 @@ export type Bw2ScriptCodeEditor = {
   destroy: () => void;
   getCursor: () => Bw2ScriptCursor;
   refreshLayout?: () => void;
+  editBlock?: (text: string, line: number) => void;
+  history?: (forward: boolean) => void;
 };
 export type Bw2ScriptCursor = SourcePosition & { word: string; text: string };
 
@@ -384,5 +386,18 @@ export function installBw2ScriptCodeEditor(host: HTMLElement, source: string, on
     destroy: () => view.destroy(),
     getCursor: () => cursorFor(view),
     refreshLayout: () => view.requestMeasure(),
+    history: forward => { (forward ? redo : undo)(view); },
+    editBlock: (text, line) => {
+      const old = view.state.doc.toString();
+      let from = 0, tail = 0;
+      while (from < old.length && old[from] === text[from]) from++;
+      while (tail < Math.min(old.length, text.length) - from && old[old.length - 1 - tail] === text[text.length - 1 - tail]) tail++;
+      const anchor = text.split("\n").slice(0, line - 1).reduce((n, s) => n + s.length + 1, 0);
+      view.dispatch({
+        changes: { from, to: old.length - tail, insert: text.slice(from, text.length - tail) },
+        selection: { anchor: Math.min(text.length, anchor) }, scrollIntoView: true,
+        annotations: isolateHistory.of("full"),
+      });
+    },
   };
 }
