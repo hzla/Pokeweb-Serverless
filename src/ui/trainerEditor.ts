@@ -861,7 +861,7 @@ function trainerScriptArchiveStatusLabel(status: TrainerScriptArchiveStatus): st
 
 function trainerNatureStatusLabel(status: ReturnType<typeof getTrainerCustomizationStatus>): string {
   if (status === "installed") return "Installed";
-  if (status === "upgrade") return "Upgrade available";
+  if (status === "upgrade") return "Update available";
   if (status === "unknown") return "Unavailable";
   if (status === "unsupported") return "Unsupported";
   return "Ready";
@@ -869,7 +869,7 @@ function trainerNatureStatusLabel(status: ReturnType<typeof getTrainerCustomizat
 
 function trainerNatureButtonLabel(status: ReturnType<typeof getTrainerCustomizationStatus>): string {
   if (status === "installed") return "Installed";
-  if (status === "upgrade") return "Upgrade patch";
+  if (status === "upgrade") return "Update patch";
   return "Install patch";
 }
 

@@ -60,11 +60,19 @@ function patchUpdate<S extends { installed: boolean; updateAvailable?: boolean; 
   };
 }
 
+const BUNDLED_PMC_VERSION = /^13\.2\.4(?:-bw1|-w2i|-heap200(?:-bw1)?|-w2i-heap200|-heap220(?:-bw1)?)?$/u;
+
+/** Whether the installed PMC is the one Pokeweb ships, so installing it again changes nothing. */
+export function isPmcCurrent(project: ProjectState): boolean {
+  const status = getPmcInstallStatus(project);
+  return status.installed && BUNDLED_PMC_VERSION.test(status.version ?? "") && !pmcUpdate(project);
+}
+
 function pmcUpdate(project: ProjectState): Inspection | undefined {
   const status = getPmcInstallStatus(project);
   if (!status.installed || !status.version) return;
   const version = /^13\.(\d+)\.(\d+)(?:-|$)/u.exec(status.version);
-  const bundled = /^13\.2\.4(?:-bw1|-w2i|-heap200(?:-bw1)?|-w2i-heap200|-heap220(?:-bw1)?)?$/u.test(status.version);
+  const bundled = BUNDLED_PMC_VERSION.test(status.version);
   const legacyFiveBox = getFiveBoxPmcStatus(project).legacy;
   const older = version && (+version[1] < 2 || (+version[1] === 2 && +version[2] < 4));
   const workHeap = project.codeInjection?.pmc?.workHeapKiB ?? 4;

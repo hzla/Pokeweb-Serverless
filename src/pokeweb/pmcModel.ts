@@ -418,7 +418,7 @@ async function verifyBundledPmc(staged: ProjectState, rom: NintendoDSRom, instal
       base, pmcOverlayReservationForVersion(installed.version)));
   if (!matchingExecutable || !expectedSymbols || !bytesEqual(oldSymbols, expectedSymbols) ||
       Object.entries(staged.overlays).some(([id, data]) => data && checked.overlays[Number(id)] && !bytesEqual(data, checked.overlays[Number(id)]!))) {
-    throw Error("The active PMC loader or its hooks have unrecognized changes. Update PMC before changing its heap profile.");
+    throw Error("The active PMC loader or its hooks have unrecognized changes. Update or reinstall PMC before changing its heap profile.");
   }
   return { oldImage, oldSymbols, checked };
 }
@@ -467,7 +467,7 @@ function validateEffectsHeap(project: ProjectState, rom: NintendoDSRom) {
   const base = pmc.overlayBaseAddress;
   const image = stagedRomPath(project, rom, pmc.overlayPath);
   if (!base || !image || !hasEffectsHeap(image, base, rom.idCode))
-    throw Error("The game heap effects loader has changed. Update PMC before exporting.");
+    throw Error("The game heap effects loader has changed. Update or reinstall PMC before exporting.");
   validateEffectsHeapArm9(rom.idCode, rom.data[30], rom.arm9RamAddress, project.arm9);
   for (const module of listCodeInjectionDlls(project)) {
     const bytes = stagedRomPath(project, rom, module.path);
@@ -1706,7 +1706,7 @@ export function getPmcOverlayReservation(
   const floor = at >= 0 && at + 4 <= arm9.length ? readU32(arm9, at) : 0;
   const knownFloor = floor >= 0x02000000 && floor < 0x02400000;
   if ((compact && !knownFloor) || (knownFloor && floor < base + reservation)) {
-    throw Error("The PMC overlay reservation overlaps the native startup arena. Update PMC before exporting or repairing this ROM.");
+    throw Error("The PMC overlay reservation overlaps the native startup arena. Update or reinstall PMC before exporting or repairing this ROM.");
   }
   return reservation;
 }

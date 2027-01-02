@@ -118,6 +118,7 @@ import {
 } from "../pokeweb/pwanCompatibilityModel";
 import { loadActiveRomBytes } from "../pokeweb/persistence";
 import type { ProjectState } from "../pokeweb/projectStore";
+import { isPmcCurrent } from "../pokeweb/codeInjectionUpdates";
 import { renderCodeInjectionUpdates } from "./codeInjectionUpdates";
 import { escapeHtml } from "./dom";
 import { creditHtml } from "./creditLinks";
@@ -483,7 +484,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           </div>
           ${memory?renderPmcCapacity(memory,project.session.baseRom==="BW",fiveBox.enabled):""}
           <div class="code-injection-actions">
-            <button class="btn -primary" id="install-pmc-btn" type="button" ${status.supported ? "" : "disabled"}>${status.installed ? "Update PMC" : "Install PMC"}</button>
+            <button class="btn -primary" id="install-pmc-btn" type="button" ${status.supported ? "" : "disabled"}>${!status.installed ? "Install PMC" : isPmcCurrent(project) ? "Reinstall PMC" : "Update PMC"}</button>
             ${fiveBox.enabled ? "" : `<button class="btn -default" id="expand-pmc-heap-btn" type="button" ${heapExpansion.available ? "" : "disabled"} title="${escapeHtml(heapExpansion.message)}">${heapExpansionLabel}</button>`}
             ${showEffectsHeap ? `<button class="btn -default" id="effects-heap-btn" type="button"
               title="Ability, item and move effect DLLs">${effectsGameHeap ? "Use PMC for Battle Effects" : "Use Game Heap for Battle Effects"}</button>` : ""}
@@ -531,7 +532,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <h2>PWAN GIF Support</h2>
               <p>Allows for importing Pokemon sprite animations as gifs</p>
             </div>
-            ${renderInlineStatus(pwanUpdateAvailable ? "Update" : pwanRuntimeInstalled ? "Installed" : pwanLegacyInstalled ? "Upgrade" : pwanCanInstall ? "Ready" : pwanCompatibility.supportedBase ? "Incompatible" : "Unsupported", { className: "code-injection-status" })}
+            ${renderInlineStatus(pwanUpdateAvailable ? "Update Available" : pwanRuntimeInstalled ? "Installed" : pwanLegacyInstalled ? "Update Available" : pwanCanInstall ? "Ready" : pwanCompatibility.supportedBase ? "Incompatible" : "Unsupported", { className: "code-injection-status" })}
           </div>
           ${pwanUpdateAvailable ? `<p class="code-injection-note">${escapeHtml(pwanRuntimeStatus.message)}</p>` : ""}
           <div class="code-injection-facts">
@@ -544,7 +545,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           ${renderPwanCompatibilityDetails(project, pwanCompatibility)}
           <div class="code-injection-actions">
             <button class="btn -primary" id="install-pwan-runtime-btn" type="button" ${pwanCanInstall ? "" : "disabled"}>
-              ${pwanUpdateAvailable ? (pwanStreaming ? "Update Streaming Runtime" : "Update to Streaming Runtime") : pwanRuntimeInstalled ? "Reinstall PWAN GIF Support" : pwanLegacyInstalled ? "Upgrade PWAN GIF Support" : "Install PWAN GIF Support"}
+              ${pwanUpdateAvailable ? (pwanStreaming ? "Update Streaming Runtime" : "Update to Streaming Runtime") : pwanRuntimeInstalled ? "Reinstall PWAN GIF Support" : pwanLegacyInstalled ? "Update PWAN GIF Support" : "Install PWAN GIF Support"}
             </button>
             <button class="btn -default" id="uninstall-pwan-runtime-btn" type="button" ${pwanRuntimeCanUninstall ? "" : "disabled"}
               title="${pwanRuntimeInstalled && !pwanRuntimeCanUninstall ? "DLLs already built into the loaded ROM cannot be removed yet." : pwanStreaming ? "Remove the animated sprite runtime and its streams; imported animations stay in the project." : "Remove the staged PWAN runtime DLLs."}">
@@ -775,12 +776,12 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
               <h2>Trainer Customization</h2>
               <p>Edit trainer Pokémon and roster variations in the Trainer editor.</p>
             </div>
-            ${renderInlineStatus(({ installed: "Installed", upgrade: "Upgrade available", unsupported: "Unsupported", unknown: "Unavailable", ready: "Ready" })[trainerCustomization], { className: "code-injection-status" })}
+            ${renderInlineStatus(({ installed: "Installed", upgrade: "Update Available", unsupported: "Unsupported", unknown: "Unavailable", ready: "Ready" })[trainerCustomization], { className: "code-injection-status" })}
           </div>
           ${renderSupportedRoms(US_BW2_REV0)}
           <div class="code-injection-actions">
             <button class="btn -primary" id="install-trainer-natures-btn" type="button" ${trainerCustomization === "ready" || trainerCustomization === "upgrade" ? "" : "disabled"}>
-              ${trainerCustomization === "installed" ? "Installed" : trainerCustomization === "upgrade" ? "Upgrade Trainer Customization" : "Install Trainer Customization"}
+              ${trainerCustomization === "installed" ? "Installed" : trainerCustomization === "upgrade" ? "Update Trainer Customization" : "Install Trainer Customization"}
             </button>
             <div class="code-injection-note" id="trainer-natures-note" aria-live="polite"></div>
           </div>
@@ -909,7 +910,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           <img src="${project.session.baseRom==="BW"?new URL("../assets/codeinjection/cgearQuickActionsBw1Preview.png", import.meta.url).href:new URL("../assets/codeinjection/cgearQuickActionsPreview.png", import.meta.url).href}" alt="Editable C-Gear action button layout." width="256" height="192" style="max-width:100%;width:384px;height:auto;image-rendering:pixelated" />
           ${quickActionsStatus.message ? `<p>${escapeHtml(quickActionsStatus.message)}</p>` : ""}
           <div class="code-injection-actions">
-            <button class="btn -primary" id="install-cgear-quick-actions-btn" type="button" ${quickActionsStatus.compatible ? "" : "disabled"}>${quickActionsStatus.installed ? "Update / Enable" : "Install"}</button>
+            <button class="btn -primary" id="install-cgear-quick-actions-btn" type="button" ${quickActionsStatus.compatible ? "" : "disabled"}>${quickActionsStatus.updateAvailable ? "Update" : quickActionsStatus.installed ? "Enable / Reinstall" : "Install"}</button>
             <button class="btn -default" id="disable-cgear-quick-actions-btn" type="button" ${quickActionsStatus.compatible && quickActionsStatus.enabled ? "" : "disabled"}>Disable</button>
             <button class="btn -default" id="remove-cgear-quick-actions-btn" type="button" ${quickActionsStatus.canRemove ? "" : "disabled"} title="Restore the native C-Gear graphics and remove the Quick Actions modules.">Uninstall</button>
             <div class="code-injection-note" id="cgear-quick-actions-note" aria-live="polite"></div>
@@ -1200,7 +1201,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           </div>
           <div class="code-injection-actions">
             <label><input id="move-expansion-animations-checkbox" type="checkbox" ${project.patches?.applied?.moveExpansionBundledAnimations || project.patches?.applied?.moveExpansionGen6Animations ? "checked" : ""}> Include Gen 6-9 Animations</label>
-            <button class="btn -primary" id="install-move-expansion-btn" type="button" ${moveExpansionStatus === "unsupported" || moveExpansionStatus === "unknown" ? "disabled" : ""}>${moveExpansionStatus === "patched" ? "Update Move Expansion" : "Install Move Expansion"}</button>
+            <button class="btn -primary" id="install-move-expansion-btn" type="button" ${moveExpansionStatus === "unsupported" || moveExpansionStatus === "unknown" ? "disabled" : ""}>${moveExpansionStatus === "patched" ? "Reinstall Move Expansion" : "Install Move Expansion"}</button>
             <div class="code-injection-note" id="move-expansion-note" aria-live="polite"></div>
           </div>
           <div class="code-injection-credits" aria-label="Move animation credits">

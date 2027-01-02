@@ -45,6 +45,7 @@ import {
   renderTrainerPartyStrip,
   renderTrainerSlotEditor,
   renderTrainerSpriteImage,
+  trainerAiFlagLabel,
 } from "./trainerDetail";
 
 /** The open trainer, the roster tab shown (its own party unless set) and the selected Pokémon in it. */
@@ -743,7 +744,7 @@ export function attachTrainerDetail(
     if (!input || !flag) return;
     event.preventDefault();
     const enabled = !input.checked;
-    if (!window.confirm(`${enabled ? "Turn on" : "Turn off"} the “${flag}” AI flag for every trainer?`)) return;
+    if (!window.confirm(`${enabled ? "Turn on" : "Turn off"} the “${trainerAiFlagLabel(project, flag)}” AI flag for every trainer?`)) return;
     const updated = setTrainerAiFlagForAll(project, flag, enabled);
     input.checked = enabled;
     if (updated > 0) options.onDirty?.();

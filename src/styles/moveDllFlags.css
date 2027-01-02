@@ -8,7 +8,7 @@
 #moves .move-dll-flags-options label, #moves .move-native-flags-options label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 15px; }
 #moves .move-dll-flags-options input, #moves .move-native-flags-options input { accent-color: #b18afa; flex: 0 0 auto; width: 17px; height: 17px; margin: 0; }
 .ability-runtime-update { display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px; }
-.ability-runtime-update .btn { width: 100%; white-space: normal; }
+.ability-runtime-update .btn { width: 100%; padding: 0 8px; white-space: normal; }
 .ability-runtime-update [role="status"] { font-size: 13px; color: #aeb6c9; overflow-wrap: anywhere; }
 .ability-runtime-update [role="status"]:empty { display: none; }
 #moves .custom-move-flag-manager { margin-top: 22px; border-top: 1px solid var(--ink-3); padding-top: 16px; }

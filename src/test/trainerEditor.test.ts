@@ -94,10 +94,13 @@ describe("trainer list and detail", () => {
 
   it("renders trainer settings, AI flags, dialogue and only the selected Pokemon's editor", () => {
     trainer.party[1].level = 42;
+    trainer.readable["Risky Attacks"] = 1;
     const detail = renderTrainerDetail(project, 1, 1, true);
     expect(getTrainerRecord).toHaveBeenCalledWith(project, 1, { includeTexts: true });
     expect(detail).toContain('data-field-name="item_1"');
     expect(detail).toContain('data-trainer-ai="Expert"');
+    expect(detail).toMatch(/data-trainer-ai="Risky Attacks" checked>\s*<span>Vs Rivals First Battles<\/span>/u);
+    expect(detail).toMatch(/data-trainer-ai="Partner" >\s*<span>Baton Pass<\/span>/u);
     expect(detail).toContain(`data-trainer-text="0"`);
     expect(detail).toContain('data-field-name="level_1"');
     expect(detail).toContain(">42</div>");

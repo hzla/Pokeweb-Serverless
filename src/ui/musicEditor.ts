@@ -30,6 +30,7 @@ import {
   installStandaloneStream,
   installStreamedBgm,
   listNativeSdatStreams,
+  musicRuntimeVersion,
   removeNativeStreamReplacement,
   removeLastStandaloneStream,
   removeStreamedBgm,
@@ -505,11 +506,12 @@ function renderListRows(project: ProjectState, draft: StreamedBgmDraft, bw1: boo
 
 function renderBgmTools(project: ProjectState, draft: StreamedBgmDraft, configs: readonly StreamedBgmConfig[], bw1: boolean): string {
   const runtimeEnabled = configs.length || getStandaloneStreamConfigs(project).some((track) => bw1 || track.trainerSequenceId !== undefined);
+  const updateAvailable = configs.some((config) => config.runtimeVersion < musicRuntimeVersion(project.session.baseVersion));
   return `<details class="md-tools mu-tools" ${draft.toolsOpen ? "open" : ""}>
     <summary>Settings</summary>
     <div class="mu-tools-body">
       <label class="mu-check"><input id="streamed-bgm-shortcut" type="checkbox" ${draft.shortcutEnabled ? "checked" : ""}> L + R + Select mutes music</label>
-      <div class="runtime-update-action"><button class="btn sm -default" id="update-streamed-bgm-runtime-btn" type="button" ${runtimeEnabled ? "" : "disabled"}>Update music runtime</button>${renderRuntimeReleaseTimestamp("music")}</div>
+      <div class="runtime-update-action"><button class="btn sm -default" id="update-streamed-bgm-runtime-btn" type="button" ${runtimeEnabled ? "" : "disabled"}>${runtimeEnabled && !updateAvailable ? "Reinstall" : "Update"} music runtime</button>${renderRuntimeReleaseTimestamp("music")}</div>
       ${configs.length > 1 ? `<button class="btn sm -default" id="remove-all-streamed-bgm-btn" type="button">Remove all replacements</button>` : ""}
     </div>
   </details>`;
@@ -580,7 +582,7 @@ function renderDetail(
       ${selectedSong ? "" : renderTimingFields({ trimStart: "streamed-bgm-trim-start", trimEnd: "streamed-bgm-loop-end", loopStart: "streamed-bgm-loop-start" },
         { trimStart: draft.trimStartSeconds, trimEnd: draft.loopEndSeconds ?? (draft.pcm ? draft.pcm.left.length / draft.pcm.sampleRate : undefined), loopStart: draft.loopStartSeconds }, true,
         { id: "streamed-bgm-encoding", value: draft.encoding })}
-      <div class="mu-actions"><button class="btn -primary" id="install-streamed-bgm-btn" type="button" ${selectedSong || draft.pcm ? "" : "disabled"}>${config ? "Update replacement" : "Replace track"}</button></div>
+      <div class="mu-actions"><button class="btn -primary" id="install-streamed-bgm-btn" type="button" ${selectedSong || draft.pcm ? "" : "disabled"}>Replace track</button></div>
     </section>
     <div class="mu-note" id="streamed-bgm-note" role="status">${escapeHtml(draft.message ?? (legacyTarget ? `This older replacement targets non-BGM sequence ${config!.targetSequenceId}; import the audio again to reconfigure it.` : ""))}</div>`;
 }
@@ -618,7 +620,7 @@ function renderStreamDetail(
       ${renderTimingFields({ trimStart: "native-stream-trim-start", trimEnd: "native-stream-loop-end", loopStart: "native-stream-loop-start", loop: "native-stream-loop" },
         { trimStart: draft.nativeTrimStartSeconds, trimEnd: end, loopStart: draft.nativeLoopStartSeconds, loop: draft.nativeLoop }, true,
         { id: "native-stream-encoding", value: draft.nativeEncoding })}
-      <div class="mu-actions"><button class="btn -primary" id="install-native-stream-btn" type="button" ${draft.nativePcm ? "" : "disabled"}>${config ? "Update replacement" : "Replace stream"}</button></div>
+      <div class="mu-actions"><button class="btn -primary" id="install-native-stream-btn" type="button" ${draft.nativePcm ? "" : "disabled"}>Replace stream</button></div>
     </section>
     <div class="mu-note" id="native-stream-note" role="status">${escapeHtml(draft.nativeMessage ?? "")}</div>`;
 }

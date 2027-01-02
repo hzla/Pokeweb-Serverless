@@ -1128,7 +1128,7 @@ export function sdatStreamFileId(sdatBytes: Uint8Array, streamId: number): numbe
   return readU16(parts.info, infoRecordOffset(parts.info, 7, streamId));
 }
 
-function musicRuntimeVersion(version: Gen5MusicVersion): number {
+export function musicRuntimeVersion(version: ProjectState["session"]["baseVersion"]): number {
   return version === "B" || version === "W" ? 4 : STREAMED_BGM_RUNTIME_VERSION;
 }
 

@@ -266,7 +266,7 @@ export function getCGearQuickActionsStatus(project: ProjectState): CGearQuickAct
     const paths = [state.dllPath, ...fieldPaths, ...(embedded ? [] : [manifest.archivePath])];
     state.canRemove = (!embedded || verifiableGraphics) && !codeInjectionRemovalBlocker(project, rom, paths);
   }
-  state.message = state.updateAvailable ? `Quick Actions update ${targetVersion} is available. Choose Update / Enable to install the fixes.`
+  state.message = state.updateAvailable ? `Quick Actions update ${targetVersion} is available. Choose Update to install the fixes.`
     : state.installed ? state.enabled ? "Quick Actions is enabled. The wrench also rearranges custom buttons, including with wireless off."
     : redux ? "Quick Actions is disabled. Redux's own Repel toggle remains available."
     : "Quick Actions is disabled. Saved Repel and button positions remain dormant."

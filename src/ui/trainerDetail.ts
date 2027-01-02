@@ -42,6 +42,23 @@ export const TRAINER_SPRITE_RENDER_VERSION = "gen5-mcss-ncec-v3";
 const SPECIAL_AI_FLAGS = new Set(["Roaming Pokemon", "Safari Zone", "Catching Demo"]);
 /** The flags nearly every trainer uses; the rest fold away until needed. */
 const COMMON_AI_FLAGS = new Set(["Prioritize Effectiveness", "Evaluate Attacks", "Expert", "Double Battle"]);
+// Keep the stored field names as keys and display the Gen V move selection script names.
+const GEN5_AI_FLAG_LABELS: Readonly<Record<string, string>> = {
+  "Prioritize Effectiveness": "No Effect",
+  "Evaluate Attacks": "Evaluate",
+  Expert: "Expert",
+  "Prioritize Status": "Status",
+  "Risky Attacks": "Vs Rivals First Battles",
+  "Prioritize Damage": "Vs N Final Battle",
+  Partner: "Baton Pass",
+  "Double Battle": "Double/Triple Battle",
+  "Prioritize Healing": "HP-Based",
+  "Utilize Weather": "Weather",
+  Harassment: "Disruption",
+  "Roaming Pokemon": "Roaming",
+  "Safari Zone": "Safari",
+  "Catching Demo": "Tutorial",
+};
 
 /** Readable names for trainer dialogue slots, keyed by text type id. */
 const TRAINER_TEXT_LABELS: Record<number, string> = {
@@ -633,7 +650,7 @@ function renderTrainerSettings(project: ProjectState, trainer: TrainerRecord): s
   const aiRow = (flag: string) => `
     <label class="md-check td-check td-ai-flag" data-mark-fields="data:${escapeHtml(flag)}" title="Right-click to set or clear this flag on every trainer">
       <input type="checkbox" data-trainer-ai="${escapeHtml(flag)}" ${Number(trainer.readable[flag]) > 0 ? "checked" : ""}>
-      <span>${escapeHtml(sentenceCase(flag))}</span>
+      <span>${escapeHtml(trainerAiFlagLabel(project, flag))}</span>
     </label>
   `;
   const flagOn = (flag: string) => Number(trainer.readable[flag]) > 0;
@@ -729,7 +746,8 @@ function titleize(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1).toLowerCase() : "";
 }
 
-function sentenceCase(value: string): string {
-  const text = value.replace(/Pokemon/gu, "Pokémon");
+export function trainerAiFlagLabel(project: ProjectState, flag: string): string {
+  if (isGen5Project(project)) return GEN5_AI_FLAG_LABELS[flag] ?? flag;
+  const text = flag.replace(/Pokemon/gu, "Pokémon");
   return text.charAt(0) + text.slice(1).toLowerCase().replace(/pokémon/gu, "Pokémon");
 }

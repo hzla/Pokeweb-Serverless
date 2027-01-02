@@ -185,8 +185,9 @@ html .btn.-primary:hover:not(:disabled) {
 
 /*
  * What a button does, in the game's command colours: blue for the main action (above), green for anything that adds,
- * red for anything that removes. gen5ButtonRoles.ts tags "Add …" buttons -g5-add and "Delete / Remove / Disable …"
- * buttons -g5-remove from their labels (Uninstall too).
+ * yellow for bringing something installed up to date, red for anything that removes. gen5ButtonRoles.ts tags "Add …"
+ * buttons -g5-add, "Update …" buttons -g5-update and "Delete / Remove / Disable …" buttons -g5-remove from their
+ * labels (Uninstall too).
  */
 html .btn:is(.-danger, .-remove, .-g5-remove) {
   --g5-edge-color: var(--g5-fight);
@@ -222,6 +223,26 @@ html .btn.-g5-add.-primary {
   color: var(--g5-text);
 }
 
+html .btn.-g5-update {
+  --g5-edge-color: var(--g5-bag);
+  --g5-face: var(--g5-ground);
+  border: 0;
+  background: var(--g5-edge-color);
+  color: #ffe27a;
+}
+
+html .btn.-g5-update:hover:not(:disabled) {
+  --g5-edge-color: #ffe060;
+  --g5-face: #332a08;
+  background: var(--g5-edge-color);
+}
+
+/* The page's main action: filled, a step darker than --g5-bag-shade so white text reads on it. */
+html .btn.-g5-update.-primary {
+  --g5-face: #7a5e06;
+  color: var(--g5-text);
+}
+
 /* Code Injection and Following Pokémon paint their action buttons directly; give them back the theme's frame. */
 html .code-injection-actions .btn:is(.-primary, .-default, .-remove) {
   border: 0;
@@ -240,6 +261,17 @@ html .btn.-g5-add-mark::after {
   content: "+";
   order: -1;
   font-weight: 700;
+}
+
+/* Drawn, because Barlow has no arrow. */
+html .btn.-g5-update::after {
+  content: "";
+  order: -1;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(50% 0, 100% 50%, 70% 50%, 70% 100%, 30% 100%, 30% 50%, 0 50%);
 }
 
 html .btn.-ghost {

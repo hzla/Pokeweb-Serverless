@@ -63,34 +63,33 @@ The Trainer editor edits trainer metadata, AI flags, battle type, rewards, text,
 
 ## Trainer AI Flags
 
-AI flags are behavior switches for the battle AI. Exact move scoring still depends on the game's AI scripts and move effect data, but these plain-language descriptions explain why you would enable each flag.
+In Black, White, Black 2, and White 2, each AI flag enables a move selection script. The editor uses the names in [Enemy AI in Gen V Pokémon](https://docs.google.com/document/d/1AziiMPsY1TcABKIwl92677A4nYGtByvjFOR7p6PAXY0/edit?tab=t.0#heading=h.w7t8609y79wi).
 
-| Flag | What it means | Good use |
+| Bit | Flag | What it does |
 | --- | --- | --- |
-| Prioritize Effectiveness | Makes the AI care more about type effectiveness and whether a move can hit for useful damage. | Most normal trainers and bosses. |
-| Evaluate Attacks | Lets the AI compare attacking moves instead of choosing mostly at random. | Any trainer meant to feel competent. |
-| Expert | Enables stronger or more specialized scoring rules. | Gym leaders, rivals, late-game bosses. |
-| Prioritize Status | Encourages status moves when they are useful. | Trainers with Toxic, Thunder Wave, Will-O-Wisp, setup/status gimmicks. |
-| Risky Attacks | Allows or encourages higher-risk options, such as lower accuracy or drawback moves, when the payoff is good. | Aggressive trainers or high-power teams. |
-| Prioritize Damage | Biases toward the move expected to deal the most damage. | Straightforward offensive trainers. |
-| Partner | Battle partner behavior. Helps the AI consider ally interactions. | Multi battles where the trainer is on the player's side or allied with another trainer. |
-| Double Battle | Double-battle behavior. Helps the AI account for multiple active Pokemon. | Double, Triple, Rotation, and partner battles where targeting matters. |
-| Prioritize Healing | Encourages healing moves/items when appropriate. | Defensive trainers and bosses with recovery. |
-| Utilize Weather | Makes weather interactions more important. | Rain, sun, sand, hail, Swift Swim, Chlorophyll teams. |
-| Harassment | Encourages disruptive play such as status, stat drops, or annoyance tactics. | Stall, support, or gimmick trainers. |
-| Roaming Pokemon | Special behavior for roaming wild Pokemon style battles. | Usually leave off for normal trainers. |
-| Safari Zone | Special behavior for Safari-style battles. | Usually leave off for normal trainers. |
-| Catching Demo | Special capture tutorial/demo behavior. | Usually leave off for normal trainers. |
+| 0 | No Effect | Penalizes moves that would fail or have no effect. |
+| 1 | Evaluate | Scores damaging moves based on projected damage and whether they can knock out the target. |
+| 2 | Expert | Applies more detailed move-specific scoring rules. |
+| 3 | Status | Can favor certain status and setup moves on the first turn. |
+| 4 | Vs Rivals First Battles | Favors Tackle on turn one, then reduces the chance of attacking as the player's HP drops. |
+| 5 | Vs N Final Battle | Favors Fusion Flare or Fusion Bolt on the opening turn. |
+| 6 | Baton Pass | Favors certain setup moves and passing Attack or Special Attack boosts. |
+| 7 | Double/Triple Battle | Accounts for ally targeting, spread moves, and beneficial ally abilities. |
+| 8 | HP-Based | Adjusts move scores according to the user’s and target’s remaining HP. |
+| 9 | Weather | Scores weather-setting moves on the first turn. Gen V can also apply the Sunny Day bonus to other moves. |
+| 10 | Disruption | Can favor moves that inflict status or otherwise disrupt the opponent. |
+| 11 | Roaming | Attempts to flee unless prevented from escaping. |
+| 12 | Safari | Retained Safari battle script. |
+| 13 | Tutorial | Contains a flee rule for the capture tutorial. |
 
 ### Suggested AI Presets
 
 | Trainer type | Suggested flags |
 | --- | --- |
-| Early route trainer | Prioritize Effectiveness, Evaluate Attacks |
-| Gym leader | Prioritize Effectiveness, Evaluate Attacks, Expert, Prioritize Damage |
-| Defensive boss | Evaluate Attacks, Expert, Prioritize Status, Prioritize Healing, Harassment |
-| Weather boss | Evaluate Attacks, Expert, Utilize Weather, Prioritize Damage |
-| Double battle trainer | Evaluate Attacks, Expert, Double Battle, Partner if allied |
+| Early route trainer | No Effect |
+| Gym leader | No Effect, Evaluate, Expert |
+| Defensive boss | No Effect, Evaluate, Expert, Status, Disruption |
+| Double battle trainer | No Effect, Evaluate, Expert, Double/Triple Battle |
 
 ## Common Workflows
 
