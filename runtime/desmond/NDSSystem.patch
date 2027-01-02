@@ -1,0 +1,308 @@
+--- a/src/NDSSystem.cpp
++++ b/src/NDSSystem.cpp
+@@ -1204,5 +1204,10 @@
+ {
+ 	bool nds_vblankEnded;
++	// Derived deadlines, excluded from savestates. Zero means the channel
++	// group needs a fresh scan, including on the first tick after a restore.
++	u64 nextDMA = 0;
++	u64 nextTimer = 0;
+ 	bool reschedule;
++	bool mathOnly = false;
+ 	TSequenceItem dispcnt;
+ 	TSequenceItem wifi;
+@@ -1223,5 +1228,5 @@
+ 
+ 	void execHardware();
+-	u64 findNext();
++	u64 nextPeripheral();
+ 
+ 	void save(EMUFILE &os)
+@@ -1246,4 +1251,5 @@
+ 	bool load(EMUFILE &is, int version)
+ 	{
++		nextDMA = nextTimer = 0;
+ 		if (is.read_64LE(nds_timer) != 1) return false;
+ 		if (is.read_64LE(nds_arm9_timer) != 1) return false;
+@@ -1279,4 +1285,5 @@
+ void NDS_RescheduleTimers()
+ {
++	sequencer.nextTimer = 0;
+ #define check(X,Y) sequencer.timer_##X##_##Y .schedule();
+ 	check(0,0); check(0,1); check(0,2); check(0,3);
+@@ -1312,5 +1319,5 @@
+ void NDS_RescheduleDMA()
+ {
+-	//TBD
++	sequencer.nextDMA = 0;
+ 	NDS_Reschedule();
+ 
+@@ -1650,6 +1657,15 @@
+ }
+ 
++// A write to a math operand can only move the two math deadlines.
++// Any other reschedule in the same instruction forces a full device pass.
++void browserRescheduleMath()
++{
++	if (!sequencer.reschedule) sequencer.mathOnly = true;
++	sequencer.reschedule = true;
++}
++
+ void NDS_Reschedule()
+ {
++	sequencer.mathOnly = false;
+ 	IF_DEVELOPER(if(!sequencer.reschedule) DEBUG_statistics.sequencerExecutionCounters[0]++;);
+ 	sequencer.reschedule = true;
+@@ -1686,23 +1702,33 @@
+ 
+ 
+-u64 Sequencer::findNext()
++u64 Sequencer::nextPeripheral()
+ {
+ 	//this one is always enabled so dont bother to check it
+ 	u64 next = dispcnt.next();
+ 
+-	if(divider.isEnabled()) next = _fast_min(next,divider.next());
+-	if(sqrtunit.isEnabled()) next = _fast_min(next,sqrtunit.next());
+ 	if(gxfifo.enabled) next = _fast_min(next,gxfifo.next());
+ 	if(readslot1.isEnabled()) next = _fast_min(next,readslot1.next());
+ 	if (wifi.enabled) next = _fast_min(next,wifi.next());
+ 
+-#define test(X,Y) if(dma_##X##_##Y .isEnabled()) next = _fast_min(next,dma_##X##_##Y .next());
+-	test(0,0); test(0,1); test(0,2); test(0,3);
+-	test(1,0); test(1,1); test(1,2); test(1,3);
++	if (!nextDMA)
++	{
++		nextDMA = kNever;
++#define test(X,Y) if(dma_##X##_##Y .isEnabled()) nextDMA = _fast_min(nextDMA,dma_##X##_##Y .next());
++		test(0,0); test(0,1); test(0,2); test(0,3);
++		test(1,0); test(1,1); test(1,2); test(1,3);
+ #undef test
+-#define test(X,Y) if(timer_##X##_##Y .enabled) next = _fast_min(next,timer_##X##_##Y .next());
+-	test(0,0); test(0,1); test(0,2); test(0,3);
+-	test(1,0); test(1,1); test(1,2); test(1,3);
++	}
++	next = _fast_min(next, nextDMA);
++
++	if (!nextTimer)
++	{
++		nextTimer = kNever;
++#define test(X,Y) if(timer_##X##_##Y .enabled) nextTimer = _fast_min(nextTimer,timer_##X##_##Y .next());
++		test(0,0); test(0,1); test(0,2); test(0,3);
++		test(1,0); test(1,1); test(1,2); test(1,3);
+ #undef test
++	}
++	next = _fast_min(next, nextTimer);
++
+ 
+ 	return next;
+@@ -1765,13 +1791,22 @@
+ 	if(readslot1.isTriggered()) readslot1.exec();
+ 
+-
++	// Check after GX and slot-1. They can trigger DMA on this very tick.
++	// Keep channel order and check timers after any DMA register writes.
++	if (nds_timer >= nextDMA)
++	{
++		nextDMA = 0;
+ #define test(X,Y) if(dma_##X##_##Y .isTriggered()) dma_##X##_##Y .exec();
+-	test(0,0); test(0,1); test(0,2); test(0,3);
+-	test(1,0); test(1,1); test(1,2); test(1,3);
++		test(0,0); test(0,1); test(0,2); test(0,3);
++		test(1,0); test(1,1); test(1,2); test(1,3);
+ #undef test
++	}
++	if (nds_timer >= nextTimer)
++	{
++		nextTimer = 0;
+ #define test(X,Y) if(timer_##X##_##Y .enabled) if(timer_##X##_##Y .isTriggered()) timer_##X##_##Y .exec();
+-	test(0,0); test(0,1); test(0,2); test(0,3);
+-	test(1,0); test(1,1); test(1,2); test(1,3);
++		test(0,0); test(0,1); test(0,2); test(0,3);
++		test(1,0); test(1,1); test(1,2); test(1,3);
+ #undef test
++	}
+ }
+ 
+@@ -1898,4 +1933,7 @@
+ }
+ 
++#include "browser_jit.h"
++extern u32 browserInterpreter9(u32 budget, const bool &reschedule);
++
+ //these have not been tuned very well yet.
+ static const int kMaxWork = 4000;
+@@ -1918,5 +1956,5 @@
+ template<bool doarm9, bool doarm7, bool jit>
+ #else
+-template<bool doarm9, bool doarm7>
++template<bool doarm9, bool doarm7, bool browserJit, bool stepping = false>
+ #endif
+ static /*donotinline*/ std::pair<s32,s32> armInnerLoop(
+@@ -1924,4 +1962,12 @@
+ {
+ 	s32 timer = minarmtime<doarm9,doarm7>(arm9,arm7);
++	// Check once per hardware slice, outside the hot dispatch loop.
++	if (doarm9 && doarm7 && !stepping && !browserJit &&
++		!sequencer.reschedule && execute &&
++		browserPollPair(nds_timer_base, s32next, arm9, arm7, kIrqWait))
++	{
++		timer = minarmtime<doarm9,doarm7>(arm9,arm7);
++		nds_timer = nds_timer_base + timer;
++	}
+ 	while(timer < s32next && !sequencer.reschedule && execute)
+ 	{
+@@ -1963,5 +2009,10 @@
+ 				arm9 += armcpu_exec<ARMCPU_ARM9,jit>();
+ #else
+-				arm9 += armcpu_exec<ARMCPU_ARM9>();
++				// Stop before the next event or ARM7 turn. A tie runs one instruction each.
++				const s32 deadline = doarm7 ? min(arm7, s32next) : s32next;
++				if (browserJit) arm9 += browserExec9(deadline - arm9);
++				else if (!stepping && deadline - arm9 >= 5)
++					arm9 += browserInterpreter9(deadline - arm9, sequencer.reschedule);
++				else arm9 += armcpu_exec<ARMCPU_ARM9>();
+ #endif
+ 				#ifdef DEVELOPER
+@@ -1977,5 +2028,5 @@
+ 			}
+ 			// for proper stepping...
+-			if (NDS_ARM9.debugStep) {
++			if (stepping && NDS_ARM9.debugStep) {
+ 				NDS_ARM9.debugStep = false;
+ 				execute = false;
+@@ -1983,5 +2034,5 @@
+ 				//InvalidateRect(DisViewWnd[0], NULL, FALSE);
+ 			}
+-			if (NDS_ARM9.stepOverBreak == NDS_ARM9.instruct_adr && NDS_ARM9.stepOverBreak != 0) {
++			if (stepping && NDS_ARM9.stepOverBreak == NDS_ARM9.instruct_adr && NDS_ARM9.stepOverBreak != 0) {
+ 				NDS_ARM9.stepOverBreak = 0;
+ 				execute = false;
+@@ -1990,5 +2041,5 @@
+ 			}
+ 			// aaand handle step to return
+-			if (NDS_ARM9.runToRetTmp != 0 && NDS_ARM9.runToRetTmp == NDS_ARM9.instruct_adr) {
++			if (stepping && NDS_ARM9.runToRetTmp != 0 && NDS_ARM9.runToRetTmp == NDS_ARM9.instruct_adr) {
+ 				NDS_ARM9.runToRetTmp = 0;
+ 				NDS_ARM9.runToRet = true;
+@@ -2004,5 +2055,15 @@
+ 				arm7 += (armcpu_exec<ARMCPU_ARM7,jit>()<<1);
+ #else
+-				arm7 += (armcpu_exec<ARMCPU_ARM7>()<<1);
++				const s32 deadline = doarm9 ? min(arm9, s32next) : s32next;
++				// A tie still runs ARM9 first and then one ARM7 instruction.
++				// While ARM9 is ahead (or halted), stay on ARM7 until its
++				// next turn or a device changes the schedule. Units are ARM9 ticks.
++				for (;;) {
++					const u32 ticks = (stepping ? armcpu_exec<ARMCPU_ARM7>() : browserExec7(deadline - arm7)) << 1;
++					arm7 += ticks;
++					if (stepping || arm7 >= deadline || sequencer.reschedule || !execute ||
++						nds.freezeBus || (NDS_ARM7.freeze & (CPU_FREEZE_WAIT_IRQ | CPU_FREEZE_OVERCLOCK_HACK))) break;
++					nds_timer += ticks;
++				}
+ #endif
+ 				#ifdef DEVELOPER
+@@ -2021,9 +2082,9 @@
+ 					return armInnerLoop<doarm9,false,jit>(nds_timer_base, s32next, arm9, arm7);
+ #else
+-					return armInnerLoop<doarm9,false>(nds_timer_base, s32next, arm9, arm7);
++					return armInnerLoop<doarm9,false,browserJit,stepping>(nds_timer_base, s32next, arm9, arm7);
+ #endif
+ 				}
+ 			}
+-			if (NDS_ARM7.debugStep) {
++			if (stepping && NDS_ARM7.debugStep) {
+ 				NDS_ARM7.debugStep = false;
+ 				execute = false;
+@@ -2031,5 +2092,5 @@
+ 				//InvalidateRect(DisViewWnd[1], NULL, FALSE);
+ 			}
+-			if (NDS_ARM7.stepOverBreak == NDS_ARM7.instruct_adr && NDS_ARM7.stepOverBreak != 0) {
++			if (stepping && NDS_ARM7.stepOverBreak == NDS_ARM7.instruct_adr && NDS_ARM7.stepOverBreak != 0) {
+ 				NDS_ARM7.stepOverBreak = 0;
+ 				execute = false;
+@@ -2038,5 +2099,5 @@
+ 			}
+ 			// aaand handle step to return
+-			if (NDS_ARM7.runToRetTmp != 0 && NDS_ARM7.runToRetTmp == NDS_ARM7.instruct_adr) {
++			if (stepping && NDS_ARM7.runToRetTmp != 0 && NDS_ARM7.runToRetTmp == NDS_ARM7.instruct_adr) {
+ 				NDS_ARM7.runToRetTmp = 0;
+ 				NDS_ARM7.runToRet = true;
+@@ -2071,4 +2132,41 @@
+ }
+ 
++static FORCEINLINE u64 browserNextEvent(u64 limit)
++{
++	if (sequencer.divider.isEnabled()) limit = _fast_min(limit, sequencer.divider.next());
++	if (sequencer.sqrtunit.isEnabled()) limit = _fast_min(limit, sequencer.sqrtunit.next());
++	return limit;
++}
++
++// With ARM7 waiting for IRQ at this tick, repeated divider/sqrt writes
++// and completions need no new scan of unrelated devices. Neither unit
++// signals an IRQ. Leave any simultaneous non-math event to execHardware.
++static void browserRunSolo9(u64 limit, u64 next)
++{
++	const u64 start = nds_timer;
++	for (;;) {
++		const u64 tick = nds_timer;
++		const u32 cycles = browserInterpreter9(next - tick, sequencer.reschedule);
++		nds_timer = tick + cycles;
++		// A wait instruction or FIFO stall without a reschedule still
++		// consumes idle time up to the original deadline.
++		if (nds_timer < next && !sequencer.reschedule && execute) {
++			armInnerLoop<true,false,false>(tick, next - tick, cycles, next - tick);
++			break;
++		}
++		if (nds_timer >= limit || (sequencer.reschedule && !sequencer.mathOnly) ||
++		    !execute || nds.freezeBus || NDS_ARM9.freeze || !(NDS_ARM7.freeze & CPU_FREEZE_WAIT_IRQ))
++			break;
++		if (sequencer.divider.isTriggered()) sequencer.divider.exec();
++		if (sequencer.sqrtunit.isTriggered()) sequencer.sqrtunit.exec();
++		next = browserNextEvent(limit);
++		sequencer.reschedule = false;
++		sequencer.mathOnly = false;
++		++nds.cpuloopIterationCount;
++	}
++	nds.idleCycles[1] += nds_timer - start;
++	nds_arm9_timer = nds_arm7_timer = nds_timer;
++}
++
+ template<bool FORCE>
+ void NDS_exec(s32 nb)
+@@ -2077,4 +2175,6 @@
+ 	gdbstub_mutex_lock();
+ 	#endif
++
++	if (browserJitEnabled) browserCompilePending();
+ 
+ 	LagFrameFlag=1;
+@@ -2138,6 +2238,7 @@
+ 
+ 			//find next work unit:
+-			u64 next = sequencer.findNext();
+-			next = min(next,nds_timer+kMaxWork); //lets set an upper limit for now
++			const u64 limit = min(sequencer.nextPeripheral(), nds_timer + kMaxWork);
++			u64 next = browserNextEvent(limit);
++			sequencer.mathOnly = false;
+ 
+ 			//printf("%d\n",(next-nds_timer));
+@@ -2163,5 +2264,17 @@
+ 				: armInnerLoop<true,true,false>(nds_timer_base,s32next,arm9,arm7);
+ #else
+-				std::pair<s32,s32> arm9arm7 = armInnerLoop<true,true>(nds_timer_base,s32next,arm9,arm7);
++			// Debug controls are stable during a synchronous CPU slice.
++			// Keep stepping on the original per-instruction path.
++			const bool stepping = !canBatch(NDS_ARM9) || !canBatch(NDS_ARM7);
++			if (!stepping && !browserJitEnabled && !arm9 && !arm7 && s32next >= 5 &&
++			    !NDS_ARM9.freeze && !nds.freezeBus && (NDS_ARM7.freeze & CPU_FREEZE_WAIT_IRQ)) {
++				browserRunSolo9(limit, next);
++				continue;
++			}
++			std::pair<s32,s32> arm9arm7 = stepping
++				? armInnerLoop<true,true,false,true>(nds_timer_base,s32next,arm9,arm7)
++				: browserJitEnabled
++					? armInnerLoop<true,true,true>(nds_timer_base,s32next,arm9,arm7)
++					: armInnerLoop<true,true,false>(nds_timer_base,s32next,arm9,arm7);
+ #endif
+ 

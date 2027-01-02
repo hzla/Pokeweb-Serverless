@@ -1,0 +1,147 @@
+--- a/src/GPU.cpp
++++ b/src/GPU.cpp
+@@ -48,4 +48,6 @@
+ 	#define DISABLE_COMPOSITOR_FAST_PATHS
+ #endif
++
++#include "browser_display.h"
+ 
+ //instantiate static instance
+@@ -3291,4 +3293,6 @@
+ FORCEINLINE void GPUEngineBase::_PixelComposite(GPUEngineCompositorInfo &compInfo, const u16 srcColor16, const bool enableColorEffect, const u8 spriteAlpha, const u8 spriteMode)
+ {
++	if (activeRow && OUTPUTFORMAT == NDSColorFormat_BGR555_Rev)
++		browserOverlay(compInfo, srcColor16, enableColorEffect, LAYERTYPE == GPULayerType_OBJ, spriteAlpha, spriteMode);
+ 	switch (COMPOSITORMODE)
+ 	{
+@@ -4129,4 +4133,13 @@
+ 	}
+ 	
++	if (COMPOSITORMODE == GPUCompositorMode_Copy && OUTPUTFORMAT == NDSColorFormat_BGR555_Rev && !activeRow)
++	{
++		// A simple opaque copy needs no pitch lookup or per-pixel
++		// compositor setup. GPU overlay recording still uses the full path.
++		((u16 *)compInfo.target.lineColorHeadNative)[srcX] = srcColor16 | 0x8000;
++		compInfo.target.lineLayerIDHeadNative[srcX] = compInfo.renderState.selectedLayerID;
++		return;
++	}
++
+ 	compInfo.target.xNative = srcX;
+ 	compInfo.target.xCustom = _gpuDstPitchIndex[srcX];
+@@ -4647,4 +4660,15 @@
+ 			const u16 tilePalette = tileEntry.bits.Palette * 16;
+ 			u8 *__restrict tileColorIdx = (u8 *)MMU_gpu_map(tile + (tileEntry.bits.TileNum * 0x20) + ((tileEntry.bits.VFlip) ? (7*4)-yoff : yoff));
++			// A transparent tile row cannot affect an immediate layer
++			// unless mosaic carries a color from a neighboring pixel.
++			if (!MOSAIC && !WILLDEFERCOMPOSITING) {
++				u32 row;
++				memcpy(&row, tileColorIdx, sizeof(row));
++				if (!row) {
++					xoff += xfin - x;
++					x = xfin;
++					continue;
++				}
++			}
+ 			
+ 			if (tileEntry.bits.HFlip)
+@@ -4780,4 +4804,15 @@
+ 			const u16 *__restrict tilePal = (u16 *)((u8 *)pal + ((tileEntry.bits.Palette<<9) & extPalMask));
+ 			const u8 *__restrict tileColorIdx = (u8 *)MMU_gpu_map(tile + (tileEntry.bits.TileNum * 0x40) + ((tileEntry.bits.VFlip) ? (7*8)-yoff : yoff));
++			// A transparent tile row cannot affect an immediate layer
++			// unless mosaic carries a color from a neighboring pixel.
++			if (!MOSAIC && !WILLDEFERCOMPOSITING) {
++				u64 row;
++				memcpy(&row, tileColorIdx, sizeof(row));
++				if (!row) {
++					xoff += xfin - x;
++					x = xfin;
++					continue;
++				}
++			}
+ 			
+ 			if (tileEntry.bits.HFlip)
+@@ -5221,6 +5256,10 @@
+ 	size_t cost = 0;
+ 	
+-	for (size_t spriteNum = 0; spriteNum < 128; spriteNum++)
+-	{
++	size_t candidateCount = 128;
++	const u8 *candidates = ISDEBUGRENDER ? nullptr :
++		spriteRows[this->_engineID].lookup(this->_oamList, _sprSizeTab, compInfo.line.indexNative, candidateCount);
++	for (size_t i = 0; i < candidateCount; i++)
++	{
++		const size_t spriteNum = candidates ? candidates[i] : i;
+ 		OAMAttributes spriteInfo = this->_oamList[spriteNum];
+ 		
+@@ -5544,4 +5583,17 @@
+ 						if ( (layerID == GPULayerID_BG0) && GPU->GetEngineMain()->WillRender3DLayer() )
+ 						{
++							if (browserTexture && browserVideo) {
++								// Captured VRAM or horizontal 3D scrolling needs the original compositor.
++								const bool custom = this->_vramBlockOBJAddress ||
++									(this->_isBGLayerShown[2] && this->_BGLayer[2].type == BGType_AffineExt_Direct) ||
++									(this->_isBGLayerShown[3] && this->_BGLayer[3].type == BGType_AffineExt_Direct);
++								if (!custom && !this->_BGLayer[0].xOffset && this->_isLineRenderNative[compInfo.line.indexNative]
++									&& OUTPUTFORMAT == NDSColorFormat_BGR555_Rev) {
++									browserLayer(compInfo, WILLPERFORMWINDOWTEST ? this->_didPassWindowTestNative[0] : nullptr,
++									             WILLPERFORMWINDOWTEST ? this->_enableColorEffectNative[0] : nullptr);
++									continue;
++								}
++								browserRead3D();
++							}
+ #ifndef DISABLE_COMPOSITOR_FAST_PATHS
+ 							if ( !compInfo.renderState.dstAnyBlendEnable && (  (compInfo.renderState.colorEffect == ColorEffect_Disable) ||
+@@ -5625,4 +5677,5 @@
+ 		}
+ 	}
++	activeRow = nullptr;
+ }
+ 
+@@ -5642,4 +5695,19 @@
+ 	this->_MosaicSpriteLine(compInfo, this->_sprColor, this->_sprAlpha[compInfo.line.indexNative], this->_sprType[compInfo.line.indexNative], this->_sprPrio[compInfo.line.indexNative]);
+ 	
++#ifdef __wasm_simd128__
++	// The sprite priority buffer is sparse. Visit only visible pixels,
++	// in the same left-to-right order as the scalar compositor.
++	for (size_t x = 0; x < GPU_FRAMEBUFFER_NATIVE_WIDTH; x += 16)
++	{
++		const u8 *priority = &this->_sprPrio[compInfo.line.indexNative][x];
++		const v128_t live = wasm_u8x16_lt(wasm_v128_load(priority), wasm_i8x16_splat(4));
++		for (unsigned mask = wasm_i8x16_bitmask(live); mask; mask &= mask - 1)
++		{
++			const unsigned i = __builtin_ctz(mask);
++			item = &this->_itemsForPriority[priority[i]];
++			item->PixelsX[item->nbPixelsX++] = x + i;
++		}
++	}
++#else
+ 	for (size_t i = 0; i < GPU_FRAMEBUFFER_NATIVE_WIDTH; i++)
+ 	{
+@@ -5652,4 +5720,5 @@
+ 		item->nbPixelsX++;
+ 	}
++#endif
+ 	
+ 	if (compInfo.line.widthCustom > GPU_FRAMEBUFFER_NATIVE_WIDTH)
+@@ -5701,5 +5770,5 @@
+ 	}
+ 	
+-	if (item->nbPixelsX == GPU_FRAMEBUFFER_NATIVE_WIDTH)
++	if (!activeRow && item->nbPixelsX == GPU_FRAMEBUFFER_NATIVE_WIDTH)
+ 	{
+ 		if (this->_isLineRenderNative[compInfo.line.indexNative])
+@@ -9616,4 +9685,5 @@
+ 			}
+ 			
++			if (isDisplayCaptureNeeded && browserTexture) browserRead3D();
+ 			CurrentRenderer->RenderFlush(need3DDisplayFramebuffer && CurrentRenderer->GetRenderNeedsFlushMain(),
+ 			                             need3DCaptureFramebuffer && CurrentRenderer->GetRenderNeedsFlush16());
+@@ -9683,5 +9753,7 @@
+ 			}
+ 			
+-			if (this->_willAutoResolveToCustomBuffer)
++			// The next VBlank may replace the 3D texture before runFrame returns.
++			browserDisplay(this->_displayInfo);
++			if (this->_willAutoResolveToCustomBuffer || (browserVideo && presentFrame && !browserPresented))
+ 			{
+ 				this->ResolveDisplayToCustomFramebuffer(NDSDisplayID_Main,  this->_displayInfo);

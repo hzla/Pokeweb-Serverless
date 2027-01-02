@@ -1,0 +1,126 @@
+--- a/wasm-port/main.cpp
++++ b/wasm-port/main.cpp
+@@ -15,4 +15,9 @@
+ #include "mc.h"
+ #include "rasterize.h"
++#include "saves.h"
++
++extern void browserStartFrame(bool present);
++extern void browserRead3D();
++extern bool browserPresented, browserTexture;
+ 
+ CHEATSEXPORT *cheatsExport = NULL;
+@@ -115,10 +120,58 @@
+ extern "C" {
+ 
+-u32 dstFrameBuffer[2][256 * 192];
++// A stable output address keeps getSymbol(4) compatible with native-size clients.
++// DeSmuME owns the actual (size-dependent) rasterizer and composition buffers.
++constexpr unsigned maxScale = 4;
++constexpr unsigned nativeWidth = GPU_FRAMEBUFFER_NATIVE_WIDTH;
++constexpr unsigned nativeHeight = GPU_FRAMEBUFFER_NATIVE_HEIGHT;
++alignas(16) static u32 dstFrameBuffer[2 * nativeWidth * nativeHeight * maxScale * maxScale];
++
++int setRenderScale(unsigned scale) {
++  if (scale < 1 || scale > maxScale) return 0;
++  const unsigned w = nativeWidth * scale, h = nativeHeight * scale;
++  if (GPU->GetCustomFramebufferWidth() != w || GPU->GetCustomFramebufferHeight() != h) {
++    GPU->SetCustomFramebufferSize(w, h);
++  }
++  return GPU->GetCustomFramebufferWidth() == w && GPU->GetCustomFramebufferHeight() == h;
++}
+ 
+ static void gpu_screen_to_rgb(u32 *dst) {
++  const auto &info = GPU->GetDisplayInfo();
++  // Auto-resolve includes native 2D layers and either screen's 3D output.
++  const void *pixels = info.customWidth == nativeWidth
++      ? info.masterNativeBuffer : info.masterCustomBuffer;
+   ColorspaceConvertBuffer555To8888Opaque<false, false>(
+-      (const uint16_t *)GPU->GetDisplayInfo().masterNativeBuffer, dst,
+-      GPU_FRAMEBUFFER_NATIVE_WIDTH * GPU_FRAMEBUFFER_NATIVE_HEIGHT * 2);
++      static_cast<const u16 *>(pixels), dst, info.customWidth * info.customHeight * 2);
++}
++
++static EMUFILE_MEMORY stateFile;
++
++int stateGetSize() { return stateFile.size(); }
++
++void *stateGetPointer(int desiredSize) {
++  if (desiredSize > 0) {
++    stateFile.truncate(desiredSize);
++    stateFile.fseek(0, SEEK_SET);
++  }
++  return stateFile.buf();
++}
++
++int saveState(int compressionLevel) {
++  browserRead3D();
++  stateFile.truncate(0);
++  stateFile.fseek(0, SEEK_SET);
++  if (!savestate_save(stateFile, compressionLevel)) {
++    stateFile.truncate(0);
++    return -1;
++  }
++  stateFile.fseek(0, SEEK_SET);
++  return stateFile.size();
++}
++
++int loadState(void *ptr) {
++  if (!ptr || ptr != stateFile.buf() || stateFile.size() <= 0) return 0;
++  stateFile.fseek(0, SEEK_SET);
++  browserTexture = false;
++  return savestate_load(stateFile) ? 1 : 0;
+ }
+ 
+@@ -130,4 +183,6 @@
+ }
+ 
++EM_JS(void, notifyWasmReady, (), { wasmReady(); });
++
+ int main() {
+   srand(time(NULL));
+@@ -139,5 +194,5 @@
+   cheatsExport = new CHEATSEXPORT();
+   printf("wasm ready.\n");
+-  EM_ASM(wasmReady(););
++  notifyWasmReady();
+ }
+ 
+@@ -188,5 +243,5 @@
+   SPU_SetVolume(100);
+   cheatsExport->load("usrcheat.dat");
+-  return 0;
++  return 1;
+ }
+ 
+@@ -223,5 +278,13 @@
+ int runFrame(int shouldDraw, u32 keys, int touched, u32 touchX, u32 touchY) {
+ 
+-  if (!shouldDraw) {
++  // DeSmuME applies skip requests to 3D in one frame and 2D in two.
++  // Mode 3 presents now and schedules a skip. Mode 1 ends fast-forward,
++  // including stepping or slowing down with pending skips.
++  static bool skipPending = false;
++  if (shouldDraw == 1 && skipPending) {
++    NDS_OmitFrameSkip(2);
++    skipPending = false;
++  } else if (!shouldDraw || shouldDraw == 3) {
++    skipPending = true;
+     NDS_SkipNextFrame();
+   }
+@@ -239,11 +302,13 @@
+   NDS_beginProcessingInput();
+   NDS_endProcessingInput();
++  browserStartFrame(shouldDraw == 1 || shouldDraw == 3);
+   NDS_exec<false>();
+ 
+-  if (shouldDraw) {
++  // Mode 2 advances all GPU state without converting an intermediate fast-forward frame.
++  if (!browserPresented && (shouldDraw == 1 || shouldDraw == 3)) {
+     gpu_screen_to_rgb((u32 *)dstFrameBuffer);
+   }
+ 
+-  return ret;
++  return browserPresented ? 1 : ret;
+ }
+ 

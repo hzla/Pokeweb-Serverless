@@ -1,5 +1,11 @@
 import "./styles/testBattleEmulator.css";
+import { DesmondJit } from "./pokeweb/desmondJit";
+import { DesmondWorkerClient } from "./pokeweb/desmondWorkerClient";
+import type { WorkerEvent, WorkerSettings } from "./pokeweb/desmondWorkerProtocol";
+import { DesmondClock } from "./pokeweb/desmondClock";
+import { DesmondWebGL } from "./pokeweb/desmondWebGL";
 import { concatBytes, readAscii, readU32 } from "./nds/binary";
+import { TEST_BATTLE_EMULATOR_VERSION } from "./pokeweb/testBattleEmulatorLauncher";
 import {
   isSupportedGen5BattleGameCode,
   readTestBattleOpponentSnapshot,
@@ -31,6 +37,11 @@ type DesmondWindow = Window &
       disableSavePersistence: boolean;
       saveBytes?: Uint8Array;
       speedMultiplier?: number;
+      renderScale: number;
+      webgl: DesmondWebGL;
+      jit: DesmondJit;
+      frameSkip: boolean;
+      clock: DesmondClock;
       audioVolume?: number;
       audioMuted?: boolean;
       paused?: boolean;
@@ -43,6 +54,7 @@ type DesmondWindow = Window &
     Module?: {
       INITIAL_MEMORY?: number;
       HEAPU8?: Uint8Array;
+      _setBrowserJit?: (enabled: number) => void;
       _getSymbol?: (id: number) => number;
       _prepareRomBuffer?: (size: number) => number;
       _savGetSize?: () => number;
@@ -77,6 +89,8 @@ type InBrowserStateSnapshot = {
 type TestBattleEmulatorSettings = {
   speedMultiplier: number;
   screenScale: number;
+  renderScale: number;
+  useWebGL: boolean;
   audioVolume: number;
 };
 
@@ -85,9 +99,9 @@ const TITLE_PREVIEW = previewMode === "title";
 const PWT_PREVIEW = previewMode === "pwt";
 const FIELD_PREVIEW = previewMode === "field" || PWT_PREVIEW;
 const DESMOND_INITIAL_MEMORY = 1024 * 1024 * 1024;
-const DESMOND_ASSET_VERSION = "test-battle-desmond-2026-09-23-direct-rom";
 const TEST_BATTLE_EMULATOR_SETTINGS_STORAGE_KEY = TITLE_PREVIEW ? "pokeweb.titleEmulator.settings.v1" : FIELD_PREVIEW ? "pokeweb.fieldEmulator.settings.v1" : "pokeweb.testBattleEmulator.settings.v1";
-const DEFAULT_TEST_BATTLE_SPEED_MULTIPLIER = TITLE_PREVIEW || FIELD_PREVIEW ? 1 : 4;
+const DEFAULT_TEST_BATTLE_SPEED_MULTIPLIER = 1;
+const DEFAULT_TEST_BATTLE_RENDER_SCALE = 4;
 const MIN_TEST_BATTLE_SPEED_MULTIPLIER = 0.05;
 const MAX_TEST_BATTLE_SPEED_MULTIPLIER = 8;
 const DEFAULT_TEST_BATTLE_AUDIO_VOLUME = 0;
@@ -108,6 +122,10 @@ const status = document.querySelector<HTMLDivElement>("#pokeweb-status");
 const speedSlider = document.querySelector<HTMLInputElement>("#pokeweb-speed");
 const speedValue = document.querySelector<HTMLOutputElement>("#pokeweb-speed-value");
 const screenSizeSlider = document.querySelector<HTMLInputElement>("#pokeweb-screen-size");
+const skipToggle = document.querySelector<HTMLInputElement>("#pokeweb-frame-skip");
+const jitToggle = document.querySelector<HTMLInputElement>("#pokeweb-jit");
+const rendererSelect = document.querySelector<HTMLSelectElement>("#pokeweb-renderer");
+const resolutionSelect = document.querySelector<HTMLSelectElement>("#pokeweb-resolution");
 const screenSizeValue = document.querySelector<HTMLOutputElement>("#pokeweb-screen-size-value");
 const audioSlider = document.querySelector<HTMLInputElement>("#pokeweb-audio");
 const audioValue = document.querySelector<HTMLOutputElement>("#pokeweb-audio-value");
@@ -138,8 +156,43 @@ let activeTestLabel = "test battle";
 let activeGameCode = "";
 let activeRomByteLength = 0;
 let latestFrameCount = 0;
+const fpsDisplay = document.querySelector<HTMLSpanElement>("#fps");
+let worker: DesmondWorkerClient | undefined;
+function showFps(fps: number, presented: number): void {
+  if (!fpsDisplay) return;
+  fpsDisplay.textContent = fps.toFixed(1) + " FPS";
+  fpsDisplay.title = `Emulated DS frames per second. Displayed ${presented.toFixed(1)} FPS.`;
+}
+const clock = new DesmondClock(showFps);
+document.addEventListener("visibilitychange", () => {
+  clock.reset();
+  syncWorkerSettings();
+});
+window.addEventListener("pagehide", event => { if (!event.persisted) worker?.close(); });
 let speedMultiplier = initialSettings.speedMultiplier;
 let screenScale = initialSettings.screenScale;
+let renderScale = initialSettings.renderScale;
+const webgl = new DesmondWebGL((message) => {
+  if (rendererSelect) rendererSelect.value = "software";
+  debugLog(message + ". Using software rendering.");
+});
+webgl.enabled = initialSettings.useWebGL;
+const jit = new DesmondJit((error) => {
+  desmondWindow.Module?._setBrowserJit?.(0);
+  if (jitToggle) {
+    jitToggle.checked = false;
+    jitToggle.disabled = true;
+  }
+  debugLog("ARM9 JIT unavailable. Using interpreter. " + String(error));
+});
+skipToggle?.addEventListener("change", () => {
+  syncWorkerSettings();
+  if (desmondWindow.POKEWEB_TEST_BATTLE) desmondWindow.POKEWEB_TEST_BATTLE.frameSkip = skipToggle.checked;
+});
+jitToggle?.addEventListener("change", () => {
+  syncWorkerSettings();
+  desmondWindow.Module?._setBrowserJit?.(Number(jitToggle.checked));
+});
 let audioVolume = initialSettings.audioVolume;
 let paused = false;
 let pendingStepFrames = 0;
@@ -170,6 +223,7 @@ if (FIELD_PREVIEW) {
 setStatus(TITLE_PREVIEW ? "Waiting for title ROM…" : previewMode === "field" ? "Waiting for map test…" : "Waiting for battle data...");
 shieldControlsFromEmulatorInput();
 installScreenSizeControl();
+installResolutionControl();
 installSpeedControl();
 installAudioControl();
 installPlaybackControls();
@@ -222,6 +276,29 @@ function installScreenSizeControl(): void {
   screenSizeSlider.addEventListener("change", () => setScreenScale(Number(screenSizeSlider.value) / 100, true, true));
 }
 
+function validRenderScale(value: unknown): number {
+  return value === 1 || value === 2 || value === 3 || value === 4 ? value : DEFAULT_TEST_BATTLE_RENDER_SCALE;
+}
+
+function installResolutionControl(): void {
+  if (rendererSelect) {
+    rendererSelect.value = webgl.enabled ? "webgl" : "software";
+    rendererSelect.addEventListener("change", () => {
+      webgl.enabled = rendererSelect.value === "webgl";
+      syncWorkerSettings();
+      writeTestBattleEmulatorSettings();
+    });
+  }
+  if (!resolutionSelect) return;
+  resolutionSelect.value = String(renderScale);
+  resolutionSelect.addEventListener("change", () => {
+    renderScale = validRenderScale(Number(resolutionSelect.value));
+    syncWorkerSettings();
+    if (desmondWindow.POKEWEB_TEST_BATTLE) desmondWindow.POKEWEB_TEST_BATTLE.renderScale = renderScale;
+    writeTestBattleEmulatorSettings();
+  });
+}
+
 function installAudioControl(): void {
   if (!audioSlider) return;
   setAudioVolume(audioVolume, false, false);
@@ -233,13 +310,17 @@ function installPlaybackControls(): void {
   pauseButton?.addEventListener("click", () => setPaused(!paused, true));
   stepButton?.addEventListener("click", () => {
     setPaused(true, false);
+    if (worker) {
+      worker.step();
+      return;
+    }
     pendingStepFrames = currentPendingStepFrames() + 1;
     syncPlaybackState();
     debugLog("Stepping one frame.");
   });
-  downloadSaveButton?.addEventListener("click", () => {
+  downloadSaveButton?.addEventListener("click", async () => {
     try {
-      setStatus(downloadLoadedSave());
+      setStatus(await downloadLoadedSave());
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
     }
@@ -249,16 +330,16 @@ function installPlaybackControls(): void {
     try {
       setStatus("Capturing emulator state...");
       await waitForNextPaint();
-      const message = exportEmulatorState();
+      const message = await exportEmulatorState();
       setStatus(message);
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
     }
   });
-  loadLastStateButton?.addEventListener("click", () => {
+  loadLastStateButton?.addEventListener("click", async () => {
     setPaused(true, false);
     try {
-      const message = loadLastExportedState();
+      const message = await loadLastExportedState();
       setStatus(message);
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
@@ -286,27 +367,39 @@ function syncLastStateControl(): void {
 
 function shieldControlsFromEmulatorInput(): void {
   if (!controls) return;
+  const releaseFocus = (event: Event) => {
+    const target = event.target;
+    // Releasing the mouse or finger opens a native select. Blurring it here
+    // dismisses the picker before the user has a chance to choose an option.
+    if (!(target instanceof HTMLElement) || (event.type !== "change" && target.closest("select"))) return;
+    window.setTimeout(() => target.blur(), 0);
+  };
   const stop = (event: Event) => {
     if (event.type === "pointerup" || event.type === "mouseup" || event.type === "touchend" || event.type === "touchcancel") {
-      window.setTimeout(blurFocusedEmulatorControl, 0);
+      releaseFocus(event);
     }
     event.stopPropagation();
   };
   for (const eventName of ["pointerdown", "pointerup", "pointermove", "mousedown", "mouseup", "mousemove", "click", "dblclick", "touchstart", "touchmove", "touchend", "touchcancel", "keydown", "keyup"]) {
     controls.addEventListener(eventName, stop);
   }
-  controls.addEventListener("change", () => window.setTimeout(blurFocusedEmulatorControl, 0));
-}
-
-function blurFocusedEmulatorControl(): void {
-  const active = document.activeElement;
-  if (active instanceof HTMLElement && controls?.contains(active)) active.blur();
+  controls.addEventListener("change", releaseFocus);
+  for (const select of controls.querySelectorAll("select")) {
+    select.addEventListener("keyup", (event) => {
+      if (event.key === "Escape" || event.key === "Enter") select.blur();
+    });
+    select.addEventListener("click", (event) => {
+      if (event.target instanceof HTMLOptionElement) select.blur();
+    });
+  }
 }
 
 function defaultTestBattleEmulatorSettings(): TestBattleEmulatorSettings {
   return {
     speedMultiplier: DEFAULT_TEST_BATTLE_SPEED_MULTIPLIER,
     screenScale: DEFAULT_TEST_BATTLE_SCREEN_SCALE,
+    renderScale: DEFAULT_TEST_BATTLE_RENDER_SCALE,
+    useWebGL: true,
     audioVolume: DEFAULT_TEST_BATTLE_AUDIO_VOLUME,
   };
 }
@@ -320,6 +413,8 @@ function readTestBattleEmulatorSettings(): TestBattleEmulatorSettings {
     return {
       speedMultiplier: clampSpeedMultiplier(Number(parsed.speedMultiplier ?? defaults.speedMultiplier)),
       screenScale: clampScreenScale(Number(parsed.screenScale ?? defaults.screenScale)),
+      renderScale: validRenderScale(parsed.renderScale),
+      useWebGL: typeof parsed.useWebGL === "boolean" ? parsed.useWebGL : defaults.useWebGL,
       audioVolume: clampAudioVolume(Number(parsed.audioVolume ?? defaults.audioVolume)),
     };
   } catch {
@@ -335,6 +430,8 @@ function writeTestBattleEmulatorSettings(): void {
       JSON.stringify({
         speedMultiplier,
         screenScale,
+        renderScale,
+        useWebGL: webgl.enabled,
         audioVolume,
       } satisfies TestBattleEmulatorSettings),
     );
@@ -350,6 +447,7 @@ function clampSpeedMultiplier(value: number): number {
 
 function setSpeedMultiplier(value: number, logChange: boolean, persist: boolean): void {
   speedMultiplier = clampSpeedMultiplier(value);
+  syncWorkerSettings();
   const formatted = formatSpeedMultiplier(speedMultiplier);
   if (speedSlider) speedSlider.value = formatted;
   if (speedValue) speedValue.textContent = `${formatted}x`;
@@ -387,13 +485,20 @@ function setAudioVolume(value: number, logChange: boolean, persist: boolean): vo
     desmondWindow.POKEWEB_TEST_BATTLE.audioVolume = audioVolume;
     desmondWindow.POKEWEB_TEST_BATTLE.audioMuted = audioVolume <= 0;
   }
+  worker?.setVolume(audioVolume);
   if (audioVolume > 0) desmondWindow.pokewebTryInitSound?.();
   if (persist) writeTestBattleEmulatorSettings();
   if (logChange) debugLog(percent === 0 ? "Emulator audio muted." : `Emulator audio set to ${percent}%.`);
 }
 
 function setPaused(value: boolean, logChange: boolean): void {
+  clock.reset();
   paused = value;
+  syncWorkerSettings();
+  if (fpsDisplay) {
+    fpsDisplay.textContent = paused ? "0 FPS" : "— FPS";
+    fpsDisplay.title = paused ? "Paused" : "Emulated DS frames per second";
+  }
   syncPlaybackState();
   if (logChange) debugLog(paused ? "Emulation paused." : "Emulation resumed.");
 }
@@ -443,10 +548,25 @@ async function bootTestBattle(message: TestBattleLoadMessage): Promise<void> {
     activeTestLabel = label;
     activeRomByteLength = message.romBuffer.byteLength;
     activeGameCode = readRomGameCode(new Uint8Array(message.romBuffer));
+    webgl.gen5 = /^IR[ABDE][DFIJKOS]$/.test(activeGameCode);
+    blockUnexpectedNavigation = true;
+    const host = document.querySelector<DesmondPlayer>("#desmond-player");
+    if (host && await startWorker(host, message)) {
+      if (jitToggle) jitToggle.disabled = false;
+      setPlaybackControlsEnabled(true);
+      blockUnexpectedNavigation = false;
+      setStatus(`Running ${label}.`);
+      return;
+    }
     desmondWindow.POKEWEB_TEST_BATTLE = {
       disableSavePersistence: true,
       saveBytes: activeSaveBytes,
       speedMultiplier,
+      renderScale,
+      webgl,
+      jit,
+      frameSkip: !!skipToggle?.checked,
+      clock,
       audioVolume,
       audioMuted: audioVolume <= 0,
       paused,
@@ -462,8 +582,6 @@ async function bootTestBattle(message: TestBattleLoadMessage): Promise<void> {
       },
     };
     debugLog(`Received ROM ${(message.romBuffer.byteLength / 1024 / 1024).toFixed(1)} MiB and save ${message.saveBuffer.byteLength} bytes.`);
-    blockUnexpectedNavigation = true;
-
     await loadDesmondRuntime();
     patchDesmondSaveStorage();
 
@@ -474,12 +592,92 @@ async function bootTestBattle(message: TestBattleLoadMessage): Promise<void> {
     await loadRom(player, new Uint8Array(message.romBuffer));
     setStatus("Waiting for emulator frames...");
     await waitForFrameProgress();
+    if (jitToggle) jitToggle.disabled = !desmondWindow.Module?._setBrowserJit;
     setPlaybackControlsEnabled(true);
     blockUnexpectedNavigation = false;
     setStatus(`Running ${label}.`);
   } catch (error) {
+    blockUnexpectedNavigation = false;
+    worker?.close();
+    worker = undefined;
     setError(error instanceof Error ? error.message : String(error));
   }
+}
+
+function workerSettings(): WorkerSettings {
+  return {
+    speed: speedMultiplier, scale: renderScale, webgl: webgl.enabled, jit: !!jitToggle?.checked,
+    frameSkip: !!skipToggle?.checked, paused, hidden: document.hidden,
+  };
+}
+
+function syncWorkerSettings(): void {
+  worker?.configure(workerSettings());
+}
+
+function handleWorkerEvent(event: WorkerEvent): void {
+  switch (event.type) {
+    case "fps":
+      if (!paused) showFps(event.fps, event.presented);
+      break;
+    case "frame": latestFrameCount = event.frame; break;
+    case "opponent":
+      if (event.snapshot) renderOpponentSnapshot(event.snapshot);
+      else renderOpponentPanelStatus("Waiting for a trainer battle...");
+      break;
+    case "webglFailure":
+      webgl.enabled = false;
+      if (rendererSelect) rendererSelect.value = "software";
+      syncWorkerSettings();
+      debugLog(event.message + ". Using software rendering.");
+      break;
+    case "jitFailure":
+      if (jitToggle) {
+        jitToggle.checked = false;
+        jitToggle.disabled = true;
+      }
+      syncWorkerSettings();
+      debugLog(event.message + ". Using the interpreter.");
+      break;
+    case "fatal":
+      setPlaybackControlsEnabled(false);
+      setError(event.message);
+      break;
+  }
+}
+
+async function startWorker(host: DesmondPlayer, message: TestBattleLoadMessage): Promise<boolean> {
+  if (new URLSearchParams(location.search).get("thread") === "main" || typeof Worker === "undefined" ||
+      typeof OffscreenCanvas === "undefined" || !HTMLCanvasElement.prototype.transferControlToOffscreen) return false;
+  setStatus("Loading emulator runtime...");
+  let client: DesmondWorkerClient | undefined;
+  try {
+    client = new DesmondWorkerClient(handleWorkerEvent);
+    const base = new URL("./desmond/", window.location.href);
+    await client.init(host, cacheBust(new URL("desmond.js", base)), cacheBust(new URL(coreFile(), base)));
+  } catch (error) {
+    client?.close();
+    debugLog(`Worker unavailable. Using the main thread. ${String(error)}`);
+    return false;
+  }
+  worker = client;
+  styleDesmondPlayer(host);
+  setStatus("Starting emulator...");
+  await client.request({ type: "load", rom: message.romBuffer, save: activeSaveBytes!, game: activeGameCode,
+    opponents: !FIELD_PREVIEW && !TITLE_PREVIEW, settings: workerSettings() }, [message.romBuffer]);
+  client.setVolume(audioVolume);
+  if (!latestFrameCount) await waitForFrameProgress();
+  debugLog("Desmond running in a dedicated worker with OffscreenCanvas.");
+  return true;
+}
+
+function coreFile(): string {
+  // A tiny module returning i8x16.splat(0) tests SIMD without downloading both cores.
+  const simd = WebAssembly.validate(new Uint8Array([
+    0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123,
+    3, 2, 1, 0, 10, 8, 1, 6, 0, 65, 0, 253, 15, 11,
+  ]));
+  return simd ? "desmond.wasm" : "desmond-scalar.wasm";
 }
 
 async function loadDesmondRuntime(): Promise<void> {
@@ -489,7 +687,7 @@ async function loadDesmondRuntime(): Promise<void> {
   desmondWindow.Module = {
     ...(desmondWindow.Module ?? {}),
     INITIAL_MEMORY: DESMOND_INITIAL_MEMORY,
-    locateFile: (path) => cacheBust(new URL(path, baseUrl)),
+    locateFile: (path) => cacheBust(new URL(path === "desmond.wasm" ? coreFile() : path, baseUrl)),
     onAbort: (reason) => setError(`Emulator failed to initialize: ${String(reason)}`),
     print: (message) => {
       // DeSmuME's command 08 is the cartridge infrared probe. A single probe emits many lines.
@@ -522,10 +720,13 @@ function patchDesmondSaveStorage(): void {
   localforage.removeItem = async () => undefined;
 }
 
-function exportEmulatorState(): string {
+async function exportEmulatorState(): Promise<string> {
   const baseName = safeFilenameBase(activeTestLabel || activeRomName || "pokeweb-test-battle");
   const timestamp = timestampForFilename(new Date());
-  const desmumeState = readDesmumeStateBytes();
+  const desmumeState = worker ? await worker.request({ type: "state" }) : readDesmumeStateBytes();
+  if (worker && (!desmumeState || desmumeStateSizeFromBytes(desmumeState) !== desmumeState.length)) {
+    throw Error("The worker returned an invalid DeSmuME state.");
+  }
   lastStateExportAttempted = true;
   if (desmumeState) {
     lastExportedDesmumeStateBytes = new Uint8Array(desmumeState);
@@ -547,7 +748,7 @@ function exportEmulatorState(): string {
   return `Exported Pokeweb debug snapshot (${formatByteCount(snapshot.length)}). Load Last State is unavailable because emulator memory could not be captured.`;
 }
 
-function loadLastExportedState(): string {
+async function loadLastExportedState(): Promise<string> {
   const stateBytes = lastExportedDesmumeStateBytes;
   if (!stateBytes) {
     const snapshot = lastInBrowserStateSnapshot;
@@ -561,6 +762,11 @@ function loadLastExportedState(): string {
   const stateSize = desmumeStateSizeFromBytes(stateBytes);
   if (stateSize === undefined || stateSize !== stateBytes.length) {
     throw new Error("The last exported state is not a valid DeSmuME savestate.");
+  }
+
+  if (worker) {
+    await worker.request({ type: "restore", bytes: stateBytes });
+    return `Loaded last exported state (${formatByteCount(stateBytes.length)}).`;
   }
 
   const stateGetPointer = desmondWindow.Module?._stateGetPointer;
@@ -751,8 +957,8 @@ function readCurrentBatterySaveBytes(): Uint8Array | undefined {
   return copyHeapBytes(pointer, size);
 }
 
-function downloadLoadedSave(): string {
-  const currentSave = readCurrentBatterySaveBytes();
+async function downloadLoadedSave(): Promise<string> {
+  const currentSave = worker ? await worker.request({ type: "battery" }) : readCurrentBatterySaveBytes();
   const save = currentSave ?? activeSaveBytes;
   if (!save) throw new Error("The loaded save is not available yet.");
   const filename = safeSaveFilename(activeSaveName);
@@ -1013,6 +1219,11 @@ function waitForFrameProgress(): Promise<void> {
     const startFrame = latestFrameCount;
     const startedAt = performance.now();
     const poll = () => {
+      if (worker && document.hidden) {
+        // The worker intentionally waits for visibility before its first frame.
+        resolve();
+        return;
+      }
       if (latestFrameCount > startFrame) {
         debugLog(`Frame loop active at frame ${latestFrameCount}.`);
         resolve();
@@ -1056,6 +1267,7 @@ function syncDesmondPlayerSize(): void {
       overflow: hidden;
       background: #000;
     }
+    canvas[hidden] { display: none; }
     canvas {
       display: block;
       flex: 0 0 auto;
@@ -1067,7 +1279,7 @@ function syncDesmondPlayerSize(): void {
 }
 
 function cacheBust(url: URL): string {
-  url.searchParams.set("pokeweb", DESMOND_ASSET_VERSION);
+  url.searchParams.set("pokeweb", TEST_BATTLE_EMULATOR_VERSION);
   return url.href;
 }
 

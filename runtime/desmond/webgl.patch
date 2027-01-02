@@ -1,0 +1,136 @@
+--- a/src/rasterize.cpp
++++ b/src/rasterize.cpp
+@@ -73,4 +73,20 @@
+ //#undef INLINE
+ //#define INLINE
++
++#include "webgl.h"
++
++extern bool browserVideo;
++bool browserTexture = false;
++void browserRead3D() {
++	if (!browserTexture) return;
++	browserTexture = false;
++	FragmentColor *dst = CurrentRenderer->GetFramebuffer();
++	const size_t count = CurrentRenderer->GetFramebufferWidth() * CurrentRenderer->GetFramebufferHeight();
++	if (webglRead(dst, count * sizeof(FragmentColor))) {
++		for (size_t i = 0; i < count; ++i) dst[i].a >>= 3;
++	} else {
++		memset(dst, 0, count * sizeof(FragmentColor));
++	}
++}
+ 
+ using std::min;
+@@ -1041,5 +1057,5 @@
+ 		if (draw)
+ 		{
+-#ifdef ENABLE_SSE2
++#if defined(ENABLE_SSE2) && !defined(__EMSCRIPTEN__)
+ 			this->_drawscanline_SSE2<ISFRONTFACING, ISSHADOWPOLYGON, USELINEHACK>(polyAttr, isTranslucent, dstColor, framebufferWidth, framebufferHeight, left, right);
+ #else
+@@ -1054,5 +1070,5 @@
+ 		if (draw)
+ 		{
+-#ifdef ENABLE_SSE2
++#if defined(ENABLE_SSE2) && !defined(__EMSCRIPTEN__)
+ 			this->_drawscanline_SSE2<ISFRONTFACING, ISSHADOWPOLYGON, USELINEHACK>(polyAttr, isTranslucent, dstColor, framebufferWidth, framebufferHeight, left, right);
+ #else
+@@ -1530,4 +1546,5 @@
+ void SoftRasterizerTexture::Load()
+ {
++	webglInvalidate(this->_renderData);
+ 	if (this->_scalingFactor == 1 && !this->_useDeposterize)
+ 	{
+@@ -1876,4 +1893,6 @@
+ 	{
+ 		CPoly &poly = this->_clippedPolyList[i];
++		VIEWPORT viewport;
++		viewport.decode(poly.poly->viewport);
+ 		for (size_t j = 0; j < poly.type; j++)
+ 		{
+@@ -1907,6 +1926,4 @@
+ 			
+ 			//viewport transformation
+-			VIEWPORT viewport;
+-			viewport.decode(poly.poly->viewport);
+ 			vert.coord[0] *= viewport.width;
+ 			vert.coord[0] += viewport.x;
+@@ -1979,4 +1996,9 @@
+ void SoftRasterizerRenderer::GetAndLoadAllTextures()
+ {
++	// The synchronous setup pass cannot write VRAM or evict a texture.
++	// Keep a small direct-mapped lookup for this pass only. The first
++	// occurrence still performs all normal VRAM validation and loading.
++	struct Slot { u32 param, palette; SoftRasterizerTexture *texture; };
++	Slot slots[128] = {};
+ 	for (size_t i = 0; i < this->_clippedPolyCount; i++)
+ 	{
+@@ -1988,5 +2010,11 @@
+ 		//this SHOULD be read-only, although some day the texcache may collect statistics or something
+ 		//and then it won't be safe.
+-		this->_textureList[i] = this->GetLoadedTextureFromPolygon(thePoly, this->_enableTextureSampling);
++		const u32 param = thePoly.texParam.value;
++		const u32 palette = thePoly.texPalette;
++		Slot &slot = slots[(((param * 0x9e3779b1u) >> 25) ^ palette) & 127];
++		if (!slot.texture || slot.param != param || slot.palette != palette) {
++			slot = {param, palette, this->GetLoadedTextureFromPolygon(thePoly, this->_enableTextureSampling)};
++		}
++		this->_textureList[i] = slot.texture;
+ 	}
+ }
+@@ -2058,4 +2086,8 @@
+ Render3DError SoftRasterizerRenderer::RenderGeometry()
+ {
++	if (webglPending) {
++		texCache.Evict();
++		return RENDER3DERROR_NOERR;
++	}
+ 	// Render the geometry
+ 	if (this->_threadCount > 0)
+@@ -2292,4 +2324,5 @@
+ Render3DError SoftRasterizerRenderer::ClearUsingImage(const u16 *__restrict colorBuffer, const u32 *__restrict depthBuffer, const u8 *__restrict fogBuffer, const u8 opaquePolyID)
+ {
++	browserTexture = false;
+ 	const size_t xRatio = (size_t)((GPU_FRAMEBUFFER_NATIVE_WIDTH << 16) / this->_framebufferWidth) + 1;
+ 	const size_t yRatio = (size_t)((GPU_FRAMEBUFFER_NATIVE_HEIGHT << 16) / this->_framebufferHeight) + 1;
+@@ -2328,4 +2361,6 @@
+ Render3DError SoftRasterizerRenderer::ClearUsingValues(const FragmentColor &clearColor6665, const FragmentAttributes &clearAttributes)
+ {
++	browserTexture = webglPending = submitScene(*this, clearColor6665, clearAttributes, this->_enableEdgeMark ? this->_edgeMarkTable : NULL, this->_enableFog ? this->_fogTable : NULL);
++	if (webglPending) return RENDER3DERROR_NOERR;
+ 	const bool doMultithreadedClear = (this->_threadCount > 0);
+ 	
+@@ -2355,4 +2390,5 @@
+ Render3DError SoftRasterizerRenderer::Reset()
+ {
++	browserTexture = webglPending = false;
+ 	if (this->_threadCount > 0)
+ 	{
+@@ -2372,4 +2408,5 @@
+ Render3DError SoftRasterizerRenderer::EndRender()
+ {
++	if (webglPending) return RENDER3DERROR_NOERR;
+ 	// If we're not multithreaded, then just do the post-processing steps now.
+ 	if (!this->_renderGeometryNeedsFinish)
+@@ -2391,4 +2428,8 @@
+ Render3DError SoftRasterizerRenderer::RenderFinish()
+ {
++	if (webglPending) {
++		webglPending = false;
++		if (!browserVideo) browserRead3D();
++	}
+ 	if (!this->_renderNeedsFinish)
+ 	{
+@@ -2451,4 +2492,5 @@
+ Render3DError SoftRasterizerRenderer::SetFramebufferSize(size_t w, size_t h)
+ {
++	browserTexture = webglPending = false;
+ 	Render3DError error = Render3D::SetFramebufferSize(w, h);
+ 	if (error != RENDER3DERROR_NOERR)
+@@ -2522,4 +2564,6 @@
+ Render3DError SoftRasterizer_SIMD<SIMDBYTES>::ClearUsingValues(const FragmentColor &clearColor6665, const FragmentAttributes &clearAttributes)
+ {
++	browserTexture = webglPending = submitScene(*this, clearColor6665, clearAttributes, this->_enableEdgeMark ? this->_edgeMarkTable : NULL, this->_enableFog ? this->_fogTable : NULL);
++	if (webglPending) return RENDER3DERROR_NOERR;
+ 	this->LoadClearValues(clearColor6665, clearAttributes);
+ 	

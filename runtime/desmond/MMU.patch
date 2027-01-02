@@ -1,0 +1,92 @@
+--- a/src/MMU.cpp
++++ b/src/MMU.cpp
+@@ -58,34 +58,12 @@
+ static _KEY2 key2;
+ 
+-//http://home.utah.edu/~nahaj/factoring/isqrt.c.html
+-static u64 isqrt (u64 x) {
+-  u64   squaredbit, remainder, root;
+-
+-   if (x<1) return 0;
+-  
+-   /* Load the binary constant 01 00 00 ... 00, where the number
+-    * of zero bits to the right of the single one bit
+-    * is even, and the one bit is as far left as is consistant
+-    * with that condition.)
+-    */
+-   squaredbit  = (u64) ((((u64) ~0LL) >> 1) & 
+-                        ~(((u64) ~0LL) >> 2));
+-   /* This portable load replaces the loop that used to be 
+-    * here, and was donated by  legalize@xmission.com 
+-    */
+-
+-   /* Form bits of the answer. */
+-   remainder = x;  root = 0;
+-   while (squaredbit > 0) {
+-     if (remainder >= (squaredbit | root)) {
+-         remainder -= (squaredbit | root);
+-         root >>= 1; root |= squaredbit;
+-     } else {
+-         root >>= 1;
+-     }
+-     squaredbit >>= 2; 
+-   }
+-
+-   return root;
++// Wasm f64.sqrt is correctly rounded. A 64-bit input can round up to
++// the next perfect square, including 2^64. Clamp before squaring and
++// correct the estimate in integer arithmetic. Guest timing stays in execsqrt.
++static u32 isqrt(u64 x)
++{
++    const u64 root = (u64)__builtin_sqrt((double)x);
++    if (root == (1ull << 32)) return 0xffffffffu;
++    return (u32)(root - (root * root > x));
+ }
+ 
+@@ -1045,4 +1023,6 @@
+ }
+ 
++extern void browserRescheduleMath();
++
+ static void execsqrt() {
+ 	u32 ret;
+@@ -1065,5 +1045,5 @@
+ 	MMU.sqrtResult = ret;
+ 	MMU.sqrtRunning = TRUE;
+-	NDS_Reschedule();
++	browserRescheduleMath();
+ }
+ 
+@@ -1124,5 +1104,5 @@
+ 	MMU.divMod = mod;
+ 	MMU.divRunning = TRUE;
+-	NDS_Reschedule();
++	browserRescheduleMath();
+ }
+ 
+@@ -2318,5 +2298,24 @@
+ 	//outside the loop
+ 	int time_elapsed = 0;
+-	if(sz==4) {
++	// Ordinary sequential RAM feeding the powered ARM9 geometry FIFO.
++	// Keep the original bus costs, DMA limits and completion schedule.
++	// Restrict the burst to one aligned 16 KiB region so neither a RAM
++	// mirror boundary nor DTCM can interrupt the contiguous read.
++	if (PROCNUM == ARMCPU_ARM9 && sz == 4 && startmode == EDMAMode_GXFifo &&
++	    dst == eng_3D_GXFIFO && !dstinc && srcinc == 4 && !(src & 3) &&
++	    (src >> 24) == 2 && (src & 0x3fff) + todo*4 <= 0x4000 &&
++	    (src & ~0x3fffu) != MMU.DTCMRegion && (dst & ~0x3fffu) != MMU.DTCMRegion &&
++	    nds.power1.gfx3d_geometry && todo != 0)
++	{
++		extern void browserWriteGXWords(const u32 *, u32);
++		const u32 *words = reinterpret_cast<const u32 *>(MMU.MAIN_MEM + (src & _MMU_MAIN_MEM_MASK32));
++		for (u32 i = 0; i < todo; ++i, src += 4) {
++			time_elapsed += _MMU_accesstime<PROCNUM,MMU_AT_DMA,32,MMU_AD_READ,TRUE>(src,true);
++			time_elapsed += _MMU_accesstime<PROCNUM,MMU_AT_DMA,32,MMU_AD_WRITE,TRUE>(dst,true);
++		}
++		T1WriteLong(MMU.ARM9_REG, dst & 0xfff, words[todo-1]);
++		browserWriteGXWords(words, todo);
++	}
++	else if(sz==4) {
+ 		for(s32 i=(s32)todo; i>0; i--)
+ 		{

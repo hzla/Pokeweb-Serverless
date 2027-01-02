@@ -1,0 +1,52 @@
+--- a/src/FIFO.cpp
++++ b/src/FIFO.cpp
+@@ -206,4 +206,22 @@
+ }
+ 
++// Fast path for a synchronous main RAM -> GXFIFO DMA. Packed words
++// can enqueue zero or several commands. Charge cycles for commands.
++static bool browserGXWriting;
++void browserWriteGXWords(const u32 *words, u32 length)
++{
++	const u32 before = gxFIFO.size;
++	browserGXWriting = true;
++	for (u32 i = 0; i < length; ++i) gfx3d_sendCommandToFIFO(words[i]);
++	browserGXWriting = false;
++	if (gxFIFO.size == before) return;
++
++	// During a monotone fill, a transfer crossing the low-water mark
++	// may still request DMA on its earlier writes. Preserve that event.
++	if (before < 127 && gxFIFO.size > 127) triggerDma(EDMAMode_GXFifo);
++	GXF_FIFO_handleEvents();
++	NDS_RescheduleGXFIFO(gxFIFO.size - before);
++}
++
+ void GFX_FIFOsend(u8 cmd, u32 param)
+ {
+@@ -253,4 +271,5 @@
+ 	//gxstat |= 0x08000000;		// set busy flag
+ 
++	if (browserGXWriting) return;
+ 	GXF_FIFO_handleEvents();
+ 
+@@ -265,5 +284,4 @@
+ 	if (gxFIFO.size == 0)
+ 	{
+-		GXF_FIFO_handleEvents();
+ 		return FALSE;
+ 	}
+@@ -284,7 +302,12 @@
+ 	if (gxFIFO.head > HACK_GXIFO_SIZE-1) gxFIFO.head = 0;
+ 
++	return (TRUE);
++}
++
++// A single drain only decreases size, so the final status covers
++// every low/empty transition, including a read from an empty FIFO.
++void browserFinishGXDrain()
++{
+ 	GXF_FIFO_handleEvents();
+-
+-	return (TRUE);
+ }
+ 

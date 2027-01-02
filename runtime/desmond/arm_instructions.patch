@@ -1,0 +1,139 @@
+--- a/src/arm_instructions.cpp
++++ b/src/arm_instructions.cpp
+@@ -36,4 +36,30 @@
+ #include "MMU_timing.h"
+ #include "bios.h"
++
++// ARM7's upper WRAM bank is private. With WRAMCNT=3 the entire lower
++// bank maps to shared WRAM. All other layouts and devices use the mapper.
++template<int proc> static FORCEINLINE u32 browserReadWord(u32 addr)
++{
++	if (proc == ARMCPU_ARM7 && (addr >> 23) == 7)
++		return T1ReadLong_guaranteedAligned(MMU.ARM7_ERAM, addr & 0xfffc);
++	if (proc == ARMCPU_ARM7 && (addr >> 23) == 6 && MMU.WRAMCNT == 3)
++		return T1ReadLong_guaranteedAligned(MMU.SWIRAM, addr & 0x7ffc);
++	return _MMU_read32<proc>(addr & ~3u);
++}
++
++template<int proc> static FORCEINLINE void browserWriteWord(u32 addr, u32 value)
++{
++	if (proc == ARMCPU_ARM7 && (addr >> 23) == 7)
++		T1WriteLong(MMU.ARM7_ERAM, addr & 0xfffc, value);
++	else if (proc == ARMCPU_ARM7 && (addr >> 23) == 6 && MMU.WRAMCNT == 3)
++		T1WriteLong(MMU.SWIRAM, addr & 0x7ffc, value);
++	else
++		_MMU_write32<proc>(addr & ~3u, value);
++}
++
++#undef READ32
++#undef WRITE32
++#define READ32(data, addr) browserReadWord<PROCNUM>(addr)
++#define WRITE32(data, addr, val) browserWriteWord<PROCNUM>(addr, val)
+ 
+ #define cpu (&ARMPROC)
+@@ -4715,19 +4741,11 @@
+ 	u32 * registres = cpu->R;
+ 	
+-	OP_L_IA(0, start);
+-	OP_L_IA(1, start);
+-	OP_L_IA(2, start);
+-	OP_L_IA(3, start);
+-	OP_L_IA(4, start);
+-	OP_L_IA(5, start);
+-	OP_L_IA(6, start);
+-	OP_L_IA(7, start);
+-	OP_L_IA(8, start);
+-	OP_L_IA(9, start);
+-	OP_L_IA(10, start);
+-	OP_L_IA(11, start);
+-	OP_L_IA(12, start);
+-	OP_L_IA(13, start);
+-	OP_L_IA(14, start);
++	// Visit only the listed registers, in bus order. PC is handled below.
++	for (u32 mask = i & 0x7fff; mask; mask &= mask - 1)
++	{
++		registres[__builtin_ctz(mask)] = READ32(cpu->mem_if->data, start);
++		c += MMU_memAccessCycles<PROCNUM,32,MMU_AD_READ>(start);
++		start += 4;
++	}
+ 	
+ 	if(BIT15(i))
+@@ -4919,19 +4937,11 @@
+ 	u32 * registres = cpu->R;
+ 
+-	OP_L_IA(0, start);
+-	OP_L_IA(1, start);
+-	OP_L_IA(2, start);
+-	OP_L_IA(3, start);
+-	OP_L_IA(4, start);
+-	OP_L_IA(5, start);
+-	OP_L_IA(6, start);
+-	OP_L_IA(7, start);
+-	OP_L_IA(8, start);
+-	OP_L_IA(9, start);
+-	OP_L_IA(10, start);
+-	OP_L_IA(11, start);
+-	OP_L_IA(12, start);
+-	OP_L_IA(13, start);
+-	OP_L_IA(14, start);
++	// Visit only the listed registers, in bus order. PC is handled below.
++	for (u32 mask = i & 0x7fff; mask; mask &= mask - 1)
++	{
++		registres[__builtin_ctz(mask)] = READ32(cpu->mem_if->data, start);
++		c += MMU_memAccessCycles<PROCNUM,32,MMU_AD_READ>(start);
++		start += 4;
++	}
+ 	
+ 	if(BIT15(i))
+@@ -5694,17 +5704,12 @@
+ TEMPLATE static u32 FASTCALL  OP_STMIA_W(const u32 i)
+ {
+-	u32 c = 0, b;
++	u32 c = 0;
+ 	u32 start = cpu->R[REG_POS(i,16)];
+-	
+-	for(b=0; b<16; b++)
+-	{
+-		if(BIT_N(i, b))
+-		{
+-			WRITE32(cpu->mem_if->data, start, cpu->R[b]);
+-			c += MMU_memAccessCycles<PROCNUM,32,MMU_AD_WRITE>(start);
+-			start += 4;
+-		}
+-	}
+-	
++	for (u32 mask = i & 0xffff; mask; mask &= mask - 1)
++	{
++		WRITE32(cpu->mem_if->data, start, cpu->R[__builtin_ctz(mask)]);
++		c += MMU_memAccessCycles<PROCNUM,32,MMU_AD_WRITE>(start);
++		start += 4;
++	}
+ 	cpu->R[REG_POS(i,16)] = start;
+ 	return MMU_aluMemCycles<PROCNUM>(1, c);
+@@ -5750,17 +5755,14 @@
+ TEMPLATE static u32 FASTCALL  OP_STMDB_W(const u32 i)
+ {
+-	u32 c = 0, b;
++	u32 c = 0;
+ 	u32 start = cpu->R[REG_POS(i,16)];
+-	
+-	for(b=0; b<16; b++)
+-	{
+-		if(BIT_N(i, 15-b))
+-		{
+-			start -= 4;
+-			WRITE32(cpu->mem_if->data, start, cpu->R[15-b]);
+-			c += MMU_memAccessCycles<PROCNUM,32,MMU_AD_WRITE>(start);
+-		}
+-	}	
+-	
++	for (u32 mask = i & 0xffff; mask;)
++	{
++		const u32 reg = 31 - __builtin_clz(mask);
++		start -= 4;
++		WRITE32(cpu->mem_if->data, start, cpu->R[reg]);
++		c += MMU_memAccessCycles<PROCNUM,32,MMU_AD_WRITE>(start);
++		mask ^= 1u << reg;
++	}
+ 	cpu->R[REG_POS(i,16)] = start;
+ 	return MMU_aluMemCycles<PROCNUM>(1, c);

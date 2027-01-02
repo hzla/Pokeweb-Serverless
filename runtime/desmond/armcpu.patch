@@ -1,0 +1,67 @@
+--- a/src/armcpu.cpp
++++ b/src/armcpu.cpp
+@@ -419,5 +419,12 @@
+ 		armcpu->next_instruction = curInstruction + 4;
+ 		armcpu->R[15] = curInstruction + 8;
+-		armcpu->instruction = _MMU_read32<PROCNUM, MMU_AT_CODE>(curInstruction);
++		// ARM7 spends most of its fetches in private WRAM or the fully
++		// shared 32 KiB bank. Other WRAM layouts use the original mapper.
++		if (PROCNUM == ARMCPU_ARM7 && (curInstruction >> 23) == 7)
++			armcpu->instruction = T1ReadLong_guaranteedAligned(MMU.ARM7_ERAM, curInstruction & 0xfffc);
++		else if (PROCNUM == ARMCPU_ARM7 && (curInstruction >> 23) == 6 && MMU.WRAMCNT == 3)
++			armcpu->instruction = T1ReadLong_guaranteedAligned(MMU.SWIRAM, curInstruction & 0x7ffc);
++		else
++			armcpu->instruction = _MMU_read32<PROCNUM, MMU_AT_CODE>(curInstruction);
+ //#endif
+ 
+@@ -598,6 +605,26 @@
+ //}
+ 
++extern u32 browserArm9(u32 op);
++extern u32 browserArm7(u32 op);
++
++// Generate direct calls to the same handlers as the interpreter table.
++#include "thumb_instructions.cpp"
++#undef cpu
++#undef REG_NUM
++#undef TEMPLATE
++#include "thumb_decode.inc"
++#include "arm_fast_decode.inc"
++#include "browser_arm.h"
++
++static FORCEINLINE u32 browserThumb9(u32 op)
++{
++	switch (u32(thumbDecode[(op >> 6) & 1023].kind)) {
++		#include "thumb_dispatch.inc"
++		default: __builtin_unreachable(); // all 1024 entries covered
++	}
++}
++
+ template<int PROCNUM>
+-u32 armcpu_exec()
++__attribute__((always_inline)) u32 armcpu_exec()
+ {
+ 	// Usually, fetching and executing are processed parallelly.
+@@ -685,5 +712,5 @@
+ 			DEBUG_statistics.instructionHits[PROCNUM].arm[INSTRUCTION_INDEX(ARMPROC.instruction)]++;
+ 			#endif
+-			cExecute = arm_instructions_set[PROCNUM][INSTRUCTION_INDEX(ARMPROC.instruction)](ARMPROC.instruction);
++			cExecute = browserDispatchArm<PROCNUM>(ARMPROC.instruction);
+ 		}
+ 		else
+@@ -709,5 +736,5 @@
+ 	DEBUG_statistics.instructionHits[PROCNUM].thumb[ARMPROC.instruction>>6]++;
+ 	#endif
+-	cExecute = thumb_instructions_set[PROCNUM][ARMPROC.instruction>>6](ARMPROC.instruction);
++	cExecute = PROCNUM == ARMCPU_ARM9 ? browserThumb9(ARMPROC.instruction) : thumb_instructions_set[PROCNUM][ARMPROC.instruction>>6](ARMPROC.instruction);
+ 
+ #ifdef GDB_STUB
+@@ -721,4 +748,8 @@
+ 	return MMU_fetchExecuteCycles<PROCNUM>(cExecute, cFetch);
+ }
++
++#include "browser_interpreter.h"
++
++void browserPrefetch9() { armcpu_prefetch<0>(); }
+ 
+ //these templates needed to be instantiated manually

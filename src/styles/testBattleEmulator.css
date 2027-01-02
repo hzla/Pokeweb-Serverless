@@ -66,9 +66,10 @@ canvas {
   display: grid;
   grid-template-columns: clamp(220px, 24vw, 360px) auto;
   grid-template-areas:
-    "screen buttons"
-    "speed buttons"
-    "audio buttons";
+    "screen resolution"
+    "speed renderer"
+    "audio buttons"
+    "performance buttons";
   align-items: center;
   gap: 8px 12px;
   padding: 10px 12px;
@@ -98,6 +99,80 @@ canvas {
 
 .pokeweb-slider-control.-audio {
   grid-area: audio;
+}
+
+.pokeweb-performance {
+  grid-area: performance;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+
+.pokeweb-performance label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  accent-color: #2dd4bf;
+}
+
+.pokeweb-resolution-control.-renderer { grid-area: renderer; }
+
+.pokeweb-resolution-control {
+  grid-area: resolution;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #cbd5e1;
+  font-size: 0.85rem;
+}
+
+:is(#pokeweb-resolution, #pokeweb-renderer) {
+  color-scheme: dark;
+  color: #f8fafc;
+  background: #111827;
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  border-radius: 6px;
+  padding: 3px 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+:is(#pokeweb-resolution, #pokeweb-renderer):focus-visible {
+  outline: 2px solid #2dd4bf;
+}
+
+@supports (appearance: base-select) {
+  :is(#pokeweb-resolution, #pokeweb-renderer),
+  :is(#pokeweb-resolution, #pokeweb-renderer)::picker(select) {
+    appearance: base-select;
+    min-width: 154px;
+  }
+
+  :is(#pokeweb-resolution, #pokeweb-renderer)::picker(select) {
+    color: #f8fafc;
+    background: #111827;
+    border: 1px solid #475569;
+    border-radius: 6px;
+    padding: 4px;
+    margin-block: 4px;
+  }
+
+  :is(#pokeweb-resolution, #pokeweb-renderer) option {
+    padding: 6px 8px;
+    border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :is(#pokeweb-resolution, #pokeweb-renderer) option:checked {
+    color: #5eead4;
+  }
+
+  :is(#pokeweb-resolution, #pokeweb-renderer) option:is(:hover, :focus-visible) {
+    background: #334155;
+  }
 }
 
 .pokeweb-playback-controls {
@@ -180,7 +255,6 @@ canvas {
   left: 16px;
   bottom: 16px;
   z-index: 10;
-  /* Include the unchanged horizontal padding and borders in the half-width. */
   width: calc(min(720px, 100vw - var(--pokeweb-opponent-panel-width) - 64px) / 2 - 13px);
   max-height: 34vh;
   margin: 0;
@@ -350,10 +424,15 @@ canvas {
 }
 
 #fps {
-  position: absolute;
-  bottom: 20px;
-  z-index: 2;
-  color: #f8fafc;
+  color: #5eead4;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#pokeweb-renderer {
+  min-width: 136px;
 }
 
 #desmond-player {
@@ -364,6 +443,59 @@ canvas {
   width: auto;
   height: auto;
   background: #000;
+}
+
+/* The player already reserves this column. Keep the controls and log off both DS screens. */
+@media (min-width: 821px) {
+  body:not(.title-preview) {
+    display: grid;
+    box-sizing: border-box;
+    grid-template-columns: var(--pokeweb-opponent-panel-width);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    justify-content: end;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  body:not(.title-preview) #pokeweb-status {
+    position: static;
+    overflow-wrap: anywhere;
+  }
+
+  body:not(.title-preview) #pokeweb-controls {
+    position: static;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "renderer" "resolution" "screen" "speed" "audio" "performance" "buttons";
+    gap: 10px;
+  }
+
+  body:not(.title-preview) .pokeweb-resolution-control {
+    justify-content: space-between;
+  }
+
+  body:not(.title-preview) .pokeweb-playback-controls {
+    flex-wrap: wrap;
+    font-size: 0.82rem;
+    gap: 6px;
+  }
+
+  body:not(.title-preview) .pokeweb-playback-controls button {
+    flex: 1 0 auto;
+    min-width: 0;
+    padding-inline: 7px;
+  }
+
+  #pokeweb-opponent-stats {
+    position: static;
+    grid-row: 3;
+  }
+
+  #pokeweb-debug-log {
+    position: static;
+    grid-row: 4;
+    width: auto;
+    max-height: 18vh;
+  }
 }
 
 @media (max-width: 820px) {
@@ -393,8 +525,11 @@ canvas {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "screen"
+      "renderer"
+      "resolution"
       "speed"
       "audio"
+      "performance"
       "buttons";
   }
 

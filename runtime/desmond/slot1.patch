@@ -1,0 +1,7 @@
+--- a/src/slot1.cpp
++++ b/src/slot1.cpp
+@@ -178,3 +178,3 @@
+ 	{
+-		if (slot1_List[i]->info()->id() == ID)
++		if (slot1_List[i] && slot1_List[i]->info()->id() == ID)
+ 		{

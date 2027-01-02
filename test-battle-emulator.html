@@ -18,13 +18,38 @@
       </div>
       <div class="pokeweb-slider-control -speed">
         <label for="pokeweb-speed">Speed</label>
-        <input id="pokeweb-speed" type="range" min="0.05" max="8" step="0.05" value="4" />
-        <output id="pokeweb-speed-value" for="pokeweb-speed">4x</output>
+        <input id="pokeweb-speed" type="range" min="0.05" max="8" step="0.05" value="1" />
+        <output id="pokeweb-speed-value" for="pokeweb-speed">1x</output>
       </div>
       <div class="pokeweb-slider-control -audio">
         <label for="pokeweb-audio">Audio</label>
         <input id="pokeweb-audio" type="range" min="0" max="100" step="1" value="0" />
         <output id="pokeweb-audio-value" for="pokeweb-audio">Muted</output>
+      </div>
+      <div class="pokeweb-resolution-control -renderer">
+        <label for="pokeweb-renderer">Renderer</label>
+        <span id="fps" title="Emulated DS frames per second">— FPS</span>
+        <select id="pokeweb-renderer">
+          <option value="software">Software</option>
+          <option value="webgl" selected>WebGL 2 (beta)</option>
+        </select>
+      </div>
+      <div class="pokeweb-resolution-control">
+        <label for="pokeweb-resolution">Resolution</label>
+        <select id="pokeweb-resolution">
+          <option value="1">1× · 256 × 192</option>
+          <option value="2">2× · 512 × 384</option>
+          <option value="3">3× · 768 × 576</option>
+          <option value="4" selected>4× · 1024 × 768</option>
+        </select>
+      </div>
+      <div class="pokeweb-performance">
+        <label title="Experimental ARM9 to WebAssembly recompiler">
+          <input id="pokeweb-jit" type="checkbox" autocomplete="off" disabled /> JIT (beta)
+        </label>
+        <label title="Skip intermediate rendering when running three or more DS frames per refresh">
+          <input id="pokeweb-frame-skip" type="checkbox" autocomplete="off" /> Frame skip
+        </label>
       </div>
       <div class="pokeweb-playback-controls">
         <button id="pokeweb-pause" type="button" aria-pressed="false" disabled>Pause</button>
@@ -77,7 +102,6 @@
       <div id="vk-dpad-2" class="vk vk-round-rect"></div>
     </div>
 
-    <div id="fps"></div>
     <div id="msg-layer" hidden>
       <p id="msg-text"></p>
     </div>

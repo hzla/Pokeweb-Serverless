@@ -1,0 +1,33 @@
+--- a/src/mc.cpp
++++ b/src/mc.cpp
+@@ -35,2 +35,6 @@
+ #include "emufile.h"
++
++// The WASM frontend owns the shared battery save across NDS_Reset().
++// A savestate load destroys and reconstructs the backup device.
++extern EMUFILE_MEMORY *savFile;
+ 
+@@ -337,3 +341,2 @@
+ 	} */
+-	extern EMUFILE_MEMORY* savFile;
+ 	fpMC = savFile;
+@@ -414,3 +417,3 @@
+ {
+-	delete fpMC;
++	if (fpMC != savFile) delete fpMC;
+ 	fpMC = NULL;
+@@ -636,3 +639,3 @@
+ 	fpMC->fflush();
+-	delete fpMC;
++	if (fpMC != savFile) delete fpMC;
+ 	fpMC = NULL;
+@@ -1664,3 +1667,3 @@
+ {
+-	delete fpMC;
++	if (fpMC != savFile) delete fpMC;
+ 	fpMC = is;
+@@ -1687,3 +1690,3 @@
+ {
+-	delete fpMC;
++	if (fpMC != savFile) delete fpMC;
+ 	fpMC = new EMUFILE_MEMORY();

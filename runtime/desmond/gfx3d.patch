@@ -1,0 +1,169 @@
+--- a/src/gfx3d.cpp
++++ b/src/gfx3d.cpp
+@@ -260,6 +260,10 @@
+ //in general we are finding that 3d takes less time than we think....
+ //although maybe the true culprit was charging the cpu less time for the dma.
+-#define GFX_DELAY(x) NDS_RescheduleGXFIFO(1);
+-#define GFX_DELAY_M2(x) NDS_RescheduleGXFIFO(1);
++// The port overwrites all per-command delays with nds_timer + 1.
++// No CPU or DMA runs inside a single 64-command drain. Schedule that
++// exact deadline once in gfx3d_execute3D. VBlank schedules separately.
++#define GFX_DELAY(x) ((void)0)
++#define GFX_DELAY_M2(x) ((void)0)
++extern void browserFinishGXDrain();
+ 
+ using std::max;
+@@ -374,5 +378,6 @@
+ GFX3D_Clipper *_clipper = NULL;
+ CPoly _clippedPolyWorkingList[POLYLIST_SIZE * 2];
+-CPoly _clippedPolyUnsortedList[POLYLIST_SIZE];
++// Clipper storage is stable through sorting. Avoid a full polygon copy per input.
++const CPoly *_clippedPolyUnsortedList[POLYLIST_SIZE];
+ CPoly _clippedPolySortedList[POLYLIST_SIZE];
+ 
+@@ -712,5 +717,5 @@
+ }
+ 
+-static void GEM_TransformVertex(const s32 (&__restrict mtx)[16], s32 (&__restrict vec)[4])
++static FORCEINLINE void GEM_TransformVertex(const s32 (&__restrict mtx)[16], s32 (&__restrict vec)[4])
+ {
+ 	const s32 x = vec[0];
+@@ -2247,31 +2252,15 @@
+ 	static const size_t HACK_FIFO_BATCH_SIZE = 64;
+ 
+-	for (size_t i = 0; i < HACK_FIFO_BATCH_SIZE; i++)
+-	{
+-		if (GFX_PIPErecv(&cmd, &param))
+-		{
+-			//if (isSwapBuffers) printf("Executing while swapbuffers is pending: %d:%08X\n",cmd,param);
+-
+-			//since we did anything at all, incur a pipeline motion cost.
+-			//also, we can't let gxfifo sequencer stall until the fifo is empty.
+-			//see...
+-			GFX_DELAY(1); 
+-
+-			//..these guys will ordinarily set a delay, but multi-param operations won't
+-			//for the earlier params.
+-			//printf("%05d:%03d:%12lld: executed 3d: %02X %08X\n",currFrameCounter, nds.VCount, nds_timer , cmd, param);
+-			gfx3d_execute(cmd, param);
+-
+-			//this is a COMPATIBILITY HACK.
+-			//this causes 3d to take virtually no time whatsoever to execute.
+-			//this was done for marvel nemesis, but a similar family of 
+-			//hacks for ridiculously fast 3d execution has proven necessary for a number of games.
+-			//the true answer is probably dma bus blocking.. but lets go ahead and try this and
+-			//check the compatibility, at the very least it will be nice to know if any games suffer from
+-			//3d running too fast
+-			MMU.gfx3dCycles = nds_timer+1;
+-		} else break;
+-	}
+-
++	size_t count = 0;
++	while (count < HACK_FIFO_BATCH_SIZE && GFX_PIPErecv(&cmd, &param))
++	{
++		gfx3d_execute(cmd, param);
++		++count;
++	}
++	browserFinishGXDrain();
++	if (count != 0) {
++		NDS_RescheduleGXFIFO(1);
++		MMU.gfx3dCycles = nds_timer + 1;
++	}
+ }
+ 
+@@ -2294,6 +2283,6 @@
+ static bool gfx3d_ysort_compare(int num1, int num2)
+ {
+-	const POLY &poly1 = *_clippedPolyUnsortedList[num1].poly;
+-	const POLY &poly2 = *_clippedPolyUnsortedList[num2].poly;
++	const POLY &poly1 = gfx3d.polylist->list[num1];
++	const POLY &poly2 = gfx3d.polylist->list[num2];
+ 	
+ 	//this may be verified by checking the game create menus in harvest moon island of happiness
+@@ -2334,21 +2323,6 @@
+ 		isPolyUnclipped = _clipper->ClipPoly<CLIPPERMODE>(polyIndex, poly, clipVerts);
+ 		
+-		if (CLIPPERMODE == ClipperMode_DetermineClipOnly)
+-		{
+-			if (isPolyUnclipped)
+-			{
+-				_clippedPolyUnsortedList[polyIndex].index = _clipper->GetClippedPolyByIndex(clipCount).index;
+-				_clippedPolyUnsortedList[polyIndex].poly = _clipper->GetClippedPolyByIndex(clipCount).poly;
+-				clipCount++;
+-			}
+-		}
+-		else
+-		{
+-			if (isPolyUnclipped)
+-			{
+-				_clippedPolyUnsortedList[polyIndex] = _clipper->GetClippedPolyByIndex(clipCount);
+-				clipCount++;
+-			}
+-		}
++		if (isPolyUnclipped)
++			_clippedPolyUnsortedList[polyIndex] = &_clipper->GetClippedPolyByIndex(clipCount++);
+ 	}
+ }
+@@ -2444,5 +2418,5 @@
+ 		for (size_t i = 0; i < gfx3d.clippedPolyCount; i++)
+ 		{
+-			_clippedPolySortedList[i].poly = _clippedPolyUnsortedList[gfx3d.indexlist.list[i]].poly;
++			_clippedPolySortedList[i].poly = _clippedPolyUnsortedList[gfx3d.indexlist.list[i]]->poly;
+ 		}
+ 	}
+@@ -2451,5 +2425,5 @@
+ 		for (size_t i = 0; i < gfx3d.clippedPolyCount; i++)
+ 		{
+-			_clippedPolySortedList[i] = _clippedPolyUnsortedList[gfx3d.indexlist.list[i]];
++			_clippedPolySortedList[i] = *_clippedPolyUnsortedList[gfx3d.indexlist.list[i]];
+ 		}
+ 	}
+@@ -2503,5 +2477,5 @@
+ 	{
+ 		gfx3d_doFlush();
+-		GFX_DELAY(392);
++		NDS_RescheduleGXFIFO(1);
+ 		isSwapBuffers = FALSE;
+ 		
+@@ -3358,6 +3332,39 @@
+ 	const PolygonType type = poly.type;
+ 	numScratchClipVerts = 0;
+-	
+-	switch (CLIPPERMODE)
++
++	// Each of the six clip planes emits the second endpoint of an
++	// interior edge. Preserve that rotation, including the quad diagonal,
++	// when bypassing the clipper for a completely interior polygon.
++	bool inside = type == POLYGON_TYPE_TRIANGLE || type == POLYGON_TYPE_QUAD;
++	for (size_t i = 0; inside && i < type; ++i) {
++		const float *c = verts[i]->coord;
++		inside = (fabsf(c[0]) <= c[3]) & (fabsf(c[1]) <= c[3]) & (fabsf(c[2]) <= c[3]);
++	}
++	if (!inside && (type == POLYGON_TYPE_TRIANGLE || type == POLYGON_TYPE_QUAD)) {
++		// A convex clip plane excludes the whole primitive if all endpoints
++		// are strictly outside it. Keep boundary and crossing cases below.
++		unsigned outside = 63, anyOutside = 0;
++		for (size_t i = 0; outside && i < type; ++i) {
++			const float *p = verts[i]->coord;
++			const unsigned mask = (p[0] < -p[3]) | ((p[0] > p[3]) << 1) |
++			           ((p[1] < -p[3]) << 2) | ((p[1] > p[3]) << 3) |
++			           ((p[2] < -p[3]) << 4) | ((p[2] > p[3]) << 5);
++			outside &= mask;
++			anyOutside |= mask;
++		}
++		// Only reject at the first plane requiring clipping. Earlier
++		// intersections could otherwise introduce rounding differences.
++		if (outside & (anyOutside & -anyOutside)) return false;
++	}
++	if (inside) {
++		VERT *dst = this->_clippedPolyList[this->_clippedPolyCounter].clipVerts;
++		if (type == POLYGON_TYPE_TRIANGLE) {
++			dst[0] = *verts[0]; dst[1] = *verts[1]; dst[2] = *verts[2];
++		} else {
++			dst[0] = *verts[2]; dst[1] = *verts[3]; dst[2] = *verts[0]; dst[3] = *verts[1];
++		}
++		outType = type;
++	}
++	else switch (CLIPPERMODE)
+ 	{
+ 		case ClipperMode_Full:
