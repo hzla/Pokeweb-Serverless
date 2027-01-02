@@ -47,6 +47,23 @@ describe("filtered ability dispatch", () => {
     expect(events({ kind: "nativeAbility:143", value: -1 })).toEqual([0x4b]);
     expect(events({ kind: "nativeAbility:42", value: -1 })).toEqual([0x0c, 0x55, 0x8a]);
   });
+  it.each(["BW1", "BW2"])("links and reopens Forecast's weather forms in %s", game => {
+    const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
+    const context = getAbilityRuntimeContext(project);
+    const stock = { kind: "nativeAbility:59", value: -1 } as const;
+    const forecast = { ...stock, parameters: { sunForm: 2, hailForm: 0, sandstormForm: 4 } };
+    expect(events(forecast)).toEqual(events(stock));
+    expect(() => rule({ ...stock, parameters: { rainForm: 32 } })).toThrow("Invalid native ability parameter: rainForm");
+
+    const entries = new Map([[59, rule(forecast)]]);
+    const dll = buildAbilityDll(context, entries);
+    const lookup = Buffer.from("042c00d9002402a10d5d0de0", "hex");
+    const lookupAt = Buffer.from(dll.code).indexOf(lookup);
+    expect(lookupAt).toBeGreaterThanOrEqual(0);
+    expect([...dll.code.slice(lookupAt + 16, lookupAt + 21)]).toEqual([0, 2, 2, 0, 4]);
+    project.fileSystem = { additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(dll, { ident: "DLXF" }) }, replacements: {} };
+    expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules: entries });
+  });
   it.each(["BW1", "BW2"])("links and reopens Flower Gift stat routing and the three counter responses in %s", game => {
     const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
     const context = getAbilityRuntimeContext(project);

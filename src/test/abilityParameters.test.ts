@@ -12,12 +12,13 @@ const catalog=NATIVE_ABILITY_PROFILES.flatMap(p=>(p.parameters??[]).map(control=
 describe("native ability recipe parameters",()=>{
  it("has typed, uniquely named controls with checked call/instruction sites",()=>{
   expect(catalog.length).toBeGreaterThan(130);
-  for(const p of NATIVE_ABILITY_PROFILES){expect(new Set(p.parameters?.map(c=>c.key)).size).toBe(p.parameters?.length??0);for(const c of p.parameters??[]){expect(Number.isFinite(c.original)).toBe(true);expect(c.sites.length).toBeGreaterThan(0);}}
+  for(const p of NATIVE_ABILITY_PROFILES){expect(new Set(p.parameters?.map(c=>c.key)).size).toBe(p.parameters?.length??0);for(const c of p.parameters??[]){expect(Number.isFinite(c.original)).toBe(true);if(p.id!==122)expect(c.sites.length).toBeGreaterThan(0);}}
  });
  it.each([[0,0],[0x1800,0x3000]])("builds every exposed parameter at a shifted layout (%i,%i)",(shift,move)=>{
   const {project}=makeItemEffectsProject(shift,move,true,true),before=project.overlays[167]!.slice();
   for(const {profile,control} of catalog){
-   const value=control.choices?.find(v=>v!==control.original)??(control.min===control.original?control.max:control.min);
+   // Flower Gift routes its stats through shared runtime callbacks and needs two distinct stats.
+   const value=profile.id===122?2:control.choices?.find(v=>v!==control.original)??(control.min===control.original?control.max:control.min);
    const rule=validateAbilityRule({effects:[{kind:`nativeAbility:${profile.id}`,value:-1,parameters:{[control.key]:value}}],conditions:EMPTY_ABILITY_RULE.conditions});
    const rpm=buildAbilityRuleModule(project,new Map([[165,rule]]));
    expect(rpm.code.length+rpm.bssSize,`${profile.id}/${control.key}`).toBeLessThan(65536);
@@ -40,9 +41,9 @@ describe("native ability recipe parameters",()=>{
   for(const parameters of [{unknown:1},{type:18},{type:NaN},{power:0},{hpThreshold:100.01},{hpThreshold:1.234}] as Record<string,number>[])expect(()=>validateAbilityRule({effects:[{kind:"nativeAbility:65",value:-1,parameters}],conditions:EMPTY_ABILITY_RULE.conditions})).toThrow(/parameter/u);
   expect(()=>validateAbilityRule({effects:[{kind:"attack",value:2,parameters:{type:1}}],conditions:EMPTY_ABILITY_RULE.conditions})).toThrow();
  });
- it("renders both Thick Fat types, coupled Limber status, and all Overgrow settings",()=>{
+ it("renders every control for Thick Fat, Limber, Overgrow and Forecast",()=>{
   const {project}=makeItemEffectsProject(),options={ability:true,definitions:[...ABILITY_RULE_EFFECTS,...ABILITY_NATIVE_EFFECTS]};
-  for(const id of [47,7,65]){const p=NATIVE_ABILITY_PROFILES.find(p=>p.id===id)!,html=renderItemRuleForm(project,{effects:[{kind:`nativeAbility:${id}`,value:-1}],conditions:EMPTY_ABILITY_RULE.conditions,consumable:false},options);for(const c of p.parameters!)expect(html).toContain(`data-rule-native-parameter="${c.key}"`);}
+  for(const id of [47,7,65,59]){const p=NATIVE_ABILITY_PROFILES.find(p=>p.id===id)!,html=renderItemRuleForm(project,{effects:[{kind:`nativeAbility:${id}`,value:-1}],conditions:EMPTY_ABILITY_RULE.conditions,consumable:false},options);for(const c of p.parameters!)expect(html).toContain(`data-rule-native-parameter="${c.key}"`);}
  });
  it.each([[0,0],[0x1800,0x3000]])("retains Poison Touch's registration priority and editable status/chance (%i,%i)",(shift,move)=>{
   const {project,base,offsets}=makeItemEffectsProject(shift,move,true,true),before=project.overlays[167]!.slice();

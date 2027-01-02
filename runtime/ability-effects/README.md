@@ -400,6 +400,13 @@ Use `python3 runtime/ability-effects/build.py --editable-stat-abilities` to
 build the runtime variants for these controls. The editor retains older bundles
 for verifying saved DLLs.
 
+The native **Forecast** card lets you set Castform's form number independently
+for sun, rain, hail or snow, and sandstorm. Add any new Castform forms in the
+Pokémon editor first. Form 0 is normal Castform. The defaults are 1 in sun, 2 in
+rain, 3 in hail or snow, and 0 in sandstorm. Forecast still uses the native
+form change and announcement. Clear weather and weather suppression return
+Castform to form 0.
+
 `python3 runtime/ability-effects/test_environment.py` checks the current ARM
 entry actions and source guards with isolated native services. Native case
 builders accept `--environment` for condition, immunity, suppression and swap

@@ -3,7 +3,10 @@ import { readU16, readU32, writeU16, writeU32 } from "../nds/binary";
 import { battleBranchTarget, BATTLE_RUNTIME_SIGNATURES, type BattleRuntimeSignature } from "./battleRuntimeBindings";
 import type { AbilityRuleEffect, AbilityRuleSet } from "./abilityRules";
 import type { RpmModule } from "./rpm";
-import { abilityArgumentAdapter, abilityHpPercentAdapter, abilityHpAtLeastAdapter, abilityResultMapAdapter, applyAbilityImmediate, type NativeAbilityParameter } from "./abilityNativeParameters";
+import {
+    abilityArgumentAdapter, abilityHpPercentAdapter, abilityHpAtLeastAdapter, abilityResultMapAdapter,
+    applyAbilityImmediate, applyForecastFormLookup, forecastFormParameters, type NativeAbilityParameter,
+} from "./abilityNativeParameters";
 export type NativeAbilityProfile = {
     priority?: number;
     factoryCalls?: Array<{offset:number;target:string}>;
@@ -40,6 +43,7 @@ export type NativeAbilityProfile = {
         original: number;
     }>;
 };
+const FORECAST_ID = 59;
 const FLOWER_GIFT_ID = 122;
 const FLOWER_GIFT_BOOSTS = [
     { key: "firstBoostedStat", label: "First boosted stat", original: 1 },
@@ -50,8 +54,11 @@ const flowerGiftParameters: NativeAbilityParameter[] = FLOWER_GIFT_BOOSTS.map(fi
     ...field, kind: "stat", min: 1, max: 5, step: 1, labels: FLOWER_GIFT_STAT_LABELS, sites: [],
 }));
 
-export const NATIVE_ABILITY_PROFILES = (bindings.profiles as NativeAbilityProfile[]).map(profile =>
-    profile.id === FLOWER_GIFT_ID ? { ...profile, parameters: flowerGiftParameters } : profile);
+export const NATIVE_ABILITY_PROFILES = (bindings.profiles as NativeAbilityProfile[]).map(profile => {
+    if (profile.id === FORECAST_ID) return { ...profile, parameters: forecastFormParameters };
+    if (profile.id === FLOWER_GIFT_ID) return { ...profile, parameters: flowerGiftParameters };
+    return profile;
+});
 export function nativeAbilityProfile(kind: string): NativeAbilityProfile | undefined { return kind.startsWith("nativeAbility:") ? NATIVE_ABILITY_PROFILES.find(p => p.id === Number(kind.slice(14))) : undefined; }
 
 /** An empty mask keeps the native stat callbacks in use. */
@@ -109,8 +116,17 @@ export function linkNativeAbilities(
         return rpm.symbols.push({ name: null, address, size: 0, type, attributes: 4 }) - 1;
     }
     function editedSites(effect: AbilityRuleEffect, profile: NativeAbilityProfile) {
-        const mapped=(profile.parameters??[]).some(p=>effect.parameters?.[p.key]!==undefined&&p.sites.some(s=>s.mode==="resultMap"));
-        return (profile.parameters ?? []).flatMap(p => p.sites.filter(s=>effect.parameters?.[p.key]!==undefined||mapped&&s.mode==="resultMap").map(site=>({site,value:effect.parameters?.[p.key]??p.original})));
+        const overrides = effect.parameters;
+        if (!overrides) return [];
+        const parameters = profile.id === FORECAST_ID ? forecastFormParameters : profile.parameters ?? [];
+        const usesResultMap = parameters.some(parameter =>
+            overrides[parameter.key] !== undefined && parameter.sites.some(site => site.mode === "resultMap"));
+        return parameters.flatMap(parameter => {
+            const override = overrides[parameter.key];
+            return parameter.sites
+                .filter(site => override !== undefined || usesResultMap && site.mode === "resultMap")
+                .map(site => ({ site, value: override ?? parameter.original }));
+        });
     }
     function needsCopy(name: string, effect: AbilityRuleEffect, profile: NativeAbilityProfile, seen = new Set<string>()): boolean {
         if (seen.has(name)) return false;
@@ -168,6 +184,8 @@ export function linkNativeAbilities(
                 writeU16(code, control.shift, (readU16(code, control.shift) & ~0x7c0) | shift << 6);
             }
         for (const {site, value} of edits) if (["immediate", "smallImmediate", "shiftMultiplier"].includes(site.mode)) applyAbilityImmediate(code, site, value);
+        const forecastEdits = edits.filter(({ site }) => site.mode === "forecastForm");
+        if (forecastEdits.length) applyForecastFormLookup(code, forecastEdits);
         // The dispatcher supplies the conditions and per-owner work. A stock callback
         // can run in its battle overlay for the entire lifetime of the event table.
         const direct = shareNativeHandlers && effect.value === -1 && effect.weather === undefined
