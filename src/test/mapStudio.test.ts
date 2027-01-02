@@ -20,9 +20,13 @@ describe("Map Studio access and performance boundary", () => {
     for (const host of ["localhost", "127.0.0.1", "::1", "[::1]"]) expect(canOpenMapStudio(host)).toBe(true);
     for (const host of ["", "pokeweb.example", "localhost.example", "127.0.0.1.example", "192.168.1.1", "0.0.0.0"]) expect(canOpenMapStudio(host)).toBe(false);
   });
-  it("loads its UI dynamically and keeps authoring out of ordinary project persistence", () => {
+  it("replaces the studio route with a lazy sample gallery and keeps authoring out of project persistence", () => {
     const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8");
-    expect(main).toContain('import("./ui/mapStudioEditor")');
+    expect(main).not.toContain('import("./ui/mapStudioEditor")');
+    expect(main).toContain('import("./ui/sampleMaps")');
+    expect(main).not.toContain('navItem("mapStudio"');
+    expect(main).toContain('if (nextRoute === "sampleMaps") return hasAiFeaturesUnlock();');
+    expect(main).toMatch(/canVisit\("sampleMaps"\) \? navItem\("sampleMaps", "Sample Maps"\) : ""\}\s*<\/div>/u);
     expect(main).not.toMatch(/^import .*from ["'].*mapStudio(?:Editor|Model|Formats|Compiler)/mu);
     expect(main).not.toContain('import "./styles/mapStudio.css"');
     const document = readFileSync(new URL("../pokeweb/projectDocument.ts", import.meta.url), "utf8"); expect(document).not.toContain("mapStudio");

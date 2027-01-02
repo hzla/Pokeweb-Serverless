@@ -14,6 +14,16 @@ function memoryStorage() {
 const hosted = "hzla.github.io";
 
 describe("AI feature unlock", () => {
+  it("accepts the lowercase opt-in and requires an explicit unlock for samples even locally", () => {
+    const storage = memoryStorage();
+    expect(hasAiFeaturesUnlock("", storage)).toBe(false);
+    expect(applyAiFeaturesParam({ search: "?okwithai=true", hostname: "localhost", storage })).toBe("unlocked");
+    expect(hasAiFeaturesUnlock("", storage)).toBe(true);
+    expect(hasAiFeaturesUnlock("?okWithAI=0&okwithai=true", storage)).toBe(false);
+    expect(applyAiFeaturesParam({ search: "?okwithai=0", hostname: "localhost", storage })).toBe("locked");
+    expect(hasAiFeaturesUnlock("", storage)).toBe(false);
+  });
+
   it("defaults to on locally and off on the hosted site", () => {
     for (const host of ["localhost", "127.0.0.1", "::1", "[::1]"]) expect(isLocalPokewebHost(host)).toBe(true);
     for (const host of ["", hosted, "localhost.example"]) expect(isLocalPokewebHost(host)).toBe(false);

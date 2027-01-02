@@ -1,9 +1,10 @@
 /**
- * Experimental features (Map Studio, Mega Evolution, guided particles, Regional Forms, Species Expansion, UI screens,
+ * Experimental features (Mega Evolution, guided particles, Regional Forms, Species Expansion, UI screens,
  * cutscenes, field tours and the Balance Report) are developed with AI assistance. They are available locally and on
  * the hosted site once a visitor opens it with `?okWithAI=true`: the unlock is kept in the browser's storage until its
  * site data is cleared (`?okWithAI=0` or `?okWithAI=false` locks them again).
  *
+ * Sample Maps uses the explicit unlock even on local hosts.
  * Features that need the local development server (opening a ROM by its file path, W2U sync) stay local-only: see
  * localRomBridge.ts.
  */
@@ -36,7 +37,8 @@ export function isLocalPokewebHost(hostname = currentHostname()): boolean {
 }
 
 function paramValue(search: string): "true" | "false" | undefined {
-  const value = new URLSearchParams(search).get(AI_FEATURES_PARAM)?.toLowerCase();
+  const params = new URLSearchParams(search);
+  const value = (params.get(AI_FEATURES_PARAM) ?? params.get(AI_FEATURES_PARAM.toLowerCase()))?.toLowerCase();
   if (value === "0") return "false";
   return value === "true" || value === "false" ? value : undefined;
 }

@@ -1140,7 +1140,11 @@ function cachedTextureSrt(bytes: Uint8Array): ReturnType<typeof readNitroTexture
   } };
 }
 
-function loadAreaTextureAnimations(archives: LazyArchives, area: AreaHeader3d, warnings: string[]): TextureAnimationSet {
+export function loadAreaTextureAnimations(
+  archives: { textureSrt: Pick<NARC, "files">; texturePat: Pick<NARC, "files"> },
+  area: Pick<AreaHeader3d, "srtAnimeIdx" | "patAnimeIdx">,
+  warnings: string[],
+): TextureAnimationSet {
   const result: TextureAnimationSet = { patterns: new Map() };
   if (area.srtAnimeIdx !== 255) try {
     const bytes = archives.textureSrt.files[area.srtAnimeIdx];
@@ -1174,7 +1178,7 @@ function loadAreaTextureAnimations(archives: LazyArchives, area: AreaHeader3d, w
   return result;
 }
 
-function loadPropTextureAnimations(metadata: Uint8Array, resources: NitroResources, uid: number, warnings: string[]): TextureAnimationSet {
+export function loadPropTextureAnimations(metadata: Uint8Array, resources: NitroResources, uid: number, warnings: string[]): TextureAnimationSet {
   const result: TextureAnimationSet = { patterns: new Map(), materialPatterns: new Map() };
   if (metadata.length < 36) return result;
   for (const field of [20, 24, 28, 32]) {

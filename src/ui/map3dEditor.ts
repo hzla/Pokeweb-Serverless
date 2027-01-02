@@ -1,5 +1,6 @@
 import { mapFilePath, renderMapBudget } from "./mapBudget";
 import * as THREE from "three";
+import type { SampleChunk, SampleView } from "../pokeweb/sampleMaps";
 import { setupMap3dTabs } from "./map3dSidebar";
 import { Map3dCameraEditor, cameraViewport } from "./map3dCameraEditor";
 import type { CameraPose } from "../pokeweb/fieldCameraModel";
@@ -2519,6 +2520,38 @@ function readNumberInput(input: HTMLInputElement | null | undefined, label: stri
   if (!Number.isSafeInteger(value)) throw new Error(`${label} must be a safe integer`);
   if (value < min || value > max) throw new Error(`${label} must be between ${min} and ${max}`);
   return value;
+}
+
+/** Read-only use of the same orbit controls, materials and animation player as the map editor. */
+export function createSampleMapPreview(container: HTMLElement, chunks: SampleChunk[]) {
+  const state = createRenderer(container);
+  state.grid.visible = false;
+  const cache = new Map<string, THREE.Texture>();
+  const cells = chunks.map(({ id, x, z, primitives, translation }) => {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    state.terrainGroup.add(group);
+    addPrimitivesToGroup(group, primitives, cache, state.texturePreview);
+    return { id, group, x, z, translation };
+  });
+  const movers = cells.filter(cell => cell.translation);
+  state.onTextureFrame = () => {
+    for (const cell of movers) {
+      const [dx, dy, dz] = cell.translation!(Math.floor(state.texturePreview.frame));
+      cell.group.position.set(cell.x + dx, dy, cell.z + dz);
+    }
+  };
+  state.onTextureFrame();
+  return {
+    show(view: SampleView) {
+      for (const cell of cells) cell.group.visible = view.chunks.includes(cell.id);
+      state.target.set(...view.target).multiplyScalar(16);
+      state.yaw = view.yaw;
+      state.pitch = view.pitch;
+      state.distance = 16 * view.distance * Math.max(1, container.clientHeight / Math.max(1, container.clientWidth));
+    },
+    play(playing: boolean) { state.texturePreview.setPlaying(playing); },
+  };
 }
 
 /** Shared navigation and rendering for the map and standalone building viewers. */

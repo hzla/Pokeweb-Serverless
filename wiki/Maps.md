@@ -18,9 +18,17 @@ Open **Maps → Town Map** to edit native artwork, area markers, cursor position
 
 **Fly Destinations** is a separate editor under **Headers & Overworlds**, with destination-map previews and independent Route 4 / Join Avenue settings. Both editors use the same project data and combined runtime. See the [Town Map guide](../runtime/town-map/README.md) for artwork capacities, runtime installation, native formats and limitations.
 
-## Import DS Map Studio maps (Gen 5)
+## Sample Maps
 
-For editing PDSMS authoring projects directly, **Maps → Map Studio** is available on localhost. It opens PDSMAP/PDSTS projects and their assets, supports painting, heights, layers, undo/redo and compatible saves, and compiles selected terrain chunks for direct Gen 5 ROM insertion. The workspace uses Pokeweb styling and original SVG icons. Gen 4 projects can be opened for authoring; their gameplay sidecars are not automatically converted. See the [Map Studio guide](../docs/map-studio.md).
+Open Pokeweb with `?okWithAI=true`, then choose **Maps → Sample Maps**. The browser remembers the unlock until you open `?okWithAI=0` or clear site data. In the read-only preview, drag to orbit, Shift-drag to pan, and scroll to zoom.
+
+**Download assets** saves a ZIP with the native map cells, standalone NSBMD models, textures, animations, camera presets and a `manifest.json` with placement details. **Play in emulator** builds a temporary game and save from a compatible US Black 2 revision 0 source ROM. It leaves the open project and its saves alone.
+
+- **Sky Castle** includes rail and collision data and the SkyBridge module. Choose **Grand Aqueduct** or **Balcony** to start at the south gate and walk up to the overlook. Other views start at **Root Gallery**. Walk up, right, then down to reach the garden.
+- **Night City** includes two districts, their NPCs and station exits, and the moving truck. Select a view to start there. Walk north from **Market Street** through the station to **Corporate Plaza**, or go south to return. Rain and NPCs appear in the emulator.
+- **Mushroom Kingdom** includes the route, berry cellar and windmill workshop. Choose **Blocks** and press **A** underneath a floating block to jump. Each question block drops one Poké Ball on the tile to its north. Step to the side to collect it. Face a pipe and press **A** to travel, then use the D-pad to hop off. The ZIP includes the Brickbloom module, its source and the map events. The emulator uses the source ROM’s pickup script and route music.
+
+## Import DS Map Studio maps (Gen 5)
 
 In a Black/White or Black 2/White 2 project, choose **Import DS Map Studio map**. Import one chunk at a time into an existing matrix and cell. The dialog defaults to the current map, graphics header, and season. The header must be linked to that matrix; populated cells retain their existing header.
 

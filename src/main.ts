@@ -38,8 +38,7 @@ import "./styles/matrixEditor.css";
 import { renderMatrixEditor, stopMatrixEditor } from "./ui/matrixEditor";
 import { canUseMatrixEditor, loadMatrixEditorData } from "./pokeweb/matrixModel";
 import type { Map3dMatrixCell } from "./pokeweb/map3dModel";
-import { canOpenMapStudio } from "./pokeweb/mapStudioAccess";
-import { canUseAiFeatures } from "./pokeweb/aiFeatureAccess";
+import { canUseAiFeatures, hasAiFeaturesUnlock } from "./pokeweb/aiFeatureAccess";
 import "./styles/legacyPokemonSprites.css";
 import "./styles/legacyStarters.css";
 import "./styles/fileSystem.css";
@@ -170,7 +169,7 @@ type AppRoute =
   | "weatherGraphics"
   | "overworlds"
   | "maps3d"
-  | "mapStudio"
+  | "sampleMaps"
   | "cutscenes"
   | "field-scenes"
   | "matrixEditor"
@@ -284,7 +283,7 @@ const APP_ROUTES: AppRoute[] = [
   "weatherGraphics",
   "overworlds",
   "maps3d",
-  "mapStudio",
+  "sampleMaps",
   "cutscenes",
   "field-scenes",
   "matrixEditor",
@@ -356,7 +355,7 @@ const EDITOR_REQUIREMENTS: Record<
   "field-scenes": [],
   overworlds: ["headers", "matrix", "maps", "overworlds"],
   matrixEditor: ["headers"],
-  mapStudio: [],
+  sampleMaps: [],
   pokemon: ["personal", "learnsets", "evolutions", "moves", "items"],
   pokemonSprites: ["personal", "pokemon_sprites", "pokemon_icons"],
   animatedSprites: ["personal", "pokemon_sprites"],
@@ -684,12 +683,12 @@ function checkCurrentSourceRom(): void {
 }
 
 let stopPokedexView: (() => void) | undefined;
-let stopMapStudioView: (() => void) | undefined;
+let stopSampleMapsView: (() => void) | undefined;
 let stopTownMapView: (() => void) | undefined;
 let stopBw2ScriptView: (() => void) | undefined;
 function renderApp(): void {
   homeTabs = undefined;
-  stopMapStudioView?.(); stopMapStudioView = undefined;
+  stopSampleMapsView?.(); stopSampleMapsView = undefined;
   stopPokedexView?.(); stopPokedexView = undefined;
   syncProjectEditSubscription();
   const previousContent = document.getElementById("content-container");
@@ -733,15 +732,14 @@ function renderApp(): void {
   });
   renderDirtyIndicator();
   checkCurrentSourceRom();
-  if (route === "mapStudio" && canOpenMapStudio()) {
+  if (route === "sampleMaps" && canVisit("sampleMaps")) {
     const currentProject = project;
-    void import("./ui/mapStudioEditor").then(({ renderMapStudio }) => {
-      if (route !== "mapStudio" || project !== currentProject || !content.isConnected || !canOpenMapStudio()) return;
-      stopMapStudioView = renderMapStudio(content, currentProject, () => {
-        if (!currentProject || currentProject !== project) return;
-        dirty = true; scheduleSave(currentProject); renderDirtyIndicator();
-      });
-    }).catch(error => { if (route === "mapStudio" && content.isConnected) content.textContent = `Map Studio could not load: ${errorMessage(error)}`; });
+    void import("./ui/sampleMaps").then(({ renderSampleMaps }) => {
+      if (route !== "sampleMaps" || project !== currentProject || !content.isConnected || !canVisit("sampleMaps")) return;
+      stopSampleMapsView = renderSampleMaps(content, currentProject, hasExportBase);
+    }).catch(error => {
+      if (route === "sampleMaps" && content.isConnected) content.textContent = `Sample Maps could not load: ${errorMessage(error)}`;
+    });
     return;
   }
   if (!project || route === "upload") {
@@ -1689,10 +1687,17 @@ function renderHeadersMenu(): string {
 }
 
 function renderMapsMenu(): string {
-  const active = route === "mapStudio" || route === "maps3d" || route === "buildings" || route === "cutscenes" || route === "field-scenes" || route === "battleBackgrounds" || route === "townMap";
+  const active = route === "sampleMaps" || route === "maps3d" || route === "buildings" || route === "cutscenes" || route === "field-scenes" || route === "battleBackgrounds" || route === "townMap";
   return `<div class="header-more ${active ? "-active" : ""}">
     <button class="header-item header-more-trigger ${active ? "-active" : ""}" type="button" aria-haspopup="true" aria-expanded="false">Maps</button>
-    <div class="header-more-menu">${navItem("maps3d", "Map editor")}${project?.session.baseRom === "BW2" ? navItem("townMap", "Town map") : ""}${canOpenMapStudio() ? navItem("mapStudio", "Map studio") : ""}${navItem("buildings", "Buildings")}${navItem("battleBackgrounds", "Battle backgrounds")}${canUseAiFeatures() ? navItem("cutscenes", "Cutscenes") + navItem("field-scenes", "Field tours") : ""}</div>
+    <div class="header-more-menu">
+      ${navItem("maps3d", "Map editor")}
+      ${project?.session.baseRom === "BW2" ? navItem("townMap", "Town map") : ""}
+      ${navItem("buildings", "Buildings")}
+      ${navItem("battleBackgrounds", "Battle backgrounds")}
+      ${canUseAiFeatures() ? navItem("cutscenes", "Cutscenes") + navItem("field-scenes", "Field tours") : ""}
+      ${canVisit("sampleMaps") ? navItem("sampleMaps", "Sample Maps") : ""}
+    </div>
   </div>`;
 }
 
@@ -2769,7 +2774,7 @@ function hasAnyRomChanges(currentProject: ProjectState): boolean {
 }
 
 function canVisit(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grottoOdds">): boolean {
-  if (nextRoute === "mapStudio") return canOpenMapStudio();
+  if (nextRoute === "sampleMaps") return hasAiFeaturesUnlock();
   if (!project) return false;
   if (nextRoute === "academy") return hasExportBase && project.session.baseRom === "BW2";
   if (nextRoute === "bw2Scripts") return hasExportBase && project.session.baseRom === "BW2" && !isGen4Project(project) && Boolean(project.narcs.scripts);
@@ -2922,7 +2927,6 @@ function navItem(nextRoute: Exclude<AppRoute, "upload" | "debugNarcs" | "grottoO
 }
 
 function safeRoute(nextRoute: AppRoute): AppRoute {
-  if (nextRoute === "mapStudio") return canOpenMapStudio() ? nextRoute : "upload";
   if (!project || nextRoute === "upload" || nextRoute === "debugNarcs") return nextRoute;
   if (nextRoute === "grottoOdds") return canVisit("grottos") ? nextRoute : safeRoute("grottos");
   if (nextRoute === "overworlds" && activeOverworldId === undefined) return safeRoute("headers");
@@ -3093,7 +3097,7 @@ function routeStateFromUrl(): AppHistoryState | undefined {
   const hash = window.location.hash.replace(/^#/u, "");
   if (!hash) return undefined;
   const [rawRouteName, idText, extraText, xText, yText] = hash.split("/");
-  const routeName = rawRouteName === "scriptedpkmn" ? "starters" : rawRouteName;
+  const routeName = rawRouteName === "scriptedpkmn" ? "starters" : rawRouteName === "mapStudio" ? "sampleMaps" : rawRouteName;
   if (!isAppRoute(routeName)) return undefined;
   const id = idText === undefined ? undefined : Number(idText);
   const formIndex = extraText === undefined ? undefined : Number(extraText);
@@ -3129,7 +3133,7 @@ function storedRouteId(key: string): number | undefined {
 
 function routeStateFromStorage(): AppHistoryState {
   const savedRoute = window.localStorage.getItem(ROUTE_KEY);
-  const routeName = isAppRoute(savedRoute) ? savedRoute : project ? "headers" : "upload";
+  const routeName = savedRoute === "mapStudio" ? "sampleMaps" : isAppRoute(savedRoute) ? savedRoute : project ? "headers" : "upload";
   const savedOverworldId = storedRouteId(OVERWORLD_ROUTE_KEY);
   const savedMoveAnimationMoveIdText = window.localStorage.getItem(MOVE_ANIMATION_ROUTE_KEY);
   const savedMoveAnimationMoveId = savedMoveAnimationMoveIdText === null ? undefined : Number(savedMoveAnimationMoveIdText);
