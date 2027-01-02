@@ -1,8 +1,13 @@
+import { BANKS, PHASES, SHELL_STYLES, NATIVE, isPressure, shellCapacity, shellLimit, shellSlots, shellStyle, type ShellField } from "../pokeweb/shellLayers";
+import { addShellLayers, editableMegaBanks, loadShellLibrary, removeShellLayer, rewriteShellScript, setShellField, shellBank, shellBreak, shellEntries, shellScript, type ShellBanks, type ShellLibrary } from "../pokeweb/shellComposer";
 import "../styles/spaMotion.css";
 import { orbitHandles } from "./orbitHandles";
-import { DEFAULT_ORBIT, TIDE_LAYERS, checkParticleArchiveAccess } from "../pokeweb/guidedParticles";
+import { DEFAULT_ORBIT, checkParticleArchiveAccess } from "../pokeweb/guidedParticles";
 import { canUseAiFeatures } from "../pokeweb/aiFeatureAccess";
-import { syncFormation, upgradeOriginPulseTiming } from "../pokeweb/originPulsePreset";
+import { addLayer, editLayer, layerBudget, layerOrder, isBlankScript, loadBrushLibrary, removeLayer, scheduleLayers, validateLayers, writeLayerScript } from "../pokeweb/particleComposer";
+import { LAYER_NAMES, styles, TIDE_TAG, writeTide, type Tide } from "../pokeweb/particleLayers";
+import { readU32 } from "../nds/binary";
+import { originPulseScript, upgradeOriginPulseTiming } from "../pokeweb/originPulsePreset";
 import { guidedVersion } from "../pokeweb/guidedParticleRuntime";
 import { prepareOrbitPreview } from "../pokeweb/guidedParticlePreview";
 import { appendOrbit, insertOrbit, loadOrbitPreset, type OrbitTarget } from "../pokeweb/orbitPreset";
@@ -10,7 +15,7 @@ import type { MoveAnimationBattleEnvironment } from "../pokeweb/moveAnimationBat
 import { parseMoveAnimationScript } from "../pokeweb/moveAnimationModel";
 import type { MoveAnimationPreview } from "../pokeweb/moveAnimationPreviewModel";
 import { loadMoveSpaArchive } from "../pokeweb/moveAnimationPreviewModel";
-import { exportMoveSpaArchive, updateMoveSpaArchive } from "../pokeweb/moveSpaModel";
+import { exportMoveSpaArchive, updateMoveSpaArchive, ensureMoveSpaStore, updateMoveSpaArchives, type SpaChange } from "../pokeweb/moveSpaModel";
 import type {
   SpaAlphaAnim,
   SpaArchive,
@@ -268,6 +273,7 @@ const FIELD_HELP: Record<string, SpaFieldHelp> = {
 };
 
 export type MoveSpaEditorController = {
+  stageShell: (first: number, library: ShellLibrary, full: boolean) => void;
   stagePreset: (id: number, archive: SpaArchive, script: string) => void;
   ensureReferences: (scriptText: string) => Promise<void>;
   setSpaIds: (spaIds: number[], selectedSpaId?: number) => Promise<void>;
@@ -282,6 +288,7 @@ export type MoveSpaEditorController = {
 };
 
 type MoveSpaEditorOptions = {
+  mega?: boolean;
   loadMovePreview?: (script: string, archives: ReadonlyMap<number, SpaArchive>) => Promise<MoveAnimationPreview>;
   loadBattleEnvironment?: () => Promise<MoveAnimationBattleEnvironment>;
   editScript?: (edit: (text: string) => string) => string;
@@ -294,6 +301,8 @@ type MoveSpaEditorOptions = {
 
 export type MoveSpaEditorDataSource = {
   guided?: boolean;
+  nextId?: () => Promise<number>;
+  updateBatch?: (changes: SpaChange[]) => Promise<Uint8Array[]>;
   loadArchive: (spaId: number) => Promise<SpaArchive> | SpaArchive;
   updateArchive: (spaId: number, archive: SpaArchive, createOnly?: boolean) => Promise<Uint8Array> | Uint8Array;
   exportArchive: (spaId: number, archiveOverride?: SpaArchive) => Promise<Uint8Array> | Uint8Array;
@@ -310,6 +319,9 @@ type State = {
   archives: Map<number, SpaArchive>;
   dirtySpaIds: Set<number>;
   pendingPreset?: number;
+  shellDraft?: {library: ShellLibrary; first: number};
+  shellLibrary?: ShellLibrary;
+  shellFocus?: boolean;
   selectedSpaId?: number;
   selectedResourceIndex: number;
   selectedTextureIndex: number;
@@ -341,6 +353,8 @@ export function installMoveSpaEditor(host: HTMLElement, project: ProjectState, s
     {
       guided: Boolean(options.editScript && guidedVersion(project)),
       loadArchive: (spaId) => loadMoveSpaArchive(project, spaId),
+      nextId: async ()=>(await ensureMoveSpaStore(project)).rawFiles.length,
+      updateBatch: changes=>updateMoveSpaArchives(project,changes),
       updateArchive: (spaId, archive, createOnly) => updateMoveSpaArchive(project, spaId, archive, createOnly),
       exportArchive: (spaId, archive) => exportMoveSpaArchive(project, spaId, archive),
       referencedSpaIds,
@@ -432,7 +446,16 @@ export function installMoveSpaEditorWithSource(
       return ensureSpaIds(state, spaIds, true, selectedSpaId);
     },
     getArchiveOverride: (spaId) => state.archives.get(spaId),
-    hasDirtyArchives: () => state.dirtySpaIds.size > 0,
+    hasDirtyArchives: () => state.dirtySpaIds.size > 0 || !!state.shellDraft,
+    stageShell: (first,library,full)=>{
+      if (!source.guided || !options.editScript || !canUseAiFeatures()) throw new Error("Guided particles are unavailable.");
+      if (state.saving || state.loading || state.dirtySpaIds.size) throw new Error("Finish editing the current particles first.");
+      const banks=full ? addShellLayers(new Map(),library,first,SHELL_STYLES.map((_,i)=>i)) : new Map<number,SpaArchive>();
+      state.scriptText=options.editScript(()=>shellScript(banks,library,full));
+      state.shellDraft={library,first};
+      const initial = defaultShellLayer(banks);
+      installShellBanks(state,banks,initial?.id,initial?.resource.shell?.slot);
+    },
     stagePreset: (id, archive, script) => {
       if (!state.source.guided || !canUseAiFeatures()) throw new Error("Guided particles are unavailable.");
       if (state.saving || state.loading || state.dirtySpaIds.size) throw new Error("Finish editing the current particles first.");
@@ -442,8 +465,8 @@ export function installMoveSpaEditorWithSource(
       state.spaIds = [id];
       state.selectedSpaId = id;
       const selected = archive.resources.find(r => r.tide?.layer === 3) ?? archive.resources[0];
-      state.selectedResourceIndex = selected.index;
-      state.selectedTextureIndex = selected.textureIndex;
+      state.selectedResourceIndex = selected?.index ?? 0;
+      state.selectedTextureIndex = selected?.textureIndex ?? 0;
       state.previewTarget = "MOVE";
       state.error = undefined;
       state.openSections.add("orbit");
@@ -459,6 +482,18 @@ export function installMoveSpaEditorWithSource(
       } else if (!state.previewController) void mountEmitterPreview(state);
     },
     discardEdits: async () => {
+      if (state.shellDraft || (state.options.mega && state.dirtySpaIds.size)) {
+        state.shellDraft=undefined;
+        state.archives.clear();
+        state.spaIds=[];
+        state.selectedSpaId=undefined;
+        state.dirtySpaIds.clear();
+        state.error=undefined;
+        state.status=undefined;
+        options.onDirtyChange?.(false);
+        render(state);
+        return;
+      }
       if (!state.dirtySpaIds.size) return;
       if (state.pendingPreset !== undefined) {
         state.archives.delete(state.pendingPreset);
@@ -484,6 +519,9 @@ export function installMoveSpaEditorWithSource(
 
 async function saveDirtyArchives(state: State, script = state.scriptText): Promise<number> {
   const ids = [...state.dirtySpaIds];
+  if (state.shellDraft && !ids.length) throw new Error("Add a layer before applying the shell animation.");
+  if (state.shellDraft && ids.some(id=>!referencedSpaIds(script).includes(id)))
+    throw new Error("Restore the shell bank references or revert the animation.");
   if (!ids.length) return 0;
   if (state.pendingPreset !== undefined && !referencedSpaIds(script).includes(state.pendingPreset)) {
     throw new Error("Restore the preset's SPA reference or use Revert.");
@@ -491,13 +529,24 @@ async function saveDirtyArchives(state: State, script = state.scriptText): Promi
   state.saving = true;
   state.error = undefined;
   try {
+    const changes: SpaChange[]=[];
     for (const spaId of ids) {
       const archive = state.archives.get(spaId);
       if (!archive) continue;
-      await state.source.updateArchive(spaId, archive, spaId === state.pendingPreset);
-      if (spaId === state.pendingPreset) state.pendingPreset = undefined;
-      state.dirtySpaIds.delete(spaId);
+      if (spaId === state.pendingPreset && !archive.resources.length) throw new Error("Add a layer before applying the animation.");
+      validateLayers(archive);
+      changes.push({id:spaId,archive,createOnly:spaId===state.pendingPreset ||
+        (state.shellDraft!==undefined && spaId>=state.shellDraft.first)});
     }
+    if (state.source.updateBatch && changes.some(c=>c.archive.resources.some(r=>r.shell))) {
+      await state.source.updateBatch(changes);
+    } else {
+      for (const c of changes) await state.source.updateArchive(c.id,c.archive,c.createOnly);
+    }
+    state.dirtySpaIds.clear();
+    state.pendingPreset=undefined;
+    state.shellLibrary=state.shellDraft?.library ?? state.shellLibrary;
+    state.shellDraft=undefined;
     state.status = ids.length === 1 ? `Saved SPA ${ids[0]}` : `Saved ${ids.length} SPA files`;
     state.options.onDirty?.();
     return ids.length;
@@ -506,7 +555,7 @@ async function saveDirtyArchives(state: State, script = state.scriptText): Promi
     throw error;
   } finally {
     state.saving = false;
-    state.options.onDirtyChange?.(state.dirtySpaIds.size > 0);
+    state.options.onDirtyChange?.(state.dirtySpaIds.size > 0 || !!state.shellDraft);
     render(state);
   }
 }
@@ -545,19 +594,32 @@ async function ensureSpaIds(state: State, spaIds: number[], preserveExisting: bo
     for (const spaId of [...state.archives.keys()]) {
       if (!uniqueSpaIds.includes(spaId) && !state.dirtySpaIds.has(spaId)) state.archives.delete(spaId);
     }
+    const mega = state.options.mega && state.source.guided;
+    if (mega) state.archives = editableMegaBanks(state.archives);
+    const initial = mega && state.selectedSpaId === undefined && selectedSpaId === undefined
+      ? defaultShellLayer(state.archives) : undefined;
     state.selectedSpaId =
       selectedSpaId !== undefined && state.archives.has(selectedSpaId)
         ? selectedSpaId
         : state.selectedSpaId !== undefined && state.archives.has(state.selectedSpaId)
           ? state.selectedSpaId
-          : uniqueSpaIds[0];
-    state.selectedResourceIndex = 0;
-    state.selectedTextureIndex = 0;
+          : initial?.id ?? uniqueSpaIds[0];
+    state.selectedResourceIndex = initial?.resource.index ?? 0;
+    state.selectedTextureIndex = initial?.resource.textureIndex ?? 0;
+    if (currentResource(state)?.shell && state.source.guided && !state.shellLibrary && !state.shellDraft)
+      state.shellLibrary=await loadShellLibrary();
   } catch (error) {
     state.error = error instanceof Error ? error.message : String(error);
   } finally {
     state.loading = false;
     render(state);
+  }
+}
+
+function defaultShellLayer(banks: ShellBanks) {
+  for (const [id, bank] of shellEntries(banks)) {
+    const resource = bank.resources.find(r => shellStyle(r).kind === 16); // Pressure shell
+    if (resource) return {id, resource};
   }
 }
 
@@ -579,15 +641,22 @@ function referencedSpaIds(scriptText: string): number[] {
 async function handleAction(state: State, action: string, options: MoveSpaEditorOptions): Promise<void> {
   const archive = currentArchive(state);
   const resource = currentResource(state);
+  if (action.startsWith("shell-") && state.source.guided && options.editScript && canUseAiFeatures() && !state.saving)
+    return shellAction(state,action,options.editScript);
   if (action === "reload") {
-    if (state.pendingPreset !== undefined) {
+    if (state.pendingPreset !== undefined || state.shellDraft) {
       state.error = "Use Revert to discard the preset and its script.";
       render(state);
       return;
     }
     for (const id of state.dirtySpaIds) {
       const bank = state.archives.get(id);
-      if (!bank?.resources.some(r => r.orbit)) continue;
+      if (!bank?.resources.some(r => r.orbit || r.tide)) continue;
+      if (bank.resources.some(r => r.tide)) {
+        state.error = "Use Revert to undo guided layers and script changes together.";
+        render(state);
+        return;
+      }
       const original = await state.source.loadArchive(id);
       if (bank.resources.some(r => r.orbit && !original.resources[r.index] && scriptTarget(state, r, id))) {
         state.error = "Use Revert to undo both the new Orbit and its Emit command.";
@@ -665,6 +734,10 @@ async function handleAction(state: State, action: string, options: MoveSpaEditor
     state.archives.set(state.selectedSpaId, upgraded);
     markDirty(state);
     render(state);
+    return;
+  }
+  if (action.startsWith("layer-") && state.source.guided && options.editScript && canUseAiFeatures() && !state.saving) {
+    await handleLayerAction(state,archive,state.selectedSpaId,action,options.editScript);
     return;
   }
   if (action === "add-orbit" && state.source.guided && canUseAiFeatures() && !state.saving) {
@@ -800,6 +873,11 @@ function handleFieldEvent(state: State, event: Event): void {
     render(state);
     return;
   }
+  if (input instanceof HTMLSelectElement && input.hasAttribute("data-shell-selected") && event.type==="change") {
+    const [id,index]=input.value.split(":").map(Number);
+    selectShell(state,id,index);
+    return;
+  }
   if (!input.dataset.spaField && !input.dataset.spaSelect) return;
 
   if (input.dataset.spaSelect === "preview") {
@@ -818,10 +896,7 @@ function handleFieldEvent(state: State, event: Event): void {
     return;
   }
   if (input.dataset.spaSelect === "resource") {
-    state.selectedResourceIndex = Number(input.value);
-    state.previewTarget = undefined;
-    state.selectedTextureIndex = currentResource(state)?.textureIndex ?? 0;
-    render(state);
+    selectLayer(state,Number(input.value));
     return;
   }
   if (input.dataset.spaSelect === "texture") {
@@ -849,9 +924,17 @@ function handleFieldEvent(state: State, event: Event): void {
     }
     value = normalized * scale;
   }
+  const shell=currentResource(state);
+  if (shell?.shell && target==="resource" && (field.startsWith("shell.") ||
+      ["startDelayFrames","particleLifeFrames","emissionCount"].includes(field))) {
+    editShellField(state,shell,field,Math.round(Number(value)),event.type==="change");
+    return;
+  }
+  if (currentResource(state)?.tide && (field.startsWith("tide.") || field === "emissionCount")) {
+    editLayerField(state, field, Number(value), event.type === "change");
+    return;
+  }
   setPathValue(subject, field, value);
-  const tide = currentResource(state)?.tide;
-  if (tide && field.startsWith("tide.")) syncFormation(currentArchive(state)!, tide, field.slice(5));
   markDirty(state);
   updateDerivedFlags(state);
   // Selects and checkboxes can add or remove sections; typed values only need the preview refreshed,
@@ -898,6 +981,7 @@ function refreshEmitterPreview(state: State): void {
   if (!resource) return;
   const summary = state.host.querySelector<HTMLElement>("[data-spa-preview-summary]");
   if (summary) summary.textContent = previewSummary(resource);
+  if (state.movePreview?.mega?.editRevision !== undefined) state.movePreview.mega.editRevision++;
   if (!state.movePreview) state.previewController?.setFrameCount(emitterPreviewFrameCount(resource));
 }
 
@@ -929,7 +1013,8 @@ async function retimeMove(state: State) {
 }
 
 function previewSummary(resource: SpaResource) {
-  if (resource.tide) return `Origin Pulse · ${resource.emissionCount} particles`;
+  if (resource.shell) return `${resource.emissionCount} particles · ${resource.startDelayFrames}–${resource.startDelayFrames+resource.particleLifeFrames} ticks`;
+  if (resource.tide) return `${resource.emissionCount} particles · ${resource.tide.start}–${resource.tide.end} ticks`;
   return resource.orbit
     ? `${resource.orbit.start} → ${resource.orbit.end} px · ${resource.orbit.turns} turns · ${resource.particleLifeFrames} frames`
     : `${resource.emissionCount} per emission · ${resource.emitterLifeFrames} emitter frames · ${resource.particleLifeFrames} particle frames`;
@@ -947,8 +1032,10 @@ function render(state: State): void {
   const archive = currentArchive(state);
   const resource = currentResource(state);
   const fileLabel = fileLabelFor(state);
+  const shell=state.source.guided && (state.shellDraft || resource?.shell);
   const canUseSelected = archive !== undefined && state.selectedSpaId !== undefined;
-  const needsUpgrade = state.source.guided && archive?.resources.some(r => (r.orbit || r.tide) && !r.selfMaintaining);
+  const needsUpgrade = state.source.guided && archive?.resources.some(r => ((r.orbit || r.tide) && !r.selfMaintaining) ||
+    (r.tide && !state.dirtySpaIds.has(state.selectedSpaId!) && r.rawHeader && readU32(r.rawHeader,84) - TIDE_TAG === r.tide.layer));
   const split = state.options.layout === "split";
   state.host.innerHTML = `
     <div class="move-spa-editor">
@@ -960,7 +1047,7 @@ function render(state: State): void {
         <div class="move-spa-header-actions">
           ${split ? "" : `<button class="script-btn" data-spa-action="save" type="button" ${canUseSelected && state.dirtySpaIds.has(state.selectedSpaId!) && !state.saving ? "" : "disabled"}>Save SPA Edits</button>`}
           ${needsUpgrade ? addButton("upgrade-guided", "Upgrade guided particles") : ""}
-          ${state.source.guided && canUseSelected ? addButton("add-orbit", "+ Orbit") : ""}
+          ${state.source.guided && !shell && canUseSelected ? addButton("add-orbit", "+ Orbit") : ""}
           <button class="script-btn" data-spa-action="import" type="button" ${canUseSelected ? "" : "disabled"}>Import SPA</button>
           <button class="script-btn" data-spa-action="export" type="button" ${canUseSelected ? "" : "disabled"}>Export SPA</button>
           <button class="script-btn" data-spa-action="reload" type="button">Reload</button>
@@ -969,7 +1056,8 @@ function render(state: State): void {
       </div>
       ${state.error ? `<div class="move-spa-error">${escapeHtml(state.error)}</div>` : ""}
       ${split ? "" : renderSubTabs(state)}
-      ${renderSelectors(state, archive)}
+      ${shell ? shellToolbar(state) : state.source.guided && state.options.editScript && archive ? renderLayerBar(state,archive) : ""}
+      ${shell?"":renderSelectors(state, archive)}
       ${archive && resource
         ? split
           ? `<div class="move-spa-split">${renderResourceEditor(state, archive, resource, state.selectedTextureIndex, state.textureImportFormat)}${renderEmitterPreviewPane(state, resource)}</div>`
@@ -1017,7 +1105,7 @@ function renderSelectors(state: State, archive?: SpaArchive): string {
     (archive?.resources.length ?? 0) > 1
       ? `<label>${fieldHelpButton("Emitter", "selector", "resource")}
         <select data-spa-select="resource">
-          ${(archive?.resources ?? []).map((resource) => `<option value="${resource.index}" ${resource.index === state.selectedResourceIndex ? "selected" : ""}>${resource.index}${resource.tide ? " · " + TIDE_LAYERS[resource.tide.layer] : resource.orbit ? " · Orbit" : ""}</option>`).join("")}
+          ${(archive?.resources ?? []).map((resource) => `<option value="${resource.index}" ${resource.index === state.selectedResourceIndex ? "selected" : ""}>${resource.index}${resource.tide ? " · " + LAYER_NAMES[resource.tide.layer] : resource.orbit ? " · Orbit" : ""}</option>`).join("")}
         </select>
       </label>`
       : "",
@@ -1027,7 +1115,14 @@ function renderSelectors(state: State, archive?: SpaArchive): string {
 
 function renderEmptyState(state: State): string {
   if (state.loading) return `<div class="move-spa-empty">Loading particle data...</div>`;
+  if (state.shellDraft && !state.spaIds.length) return shellEmpty();
   if (!state.spaIds.length) return `<div class="move-spa-empty">${escapeHtml(state.source.emptyLabel ?? "No SPA archive is selected.")}</div>`;
+  if (state.source.guided && state.pendingPreset !== undefined) return `<div class="spa-layer-empty">
+    <h3>Add your first layer</h3>
+    <div class="spa-layer-choices">${LAYER_NAMES.map((name,i) =>
+      `<button type="button" data-spa-action="layer-new:${i}"><canvas class="spa-texture-canvas" data-texture-index="${styles[i][6]}"></canvas>${name}</button>`).join("")}</div>
+    ${state.scriptText.includes("MoveCamera") ? "<span>Camera, sound and impact cues added</span>" : addButton("layer-cues","Add Origin Pulse camera, sound &amp; impact cues")}
+    </div>`;
   return `<div class="move-spa-empty">Choose a SPA archive to edit particle resources.</div>`;
 }
 
@@ -1041,7 +1136,7 @@ function scriptTarget(state: State, resource: SpaResource, spaId = state.selecte
 }
 
 function previewTarget(state: State, resource: SpaResource) {
-  if (resource.tide && state.options.loadMovePreview) return "MOVE";
+  if ((resource.tide || resource.shell) && state.options.loadMovePreview) return "MOVE";
   if (!state.options.loadBattleEnvironment) return "SOLO";
   return state.previewTarget ?? (scriptTarget(state, resource) === "ATTACKER" ? "ATTACKER" : "DEFENDER");
 }
@@ -1052,11 +1147,11 @@ function renderEmitterPreviewPane(state: State, resource: SpaResource): string {
     <div class="move-spa-editor-body -preview">
       <div class="move-spa-preview-summary">
         <div>
-          <strong>${resource.tide ? TIDE_LAYERS[resource.tide.layer] : resource.orbit ? "Orbit" : "Emitter " + resource.index}</strong>
+          <strong>${resource.shell?shellStyle(resource).name:resource.tide ? LAYER_NAMES[resource.tide.layer] : resource.orbit ? "Orbit" : "Emitter " + resource.index}</strong>
           <span data-spa-preview-summary>${previewSummary(resource)}</span>
         </div>
         ${resource.orbit && target !== "SOLO" ? '<label class="spa-preview-mode"><input type="checkbox" data-orbit-handles>Edit path</label>' : ""}
-        ${resource.tide && target === "MOVE" ? "<span>Full move</span>" : state.options.loadBattleEnvironment ? `<label class="spa-preview-mode">Preview <select data-spa-select="preview">
+        ${(resource.shell || resource.tide) && target === "MOVE" ? "<span>Full move</span>" : state.options.loadBattleEnvironment ? `<label class="spa-preview-mode">Preview <select data-spa-select="preview">
           ${state.options.loadMovePreview ? `<option value="MOVE" ${target === "MOVE" ? "selected" : ""}>Full move</option>` : ""}
           ${["DEFENDER", "ATTACKER", "SOLO"].map(t => `<option value="${t}" ${t === target ? "selected" : ""}>${title(t.toLowerCase())}</option>`).join("")}
         </select></label>` : ""}
@@ -1065,11 +1160,11 @@ function renderEmitterPreviewPane(state: State, resource: SpaResource): string {
         <div class="move-animation-preview-loading">Building emitter preview...</div>
       </div>
       ${canUseAiFeatures() ? `<div class="move-spa-button-row spa-seek">
-        ${resource.tide
-          ? [["Charge", 41], ["Orbs", 115], ["Blast", 193], ["Impact", 215], ["Dome", 305], ["Foam", 331]]
-              .map(([label, f]) => addButton("seek:" + Number(f) / 364, String(label))).join("")
+        ${resource.shell ? shellCues(state).map(cue=>addButton("shell-seek:"+cue.toLowerCase(),cue==="First"?"Crack I":cue==="Second"?"Crack II":cue)).join("") : resource.tide
+          ? ["Start","Middle","Fire","Contact","End"].map((name,i) => addButton("layer-seek:"+i,name)).join("")
           : addButton("seek:0", "Start") + addButton("seek:0.25", "25%") + addButton("seek:0.5", "Middle") + addButton("seek:0.75", "75%") + addButton("seek:1", "End")}
       </div>` : ""}
+      ${resource.shell ? '<div class="spa-layer-timeline">'+shellTimeline(state)+'</div>' : resource.tide ? '<div class="spa-layer-timeline">'+renderLayerTimeline(currentArchive(state)!,resource.index)+'</div>' : ""}
     </div>
   `;
 }
@@ -1122,7 +1217,7 @@ async function mountEmitterPreview(state: State): Promise<void> {
       : undefined;
     if (toggle) toggle.disabled = !onParticleFrame;
     const controller = await installMoveAnimationPreview(host, preview, {
-      initialPlaying: true, framesPerSecond: preview.orbitGuide ? 60 : 30, onParticleFrame,
+      initialPlaying: true, framesPerSecond: (preview.mega || preview.orbitGuide) ? 60 : 30, onParticleFrame,
     });
     if (requestId !== state.previewRequestId || !emitterPreviewVisible(state)) {
       controller.destroy();
@@ -1131,6 +1226,10 @@ async function mountEmitterPreview(state: State): Promise<void> {
     state.previewController = controller;
     if (target === "MOVE") {
       state.movePreview = preview;
+      if (resource.shell && state.shellFocus) {
+        state.shellFocus=false;
+        shellSeek(state,"middle");
+      }
       if (!selectedSpawn(state)) {
         if (toggle) toggle.disabled = true;
         const seek = state.host.querySelector<HTMLElement>(".spa-seek");
@@ -1190,34 +1289,21 @@ function emitterPreviewFrameCount(resource: SpaResource): number {
 }
 
 function renderResourceEditor(state: State, archive: SpaArchive, resource: SpaResource, selectedTextureIndex: number, textureImportFormat: SpaTextureImportFormat): string {
-  if (resource.tide) {
-    const t = resource.tide;
-    return `<div class="move-spa-editor-body">
-      ${detailSection("orbit", "Origin Pulse · " + TIDE_LAYERS[t.layer], `
-        <div class="move-spa-groups">
-          ${t.layer <= 6 ? fieldGroup("Launch · linked layers", `
-            ${motionField("Ring radius · px", "tide.radius", t.radius, 12, 60)}
-            ${motionField("Beam arc · px", "tide.arc", t.arc, -16, 16)}
-            ${motionField("Spin / 3 s", "tide.turns", t.turns, -3, 3, 0.25)}
-          `) : t.layer <= 8 ? fieldGroup("Impact · linked layers", motionField("Dome radius · px", "tide.radius", t.radius, 20, 72)) : ""}
-          ${fieldGroup("Layer", `
-            ${motionField(t.layer === 5 ? "Beam width" : "Brush size", "tide.size", t.size, 32, 100)}
-            ${motionField("Opacity · %", "baseAlpha", resource.baseAlpha, 0, 100, 1, undefined, 0.01)}
-            <div class="move-spa-grid spa-motion-brush">
-              ${textureIndexField("Texture", "resource", "textureIndex", resource.textureIndex, archive)}
-              ${colorField("Tint", "resource", "color", resource.color)}
-            </div>
-          `)}
-        </div>`)}
-      ${renderTextures(archive, resource, selectedTextureIndex, textureImportFormat)}
-    </div>`;
-  }
+  if (resource.shell && shellStyle(resource).kind!==NATIVE) return `<div class="move-spa-editor-body">
+    ${shellFields(archive,resource)}
+    ${renderTextures(archive,resource,selectedTextureIndex,textureImportFormat)}
+  </div>`;
+  if (resource.tide) return `<div class="move-spa-editor-body">
+    ${renderLayerFields(archive,resource)}
+    ${renderTextures(archive,resource,selectedTextureIndex,textureImportFormat)}
+  </div>`;
   if (resource.orbit) return `<div class="move-spa-editor-body">
     ${renderOrbit(state, archive, resource)}
     ${renderTextures(archive, resource, selectedTextureIndex, textureImportFormat)}
   </div>`;
   return `
     <div class="move-spa-editor-body">
+      ${resource.shell?shellFields(archive,resource):""}
       ${renderBehaviors(resource)}
       ${detailSection("emitter", "Emitter Settings", `
         <div class="move-spa-groups">
@@ -1410,6 +1496,449 @@ function motionChoice(label: string, field: string, value: number, options: stri
   const binding = index === undefined ? 'data-spa-target="resource"' : `data-spa-target="behavior" data-behavior-index="${index}"`;
   return `<label class="spa-motion"><span>${label}</span><select ${binding} data-spa-field="${field}">
     ${options.map((name, i) => `<option value="${i}" ${value === i ? "selected" : ""}>${name}</option>`).join("")}</select></label>`;
+}
+
+function budgetText(bank: SpaArchive) {
+  const {peak,emitters} = layerBudget(bank);
+  return `${emitters} / 24 layers · ${peak} / 200 peak particles`;
+}
+
+// Selecting another layer of the same composition leaves the live canvas,
+// frame, speed and playback state intact.
+function selectLayer(state: State, index: number) {
+  const bank = currentArchive(state);
+  const resource = bank?.resources[index];
+  if (!bank || !resource) return;
+  const previous = currentResource(state);
+  state.selectedResourceIndex=index;
+  state.selectedTextureIndex=resource.textureIndex;
+  state.previewTarget=undefined;
+  const body = state.host.querySelector<HTMLElement>(".move-spa-split > .move-spa-editor-body:not(.-preview)");
+  const timeline = state.host.querySelector<HTMLElement>(".spa-layer-timeline");
+  const title = state.host.querySelector<HTMLElement>(".move-spa-preview-summary strong");
+  if (!previous?.tide || !resource.tide || !body || !timeline || !title || !state.movePreview || !selectedSpawn(state)) {
+    render(state);
+    return;
+  }
+  syncOpenSections(state);
+  activeOpenSections=state.openSections;
+  body.outerHTML=renderResourceEditor(state,bank,resource,resource.textureIndex,state.textureImportFormat);
+  const selector=state.host.querySelector<HTMLSelectElement>('[data-spa-select="resource"]');
+  if (selector) selector.value=String(index);
+  title.textContent=LAYER_NAMES[resource.tide.layer];
+  timeline.innerHTML=renderLayerTimeline(bank,index);
+  const warning=state.host.querySelector<HTMLElement>("[data-layer-warning]");
+  if (warning) warning.textContent="";
+  drawTextureCanvases(state);
+  refreshEmitterPreview(state);
+}
+
+function installShellBanks(state: State, banks: ShellBanks, id?: number, slot?: number) {
+  state.archives=banks;
+  state.spaIds=[...banks.keys()].sort((a,b)=>a-b);
+  state.selectedSpaId=id!==undefined && banks.has(id) ? id : state.spaIds[0];
+  const bank=currentArchive(state);
+  const chosen=bank?.resources.filter(r=>r.shell?.slot===slot).at(-1) ?? bank?.resources[0];
+  state.selectedResourceIndex=chosen?.index ?? 0;
+  state.selectedTextureIndex=chosen?.textureIndex ?? 0;
+  state.previewTarget="MOVE";
+  state.error=undefined;
+  state.openSections.add("orbit");
+  state.dirtySpaIds=new Set(state.spaIds);
+  markDirty(state);
+  render(state);
+}
+
+const shellBookmarks:Record<string,[number,number]> = {
+  Assemble:[2,41], Seal:[13,18], Orbit:[15,22], Reveal:[31,21], Crest:[34,94],
+};
+
+function shellCues(state:State) {
+  const kinds=shellEntries(state.archives).flatMap(([,b])=>b.resources.map(r=>shellStyle(r).kind));
+  const hits=kinds.some(k=>isPressure(k) && k!==26);
+  const bookmarks=Object.keys(shellBookmarks).filter(key=>kinds.includes(shellBookmarks[key][0]));
+  return ["Start","Middle",...bookmarks.filter(key=>!["Reveal","Crest"].includes(key)),
+    ...(hits?["First","Second","Push"]:[]),...(hits||kinds.includes(33)?["Burst"]:[]),
+    ...bookmarks.filter(key=>["Reveal","Crest"].includes(key))];
+}
+
+function shellSeek(state: State, cue: string) {
+  const preview=state.movePreview;
+  if (!preview?.mega) return;
+  const entries=shellEntries(state.archives);
+  const layers=entries.flatMap(([id,b])=>b.resources.map(r=>({id,r})));
+  const selected=layers.find(({id,r})=>id===state.selectedSpaId && r.index===state.selectedResourceIndex);
+  const main=layers.find(({r})=>isPressure(shellStyle(r).kind) && shellStyle(r).kind!==26);
+  let layer=selected;
+  const bookmark=shellBookmarks[title(cue)];
+  if (bookmark) layer=layers.find(({r})=>shellStyle(r).kind===bookmark[0]);
+  else if (cue!=="middle" && cue!=="start") {
+    layer=cue==="burst" ? layers.find(({r})=>shellStyle(r).kind===33) ?? main : main;
+  }
+  if (!layer) return;
+  const {r,id}=layer;
+  const event=preview.timeline.find(e=>e.spaId===id && e.resourceId===r.index);
+  if (!event) return;
+  const t=r.shell!;
+  const offset=bookmark ? bookmark[1] : cue==="middle" ? Math.floor((r.particleLifeFrames+r.emitterLifeFrames-1)/2) : cue==="start" ? 1 :
+    cue==="burst" && shellStyle(r).kind===33 ? 2 : t[cue as "first"|"second"|"push"|"burst"];
+  const tick=event.frame+r.startDelayFrames+offset;
+  state.previewController?.seek(tick+(tick>preview.mega.refresh ? preview.mega.refreshDuration : 0));
+}
+
+function selectShell(state:State,id:number,index:number) {
+  const bank=state.archives.get(id);
+  const r=bank?.resources[index];
+  if (!bank || !r?.shell) return;
+  state.selectedSpaId=id;
+  state.selectedResourceIndex=index;
+  state.selectedTextureIndex=r.textureIndex;
+  const body=state.host.querySelector<HTMLElement>(".move-spa-split > .move-spa-editor-body:not(.-preview)");
+  const toolbar=state.host.querySelector<HTMLElement>(".shell-toolbar");
+  const timeline=state.host.querySelector<HTMLElement>(".spa-layer-timeline");
+  const heading=state.host.querySelector<HTMLElement>(".move-spa-preview-summary strong");
+  if (!body || !timeline || !toolbar || !heading || !state.movePreview) return render(state);
+  syncOpenSections(state);
+  activeOpenSections=state.openSections;
+  body.outerHTML=renderResourceEditor(state,bank,r,r.textureIndex,state.textureImportFormat);
+  toolbar.outerHTML=shellToolbar(state);
+  heading.textContent=shellStyle(r).name;
+  timeline.innerHTML=shellTimeline(state);
+  drawTextureCanvases(state);
+  refreshEmitterPreview(state);
+  refreshFileLabel(state);
+}
+
+async function shellAction(state:State, action:string, edit:NonNullable<MoveSpaEditorOptions["editScript"]>) {
+  const [op,a,b]=action.split(":");
+  if (op==="shell-select") return selectShell(state,Number(a),Number(b));
+  if (op==="shell-seek") return shellSeek(state,a);
+  const picker=state.host.querySelector<HTMLSelectElement>("[data-shell-picker]");
+  const picked=a ?? picker?.value;
+  const before=state.archives;
+  const current=currentResource(state);
+  const id=state.selectedSpaId;
+  try {
+    state.saving=true;
+    const library=state.shellDraft?.library ?? state.shellLibrary ?? await loadShellLibrary();
+    const first=state.shellDraft?.first ?? await state.source.nextId?.() ?? Math.max(0,...state.spaIds)+1;
+    if (state.archives!==before || state.selectedSpaId!==id) return;
+    if (shellEntries(before).length!==before.size) throw new Error("Use a separate shell composition to manage layers.");
+    let next=before;
+    let slot=current?.shell?.slot;
+    let bankId=id;
+    let cues:boolean|undefined;
+    if (op==="shell-add") {
+      const slots=picked?.startsWith("p") ? shellSlots(Number(picked.slice(1))) : [Number(picked)];
+      next=addShellLayers(before,library,first,slots);
+      slot=slots[0];
+      state.shellFocus=true;
+      bankId=shellEntries(next).find(([,bank])=>shellBank(bank)===SHELL_STYLES[slot!].bank)?.[0];
+    } else if (op==="shell-remove" && id!==undefined && current?.shell) {
+      next=removeShellLayer(before,id,current.index);
+    } else if (op==="shell-side" && id!==undefined && current?.shell) {
+      const bank=before.get(id)!;
+      next=new Map(before);
+      next.set(id,{...bank,resources:bank.resources.map(r=>r===current ?
+        {...r,shell:{...r.shell!,defender:!r.shell!.defender}} : r)});
+    } else if (op==="shell-cues") cues=!state.scriptText.includes("PlayPokemonCry");
+    else return;
+    state.scriptText=edit(text=>rewriteShellScript(text,before,next,library,cues));
+    state.shellDraft={library,first};
+    installShellBanks(state,next,bankId,slot);
+  } catch (error) {
+    state.error=error instanceof Error?error.message:String(error);
+    render(state);
+  } finally { state.saving=false; }
+}
+
+function editShellField(state:State,r:SpaResource,field:string,value:number,commit:boolean) {
+  const warning=state.host.querySelector<HTMLElement>("[data-layer-warning]");
+  try {
+    const ids=setShellField(state.archives,r,field.replace(/^shell\./,"") as Parameters<typeof setShellField>[2],value,next=>{
+      const lib=state.shellDraft?.library ?? state.shellLibrary;
+      if (!lib || !state.options.editScript || shellBreak(next)===shellBreak(state.archives) ||
+          !state.scriptText.includes("PlayPokemonCry")) return;
+      // Leave manual choreography alone. Generated scripts follow the release.
+      if (state.scriptText.trim()!==shellScript(state.archives,lib,true).trim()) return;
+      state.scriptText=state.options.editScript(()=>shellScript(next,lib,true));
+    });
+    for (const id of ids) state.dirtySpaIds.add(id);
+    if (warning) warning.textContent="";
+    markDirty(state);
+    refreshFileLabel(state);
+    refreshEmitterPreview(state);
+    const timeline=state.host.querySelector<HTMLElement>(".spa-layer-timeline");
+    if (timeline) timeline.innerHTML=shellTimeline(state);
+    const budget=state.host.querySelector<HTMLElement>("[data-layer-budget]");
+    if (budget) budget.textContent=shellBudget(currentArchive(state)!);
+    if (["startDelayFrames","particleLifeFrames","shell.burst"].includes(field)) void retimeMove(state);
+  } catch (error) {
+    if (warning) warning.textContent=error instanceof Error ? error.message : String(error);
+  }
+  if (commit) for (const input of state.host.querySelectorAll<HTMLInputElement>(".spa-motion input[data-spa-field]")) {
+    const path=input.dataset.spaField!;
+    input.value=String(formatFieldNumber(Number(getPathValue(r,path))/Number(input.dataset.scale??1)));
+  }
+}
+
+function shellBudget(bank: SpaArchive) {
+  const {emitters,particles}=shellCapacity(bank);
+  return BANKS[shellBank(bank)]+" · "+emitters+"/24 emitters · "+particles+"/200 particles";
+}
+
+function shellToolbar(state:State) {
+  const r=currentResource(state);
+  const bank=currentArchive(state);
+  const missing=PHASES.findIndex((_,i)=>!shellEntries(state.archives).some(([,b])=>b.resources.some(r=>shellStyle(r).phase===i)));
+  const groups=PHASES.map((name,i)=>`<optgroup label="${name}">
+    <option value="p${i}" ${missing===i?"selected":""}>All · ${name}</option>
+    ${shellSlots(i).map(s=>`<option value="${s}">${SHELL_STYLES[s].name}</option>`).join("")}</optgroup>`).join("");
+  const members=shellEntries(state.archives).flatMap(([id,b])=>b.resources.map(layer=>
+    `<option value="${id}:${layer.index}" ${r===layer?"selected":""}>${shellStyle(layer).name} · ${id}/${layer.index}</option>`));
+  return `<div class="spa-layer-bar shell-toolbar">
+    ${r?`<select data-shell-selected aria-label="Selected layer">${members.join("")}</select>`:""}
+    <select aria-label="Add effect" data-shell-picker>${groups}</select>
+    ${addButton("shell-add","+ Add")}
+    ${r?addButton("shell-remove","Remove"):""}
+    ${addButton("shell-cues",state.scriptText.includes("PlayPokemonCry")?"Remove Mega cues":"Add Mega cues")}
+    ${bank?`<span data-layer-budget>${shellBudget(bank)}</span>`:""}
+    <span data-layer-warning role="alert"></span></div>`;
+}
+
+function shellEmpty() {
+  return `<div class="spa-layer-empty shell-empty"><h3>Start a shell animation</h3>
+    <div class="shell-phases">${PHASES.map((name,i)=>`<section>
+      <button type="button" data-spa-action="shell-add:p${i}">${name} <span>+ ${shellSlots(i).length}</span></button>
+      ${shellSlots(i).map(s=>`<button type="button" data-spa-action="shell-add:${s}">
+        <canvas data-shell-brush="${s}"></canvas>${SHELL_STYLES[s].name}</button>`).join("")}
+    </section>`).join("")}</div></div>`;
+}
+
+function shellTimeline(state:State) {
+  const rows=shellEntries(state.archives).flatMap(([id,b])=>b.resources.map(r=>({r,id})));
+  const duration=(r:SpaResource)=>r.particleLifeFrames+r.emitterLifeFrames-1;
+  const length=Math.max(1,...rows.map(({r})=>r.startDelayFrames+duration(r)));
+  const active=currentResource(state);
+  return `<header>${rows.length} layers <span>${length} ticks · ${(length/60).toFixed(2)} s</span></header>`+
+    PHASES.map((name,i)=>{
+      const members=rows.filter(({r})=>shellStyle(r).phase===i);
+      if (!members.length) return "";
+      return `<div class="shell-track-label">${name}</div>`+members.map(({r,id})=>
+        `<button type="button" data-spa-action="shell-select:${id}:${r.index}" aria-pressed="${r===active}" title="${r.startDelayFrames}–${r.startDelayFrames+duration(r)} ticks">
+          <span>${shellStyle(r).name}</span><span class="spa-layer-track"><i class="shell-phase-${i}" style="left:${100*r.startDelayFrames/length}%;width:${100*duration(r)/length}%"></i></span>
+        </button>`).join("");
+    }).join("");
+}
+
+function shellFields(bank:SpaArchive,r:SpaResource) {
+  const t=r.shell!;
+  const {kind,name}=shellStyle(r);
+  const pressure=isPressure(kind);
+  const slide=(label:string,k:ShellField,min=0,max=160)=>{
+    const key="shell."+k;
+    if (k==="opacity") return motionField(label+" · %",key,t[k],0,100,1,undefined,0.31);
+    if (k==="phase" || k==="tilt") return motionField(label+" · °",key,t[k],0,359,1,undefined,256/360);
+    if (["spread","size","speed","pulse","kick","growth1","growth2","growth3"].includes(k))
+      return motionField(label+" · ×",key,t[k],min/64,max/64,0.015625,undefined,64);
+    return motionField(label,key,t[k],min,max);
+  };
+  const where=`<div class="spa-layer-placement">${addButton("shell-side",t.defender?"On defender ⇄":"On attacker ⇄")}
+    <span>${kind===NATIVE?"Native SPL":"Guided motion"}</span></div>`;
+  if (kind===NATIVE) return where;
+  const orbit=kind<=9 || kind===13 || kind===15;
+  const brush=r.texAnim ? r.texAnim.textures.slice(0,4).map((v,i)=>textureIndexField(
+    kind===16?["Intact","Hit I","Hit II","Push"][i]:"Brush "+(i+1),"texAnim","textures."+i,v,bank)).join("") :
+    textureIndexField("Texture","resource","textureIndex",r.textureIndex,bank);
+  return where+detailSection("orbit",name,`<div class="move-spa-groups spa-layer-fields">
+    ${fieldGroup("Appearance",(kind!==33?slide("Spread","spread",1)+slide("Size","size",1):"")+
+      slide("Opacity","opacity",0,31)+
+      (orbit||kind===11?slide("Phase","phase",0,255):"")+(orbit?slide("Tilt","tilt",0,255):"")+
+      `<div class="move-spa-grid spa-motion-brush">${colorField("Tint","resource","color",r.color)}${brush}</div>`)}
+    ${fieldGroup("Timing · ticks",motionField("Delay","startDelayFrames",r.startDelayFrames,0,720)+
+      (!pressure||kind===26?motionField("Life","particleLifeFrames",r.particleLifeFrames,1,720)+
+        slide("Speed","speed",1)+slide("Skip","skip",0,180):"")+
+      (shellLimit(kind)>1?motionField("Particles","emissionCount",r.emissionCount,1,shellLimit(kind)):""))}
+    ${pressure?fieldGroup("Linked pressure · ticks",slide("First hit","first",1,360)+slide("Second hit","second",2,360)+
+      slide("Final push","push",3,360)+slide("Burst","burst",4,480)+slide("Pulse period","period",1,120))+
+      fieldGroup("Linked force",slide("Pulse","pulse")+slide("Kick","kick")+
+        slide("Hit I growth","growth1")+slide("Hit II growth","growth2")+slide("Push growth","growth3")):""}
+    </div>`)+detailSection("position","Emitter position",`<div class="move-spa-vector">${vecFields("Origin","resource","emitterBasePos",r.emitterBasePos)}</div>`);
+}
+
+function renderLayerBar(state: State, bank: SpaArchive) {
+  const t = currentResource(state)?.tide;
+  return `<div class="spa-layer-bar">
+    <select aria-label="New behavior" data-layer-new>${LAYER_NAMES.map((name,i) =>
+      `<option value="${i}" ${i===3?"selected":""}>${name}</option>`).join("")}</select>
+    ${addButton("layer-add","+ Layer")}
+    ${t ? addButton("layer-remove","Remove") : ""}
+    <span data-layer-budget>${budgetText(bank)}</span>
+    <span data-layer-warning role="alert"></span>
+  </div>`;
+}
+
+function renderLayerTimeline(bank: SpaArchive,index: number) {
+  const rows = bank.resources.filter(r=>r.tide);
+  const length = Math.max(1,...rows.map(r=>r.tide!.end));
+  return `<header>Layer timing <span>${length} ticks · ${(length/60).toFixed(2)} s</span></header>` + rows.map(r => {
+    const t = r.tide!;
+    return `<button type="button" data-spa-action="layer-select:${r.index}" aria-pressed="${index===r.index}"
+      title="${t.defender?"Defender":"Attacker"} · ${t.start}–${t.end} ticks${t.clock?" · Clock":""}">
+      <span>${r.index} · ${LAYER_NAMES[t.layer]}</span>
+      <span class="spa-layer-track"><i class="${t.defender?"-target":"-source"}" style="left:${100*t.start/length}%;width:${100*(t.end-t.start)/length}%"></i></span>
+    </button>`;
+  }).join("");
+}
+
+function renderLayerFields(bank: SpaArchive, r: SpaResource) {
+  const t = r.tide!;
+  const slider = (label: string,k: keyof Tide,min=0,max=480,step=1) => motionField(label,"tide."+k,Number(t[k]),min,max,step);
+  const choice = (label: string,k: keyof Tide,options: string[]) => motionChoice(label,"tide."+k,Number(t[k]),options);
+  const path = [3,4,5,6,12,13,14].includes(t.layer);
+  const keys = [
+    ["Radius · px","Pulse · px"],["Grow","Expand"],["First flare","Second flare"],["Pulse","Shrink"],
+    ["Link start","Trail decay"],["Thin at","Thin over"],["Period","Reach · px"],["Grow","Disperse"],
+    ["Grow","Disperse"],["Phase","Period"],["Phase","Period"],["Splash","Peak"],["Period","Grow over"],
+    ["Thin at","Thin over"],["Spark life","Spread · px"],[],
+  ][t.layer];
+  const flow = (t.layer === 0 ? choice("Placement","foreground",["Battlefield","Foreground"]) : "") +
+    (t.layer === 5 ? slider("Segments","segments",1,48) : "") +
+    ([0,1,2,3,7,8,11].includes(t.layer) ? slider("Spin / 3 s","turns",-5,5,0.25) : "") +
+    ([4,6].includes(t.layer) ? choice("After firing","after",["Stop","Beam trails","Beam sparks"]) : "");
+  const appearance = t.layer === 15 ? "" : fieldGroup("Brush",
+    flow + slider(t.layer === 5 ? "Beam width" : "Brush size","size",1,160) +
+    motionField("Opacity · %","baseAlpha",r.baseAlpha,0,100,1,undefined,0.01) +
+    (![3,4,5,12,13].includes(t.layer) ? motionField("Particles","emissionCount",r.emissionCount,1,48) : "") +
+    `<div class="move-spa-grid spa-motion-brush">
+      ${textureIndexField("Texture","resource","textureIndex",r.textureIndex,bank)}
+      ${colorField("Tint","resource","color",r.color)}</div>`);
+  const anchor = bank.resources.find(e=>e.tide?.clock);
+  const attachment = `<div class="spa-layer-placement">
+    ${addButton("layer-side", t.defender ? "On defender ⇄" : "On attacker ⇄")}
+    ${t.clock ? "<strong>Clock &amp; destination</strong>" : addButton("layer-clock","Set as destination")}
+    ${!t.clock && anchor ? `<span>Target · ${anchor.index} ${LAYER_NAMES[anchor.tide!.layer]}</span>` : ""}
+    ${t.clock ? "" : addButton("layer-earlier","Earlier") + addButton("layer-later","Later")}
+  </div>`;
+  const timeline = t.layer === 15 ? "" : fieldGroup("Layer timing · ticks",
+    slider("Start","start",0,Math.max(480,t.end-1)) + slider("End","end",1,720) +
+    slider("Fade in","rise",1,120)+slider("Fade out","fade",1,120) +
+    (keys.length ? slider(keys[0],"keyA",1) + slider(keys[1],"keyB",1) : ""));
+  const motion = path ? fieldGroup("Linked sites",
+    slider("Sites","sites",1,48) + choice("Layout","shape",["Circle / arc","Horizontal","Vertical","Point"]) +
+    slider("Radius · px","radius",0,100) + slider("Phase / 256","phase",0,255) + slider("Arc · 0 = full","sweep",0,255) +
+    slider("Bend · px","arc",-48,48) + slider("Inner hit · px","inner",0,60) + slider("Outer hit · px","outer",0,60)) :
+    [1,7,8].includes(t.layer) ? fieldGroup("Linked size",slider("Radius · px","radius",1,100)) : "";
+  const cues = fieldGroup("Shared timing · ticks",
+    slider("Fire","fire",1) + slider("Travel","travel",1,90) + slider("Stagger","stagger",0,32) + slider("Shut off","stop",2,720));
+  return attachment + detailSection("orbit",LAYER_NAMES[t.layer],`
+    <div class="move-spa-groups spa-layer-fields">${appearance}${motion}${timeline}${cues}</div>`) +
+    detailSection("position","Emitter position",`<div class="move-spa-vector">${vecFields("Origin","resource","emitterBasePos",r.emitterBasePos)}</div>`);
+}
+
+// Validate a small copy of the descriptors. Never clone large textures on drag
+// or publish a partially updated group to a paused WASM preview.
+function editLayerField(state: State, field: string, value: number, commit: boolean) {
+  const bank = currentArchive(state)!;
+  const next = { ...bank,resources:bank.resources.map(r=>r.tide ? {...r,tide:{...r.tide}} : r) };
+  const resource = next.resources[state.selectedResourceIndex];
+  const warning = state.host.querySelector<HTMLElement>("[data-layer-warning]");
+  try {
+    if (field === "emissionCount") { resource.emissionCount=value; scheduleLayers(next); }
+    else editLayer(next,resource.tide!,field.slice(5) as keyof Tide,value);
+    validateLayers(next);
+    for (const r of next.resources) if (r.tide) {
+      writeTide(new Uint8Array(88),r.tide);
+    }
+    for (const r of next.resources) if (r.tide) Object.assign(bank.resources[r.index],r);
+    if (warning) warning.textContent="";
+    markDirty(state);
+    refreshFileLabel(state);
+    refreshEmitterPreview(state);
+    const budget = state.host.querySelector<HTMLElement>("[data-layer-budget]");
+    if (budget) budget.textContent=budgetText(bank);
+    const timeline = state.host.querySelector<HTMLElement>(".spa-layer-timeline");
+    if (timeline) timeline.innerHTML=renderLayerTimeline(bank,resource.index);
+    if (state.movePreview) void retimeMove(state);
+  } catch (error) {
+    if (warning) warning.textContent = error instanceof Error ? error.message : String(error);
+  }
+  for (const input of state.host.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-spa-field^="tide."],[data-spa-field="emissionCount"]')) {
+    if (!commit && input.dataset.spaField === field) continue;
+    input.value = String(getPathValue(currentResource(state),input.dataset.spaField!));
+  }
+}
+
+async function handleLayerAction(state: State, bank: SpaArchive, id: number, action: string,
+    edit: NonNullable<MoveSpaEditorOptions["editScript"]>) {
+  const selected = currentResource(state);
+  if (action.startsWith("layer-seek:") && selected?.tide) {
+    const t = selected.tide;
+    const tick = [t.start+1,Math.floor((t.start+t.end)/2),t.fire+1,t.fire+t.travel,t.end-1][Number(action.split(":")[1])];
+    const clock = bank.resources.find(r=>r.tide?.clock);
+    const event = state.movePreview?.timeline.find(e=>e.spaId===id && e.resourceId===clock?.index);
+    state.previewController?.seek((event?.frame ?? 0)+tick);
+    return;
+  }
+  if (action.startsWith("layer-select:")) {
+    selectLayer(state,Number(action.split(":")[1]));
+    return;
+  }
+  try {
+    state.saving=true;
+    if (action==="layer-cues") {
+      state.scriptText=edit(text => {
+        if (bank.resources.length || !isBlankScript(text,id)) throw new Error("Add cues before editing the blank script.");
+        return originPulseScript(id).split("\n").filter(line=>!line.startsWith("Emit ")).join("\n");
+      });
+      state.error=undefined;
+      markDirty(state);
+      return;
+    }
+    const adding = action === "layer-add" || action.startsWith("layer-new:");
+    const kind = adding ? Number(action.split(":")[1] ?? state.host.querySelector<HTMLSelectElement>("[data-layer-new]")!.value) : undefined;
+    const library = adding ? await loadBrushLibrary() : undefined;
+    if (currentArchive(state) !== bank || state.selectedSpaId !== id) return;
+    // Include brush and timing edits made while the library was loading.
+    const next=structuredClone(bank);
+    let index=state.selectedResourceIndex;
+    if (library && kind !== undefined) {
+      index=addLayer(next,library,kind).index;
+    } else if (selected?.tide) {
+      const r=next.resources[index];
+      const t=r.tide!;
+      if (action==="layer-remove") {
+        removeLayer(next,index);
+        index=Math.max(0,Math.min(index,next.resources.length-1));
+      } else if (action==="layer-clock") {
+        for (const e of next.resources) if (e.tide) e.tide.clock=e===r;
+      } else if (action==="layer-side") {
+        t.defender=!t.defender;
+      } else {
+        const list=layerOrder(next).filter(e=>!e.tide!.clock);
+        const at=list.indexOf(r);
+        const to=at+(action==="layer-earlier"?-1:1);
+        if (at<0 || !list[to]) return;
+        [list[at],list[to]]=[list[to],list[at]];
+        list.forEach((e,i)=>e.tide!.order=i);
+      }
+      scheduleLayers(next);
+    } else return;
+    validateLayers(next);
+    state.scriptText=edit(text=>writeLayerScript(text,id,bank,next));
+    state.archives.set(id,next);
+    state.selectedResourceIndex=index;
+    state.selectedTextureIndex=next.resources[index]?.textureIndex ?? 0;
+    state.previewTarget="MOVE";
+    state.openSections.add("orbit");
+    state.error=undefined;
+    markDirty(state);
+  } catch (error) {
+    state.error=error instanceof Error ? error.message : String(error);
+  } finally {
+    state.saving=false;
+    render(state);
+  }
 }
 
 function renderOrbit(state: State, archive: SpaArchive, r: SpaResource): string {
@@ -1679,7 +2208,7 @@ function markDirty(state: State): void {
   if (state.selectedSpaId !== undefined) state.dirtySpaIds.add(state.selectedSpaId);
   state.status = undefined;
   state.options.onPreviewChange?.();
-  state.options.onDirtyChange?.(state.dirtySpaIds.size > 0);
+  state.options.onDirtyChange?.(state.dirtySpaIds.size > 0 || !!state.shellDraft);
 }
 
 async function replaceSelectedTexture(state: State, file: File): Promise<void> {
@@ -1856,7 +2385,7 @@ async function importSelectedArchive(state: State, file: File): Promise<void> {
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const archive = parseSpaArchive(bytes);
-    if (!state.source.guided && archive.resources.some(r => r.orbit || r.tide)) throw new Error("Guided particles require a supported BW2 move.");
+    if (!state.source.guided && archive.resources.some(r => r.orbit || r.tide || r.shell)) throw new Error("Guided particles require a supported BW2 move.");
     state.archives.set(state.selectedSpaId, cloneArchive(archive));
     state.selectedResourceIndex = 0;
     state.selectedTextureIndex = 0;
@@ -1906,9 +2435,11 @@ function downloadBytes(bytes: Uint8Array, filename: string): void {
 
 function drawTextureCanvases(state: State): void {
   const archive = currentArchive(state);
-  if (!archive) return;
-  state.host.querySelectorAll<HTMLCanvasElement>(".spa-texture-canvas").forEach((canvas) => {
-    const texture = archive.textures[Number(canvas.dataset.textureIndex)];
+  state.host.querySelectorAll<HTMLCanvasElement>(".spa-texture-canvas, [data-shell-brush]").forEach((canvas) => {
+    const style=SHELL_STYLES[Number(canvas.dataset.shellBrush)];
+    const bank=style && state.shellDraft ? state.shellDraft.library.brushes[style.bank] : archive;
+    if (!bank) return;
+    const texture = bank.textures[style ? bank.resources[style.source].textureIndex : Number(canvas.dataset.textureIndex)];
     const context = canvas.getContext("2d");
     if (!texture || !context) return;
     const large = canvas.classList.contains("-large");

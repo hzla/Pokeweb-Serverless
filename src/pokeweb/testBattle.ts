@@ -1,5 +1,6 @@
+import { BAG_POOL_SLOTS, encodeSave, recoverSave, saveLayout, validateExpandedBag } from "./itemSaveFormat";
 import { prepareBwTestMenuSkip } from "./bwTestMenuSkip";
-import { adaptSaveForProject } from "./itemExpansionModel";
+import { adaptSaveForProject, itemSaveRules } from "./itemExpansionModel";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { BW2_NARCS, BW_NARCS, HEADER_NARCS, type BaseRom, type NarcDefinition, type NarcName } from "./constants";
@@ -210,6 +211,32 @@ export function getTestBattleConfigForProject(project: ProjectState): TestBattle
   return getTestBattleConfig(project.session.baseRom, { white2Upgrade: variant === "white2-upgrade", black2Upgrade: variant === "black2-upgrade" });
 }
 
+// Only synthetic launch saves get an Orb and shards. Insert after conversion
+// because the bundled retail save already has a full Medicine pocket.
+function prepareTestSave(project: ProjectState, bytes: Uint8Array): Uint8Array {
+  const save = adaptSaveForProject(project, bytes);
+  const tera = project.codeInjection?.megaEvolution?.tera;
+  if (!tera) return save;
+  const layout = saveLayout("BW2", "expanded");
+  const data = recoverSave(save, layout);
+  const bag = data.payloads[25];
+  const rules = itemSaveRules(project);
+  const items = new Map<number, number>([[tera.orb, 1]]);
+  for (const id of tera.shards) items.set(id, 2);
+  for (let i = 4; i <= 4 * BAG_POOL_SLOTS && readLe16(bag, i); i += 4) {
+    items.set(readLe16(bag, i), readLe16(bag, i + 2));
+  }
+  if (items.size > BAG_POOL_SLOTS) throw Error("The test save has no room for Tera items.");
+  const sorted = [...items].sort(([a], [b]) => (rules.pocketOf(a) ?? 5) - (rules.pocketOf(b) ?? 5));
+  sorted.forEach(([item, count], i) => {
+    writeLe16(bag, 4 + 4 * i, item);
+    writeLe16(bag, 6 + 4 * i, count);
+  });
+  const problem = validateExpandedBag(bag, rules);
+  if (problem) throw Error(problem);
+  return encodeSave(save, layout, data.payloads, data.counts, data.generation);
+}
+
 export async function buildTestBattleDownloads(project: ProjectState, trainerId: number, options: TestBattleBuildOptions = {}): Promise<TestBattleDownload> {
   const config = getTestBattleConfigForProject(project);
 
@@ -220,7 +247,7 @@ export async function buildTestBattleDownloads(project: ProjectState, trainerId:
     const badges = patchTestBattleSaveBadges(save.rawSaveBytes, config);
     const animations = patchTestBattleSaveMoveAnimations(badges, config);
     const party = patchTestBattleSavePlayerParty(animations, project, options.playerTeamText ?? "", config.baseRom);
-    return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchHarnessSave(party, project, { trainerId }))) };
+    return { romBytes, saveBytes: toDesmumeDsv(prepareTestSave(project, patchHarnessSave(party, project, { trainerId }))) };
   }
 
   const opponent = { trainerId, rosterSource: options.rosterSource };
@@ -233,7 +260,7 @@ export async function buildTestBattleDownloads(project: ProjectState, trainerId:
   const patchedBadgeSaveBytes = patchTestBattleSaveBadges(patchedFlagSaveBytes, config);
   const patchedAnimationSaveBytes = patchTestBattleSaveMoveAnimations(patchedBadgeSaveBytes, config);
   const patchedSaveBytes = patchTestBattleSavePlayerParty(patchedAnimationSaveBytes, project, options.playerTeamText ?? "", config.baseRom);
-  return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchedSaveBytes)) };
+  return { romBytes, saveBytes: toDesmumeDsv(prepareTestSave(project, patchedSaveBytes)) };
 }
 
 /**
@@ -248,7 +275,7 @@ export async function buildQuickLaunchDownloads(project: ProjectState, options: 
   const saveBytes = playerTeamText
     ? patchTestBattleSavePlayerParty(loadedSave.rawSaveBytes, project, playerTeamText, config.baseRom)
     : loadedSave.rawSaveBytes;
-  return { romBytes, saveBytes: bundleTestBattleSaveForQuickLaunch(adaptSaveForProject(project, saveBytes)) };
+  return { romBytes, saveBytes: bundleTestBattleSaveForQuickLaunch(prepareTestSave(project, saveBytes)) };
 }
 
 /** Wrap the launch save in the format consumed by the emulator. */
@@ -265,7 +292,7 @@ export async function buildMoveTestBattleDownloads(project: ProjectState, moveId
     const badges = patchTestBattleSaveBadges(save.rawSaveBytes, config);
     const animations = patchTestBattleSaveMoveAnimations(badges, config);
     const party = patchTestBattleSavePlayerFirstMove(animations, project, moveId, config.baseRom);
-    return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchHarnessSave(party, project, { trainerId: TEST_BATTLE_BASE_TRAINER_ID }))) };
+    return { romBytes, saveBytes: toDesmumeDsv(prepareTestSave(project, patchHarnessSave(party, project, { trainerId: TEST_BATTLE_BASE_TRAINER_ID }))) };
   }
 
   const [baseRomBytes, loadedSave] = await Promise.all([exportTestBattleBaseRom(project, options), loadTestBattleSave(config)]);
@@ -277,7 +304,7 @@ export async function buildMoveTestBattleDownloads(project: ProjectState, moveId
   const patchedBadgeSaveBytes = patchTestBattleSaveBadges(patchedFlagSaveBytes, config);
   const patchedAnimationSaveBytes = patchTestBattleSaveMoveAnimations(patchedBadgeSaveBytes, config);
   const patchedSaveBytes = patchTestBattleSavePlayerFirstMove(patchedAnimationSaveBytes, project, moveId, config.baseRom);
-  return { romBytes, saveBytes: toDesmumeDsv(adaptSaveForProject(project, patchedSaveBytes)) };
+  return { romBytes, saveBytes: toDesmumeDsv(prepareTestSave(project, patchedSaveBytes)) };
 }
 
 export async function exportTestBattleBaseRom(project: ProjectState, { skipBwMenu, prepareBw2Preview }: TestBattleBootOptions = {}, opponent?: { trainerId: number; rosterSource?: number }): Promise<Uint8Array> {

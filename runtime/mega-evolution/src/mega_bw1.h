@@ -5,6 +5,8 @@
 #define POKEWEB_MEGA_BW1_H
 
 // ---- Retail functions (aletheia names; absolute addresses at link time) ----
+#define GFL_BGSysGetBGOffsetX BG_SYS_GetScrollX
+#define GFL_BGSysGetBGOffsetY BG_SYS_GetScrollY
 u32 POKE_TOOL_GetPersonalParam(u16 species, u16 form, u32 field);
 u32 POKE_TOOL_GetPartyValue(PartyPkm *pkm, u32 param, void *extra);
 void POKE_TOOL_SetPartyValue(PartyPkm *pkm, u32 param, u32 value);

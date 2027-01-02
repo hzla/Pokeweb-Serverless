@@ -21,7 +21,7 @@ import type { RgbaImageData } from "../pokeweb/pokemonSpriteModel";
 import type { ProjectState } from "../pokeweb/projectStore";
 import { createBattleModelThreeObject, type BattleModelThreeObject } from "./battleBackgroundRenderer";
 import { escapeHtml } from "./dom";
-import { createMoveAnimationTimelineAudio } from "./moveAnimationTimelineAudio";
+import { createMoveAnimationTimelineAudio, extractMoveAnimationSoundCues } from "./moveAnimationTimelineAudio";
 import type { PokemonBattleSpriteAnimation } from "../pokeweb/pokemonBattleSpriteAnimation";
 import { createPokemonBattleSpriteRenderer } from "./pokemonBattleSpriteRenderer";
 
@@ -330,6 +330,7 @@ export function createMoveAnimationStage(
   const background = createBackgroundController(THREE, preview, backgroundCanvas);
 
   let lastFrame = -1;
+  let lastRevision: number | undefined;
   const resize = (width: number, height: number) => {
     if (preview.mega) {
       width = 256;
@@ -344,7 +345,8 @@ export function createMoveAnimationStage(
   const draw = (frame: number) => {
     if (preview.mega) {
       frame = Math.round(frame);
-      if (frame === lastFrame) return;
+      if (frame === lastFrame && lastRevision === preview.mega.editRevision) return;
+      lastRevision = preview.mega.editRevision;
       lastFrame = frame;
     }
     const cameraState = simulateBattleCamera(preview.timeline, preview.mega ? Math.max(1, frame) : frame, swappedSides);
@@ -652,7 +654,7 @@ function disposeStageGroup(group: import("three").Group, actors: StageActors): v
 
 function applyCameraState(camera: import("three").PerspectiveCamera, state: BattleCameraState): void {
   camera.fov = state.fov;
-  camera.position.set(state.position[0] + state.shake[0] * 12, state.position[1] + state.shake[1] * 8, state.position[2]);
+  camera.position.set(...state.position);
   camera.lookAt(state.lookAt[0], state.lookAt[1], state.lookAt[2]);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
@@ -725,6 +727,21 @@ function createEffects(
 
   const update = (frame: number) => {
     updateActors(preview, actors, frame);
+    const form = actors.evolved;
+    if (form?.sprite.visible) {
+      // BW2 tests particles against the battler's anchor. Three.js puts the
+      // billboard at its crop centre, which is closer on a tilted camera.
+      // Slide it down the view ray and compensate for perspective so its
+      // screen footprint stays fixed while the feet set the depth plane.
+      const m = camera.matrixWorldInverse.elements;
+      const { position, scale } = form.sprite;
+      const depth = -(m[2] * position.x + m[6] * position.y + m[10] * position.z + m[14]);
+      if (depth > camera.near) {
+        const factor = 1 + m[6] * (form.base[1] - form.anchorBase[1]) / depth;
+        position.sub(camera.position).multiplyScalar(factor).add(camera.position);
+        scale.multiplyScalar(factor);
+      }
+    }
     const particles = simulateSplPreview(preview, frame);
     if (preview.mega || preview.orbitGuide) {
       // SPL billboards straddle the shell. Use view-space depth so rear
@@ -992,8 +1009,10 @@ function applyParticleTransform(
   sourceScale: boolean,
 ): void {
   const position = new THREE.Vector3(particle.position[0], particle.position[1], particle.position[2]);
-  const localOffsetX = particle.polygonOffsetX + (0.5 - particle.anchorX);
-  const localOffsetY = particle.polygonOffsetY + (0.5 - particle.anchorY) + particle.anchorOffsetY;
+  // SPL offsets are expressed on a quad spanning -1..+1. Three's unit
+  // plane spans -0.5..+0.5. Apply the offset in local space before scaling.
+  const localOffsetX = particle.polygonOffsetX * 0.5 + (0.5 - particle.anchorX);
+  const localOffsetY = particle.polygonOffsetY * 0.5 + (0.5 - particle.anchorY) + particle.anchorOffsetY;
   const offset = new THREE.Matrix4().makeTranslation(localOffsetX, localOffsetY, 0);
   const scaleX = sourceScale ? particle.sourceScaleX : particle.scaleX;
   const scaleY = sourceScale ? particle.sourceScaleY : particle.scaleY;
@@ -1309,7 +1328,8 @@ function vectorFromTuple(THREE: ThreeModule, tuple: [number, number, number]): i
 }
 
 function renderSoundMarks(preview: MoveAnimationPreview): string {
-  const frames = [...new Set(preview.timeline.filter((event) => event.command === "PlaySound").map((event) => event.frame))];
+  const frames = [...new Set(extractMoveAnimationSoundCues(preview.timeline, preview.battleEnvironment?.userSpeciesId)
+    .map(cue => cue.frame).filter(frame => frame < preview.frameCount))];
   if (!frames.length || preview.frameCount <= 0) return "";
   return `<span class="move-preview-marks" aria-hidden="true">${frames.map((frame) => `<i style="left:${((frame / preview.frameCount) * 100).toFixed(2)}%" title="Sound at frame ${frame}"></i>`).join("")}</span>`;
 }

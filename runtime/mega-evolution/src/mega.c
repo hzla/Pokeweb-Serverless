@@ -35,6 +35,9 @@ typedef struct {
     u8 active;
     u8 baseForm;
     u16 ability;
+#ifndef PW_BW1
+    u8 routeNumber; // 1-based, so two triggers can lead to the same form with different effects
+#endif
 } MegaRecord;
 
 static MegaRecord sRecords[MON_IDS];
@@ -55,10 +58,31 @@ static BOOL KnowsMove(BattleMon *mon, u16 move) {
     return FALSE;
 }
 
+#ifndef PW_BW1
+// The animation and the activation rule must resolve automatic routes identically.
+static u8 RouteStyle(const PwMegaRoute *route) {
+    u8 style = route->flags & PW_MEGA_STYLE_MASK;
+    if (style) return style;
+    if (route->species == 382) return PW_MEGA_STYLE_ALPHA;
+    if (route->species == 383) return PW_MEGA_STYLE_OMEGA;
+    return 0;
+}
+
+// An animation override alone does not change the trigger rules of a custom stone or move.
+static BOOL PrimalRoute(const PwMegaRoute *route) {
+    if (route->flags & PW_MEGA_ROUTE_MOVE) return FALSE;
+    return (route->trigger == ITEM_BLUE_ORB && RouteStyle(route) == PW_MEGA_STYLE_ALPHA) ||
+           (route->trigger == ITEM_RED_ORB && RouteStyle(route) == PW_MEGA_STYLE_OMEGA);
+}
+#endif
+
 // A universal stone (Megite, Megite X ...) triggers every route of its class, whatever the route's own trigger.
 static BOOL UniversalStoneFits(const PwMegaRoute *route, u16 item) {
     u16 first = gPwMegaConfig.universalItem;
 
+#ifndef PW_BW1
+    if (PrimalRoute(route)) return FALSE;
+#endif
     return first != 0 && route->megaClass != 0 && item == first + route->megaClass - 1;
 }
 
@@ -72,6 +96,9 @@ static const PwMegaRoute *RouteFor(BattleMon *mon) {
         if (route->species != MON_SPECIES(mon) || route->sourceForm != MON_FORM(mon)) {
             continue;
         }
+#ifndef PW_BW1
+        if (PrimalRoute(route)) continue;
+#endif
         if (((route->flags & PW_MEGA_ROUTE_MOVE) ? KnowsMove(mon, route->trigger)
                                                   : route->trigger == MON_HELD_ITEM(mon)) ||
             UniversalStoneFits(route, MON_HELD_ITEM(mon))) {
@@ -96,6 +123,18 @@ static const PwMegaRoute *RouteByTarget(u16 species, u8 form) {
     return NULL;
 }
 
+// Two triggers can share a target. Use the server's selection for both the form lifetime and its visual.
+static const PwMegaRoute *TransformationRoute(BattleMon *mon, u8 form) {
+#ifndef PW_BW1
+    u8 number = MON_ID(mon) < MON_IDS ? sRecords[MON_ID(mon)].routeNumber : 0;
+    if (number) {
+        const PwMegaRoute *route = &gPwMegaConfig.routes[number - 1];
+        if (route->species == MON_SPECIES(mon) && route->targetForm == form) return route;
+    }
+#endif
+    return RouteByTarget(MON_SPECIES(mon), form);
+}
+
 static BOOL ProtectsItem(u16 species, u16 item) {
     u32 i;
     u32 count = gPwMegaConfig.count < PW_MEGA_MAX_ROUTES ? gPwMegaConfig.count : PW_MEGA_MAX_ROUTES;
@@ -115,6 +154,10 @@ static u8 TrainerOf(BattleMon *mon) {
     return MonIDToClientID(MON_ID(mon)) & 3;
 }
 
+#ifdef PW_TERA
+#include "tera.h"
+#endif
+
 // The Mega form this Pokémon can change into now, or 0. One Mega Evolution per trainer per battle.
 static u8 CanMega(BattleMon *mon) {
     const PwMegaRoute *route;
@@ -123,6 +166,12 @@ static u8 CanMega(BattleMon *mon) {
         (sUsedTrainers & (1 << TrainerOf(mon)))) {
         return NO_FORM;
     }
+#ifdef PW_TERA
+    if (TeraOf(mon)) return NO_FORM;
+#endif
+#ifndef PW_BW1
+    if (sRecords[MON_ID(mon)].active) return NO_FORM;
+#endif
     route = RouteFor(mon);
     // The form must exist in the personal data, or the change would read another species' record.
     if (route == NULL || route->targetForm == NO_FORM ||
@@ -188,7 +237,7 @@ static u16 OriginalAbility(BattleMon *mon, u8 baseForm) {
 // Mega's, so the native resets on switching and fainting keep it, and its source Pokémon carries them too (the
 // native switch-in reads the ability from there). Runs for the server's and the client's copy of the Pokémon.
 static void ApplyMegaForm(BattleMon *mon, u8 form) {
-    const PwMegaRoute *route = RouteByTarget(MON_SPECIES(mon), form);
+    const PwMegaRoute *route = TransformationRoute(mon, form);
     PartyPkm *src = MON_SRC(mon);
     MegaRecord *record;
     u16 ability;
@@ -219,6 +268,9 @@ static void ApplyMegaForm(BattleMon *mon, u8 form) {
 
 // ChangeForm (btl_pokeparam.c), retail, then the Mega bookkeeping.
 void HOOK_CHANGE_FORM(BattleMon *mon, u8 form) {
+#ifdef PW_TERA
+    if (ConsumeTera(mon)) return;
+#endif
     PartyPkm *src = MON_SRC(mon);
     BOOL wasEncrypted;
 
@@ -291,6 +343,58 @@ BOOL HOOK_ITEM_CHECK(u16 species, u16 item) {
     return FALSE;
 }
 
+static void QueueTransformation(BtlServerFlow *flow, BattleMon *mon, const PwMegaRoute *route) {
+#ifndef PW_BW1
+    sRecords[MON_ID(mon)].routeNumber = (u8)(route - gPwMegaConfig.routes + 1);
+#endif
+    AbilityEvent_RemoveItem(mon);
+    HOOK_CHANGE_FORM(mon, route->targetForm);
+    BtlServerCmdQueue_Put(FLOW_QUEUE(flow), 0x4f, MON_ID(mon), route->targetForm);
+}
+
+#ifndef PW_BW1
+#include "primal_weather.h"
+
+static const PwMegaRoute *PrimalOnEntry(BattleMon *mon) {
+    u16 item = MON_HELD_ITEM(mon);
+    if (item != ITEM_BLUE_ORB && item != ITEM_RED_ORB) return NULL;
+    if (!MON_SRC(mon) || MON_ID(mon) >= MON_IDS || sRecords[MON_ID(mon)].active ||
+        MON_TRANSFORMED(mon) || IsFainted(mon)) return NULL;
+#ifdef PW_TERA
+    if (TeraOf(mon)) return NULL;
+#endif
+    for (u32 i = 0; i < gPwMegaConfig.count && i < PW_MEGA_MAX_ROUTES; ++i) {
+        const PwMegaRoute *route = &gPwMegaConfig.routes[i];
+        if (route->species == MON_SPECIES(mon) && route->sourceForm == MON_FORM(mon) &&
+            route->sourceForm == MON_BASE_FORM(mon) && route->trigger == item && PrimalRoute(route) &&
+            route->targetForm && route->targetForm != route->sourceForm &&
+            route->targetForm < PML_PersonalGetParamSingle(route->species, 0, PERSONAL_FORM_COUNT)) {
+            return route;
+        }
+    }
+    return NULL;
+}
+
+// AfterSwitchIn visits just the new arrivals, in speed order, after the send-out commands.
+// Install their new ability here so the normal entry event runs it exactly once.
+void HOOK_MEMBER_IN(BtlServerFlow *flow, BattleMon *mon) {
+    const PwMegaRoute *route = PrimalOnEntry(mon);
+    if (route) {
+        sSelection[MON_ID(mon)] = NO_FORM;
+        QueueTransformation(flow, mon, route);
+        if (gPwMegaConfig.msgPrimal) {
+            u32 id = MON_ID(mon);
+            ServerDisplay_SetMessage(flow, gPwMegaConfig.msgPrimal, 1, &id);
+            ServerDisplay_StandardMessage(flow, gPwMegaConfig.msgWeather, 0, NULL);
+        }
+        BtlServerCmdQueue_Put(FLOW_QUEUE(flow), 0x1d, MON_ID(mon), MON_ABILITY(mon));
+        AbilityEvent_AddItem(mon);
+    }
+    PrimalWeatherEnter(flow, mon);
+    ServerEvent_MemberIn(flow, mon);
+}
+#endif
+
 static void MegaEvolve(BtlServerFlow *flow, BattleMon *mon, u8 form, const PwMegaRoute *route) {
     u8 monId = MON_ID(mon);
     u16 oldAbility = MON_ABILITY(mon);
@@ -315,12 +419,12 @@ static void MegaEvolve(BtlServerFlow *flow, BattleMon *mon, u8 form, const PwMeg
     state = PushState(FLOW_ACTION_STATE(flow), 0);
     ServerEvent_ChangeAbilityBefore(flow, monId, oldAbility, newAbility);
     PopState(FLOW_ACTION_STATE(flow), state, 0);
-    AbilityEvent_RemoveItem(mon);
-    HOOK_CHANGE_FORM(mon, form);
-    BtlServerCmdQueue_Put(queue, 0x4f, monId, form); // the client's form change: the transformation
+    QueueTransformation(flow, mon, route);
     if (gPwMegaConfig.msgEvolved) {
         args[0] = monId;
-        ServerDisplay_SetMessage(flow, gPwMegaConfig.msgEvolved, 1, args);
+        // Both nickname and species placeholders resolve a battle mon ID.
+        args[1] = monId;
+        ServerDisplay_SetMessage(flow, gPwMegaConfig.msgEvolved, 2, args);
     }
     BtlServerCmdQueue_Put(queue, 0x1d, monId, newAbility); // the client's copy takes the Mega's ability
     AbilityEvent_AddItem(mon);
@@ -341,8 +445,12 @@ static void MegaBeforeMoves(BtlServerFlow *flow, ActionOrderEntry *first) {
     ActionOrderEntry *order = FLOW_ACTION_ORDER(flow);
     u32 count = FLOW_ACTION_ORDER_COUNT(flow);
     u32 start = ((u8 *)first - (u8 *)order) / AOE_SIZE;
-    BOOL evolved = FALSE;
+    BOOL reorder = FALSE;
     u32 i;
+#ifdef PW_TERA
+    TeraChoice teraChoices[6] = {0};
+    PlanTrainerTera(flow, start, count, teraChoices);
+#endif
 
     for (i = start; i < count && i < 6; i++) {
         ActionOrderEntry *entry = (ActionOrderEntry *)((u8 *)order + i * AOE_SIZE);
@@ -355,6 +463,21 @@ static void MegaBeforeMoves(BtlServerFlow *flow, ActionOrderEntry *first) {
         }
         form = ACTION_MEGA(action);
         ACTION_SET_MEGA(action, 0);
+#ifdef PW_TERA
+        if (TeraAvailable(mon)) {
+            BOOL npc=IsClientNPCTrainer(FLOW_MAIN_MODULE(flow),TrainerOf(mon));
+            int type=npc ? (int)teraChoices[i].typePlusOne-1 :
+                (form==TERA_CHOICE && sTeraOrb==1 ? (int)NaturalTera(mon) : -1);
+            if (type>=0) {
+                if (npc && teraChoices[i].move) {
+                    BattleAction_SetFightParam(action, teraChoices[i].move, teraChoices[i].target);
+                    reorder = TRUE;
+                }
+                Terastallize(flow,mon,type);
+                continue;
+            }
+        }
+#endif
         // Trainers the game controls (opponents and partners, never wild Pokémon) Mega Evolve whenever they can.
         if (form == NO_FORM && (gPwMegaConfig.options & PW_MEGA_OPTION_AUTO_FOES) &&
             IsClientNPCTrainer(FLOW_MAIN_MODULE(flow), TrainerOf(mon)) && !IsWildOpponent(flow, MON_ID(mon))) {
@@ -366,9 +489,9 @@ static void MegaBeforeMoves(BtlServerFlow *flow, ActionOrderEntry *first) {
         sUsedTrainers |= 1 << TrainerOf(mon);
         sSelection[MON_ID(mon)] = NO_FORM;
         MegaEvolve(flow, mon, form, RouteFor(mon));
-        evolved = TRUE;
+        reorder = TRUE;
     }
-    if (evolved) {
+    if (reorder) {
         ActionOrder_RecalcAndSort(flow, first, count - start);
     }
 }
@@ -393,8 +516,9 @@ u32 HOOK_RUN_PROC(BtlServerFlow *flow, ActionOrderEntry *entry) {
 #define BUTTON_W W2U_MEGA_NATIVE_BUTTON_TILE_W
 #define BUTTON_H W2U_MEGA_NATIVE_BUTTON_TILE_H
 #define SUB_BG2CNT ((volatile u16 *)0x0400100c)
-#define SUB_BG2HOFS ((volatile u16 *)0x04001018)
-#define SUB_BG2VOFS ((volatile u16 *)0x0400101a)
+// The DS scroll registers are write-only. Use the game's shadow offsets.
+int GFL_BGSysGetBGOffsetX(u32);
+int GFL_BGSysGetBGOffsetY(u32);
 #define SUB_BG_VRAM 0x06200000u
 #define SUB_BG_PALETTE ((volatile u16 *)0x05000400)
 
@@ -413,10 +537,31 @@ static struct {
     u8 tileX;
     u8 tileY;
     u8 mode;
+    u8 drop;
+    u8 charBase;
+    u16 samples[4];
+#ifdef PW_TERA
+    u8 tera;
+#endif
 } sButton;
 
 static BOOL sStartHeld = TRUE;
 static BOOL sTouchHeld = TRUE;
+
+// The native Back button is on the right page of sub BG0. Its Y scroll
+// advances from 448 to 512 in tile steps. Follow it even on skipped frames.
+static u32 ButtonDropRows(BtlvCore *core) {
+    if ((GFL_BGSysGetBGOffsetX(4) & 511) != 256) return BUTTON_H;
+    // The native input task holds the chosen slot (0..3) or Back (4)
+    // through its press flash. Slide out during that window. A held L
+    // sets bit 15 for move info, which isn't a committed move.
+    u8 *scd = CORE_SCD(core);
+    u8 *input = scd ? SCD_INPUT(scd) : NULL;
+    if (input && *(u32 *)(input + 0x58) == 2 && *(u32 *)(input + 0x70) <= 4) {
+        return sButton.valid ? sButton.drop + 1u : BUTTON_H;
+    }
+    return ((0u - GFL_BGSysGetBGOffsetY(4)) & 511) >> 3;
+}
 
 static u32 MapIndex(u32 x, u32 y, u32 width) {
     return ((y >> 5) * (width >> 5) + (x >> 5)) * 1024 + (y & 31) * 32 + (x & 31);
@@ -426,7 +571,7 @@ static volatile u16 *ScreenMap(u32 base) {
     return (volatile u16 *)(SUB_BG_VRAM + base * 0x800);
 }
 
-static void RestoreButtonArea(void) {
+static void RestoreButtonRows(u32 end) {
     volatile u16 *map;
     u32 row, col;
 
@@ -434,35 +579,45 @@ static void RestoreButtonArea(void) {
         return;
     }
     map = ScreenMap(sButton.screenBase);
-    for (row = 0; row < BUTTON_H; row++) {
+    for (row = sButton.drop; row < end; row++) {
         for (col = 0; col < BUTTON_W; col++) {
             map[MapIndex((sButton.tileX + col) & (sButton.mapWidth - 1), (sButton.tileY + row) & (sButton.mapHeight - 1),
                          sButton.mapWidth)] = sButton.saved[row * BUTTON_W + col];
         }
     }
-    sButton.valid = FALSE;
+    if (end == BUTTON_H) sButton.valid = FALSE;
+}
+
+static void MegaButton(volatile u16 *chars, volatile u16 *pal) {
+    for (u32 i = 0; i < W2U_MEGA_NATIVE_BUTTON_TILE_BYTES_SIZE; i += 2) {
+        chars[i >> 1] = W2U_MEGA_NATIVE_BUTTON_TILE_BYTES[i] | (W2U_MEGA_NATIVE_BUTTON_TILE_BYTES[i + 1] << 8);
+    }
+    for (u32 i = 0; i < W2U_MEGA_NATIVE_BUTTON_PALETTE_COLORS_SIZE; i++) {
+        pal[i] = W2U_MEGA_NATIVE_BUTTON_PALETTE_COLORS[i];
+    }
 }
 
 // mode 0 hides the button (the screen's own tiles come back), 1 shows it, 2 shows it armed.
-static void DrawButton(u8 mode) {
+static void DrawButton(u8 mode, u32 drop) {
+    if (!mode || drop >= BUTTON_H) {
+        RestoreButtonRows(BUTTON_H);
+        return;
+    }
     u16 cnt = *SUB_BG2CNT;
     u32 base = (cnt >> 8) & 0x1f;
     u32 width = (cnt & 0x4000) ? 64 : 32;
     u32 height = (cnt & 0x8000) ? 64 : 32;
-    u32 x = ((W2U_MEGA_NATIVE_BUTTON_TOUCH_LEFT + (*SUB_BG2HOFS & 0x1ff)) >> 3) & (width - 1);
-    u32 y = ((W2U_MEGA_NATIVE_BUTTON_TOUCH_UP + (*SUB_BG2VOFS & 0x1ff)) >> 3) & (height - 1);
+    u32 x = ((W2U_MEGA_NATIVE_BUTTON_TOUCH_LEFT + (GFL_BGSysGetBGOffsetX(6) & 511)) >> 3) & (width - 1);
+    u32 y = ((W2U_MEGA_NATIVE_BUTTON_TOUCH_UP + (GFL_BGSysGetBGOffsetY(6) & 511)) >> 3) & (height - 1);
     volatile u16 *map = ScreenMap(base);
     volatile u16 *chars;
-    u32 tileBase, row, col, i;
+    u32 tileBase, row, col;
 
     if (sButton.valid && (sButton.screenBase != base || sButton.mapWidth != width || sButton.mapHeight != height ||
                           sButton.tileX != x || sButton.tileY != y)) {
-        RestoreButtonArea(); // the screen scrolled or changed layout under the button
-    }
-    if (mode == 0) {
-        RestoreButtonArea();
-        sButton.mode = 0;
-        return;
+        RestoreButtonRows(BUTTON_H);
+    } else if (sButton.valid && drop > sButton.drop) {
+        RestoreButtonRows(drop);
     }
     if (!sButton.valid) {
         for (row = 0; row < BUTTON_H; row++) {
@@ -478,28 +633,51 @@ static void DrawButton(u8 mode) {
         sButton.valid = TRUE;
         sButton.mode = 0;
     }
-    // The tiles and palette are written every frame, as the screen's own loads may replace them.
     chars = (volatile u16 *)(SUB_BG_VRAM + ((cnt >> 2) & 0xf) * 0x4000 + W2U_MEGA_NATIVE_BUTTON_TILE_BASE_NORMAL * 32);
-    for (i = 0; i < W2U_MEGA_NATIVE_BUTTON_TILE_BYTES_SIZE; i += 2) {
-        chars[i >> 1] = W2U_MEGA_NATIVE_BUTTON_TILE_BYTES[i] | (W2U_MEGA_NATIVE_BUTTON_TILE_BYTES[i + 1] << 8);
+    volatile u16 *pal = SUB_BG_PALETTE + W2U_MEGA_NATIVE_BUTTON_PALETTE * 16;
+    // Arming selects a different map range in the same tile sheet. Install
+    // the sheet on menu entry, asset changes or a native graphics reload.
+    u8 charBase = (cnt >> 2) & 0xf;
+    BOOL reload = !sButton.mode || sButton.charBase != charBase;
+    const u16 *colors = W2U_MEGA_NATIVE_BUTTON_PALETTE_COLORS;
+#ifdef PW_TERA
+    if (sButton.tera != sTeraButton) reload = TRUE;
+    sButton.tera = sTeraButton;
+    if (sTeraButton) colors = TeraPalette;
+#endif
+    for (u32 i = 0; i < 4 && !reload; i++) {
+        if (chars[240 + 480 * i] != sButton.samples[i]) reload = TRUE;
     }
-    for (i = 0; i < W2U_MEGA_NATIVE_BUTTON_PALETTE_COLORS_SIZE; i++) {
-        SUB_BG_PALETTE[W2U_MEGA_NATIVE_BUTTON_PALETTE * 16 + i] = W2U_MEGA_NATIVE_BUTTON_PALETTE_COLORS[i];
+    if (reload) {
+        sButton.charBase = charBase;
+#ifdef PW_TERA
+        if (sTeraButton) TeraButton(chars, pal);
+        else
+#endif
+            MegaButton(chars, pal);
+        for (u32 i = 0; i < 4; i++) sButton.samples[i] = chars[240 + 480 * i];
+    } else {
+        for (u32 i = 0; i < 16; i++) {
+            if (pal[i] != colors[i]) pal[i] = colors[i];
+        }
     }
     tileBase = mode == 1 ? W2U_MEGA_NATIVE_BUTTON_TILE_BASE_NORMAL : W2U_MEGA_NATIVE_BUTTON_TILE_BASE_ARMED;
-    if (sButton.mode == mode && map[MapIndex(x, y, width)] == (tileBase | (W2U_MEGA_NATIVE_BUTTON_PALETTE << 12))) {
+    if (sButton.mode == mode && sButton.drop == drop &&
+        map[MapIndex(x, (y + drop) & (height - 1), width)] == (tileBase | (W2U_MEGA_NATIVE_BUTTON_PALETTE << 12))) {
         return;
     }
-    for (row = 0; row < BUTTON_H; row++) {
+    // Only map the visible part of the button, leaving offscreen tiles alone.
+    for (row = drop; row < BUTTON_H; row++) {
         for (col = 0; col < BUTTON_W; col++) {
             map[MapIndex((x + col) & (width - 1), (y + row) & (height - 1), width)] =
-                (tileBase + row * BUTTON_W + col) | (W2U_MEGA_NATIVE_BUTTON_PALETTE << 12);
+                (tileBase + (row - drop) * BUTTON_W + col) | (W2U_MEGA_NATIVE_BUTTON_PALETTE << 12);
         }
     }
     sButton.mode = mode;
+    sButton.drop = drop;
 }
 
-// The player's Pokémon whose move is being chosen: the form it can take, with no other Pokémon of theirs armed.
+// Only a teammate reserving this trainer's Mega Evolution blocks another Mega.
 static u8 SelectableForm(BattleMon *mon) {
     u32 i;
     u8 form;
@@ -512,6 +690,9 @@ static u8 SelectableForm(BattleMon *mon) {
         return NO_FORM;
     }
     for (i = 0; i < MON_IDS; i++) {
+#ifdef PW_TERA
+        if (sSelection[i] == TERA_CHOICE) continue;
+#endif
         if (i != MON_ID(mon) && sSelection[i] != NO_FORM && (MonIDToClientID(i) & 3) == TrainerOf(mon)) {
             return NO_FORM;
         }
@@ -551,12 +732,28 @@ static void Toggle(BattleMon *mon, u8 form) {
 BOOL HOOK_WAIT_MOVE_SELECT(BtlvCore *core) {
     BattleMon *mon = CORE_MON(core);
     u8 form = PlayerHasRing(core) ? SelectableForm(mon) : NO_FORM;
+#ifdef PW_TERA
+    BOOL tera=TeraAvailable(mon) && HasOrb(core);
+    if (tera) {
+        for (int i=0;i<MON_IDS;i++)
+            if (i!=MON_ID(mon) && sSelection[i]==TERA_CHOICE && (MonIDToClientID(i)&3)==TrainerOf(mon)) tera=FALSE;
+    }
+    BOOL both=tera && form;
+    if (tera && (!form || sSelection[MON_ID(mon)]==TERA_CHOICE)) form=TERA_CHOICE;
+#endif
+    u32 drop = form != NO_FORM ? ButtonDropRows(core) : BUTTON_H;
     BOOL startHeld = (GCTX_HIDGetHeldKeys() & PAD_BUTTON_START) != 0;
     BOOL touchHeld = form != NO_FORM && GFL_HIDGetTouchHeldRect(sButtonRect) == 0;
     BattleAction *action;
     BOOL done;
 
-    if (form != NO_FORM && ((startHeld && !sStartHeld) || (touchHeld && !sTouchHeld))) {
+    if (drop == 0 && ((startHeld && !sStartHeld) || (touchHeld && !sTouchHeld))) {
+#ifdef PW_TERA
+        if (both && sSelection[MON_ID(mon)] && form!=TERA_CHOICE) {
+            form=TERA_CHOICE;
+            sSelection[MON_ID(mon)]=NO_FORM;
+        }
+#endif
         Toggle(mon, form);
     }
     sStartHeld = startHeld;
@@ -564,7 +761,10 @@ BOOL HOOK_WAIT_MOVE_SELECT(BtlvCore *core) {
     if (form == NO_FORM && mon != NULL && MON_ID(mon) < MON_IDS) {
         sSelection[MON_ID(mon)] = NO_FORM;
     }
-    DrawButton(form == NO_FORM ? 0 : (sSelection[MON_ID(mon)] != NO_FORM ? 2 : 1));
+#ifdef PW_TERA
+    sTeraButton=form==TERA_CHOICE;
+#endif
+    DrawButton(form == NO_FORM ? 0 : (sSelection[MON_ID(mon)] != NO_FORM ? 2 : 1), drop);
     done = BtlvCore_WaitMoveSelect(core);
     if (!done) {
         return FALSE;
@@ -572,7 +772,7 @@ BOOL HOOK_WAIT_MOVE_SELECT(BtlvCore *core) {
     // A START held when the next move screen opens does not toggle it again.
     sStartHeld = TRUE;
     sTouchHeld = TRUE;
-    DrawButton(0);
+    RestoreButtonRows(BUTTON_H);
     action = CORE_ACTION(core);
     if (mon != NULL && MON_ID(mon) < MON_IDS && action != NULL && !BattleAction_GetMoveInfoFlag(action)) {
         if (ACTION_KIND(action) == 1 && sSelection[MON_ID(mon)] != NO_FORM && sSelection[MON_ID(mon)] == form) {
@@ -600,6 +800,12 @@ u32 HOOK_WAIT_TARGET_SELECT(BtlvCore *core) {
         return result;
     }
     form = sSelection[MON_ID(mon)];
+#ifdef PW_TERA
+    if (form==TERA_CHOICE && ACTION_KIND(action)==1 && TeraAvailable(mon) && HasOrb(core)) {
+        ACTION_SET_MEGA(action,form);
+        return result;
+    }
+#endif
     if (form != NO_FORM && ACTION_KIND(action) == 1 && PlayerHasRing(core) && SelectableForm(mon) == form) {
         ACTION_SET_MEGA(action, form);
     }
@@ -612,6 +818,7 @@ static struct {
     BtlvCore *core;
     BattleMon *mon;
     u16 frames;
+    u16 revealFrame;
     u8 viewPos;
     u8 refreshed;
     u8 scriptStarted;
@@ -621,7 +828,36 @@ static struct {
 void HOOK_START_FORM_CHANGE(BtlvCore *core, u32 viewPos) {
     BattleMon *mon = PokeCon_GetPosMonInner(CORE_POKECON(core), ViewPosToBattlePos(CORE_MAIN_MODULE(core), viewPos));
 
-    if (mon != NULL && RouteByTarget(MON_SPECIES(mon), MON_FORM(mon)) != NULL) {
+    const PwMegaRoute *route = mon ? TransformationRoute(mon, MON_FORM(mon)) : NULL;
+#ifdef PW_TERA
+    sTeraVisual=sTeraClient;
+    sTeraClient=0;
+    if (sTeraVisual) {
+        TeraState *t=&sTera[sTeraVisual-1];
+        sVisual.core=core;
+        sVisual.viewPos=viewPos;
+        sVisual.mon=mon;
+        sVisual.frames=0;
+        sVisual.revealFrame=(t->type==9?148:t->type==14?156:154)+23;
+        sVisual.refreshed=FALSE;
+        sVisual.scriptStarted=IsBattleSceneOff(CORE_MAIN_MODULE(core)) && !BattleClient_IsChapterSkipping(CORE_CLIENT(core));
+        if (sVisual.scriptStarted)
+            BtlvScu_StartMoveEffect(CORE_SCU(core),viewPos,viewPos,gPwTera.effects[t->type],MOVE_TARGET_USER,0,0);
+        return;
+    }
+#endif
+    if (route != NULL) {
+        u16 effect = gPwMegaConfig.animationMove;
+        sVisual.revealFrame = gPwMegaConfig.revealFrame;
+#ifndef PW_BW1
+        u8 style = RouteStyle(route);
+        u16 primal = style == PW_MEGA_STYLE_ALPHA ? gPwMegaConfig.alphaMove :
+                     style == PW_MEGA_STYLE_OMEGA ? gPwMegaConfig.omegaMove : 0;
+        if (effect && primal) {
+            effect = primal;
+            sVisual.revealFrame = gPwMegaConfig.primalRevealFrame;
+        }
+#endif
         sVisual.core = core;
         sVisual.mon = mon;
         sVisual.frames = 0;
@@ -629,9 +865,9 @@ void HOOK_START_FORM_CHANGE(BtlvCore *core, u32 viewPos) {
         sVisual.refreshed = FALSE;
         sVisual.scriptStarted = FALSE;
         // IsBattleSceneOff is TRUE while battle animations are on, despite its name.
-        if (gPwMegaConfig.animationMove != 0 && IsBattleSceneOff(CORE_MAIN_MODULE(core)) &&
+        if (effect != 0 && IsBattleSceneOff(CORE_MAIN_MODULE(core)) &&
             !BattleClient_IsChapterSkipping(CORE_CLIENT(core))) {
-            BtlvScu_StartMoveEffect(CORE_SCU(core), viewPos, viewPos, gPwMegaConfig.animationMove, MOVE_TARGET_USER, 0, 0);
+            BtlvScu_StartMoveEffect(CORE_SCU(core), viewPos, viewPos, effect, MOVE_TARGET_USER, 0, 0);
             sVisual.scriptStarted = TRUE;
         } else {
             BtlvEffect_ChangeSprite(GetSrcData(mon), viewPos);
@@ -656,7 +892,18 @@ BOOL HOOK_WAIT_FORM_CHANGE(BtlvCore *core) {
         AnimateMegaParticles();
     }
 #endif
-    if (!sVisual.refreshed && (done || sVisual.frames >= gPwMegaConfig.revealFrame)) {
+#ifdef PW_TERA
+    if (sTeraVisual && !done && sVisual.frames + 48 == sVisual.revealFrame) {
+        TeraPrime(sTeraVisual - 1);
+    }
+#endif
+    if (!sVisual.refreshed && (done || sVisual.frames >= sVisual.revealFrame)) {
+#ifdef PW_TERA
+        if (sTeraVisual) {
+            sTera[sTeraVisual-1].visible=1;
+            sTeraVisual=0;
+        } else
+#endif
         BtlvEffect_ChangeSprite(GetSrcData(sVisual.mon), sVisual.viewPos);
         sVisual.refreshed = TRUE;
     }

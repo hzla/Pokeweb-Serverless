@@ -4,7 +4,7 @@ import { writeU32 } from "../../nds/binary";
 import { KO_MOVE_LEARNSET_PATH } from "../../pokeweb/koMoveLearnsetModel";
 
 /** Small synthetic ROM for storage, recovery, export, and browser smoke checks. */
-export function makePaddedRom(idCode = "IRDO"): Uint8Array {
+export function makePaddedRom(idCode = "IRDO", moveSpas?: Uint8Array): Uint8Array {
   const header = new Uint8Array(0x4000);
   header.set(new TextEncoder().encode(idCode), 12);
   const rom = new NintendoDSRom(header);
@@ -30,6 +30,7 @@ export function makePaddedRom(idCode = "IRDO"): Uint8Array {
     { path: "unchanged.bin", bytes: Uint8Array.of(7, 8, 9) },
     { path: "a/0/0/2", bytes: emptyNarc },
     { path: "a/0/0/3", bytes: emptyNarc },
+    ...(moveSpas ? [{ path: "a/0/0/6", bytes: moveSpas }] : []),
     { path: "a/0/1/2", bytes: headers.save() },
     { path: "a/0/1/6", bytes: personal.save() },
     { path: "a/2/0/6", bytes: headers.save() },

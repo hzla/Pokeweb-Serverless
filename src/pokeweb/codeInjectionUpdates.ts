@@ -255,7 +255,14 @@ const updates: readonly Update[] = [
   patchUpdate("intro-skip", "Skip Intro", getIntroSkipStatus, project => installIntroSkip(project)),
   patchUpdate("frostbite", "Frostbite", project => frostbiteSnowStatus(project, "frostbite"),
     project => installFrostbiteSnowPatch(project, "frostbite")),
-  patchUpdate("mega", "Mega Evolution Runtime", getMegaEvolutionStatus, stageMegaEvolution,
+  patchUpdate("mega", "Mega Evolution Runtime", getMegaEvolutionStatus, async project => {
+    await stageMegaEvolution(project);
+    // Full content installs get the same effects as Update Mega Evolution. A runtime-only install stays lean.
+    if (project.codeInjection?.megaEvolution?.content && project.codeInjection.megaEvolution.animationMove) {
+      const { getMegaContentStatus, stagePrimalAnimations } = await import("./megaContentModel");
+      if (getMegaContentStatus(project).primalMissing) await stagePrimalAnimations(project);
+    }
+  },
     (_project, _status, blocker) => ({ blocker: blocker ?? (!canUseMegaEvolutionInstaller() ? "Open this project with the Mega Evolution installer available." : undefined) })),
 ];
 

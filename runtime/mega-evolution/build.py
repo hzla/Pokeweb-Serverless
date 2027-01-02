@@ -48,7 +48,19 @@ def particle_constants(out, addr, version):
         write_particle_tables(file)
 
 
-def build_game(game, cfg, version, out_root, test_routes):
+def tera_button(out):
+    # Inactive and active, each ten by six 8x8 tiles. Both use palette 6.
+    art = HERE / "content/tera-button"
+    with (out / "tera_button.h").open("w") as file:
+        for filename, name, count in [("tera.4bpp", "TeraTiles", 1920), ("tera.pal", "TeraPalette", 16)]:
+            words = struct.unpack(f"<{count}H", (art / filename).read_bytes())
+            file.write(f"static const u16 {name}[{count}] = {{\n")
+            for i in range(0, count, 16):
+                file.write("    " + ",".join(f"0x{w:04x}" for w in words[i:i + 16]) + ",\n")
+            file.write("};\n")
+
+
+def build_game(game, cfg, version, out_root, test_routes, tera=False):
     symbols = items.Symbols(cfg["pokebw2"])
     binaries = items.Binaries(cfg)
     out = out_root / game
@@ -61,6 +73,8 @@ def build_game(game, cfg, version, out_root, test_routes):
         return items.find_bl(symbols, binaries, "167", function, addr(target))
 
     hooks = {
+        "HOOK_MEMBER_IN": items.hook_name(
+            "THUMB_BRANCH_LINK", "167", bl("ServerControl_AfterSwitchIn", "ServerEvent_MemberIn")),
         "HOOK_RUN_TURN_BUILD": items.hook_name("THUMB_BRANCH_LINK", "167", bl("BtlServerFlow_RunTurn", "ActionOrder_Build")),
         "HOOK_RUN_PROC": items.hook_name("THUMB_BRANCH_LINK", "167", bl("ActionOrder_Run", "ActionOrder_Proc")),
         "HOOK_CHANGE_FORM": items.hook_name("THUMB_BRANCH", "167", addr("ChangeForm")),
@@ -73,10 +87,41 @@ def build_game(game, cfg, version, out_root, test_routes):
         "HOOK_START_FORM_CHANGE": items.hook_name("THUMB_BRANCH", "167", addr("BtlvCore_StartFormChange")),
         "HOOK_WAIT_FORM_CHANGE": items.hook_name("THUMB_BRANCH", "167", addr("BtlvCore_WaitFormChange")),
     }
+    # Only observe the relevant battle events. Ability Effects owns the general dispatcher.
+    for hook, caller, target in [
+        ("LOSE", "ServerEvent_ChangeAbilityBefore", "BattleEvent_CallHandlers"),
+        ("GAIN", "ServerEvent_ChangeAbilityAfter", "BattleEvent_CallHandlers"),
+        ("FAINT", "ServerEvent_BeforeFaint", "BattleEvent_CallHandlers"),
+        ("LEAVE", "ServerControl_SwitchOutConfirm", "BattleEvent_CallHandlers"),
+        ("SUPPRESS", "ServerEvent_GastroAcidConfirmed", "BattleEvent_ForceCallHandlers"),
+        ("RECHECK", "ServerEvent_AbilityMemberIn", "BattleEvent_CallFactorHandlers"),
+        ("ROTATE", "ServerControl_Rotation", "ServerControl_ClearMonDependentEffects"),
+        ("SETTER", "BattleHandler_ChangeWeather", "ServerControl_ChangeWeatherCheck"),
+        ("FIELD", "ServerControl_ChangeWeather", "ServerControl_ChangeWeatherCheck"),
+        ("ATTACK", "ServerControl_Fight", "ServerControl_CheckMoveFailLate"),
+    ]:
+        hooks["HOOK_PRIMAL_" + hook] = items.hook_name("THUMB_BRANCH_LINK", "167", bl(caller, target))
+    if tera:
+        from tera_facets import write_facets
+        tera_button(out)
+        write_facets(out / "tera_faces.h")
+        for key, caller, callee, segment in [
+            ("STAB","ServerEvent_CalcDamage","ServerEvent_SameTypeAttackBonus","167"),
+            ("POWER","ServerEvent_CalcDamage","ServerEvent_GetMovePower","167"),
+            ("BLAST","ServerControl_Fight","ServerEvent_RewriteMoveType","167"),
+            ("FAINT","ServerControl_CheckFainted","Clear_ForFainted","167"),
+            ("SWITCH","ServerControl_SwitchInCore","BattleMon_ClearForSwitchIn","167"),
+            ("VIEW","BtlvCore_Update","BtlvEffect_Main","168"),
+        ]:
+            site = items.find_bl(symbols, binaries, "167", caller, addr(callee,segment))
+            hooks["HOOK_TERA_"+key] = items.hook_name("THUMB_BRANCH_LINK","167",site)
+        for key, function in [("TYPES","splitTypeCore"),("CHANGE_TYPE","ChangePokeType")]:
+            hooks["HOOK_TERA_"+key] = items.hook_name("THUMB_BRANCH","167",addr(function))
     (out / "hooks.h").write_text("".join(f"#define {k} {v}\n" for k, v in hooks.items()))
     particle_constants(out, addr, cfg['pokebw2'])
     obj = out / "mega.o"
     defines = ["-DPW_MEGA_TEST_ROUTES"] if test_routes else []
+    if tera: defines.append("-DPW_TERA")
     items.run(items.tool("arm-none-eabi-gcc"), *CFLAGS, *defines, "-I", out, "-I", HERE / "src", "-c",
               HERE / "src/mega.c", "-o", obj)
     name = f"PokewebMega{game}"
@@ -140,28 +185,35 @@ def build_bw1_game(game, version, out_root, test_routes):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--game", choices=["W2", "B2", "B", "W"], action="append")
+    parser.add_argument("--tera", action="store_true")
     parser.add_argument("--test", action="store_true")
     parser.add_argument("--test-routes", action="store_true")
     args = parser.parse_args()
     cfg = json.loads((REPO / "runtime/item-expansion/games.json").read_text())
     out_root = HERE / "build"
-    VERSION = 4  # 4: the armed form survives a double / triple battle's target selection
-    BW2_VERSION = 8  # live particle motion, no table layout change
+    if args.tera:
+        out_root /= "tera"
+        args.game = args.game or ["W2","B2"]
+    # Both Mega runtimes now follow the native move menu's button scroll.
+    VERSION = 6
+    BW2_VERSION = 13
     shipped = {"version": VERSION, "tableTag": "PWMG", "games": {}}
     for game in args.game or [*cfg["games"], "B", "W"]:
         if game in ("B", "W"):
             manifest = build_bw1_game(game, VERSION, out_root, args.test_routes)
         else:
-            manifest = build_game(game, cfg["games"][game], BW2_VERSION, out_root, args.test_routes)
+            manifest = build_game(game, cfg["games"][game], BW2_VERSION, out_root, args.test_routes,args.tera)
             manifest["runtimeVersion"] = BW2_VERSION
         shipped["games"][game] = manifest
         print(f"{game} {manifest['fileName']}: {manifest['size']} bytes, {len(manifest['targets'])} targets, "
               f"table at 0x{manifest['tableOffset']:x}")
         if not args.test and not args.test_routes:
-            (REPO / "src/assets/codeinjection" / manifest["fileName"]).write_bytes(
+            artifact = f"PokewebTera{game}.dll" if args.tera else manifest["fileName"]
+            (REPO / "src/assets/codeinjection" / artifact).write_bytes(
                 (out_root / game / manifest["fileName"]).read_bytes())
     if not args.test and not args.test_routes:
         path = REPO / "src/assets/codeinjection/megaEvolutionManifest.json"
+        if args.tera: path = path.with_name("teraManifest.json")
         previous = json.loads(path.read_text()) if path.exists() else {"games": {}}
         previous.update({k: v for k, v in shipped.items() if k != "games"})
         previous.setdefault("games", {}).update(shipped["games"])

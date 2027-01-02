@@ -81,14 +81,15 @@ export function nameMegaForm(project: ProjectState, personalId: number, suffix: 
   if (changed) commitTextBank(project, "message_texts", bankId);
 }
 
-/** The next free "-Mega" suffix among a species' form labels ("Mega", then "Mega-2", ...). */
-export function nextMegaSuffix(project: ProjectState, species: number): string {
+/** Choose an unused suffix for a new Mega or Primal form. */
+export function nextMegaSuffix(project: ProjectState, species: number, prefix = "Mega"): string {
   const labels = new Set(megaFormOptions(project, species).map((option) => option.label.toLowerCase()));
   const base = pokemonSpeciesLabel(project, species).toLowerCase();
-  if (!labels.has(`${base}-mega`)) return "Mega";
+  const first = `${base}-${prefix.toLowerCase()}`;
+  if (!labels.has(first)) return prefix;
   let n = 2;
-  while (labels.has(`${base}-mega-${n}`)) n++;
-  return `Mega-${n}`;
+  while (labels.has(`${first}-${n}`)) n++;
+  return `${prefix}-${n}`;
 }
 
 export function getMegaEditorState(project: ProjectState, personalId: number, hostname?: string): MegaEditorState {

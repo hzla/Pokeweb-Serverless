@@ -34,7 +34,13 @@ extern void BoxSet(void *box, u32 field, u32 value);
 
 #define MEMBER(type, object, offset) (*(type *)((u8 *)(object) + (offset)))
 
-enum { SILVER = 25, GOLD, CAPSULE, PATCH, ITEM_COUNT };
+enum { SILVER = 25, GOLD, CAPSULE, PATCH, BASE_COUNT
+#ifdef PW_SHARDS
+    , ITEM_COUNT=BASE_COUNT+18
+#else
+    , ITEM_COUNT=BASE_COUNT
+#endif
+ };
 enum { ASK_STAT, CONFIRM, SUCCESS, NO_EFFECT, STAT_LABELS };
 enum { SPECIES = 5, ABILITY = 10, IV_HP = 70, EGG = 76, FORM = 111, NATURE = 112, HIDDEN = 113 };
 enum { FIRST_ABILITY = 26, SECOND_ABILITY, HIDDEN_ABILITY };
@@ -183,6 +189,13 @@ static void apply(void *work, unsigned choice) {
         if (kind == CAPSULE || kind == PATCH) ability = targetAbility(mon, kind, &requestedSlot);
     }
 
+#ifdef PW_SHARDS
+    // Logical PK5 0x85, Block D + 0x1d. The game handles decryption and the
+    // box checksum. The training slot at 0x86 and fame at 0x87 are separate.
+    unsigned stored = GetParam(mon, 0x9b, 0);
+    unsigned shard = kind >= BASE_COUNT ? kind - BASE_COUNT + 1 : 0;
+    if (!(shard && (stored & 31) != shard))
+#endif
     if (!(statMask || ability || (kind < SILVER && GetParam(mon, NATURE, 0) != kind))) {
         CloseMessage(work, MEMBER(void *, work, MESSAGE_OFFSET));
         show(work, NO_EFFECT, 1, ReturnToList);
@@ -195,6 +208,11 @@ static void apply(void *work, unsigned choice) {
         show(work, NO_EFFECT, 1, ReturnToList);
         return;
     }
+#ifdef PW_SHARDS
+    if (shard) {
+        SetParam(mon, 0x9b, (stored & 0xe0) | shard);
+    } else
+#endif
     if (kind < SILVER) {
         SetNature(mon, kind);
     } else if (statMask) {
@@ -270,6 +288,9 @@ void TrainingSelect(void *work) {
     void *mon = MEMBER(void *, work, MON_OFFSET);
     u32 requestedSlot;
     if (!mon || !GetParam(mon, SPECIES, 0) || GetParam(mon, EGG, 0)
+#ifdef PW_SHARDS
+        || (kind >= BASE_COUNT && (GetParam(mon, 0x9b, 0) & 31) == kind - BASE_COUNT + 1)
+#endif
         || (kind < SILVER && GetParam(mon, NATURE, 0) == kind)
         || ((kind == SILVER || kind == GOLD) && !availableStats(mon))
         || ((kind == CAPSULE || kind == PATCH) && !targetAbility(mon, kind, &requestedSlot))) {

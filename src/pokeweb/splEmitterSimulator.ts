@@ -1,3 +1,4 @@
+import { shellStyle, NATIVE } from "./shellLayers";
 import type { MoveAnimationPreview, MoveAnimationTimelineEvent } from "./moveAnimationPreviewModel";
 import { orbitViewRotation, type OrbitGuide } from "./guidedParticlePreview";
 import { megaParticleTag } from "./guidedParticles";
@@ -108,13 +109,13 @@ export function simulateSplPreview(preview: MoveAnimationPreview, frame: number)
   const anchors = battleAnchorsForPreview(preview);
   const mega = preview.mega;
   let view: number[] | undefined;
-  // In game the last Emit (the dome) starts the whole formation. Keep the
+  // In game the designated clock Emit starts the whole formation. Keep the
   // streams on that clock even if the author adds waits between Emit commands.
   const targets = new Map<number, { position: Vec3; age: number; life: number }>();
   if (preview.orbitGuide) for (const e of preview.timeline) {
     if (e.spaId === undefined || e.resourceId === undefined || e.frame > targetFrame) continue;
     const r = preview.spaArchives.get(e.spaId)?.resources[e.resourceId];
-    if (r?.tide?.layer === 7) {
+    if (r?.tide?.clock) {
       const age = targetFrame - e.frame - r.startDelayFrames + 1;
       const life = Math.round(r.particleLifeFrames * eventParams(e).lifeMultiplier);
       if (age > 0 && age <= life) {
@@ -176,8 +177,8 @@ function simulateEvent(event: MoveAnimationTimelineEvent, archive: SpaArchive, r
   if ((resource.orbit || resource.tide) && orbitGuide && view) {
     return emitter.formationFrame(orbitGuide, view, localFrame - resource.startDelayFrames + 1, target);
   }
-  const tag = mega && megaParticleTag(resource);
-  if (mega && tag !== undefined) return emitter.guidedFrame(mega, tag, localFrame - resource.startDelayFrames);
+  const tag = mega && (resource.shell ? shellStyle(resource).kind : megaParticleTag(resource));
+  if (mega && tag !== undefined && tag !== NATIVE) return emitter.guidedFrame(mega, tag, localFrame - resource.startDelayFrames);
   for (let frame = 0; frame <= localFrame && !emitter.dead; frame += 1) emitter.step();
   return emitter.render();
 }
@@ -223,7 +224,7 @@ class SplEmitter {
       p.ageFrames = age - 1;
       this.applyAnimations(p);
     }
-    // SPL ages each batch locally. The dome supplies the independent formation clock.
+    // SPL ages each batch locally. The anchor supplies the independent formation clock.
     if (!guide(this.resource.tide ?? this.resource.orbit!, this.resource.baseAlpha, target?.age ?? age,
       target?.life ?? life, view, this.particles, this.position, target?.position)) return [];
     if (this.resource.tide) this.particles = this.particles.filter(p => p.baseAlpha > 0);

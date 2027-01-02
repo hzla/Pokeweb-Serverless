@@ -1,3 +1,4 @@
+import { trainerTeraOptions, trainerTeraRule, trainerTeraType } from "../pokeweb/trainerTera";
 import { supportsTrainerBattleStart } from "../pokeweb/testBattle";
 import { frostbiteSnowLabel } from "../pokeweb/frostbiteSnowModel";
 import { canUseAiFeatures } from "../pokeweb/aiFeatureAccess";
@@ -487,6 +488,8 @@ export function renderTrainerSlotEditor(project: ProjectState, trainer: TrainerR
   const s = pok.slot;
   const iv = Math.floor((pok.ivs * 31) / 255);
   const own = !view || view.kind === "original";
+  const tera = own && trainer.id > 0 && canUseAiFeatures() ? project.codeInjection?.megaEvolution?.tera : undefined;
+  const teraRule = tera && trainerTeraRule(tera, trainer.id);
   const full = trainer.party.length >= (view?.limit ?? 6);
   const last = trainer.party.length - 1;
   // Changelog marks belong to the trainer's own party; other rosters have no per-field history.
@@ -524,6 +527,10 @@ export function renderTrainerSlotEditor(project: ProjectState, trainer: TrainerR
       <div class="td-moves">
         ${renderSlotMoves(project, trainer, pok, member && "pokemon" in member ? member.pokemon.movePools : own ? safe(() => getTrainerSlotMovePools(project, trainer.id, s), undefined) : undefined)}
         <div class="md-form td-held">
+          ${tera && teraRule?.enabled ? formRow("Tera", mark("tera_allowed"),
+            `<label class="md-check td-check"><input type="checkbox" data-slot-tera="tera_allowed_${s}" ${teraRule.slots[s].allowed ? "checked" : ""}><span>Can Terastallize</span></label>`) : ""}
+          ${tera ? formRow("Tera Type", mark("tera_type"), select(`tera_type_${s}`, trainerTeraOptions(tera, trainer.id),
+            String(trainerTeraType(tera, trainer.id, s)), "data-slot-select")) : ""}
           ${formRow("Held item", mark("item_id"), editable("trpok", `item_id_${s}`, trainer.hasItems ? pok.itemName : "", "", { autofill: "items", placeholder: "None" }))}
         </div>
       </div>
@@ -660,6 +667,7 @@ function renderTrainerSettings(project: ProjectState, trainer: TrainerRecord): s
   const moreOn = [...more, ...special].filter(flagOn).length;
   const battleItems = [1, 2, 3, 4].map((n) => formRow(`Battle item ${n}`, `data:item_${n}`, editable("trdata", `item_${n}`, trainer.readable[`item_${n}`], "", { autofill: "items" }))).join("");
   // Most trainers carry no battle items, so four empty rows fold into one line until one is wanted.
+  const tera = trainer.id > 0 && canUseAiFeatures() ? project.codeInjection?.megaEvolution?.tera : undefined;
   const noBattleItems = [1, 2, 3, 4].every((n) => Number(trainer.raw[`item_${n}`] ?? 0) === 0);
   return `
     <div class="section-bar">Trainer</div>
@@ -674,6 +682,7 @@ function renderTrainerSettings(project: ProjectState, trainer: TrainerRecord): s
       ${checkRow("heal", "Heals the player after battle", Number(trainer.readable.heal) > 0)}
       ${checkRow("has_moves", "Custom moves", trainer.hasMoves)}
       ${checkRow("has_items", "Held items", trainer.hasItems)}
+      ${tera ? checkRow("tera_enabled", "Tera Orb", Boolean(trainerTeraRule(tera, trainer.id)?.enabled)) : ""}
     </div>
     <div class="section-bar md-gap">AI</div>
     <div class="td-checks td-ai">${common.map(aiRow).join("")}</div>

@@ -1,3 +1,5 @@
+import shardManifest from "../assets/codeinjection/teraShardManifest.json";
+import { requireAnimationAccess } from "./aiFeatureAccess";
 import manifest from "../assets/codeinjection/trainingItemsManifest.json";
 import { readU16, writeU16 } from "../nds/binary";
 import { NintendoDSRom } from "../nds/rom";
@@ -56,18 +58,26 @@ function configOffset(bytes: Uint8Array): number {
   return -1;
 }
 
+function shardProfile(profile:Profile) {
+  return profile === GAMES.W2 ? shardManifest.W2 : profile === GAMES.B2 ? shardManifest.B2 : undefined;
+}
 function installedConfig(bytes: Uint8Array, profile: Profile) {
   const offset = configOffset(bytes);
   if (offset < 0) return undefined;
   const version = readU16(bytes, offset + 4);
-  const asset = version === RUNTIME_VERSION ? profile : profile.previous.find(candidate => candidate.version === version);
+  const variant = shardProfile(profile);
+  const hasShards = version === RUNTIME_VERSION && variant?.size === bytes.length;
+  const asset = hasShards ? variant : version === RUNTIME_VERSION ? profile : profile.previous.find(candidate => candidate.version === version);
   if (!asset || bytes.length !== asset.size) return undefined;
   const ids = TRAINING_ITEMS.map((_, index) => readU16(bytes, offset + 8 + 2 * index));
-  if (new Set(ids).size !== ids.length || ids.some(id => id < FIRST_SLOT || id >= ITEM_CAPACITY)) return undefined;
+  const shards = hasShards ? Array.from({length:18},(_,i)=>readU16(bytes,offset+CONFIG_SIZE+2*i)).filter(Boolean) : [];
+  const shardOnly = hasShards && ids.every(id=>!id);
+  const used = [...(shardOnly ? [] : ids),...shards];
+  if ((hasShards && shards.length<17) || new Set(used).size!==used.length || used.some(id => id < FIRST_SLOT || id >= ITEM_CAPACITY)) return undefined;
   const normalized = new Uint8Array(bytes);
-  normalized.fill(0, offset + 6, offset + CONFIG_SIZE);
+  normalized.fill(0, offset + 6, offset + CONFIG_SIZE + (hasShards ? 36 : 0));
   if (sha256Hex(normalized) !== asset.sha256) return undefined;
-  return { version, ids, firstMessage: readU16(bytes, offset + 6) };
+  return { version, ids, shards, shardOnly, firstMessage: readU16(bytes, offset + 6) };
 }
 
 /** Check the effective Training Items DLL before adding Battle Counters or exporting both. */
@@ -88,7 +98,7 @@ export function getTrainingItemsStatus(project: ProjectState): "available" | "in
   try {
     const bytes = readCodeInjectionFile(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }), pathOf(profile));
     const config = bytes && installedConfig(bytes, profile);
-    return config ? config.version < RUNTIME_VERSION ? "update" : "installed" : "incompatible";
+    return config?.shardOnly ? "available" : config ? config.version < RUNTIME_VERSION ? "update" : "installed" : "incompatible";
   } catch {
     return "incompatible";
   }
@@ -105,7 +115,7 @@ export function readInstalledTrainingItems(project: ProjectState): { version: nu
   try {
     const bytes = readCodeInjectionFile(project, new NintendoDSRom(project.originalRomBytes, { fileData: "view" }), pathOf(profile));
     const config = bytes && installedConfig(bytes, profile);
-    return config ? { version: config.version, ids: config.ids } : undefined;
+    return config && !config.shardOnly ? { version: config.version, ids: config.ids } : undefined;
   } catch {
     return undefined;
   }
@@ -153,6 +163,20 @@ function checkBindings(project: ProjectState, rom: NintendoDSRom, profile: Profi
   }
 }
 
+function appendPartyDialog(project: ProjectState, profile: Profile): number {
+  const dialog = getTextBank(project, "message_texts", profile.dialog);
+  if (!dialog.length) throw new Error("The native party menu text bank is missing.");
+  const rows = dialog.map(([id]) => parseTextEntryId(id));
+  const firstMessage = Math.max(...rows.map(row => row.entry)) + 1;
+  if (firstMessage + DIALOG.length > 0xffff) throw new Error("The party menu text bank is full.");
+  const blockCount = Math.max(...rows.map(row => row.block)) + 1;
+  for (let block = 0; block < blockCount; block++) {
+    DIALOG.forEach((line, index) => dialog.push([`${block}_${firstMessage + index}`, line, 0]));
+  }
+  commitTextBank(project, "message_texts", profile.dialog);
+  return firstMessage;
+}
+
 /** Install on a transaction staged by installCodeInjectionPatch. Returns assigned ROM item IDs in pack order. */
 export async function stageTrainingItems(project: ProjectState): Promise<number[]> {
   const profile = profileFor(project);
@@ -163,9 +187,9 @@ export async function stageTrainingItems(project: ProjectState): Promise<number[
   const existing = readCodeInjectionFile(project, rom, pathOf(profile));
   const installed = existing?.length ? installedConfig(existing, profile) : undefined;
   if (existing?.length && !installed) throw new Error("The installed Training Items runtime is unrecognized.");
-  if (installed?.version === RUNTIME_VERSION) return installed.ids;
+  if (installed?.version === RUNTIME_VERSION && !installed.shardOnly) return installed.ids;
   // Updates reuse the existing item data, dialogue and icons. Only a fresh pack needs Item Expansion staging.
-  if (!installed) {
+  if (!installed || installed.shardOnly) {
     hydrateItemExpansionFromRom(project, rom);
     const expansion = getItemExpansionStatus(project);
     if (!expansion.compatible) throw new Error(expansion.message);
@@ -175,13 +199,13 @@ export async function stageTrainingItems(project: ProjectState): Promise<number[
   checkBindings(project, rom, profile);
 
   const [response, iconResponse] = await Promise.all([
-    fetch(profile.url),
-    installed ? undefined : fetch(new URL("../assets/codeinjection/trainingItemIcons.bin", import.meta.url)),
+    installed?.shardOnly ? new Response(existing!.slice()) : fetch(profile.url),
+    installed && !installed.shardOnly ? undefined : fetch(new URL("../assets/codeinjection/trainingItemIcons.bin", import.meta.url)),
   ]);
   if (!response.ok || (iconResponse && !iconResponse.ok)) throw new Error("Could not load the Training Items pack.");
   const bytes = new Uint8Array(await response.arrayBuffer());
-  if (sha256Hex(bytes) !== profile.sha256) throw new Error("The bundled Training Items runtime failed its integrity check.");
-  if (installed) {
+  if (!installed?.shardOnly && sha256Hex(bytes) !== profile.sha256) throw new Error("The bundled Training Items runtime failed its integrity check.");
+  if (installed && !installed.shardOnly) {
     configureRuntime(bytes, installed.ids, installed.firstMessage);
     stageCodeInjectionDll(project, profile.fileName, bytes, "patches", project.originalRomBytes);
     recordGenericChange(project, "code_injection", "Updated Training Items to store ability choices separately from Battle Counters.", "Training Items", { key: "code-injection:training-items" });
@@ -200,16 +224,7 @@ export async function stageTrainingItems(project: ProjectState): Promise<number[
   if (ids.length !== TRAINING_ITEMS.length) throw new Error("Training Items needs 29 unused item slots above the Mega Stone range.");
   ids.reverse();
 
-  const dialog = getTextBank(project, "message_texts", profile.dialog);
-  if (!dialog.length) throw new Error("The native party menu text bank is missing.");
-  const rows = dialog.map(([id]) => parseTextEntryId(id));
-  const firstMessage = Math.max(...rows.map(row => row.entry)) + 1;
-  if (firstMessage + DIALOG.length > 0xffff) throw new Error("The party menu text bank is full.");
-  const blockCount = Math.max(...rows.map(row => row.block)) + 1;
-  for (let block = 0; block < blockCount; block++) {
-    DIALOG.forEach((line, index) => dialog.push([`${block}_${firstMessage + index}`, line, 0]));
-  }
-  commitTextBank(project, "message_texts", profile.dialog);
+  const firstMessage = installed?.firstMessage ?? appendPartyDialog(project, profile);
 
   for (const [index, id] of ids.entries()) {
     const item = TRAINING_ITEMS[index];
@@ -230,4 +245,34 @@ export async function stageTrainingItems(project: ProjectState): Promise<number[
   materializeItemExpansionTables(project, rom);
   recordGenericChange(project, "code_injection", "Installed 25 nature mints, two Bottle Caps, Ability Capsule and Ability Patch.", "Training Items", { key: "code-injection:training-items" });
   return ids;
+}
+
+
+// Reuse the one native party selection hook. A shards-only install leaves
+// all 29 optional training slots empty until the training pack is added.
+export function hasShardMenu(project: ProjectState, shards: number[], rom?: NintendoDSRom): boolean {
+  const profile = profileFor(project);
+  if (!profile || !shardProfile(profile)) return false;
+  const bytes = readCodeInjectionFile(project, rom, pathOf(profile));
+  const current = bytes && installedConfig(bytes, profile);
+  return current?.shards.length === shards.length && shards.every((id, i) => current.shards[i] === id);
+}
+
+export async function stageShardMenu(project: ProjectState, shards: number[]) {
+  requireAnimationAccess();
+  const profile = profileFor(project);
+  const asset = profile && shardProfile(profile);
+  if (!profile || !asset || !project.originalRomBytes || shards.length<17 || shards.length>18) throw Error("Invalid shard menu profile.");
+  const rom = new NintendoDSRom(project.originalRomBytes, {fileData:"view"});
+  checkBindings(project,rom,profile);
+  const old = readCodeInjectionFile(project,rom,pathOf(profile));
+  const previous = old?.length ? installedConfig(old,profile) : undefined;
+  if (old?.length && !previous) throw Error("Unrecognized Training Items runtime.");
+  const url = profile===GAMES.W2 ? new URL("../assets/codeinjection/PokewebShardsW2.dll",import.meta.url)
+    : new URL("../assets/codeinjection/PokewebShardsB2.dll",import.meta.url);
+  const bytes = new Uint8Array(await (await fetch(url)).arrayBuffer());
+  if (sha256Hex(bytes)!==asset.sha256) throw Error("Invalid Tera Shard module.");
+  const first = previous?.firstMessage ?? appendPartyDialog(project, profile);
+  configureRuntime(bytes, [...(previous?.ids ?? TRAINING_ITEMS.map(() => 0)), ...shards], first);
+  stageCodeInjectionDll(project,profile.fileName,bytes,"patches",project.originalRomBytes);
 }

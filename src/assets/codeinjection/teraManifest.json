@@ -1,0 +1,306 @@
+{
+  "games": {
+    "W2": {
+      "fileName": "PokewebMegaW2.dll",
+      "size": 41152,
+      "sha256": "456128c5f9b6336c0e0fc3416aa9502c7d23572fa0dc35658e74325975997f7f",
+      "targets": [
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bafe8"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bbef0"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bbf18"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bc3c4"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21cdeb8"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21d04a0"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21d04bc"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x219f700"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x219fa66"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x219ff2e"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1442"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1596"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a16c2"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1920"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1c28"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1c92"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a59e6"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a5a9a"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a67b8"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a7660"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a8ae2"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a8cf0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab6c0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab6ee"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ad488"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21b3cce"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21b3e1c"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ce914"
+        }
+      ],
+      "literals": [],
+      "tableOffset": 32088,
+      "runtimeVersion": 13
+    },
+    "B2": {
+      "fileName": "PokewebMegaB2.dll",
+      "size": 41152,
+      "sha256": "ae140006e5d099019386e47df08c555ba44e1843da4fad401619fd1085ee924c",
+      "targets": [
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bafa8"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bbeb0"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bbed8"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21bc384"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21cde78"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21d0460"
+        },
+        {
+          "kind": "THUMB_BRANCH",
+          "segment": "167",
+          "address": "0x21d047c"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x219f6c0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x219fa26"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x219feee"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1402"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1556"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1682"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a18e0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1be8"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1c52"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a59a6"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a5a5a"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a6778"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a7620"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a8aa2"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a8cb0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab680"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab6ae"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ad448"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21b3c8e"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21b3ddc"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ce8d4"
+        }
+      ],
+      "literals": [],
+      "tableOffset": 32088,
+      "runtimeVersion": 13
+    }
+  },
+  "version": 6,
+  "tableTag": "PWMG"
+}

@@ -762,3 +762,46 @@
 .code-injection-update-dialog::backdrop {
   background: rgb(0 0 0 / 65%);
 }
+
+/* Shared by the patch, Pokémon and move animation installers. */
+.tf-previews {
+  min-width: 0;
+  margin: 16px 0;
+  padding: 12px;
+  background: var(--ink-0);
+  border: 1px solid var(--ink-3);
+  border-radius: var(--radius);
+  font-size: 13px;
+  color: var(--text);
+}
+.tf-previews legend { padding: 0 6px; font-weight: 600; }
+.tf-clips, .tf-controls, .tf-choice > span, .tf-controls label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.tf-clips, .tf-controls { flex-wrap: wrap; gap: 12px; }
+.tf-previews .tf-choice, .tf-previews figure {
+  display: block;
+  margin: 0;
+  flex: 0 1 260px;
+  border-radius: 6px;
+  min-width: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  box-sizing: border-box;
+}
+.tf-previews .tf-choice { background: var(--ink-2); cursor: pointer; border-color: var(--ink-3); }
+.tf-choice:hover { border-color: #919bb2; }
+.tf-choice:has(input:checked) { border-color: var(--amber); background: var(--ink-3); }
+.tf-choice:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: 2px; }
+.tf-previews img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+.tf-previews .tf-motion, .tf-previews:has([data-tf-play]:checked) .tf-still { display: none; }
+.tf-previews:has([data-tf-play]:checked) .tf-motion { display: block; }
+.tf-choice > span, .tf-previews figcaption { padding: 8px; text-align: center; font-weight: 600; }
+.tf-previews small { color: var(--text-muted); font-weight: normal; }
+.tf-previews input { margin: 0; width: auto; height: auto; }
+.tf-controls { margin-top: 10px; }
+.tf-controls label { cursor: pointer; }
+.tf-controls .tf-play { color: var(--text-muted); }

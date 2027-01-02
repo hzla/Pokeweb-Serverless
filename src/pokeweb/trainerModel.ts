@@ -1,3 +1,6 @@
+import { canUseAiFeatures } from "./aiFeatureAccess";
+import { TERA_INHERIT, TERA_NATURAL, TERA_TYPES } from "./teraConfig";
+import { remapTrainerTera, setTrainerTera, trainerTeraRule, teraTypeLabel, trainerTeraType } from "./trainerTera";
 import { storedSpeciesId } from "./speciesExpansionIds";
 import { prepareTrainerRosterRemoval, remapTrainerPoolMembers, remapTrainerSlotMovePools, remapTrainerSlotNicknames } from "./trainerRosterModel";
 import { remapTrainerMemberSettings } from "./trainerCustomizationModel";
@@ -63,6 +66,7 @@ export type GetTrainerRecordOptions = {
 };
 
 type TrainerPokemonShowdownImport = {
+  teraType?: string;
   species: string;
   gender?: string;
   item?: string;
@@ -150,6 +154,7 @@ export function addTrainer(project: ProjectState, templateTrainerId?: number): T
     numPokemon: Number(project.trpokInfo[sourceTrainerId]?.numPokemon ?? trdataRaw.num_pokemon ?? 0),
   };
 
+  remapTrainerTera(project, sourceTrainerId, trainerId, [0, 1, 2, 3, 4, 5]);
   cloneTrainerFieldConditions(project, sourceTrainerId, trainerId);
   cloneTrainerLevelCap(project, sourceTrainerId, trainerId);
   remapTrainerMemberSettings(project, sourceTrainerId, trainerId, Array.from({ length: 6 }, (_, slot) => slot));
@@ -224,6 +229,7 @@ export async function deleteTrainer(project: ProjectState, trainerId: number): P
   remapTrainerMemberSettings(project, trainerId, trainerId, []);
   remapTrainerSlotMovePools(project, trainerId, trainerId, []);
   remapTrainerSlotNicknames(project, trainerId, trainerId, []);
+  remapTrainerTera(project, trainerId, trainerId, null);
   for (const store of [trdata, trpok]) {
     store.rawFiles.pop();
     store.fileCount = store.rawFiles.length;
@@ -256,6 +262,16 @@ export function updateTrainerField(project: ProjectState, trainerId: number, fie
   const record = decodeRecord(project, "trdata", trainerId);
   if (!record.raw || !record.readable) throw new Error(`Unable to update trainer ${trainerId}`);
   syncTrainerReadable(project, trainerId, record.raw, record.readable);
+  if (field === "tera_enabled") {
+    const config = project.codeInjection?.megaEvolution?.tera;
+    if (!config) throw Error("Install Terastallization first.");
+    const before = Number(trainerTeraRule(config, trainerId)?.enabled ?? false);
+    const enabled = inputValue === true || inputValue === 1 || inputValue === "1";
+    setTrainerTera(project, trainerId, { enabled });
+    recordFieldChange(project, "trdata", trainerChangelogSubject(project, trainerId), "Tera Orb", before, Number(enabled),
+      { key: `trainer:${trainerId}:data:${field}` });
+    return { value: Number(enabled), rawValue: Number(enabled), trainer: getTrainerRecord(project, trainerId) };
+  }
   // Class names repeat across ids, so the changelog compares "Name (id)" on both sides.
   const before = field === "class" ? `${record.readable.class} (${record.raw.class})` : record.readable[field];
   let rawValue: number;
@@ -335,6 +351,20 @@ export function updateTrainerPokemonField(project: ProjectState, trainerId: numb
   if (!record.raw || !record.readable) throw new Error(`Unable to update trainer Pokemon ${trainerId}:${slot}`);
   const suffix = `_${slot}`;
   syncTrainerPokemonReadable(project, trainerId, record.raw, record.readable);
+  if (field === `tera_type${suffix}` || field === `tera_allowed${suffix}`) {
+    const config = project.codeInjection?.megaEvolution?.tera;
+    if (!config || slot >= project.trpokInfo[trainerId].numPokemon) throw Error("Tera is unavailable for this slot.");
+    const permission = field === `tera_allowed${suffix}`;
+    const before = permission ? Number(trainerTeraRule(config, trainerId)?.slots[slot].allowed ?? false)
+      : teraTypeLabel(trainerTeraType(config, trainerId, slot));
+    const rawValue = Number(inputValue);
+    setTrainerTera(project, trainerId, permission ? { slot, allowed: rawValue === 1 } : { slot, type: rawValue });
+    const value = permission ? rawValue : teraTypeLabel(rawValue);
+    recordFieldChange(project, "trpok", trainerChangelogSubject(project, trainerId),
+      `Pokemon ${slot + 1} ${permission ? "Tera permission" : "Tera Type"}`, before, value,
+      { key: `trainer:${trainerId}:pokemon:${slot}:${field}` });
+    return { value, rawValue, slot: getTrainerPokemonSlot(project, trainerId, slot), trainer: getTrainerRecord(project, trainerId) };
+  }
   const before = record.readable[field];
   let rawValue: number;
   let value: string | number;
@@ -445,6 +475,11 @@ export function formatTrainerPokemonShowdownText(project: ProjectState, trainerI
   const ability = optionalShowdownValue(pok.abilityName);
   if (ability) lines.push(`Ability: ${ability}`);
   lines.push(`Level: ${pok.level}`);
+  const tera = project.codeInjection?.megaEvolution?.tera;
+  if (tera && canUseAiFeatures()) {
+    const type = trainerTeraType(tera, trainerId, slot);
+    if (type !== TERA_INHERIT) lines.push(`Tera Type: ${teraTypeLabel(type)}`);
+  }
   if (pok.nature !== "Unknown") lines.push(`${pok.nature} Nature`);
 
   const iv = Math.floor((pok.ivs * 31) / 255);
@@ -453,8 +488,19 @@ export function formatTrainerPokemonShowdownText(project: ProjectState, trainerI
   return lines.join("\n");
 }
 
+function importedTeraType(project: ProjectState, parsed: TrainerPokemonShowdownImport): number | undefined {
+  const config = project.codeInjection?.megaEvolution?.tera;
+  if (!config || !parsed.teraType || !canUseAiFeatures()) return;
+  const name = parsed.teraType.toLowerCase();
+  if (name === "natural") return TERA_NATURAL;
+  const type = TERA_TYPES.slice(0, config.effects.length).findIndex(value => value.toLowerCase() === name);
+  if (type < 0) throw Error(`Unknown Tera Type: ${parsed.teraType}`);
+  return type;
+}
+
 export function importTrainerPokemonShowdownText(project: ProjectState, trainerId: number, slot: number, text: string): TrainerUpdateResult {
   const parsed = parseTrainerPokemonShowdownImport(text);
+  const teraType = importedTeraType(project, parsed);
   const trdata = decodeRecord(project, "trdata", trainerId);
   const trpok = decodeRecord(project, "trpok", trainerId);
   if (!trdata.raw || !trdata.readable || !trpok.raw || !trpok.readable) throw new Error(`Unable to update trainer Pokemon ${trainerId}:${slot}`);
@@ -494,6 +540,7 @@ export function importTrainerPokemonShowdownText(project: ProjectState, trainerI
   }
 
   syncTrainerReadable(project, trainerId, trdata.raw, trdata.readable);
+  if (teraType !== undefined) setTrainerTera(project, trainerId, { slot, type: teraType });
   remapTrainerMemberSettings(project, trainerId, trainerId, Array.from({ length: count }, (_, index) => index === slot ? undefined : index));
   remapTrainerSlotMovePools(project, trainerId, trainerId, Array.from({ length: count }, (_, index) => index === slot ? undefined : index));
   remapTrainerSlotNicknames(project, trainerId, trainerId, Array.from({ length: count }, (_, index) => index === slot ? undefined : index));
@@ -545,6 +592,12 @@ function parseTrainerPokemonShowdownImport(text: string): TrainerPokemonShowdown
   const parsedHeader = parseShowdownHeader(header);
   const result: TrainerPokemonShowdownImport = { ...parsedHeader, moves: [] };
   for (const line of lines) {
+    const tera = /^Tera Type:\s*(.+)$/iu.exec(line);
+    if (tera) {
+      result.teraType = tera[1].trim();
+      continue;
+    }
+
     const ability = /^Ability:\s*(.+)$/iu.exec(line);
     if (ability) {
       result.ability = ability[1].trim();
@@ -648,6 +701,7 @@ export function deleteTrainerPokemon(project: ProjectState, trainerId: number, s
   remapTrainerMemberSettings(project, trainerId, trainerId, remaining);
   remapTrainerSlotMovePools(project, trainerId, trainerId, remaining);
   remapTrainerSlotNicknames(project, trainerId, trainerId, remaining);
+  remapTrainerTera(project, trainerId, trainerId, remaining);
   const fields = ["ivs", "ability", "level", "padding", "species_id", "form", "item_id", "move_1", "move_2", "move_3", "move_4"];
   for (let current = slot; current < count - 1; current += 1) {
     for (const field of fields) {
@@ -708,6 +762,7 @@ export function moveTrainerPokemon(project: ProjectState, trainerId: number, fro
   remapTrainerMemberSettings(project, trainerId, trainerId, order);
   remapTrainerSlotMovePools(project, trainerId, trainerId, order);
   remapTrainerSlotNicknames(project, trainerId, trainerId, order);
+  remapTrainerTera(project, trainerId, trainerId, order);
   const step = to > from ? 1 : -1;
   for (let current = from; current !== to; current += step) swapTrainerPokemonRaw(trpok.raw, current, current + step);
   syncTrainerPokemonReadable(project, trainerId, trpok.raw, trpok.readable);
@@ -734,6 +789,7 @@ export function duplicateTrainerPokemon(project: ProjectState, trainerId: number
   remapTrainerMemberSettings(project, trainerId, trainerId, order);
   remapTrainerSlotMovePools(project, trainerId, trainerId, order);
   remapTrainerSlotNicknames(project, trainerId, trainerId, order);
+  remapTrainerTera(project, trainerId, trainerId, order);
   for (const field of TRAINER_POKEMON_FIELDS) {
     const value = trpok.raw[`${field}_${slot}`];
     if (value !== undefined) trpok.raw[`${field}_${count}`] = value;
@@ -763,7 +819,11 @@ export function importTrainerTeamShowdownText(project: ProjectState, trainerId: 
   if (blocks.length === 0) throw new Error("Paste at least one Showdown set");
   if (blocks.length > 6) throw new Error("Trainer parties cannot exceed 6 Pokemon");
   // Parse everything first so a bad set does not leave the party half replaced.
-  blocks.forEach((block) => findPokemonValueIndex(project, parseTrainerPokemonShowdownImport(block).species));
+  for (const block of blocks) {
+    const parsed = parseTrainerPokemonShowdownImport(block);
+    findPokemonValueIndex(project, parsed.species);
+    importedTeraType(project, parsed);
+  }
   const currentCount = project.trpokInfo[trainerId]?.numPokemon ?? 0;
   if (blocks.length < currentCount) {
     remapTrainerPoolMembers(project, trainerId, Array.from({ length: blocks.length }, (_, slot) => slot));

@@ -1,3 +1,5 @@
+import {teraPanel,bindTeraPanel} from "./teraPanel";
+import { changedMegaAnimation, megaAnimationPicker } from "./transformationPreviews";
 import { installVsBanners, vsInstalled } from "../pokeweb/vsBanners";
 import { pwtPatchKeys, pwtPatches, pwtPatchStatus, installPwtPatch } from "../pokeweb/pwtExpansion";
 import { attachOverworldSpriteImport, overworldSpriteImportControls } from "./pokemonOverworldSpriteImport";
@@ -101,7 +103,7 @@ import { detectMoveExpansionPatch } from "../pokeweb/moveExpansionPatch";
 import moveAnimationCredits from "../assets/data/white2upgradeGen6MoveAnimationsCredits.json";
 import { getMegaBattleMessageGroups, megaBattleMessageBank, MEGA_BATTLE_MESSAGE_TYPES, saveMegaBattleMessageText, stageMegaBattleMessages, stageMegaRuntimeOnly } from "../pokeweb/megaBattleMessages";
 import { MEGA_CREDITS, canUseMegaEvolutionInstaller, getMegaEvolutionStatus, setMegaEvolutionConfig, stageMegaEvolution, uninstallMegaEvolution, type MegaRoute } from "../pokeweb/megaEvolutionModel";
-import { GMAX_MEGAS, MEGA_RING_ITEM, UNIVERSAL_STONES, getMegaContentStatus, installMegaContent, stageMegaAnimation, stageMegaExtras, stageMegaRing } from "../pokeweb/megaContentModel";
+import { GMAX_MEGAS, MEGA_RING_ITEM, UNIVERSAL_STONES, getMegaContentStatus, installMegaContent, stageMegaAnimationChoice, stageMegaExtras, stageMegaRing, stagePrimalAnimations } from "../pokeweb/megaContentModel";
 import { REGIONAL_FORMS, getRegionalFormsStatus, installRegionalForms, regionalFamilies } from "../pokeweb/regionalFormsModel";
 import { canUseSpeciesExpansionInstaller, getSpeciesExpansionStatus, installSpeciesExpansion, speciesExpansionFamilies } from "../pokeweb/speciesExpansionModel";
 import { abilityExpansionRows, canUseAbilityExpansionInstaller, getAbilityExpansionStatus, stageAbilityExpansion } from "../pokeweb/abilityExpansionModel";
@@ -311,7 +313,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
   const abilityRows = abilityStatus?.supported ? abilityExpansionRows(project) : [];
   const megaConfig = project.codeInjection?.megaEvolution;
   const megaSpriteCredits = megaConfig?.content?.forms.flatMap(({ name, credits }) => credits ? [{ name, ...credits }] : []) ?? [];
-  const megaNeedsUpdate = !megaStatus.installed || megaStatus.updateAvailable || megaContentStatus.animationMissing || megaContentStatus.ringMissing || megaContentStatus.universalMissing;
+  const megaNeedsUpdate = !megaStatus.installed || megaStatus.updateAvailable || megaContentStatus.animationMissing || megaContentStatus.primalMissing || megaContentStatus.ringMissing || megaContentStatus.universalMissing;
   const gmaxComplete = megaContentStatus.gmaxForms >= GMAX_MEGAS.length;
   const megaInstallEnabled = megaContentStatus.installed ? megaStatus.compatible && megaNeedsUpdate : megaContentStatus.ready;
   const showMegaRuntimeInstall = !megaContentStatus.installed && (!megaStatus.installed || megaStatus.updateAvailable);
@@ -1249,6 +1251,8 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div class="code-injection-note" id="ability-expansion-note" aria-live="polite">${abilityStatus.ready ? "" : escapeHtml(abilityStatus.message)}</div>
           </div>
         </section>` : ""}
+        ${teraPanel(project, patchVisibility(megaStatus.supported),
+          !megaStatus.compatible ? megaStatus.message : !itemExpansionStatus.compatible ? itemExpansionStatus.message : "")}
         ${canUseMegaEvolutionInstaller() ? `<section class="code-injection-panel" ${patchVisibility(megaStatus.supported)}>
           <div class="code-injection-panel__header">
             <div>
@@ -1259,6 +1263,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           <div class="code-injection-facts">
             ${supportedRomsFact(US_GEN5)}
             <div><span>Routes</span><strong>${megaStatus.installed ? megaStatus.routes : "—"}</strong></div>
+            ${megaConfig?.primalAnimations ? `<div><span>Primal Reversion</span><strong>Alpha · Omega</strong></div>` : ""}
             <div><span>Turn order</span><strong>Generation 7</strong></div>
             <div><span>Mega Pokémon dependencies</span><strong>Item Expansion, PWAN GIF Support, Fairy Type Support, Move Expansion</strong></div>
             <div><span>Mega Pokémon</span><strong>${megaContentStatus.installed ? `${megaContentStatus.forms} installed` : megaContentStatus.ready ? "Ready" : "—"}</strong></div>
@@ -1266,6 +1271,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
             <div><span>Universal stones</span><strong>${UNIVERSAL_STONES.map((stone) => escapeHtml(stone.name)).join(", ")}</strong></div>` : ""}
             <div><span>Credits</span><strong>${MEGA_CREDITS.map((credit) => `${escapeHtml(credit.name)} (${escapeHtml(credit.role)})`).join("; ")}</strong></div>
           </div>
+          ${megaStatus.supported ? megaAnimationPicker(project, "patch") : ""}
           ${megaStatus.installed && megaConfig ? `<details class="code-injection-mega-routes"${megaRoutesOpen ? " open" : ""}>
             <summary>Routes (${megaConfig.routes.length}) and settings</summary>
             <table class="code-injection-table">
@@ -2241,6 +2247,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     }
   });
 
+  bindTeraPanel(root,project,()=>{onDirty();renderCodeInjectionEditor(project,root,onDirty);});
   const megaNote = () => root.querySelector<HTMLDivElement>("#mega-evolution-note");
   const readMegaRoutes = (): MegaRoute[] => [...root.querySelectorAll<HTMLTableRowElement>("[data-mega-route]")].map((row) => {
     const value = (field: string) => Number(row.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.value ?? 0);
@@ -2248,6 +2255,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     const species = value("species"), targetForm = value("targetForm");
     return {
       species, trigger: value("trigger"), sourceForm: value("sourceForm"), targetForm,
+      ...(previous?.species === species && previous.animation ? { animation: previous.animation } : {}),
       ...(previous?.species === species && previous.targetForm === targetForm ? { megaClass: previous.megaClass } : {}),
       ...(row.querySelector<HTMLInputElement>('[data-field="moveTrigger"]')?.checked ? { moveTrigger: true } : {}),
     };
@@ -2316,17 +2324,19 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
     }
   });
   const gmaxBox = root.querySelector<HTMLInputElement>("#mega-gmax");
-  // On an installed project, checking G-Max Megas makes the button add them.
-  gmaxBox?.addEventListener("change", () => {
-    const contentStatus = getMegaContentStatus(project);
-    if (!megaButton || !contentStatus.installed) return;
-    const status = getMegaEvolutionStatus(project);
-    const needed = status.compatible && (!status.installed || status.updateAvailable || contentStatus.animationMissing ||
-      contentStatus.ringMissing || contentStatus.universalMissing || (gmaxBox.checked && contentStatus.gmaxForms < GMAX_MEGAS.length));
-    megaButton.disabled = !needed;
-    megaButton.textContent = needed ? "Update Mega Evolution" : "Mega Evolution Installed";
-  });
+  const picker = root.querySelector<HTMLFieldSetElement>("[data-mega-picker]");
+  const refreshMegaButton = () => {
+    if (!megaButton || !megaContentStatus.installed) return;
+    const animation = changedMegaAnimation(root);
+    const update = megaNeedsUpdate || (gmaxBox?.checked && !gmaxComplete);
+    megaButton.disabled = !megaStatus.compatible || !(update || animation);
+    megaButton.textContent = update ? "Update Mega Evolution" : animation ? "Change Mega Animation" : "Mega Evolution Installed";
+  };
+  gmaxBox?.addEventListener("change", refreshMegaButton);
+  picker?.addEventListener("change", refreshMegaButton);
   megaButton?.addEventListener("click", async () => {
+    const animation = changedMegaAnimation(root);
+    if (picker) picker.disabled = true;
     const previousText = megaButton.textContent ?? "Install Mega Pokémon";
     const runtimeInstallWasDisabled = megaRuntimeButton?.disabled ?? false;
     if (megaRuntimeButton) megaRuntimeButton.disabled = true;
@@ -2339,7 +2349,11 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
           const changes: string[] = [];
           const runtime = getMegaEvolutionStatus(candidate);
           if (!runtime.installed || runtime.updateAvailable) changes.push(`${(await stageMegaEvolution(candidate)).dll} installed`);
-          if (contentStatus.animationMissing) { await stageMegaAnimation(candidate); changes.push("transformation animation added"); }
+          if (contentStatus.animationMissing || animation) {
+            await stageMegaAnimationChoice(candidate, animation);
+            changes.push(animation ? `${animation} animation selected` : "transformation animation added");
+          }
+          if (contentStatus.primalMissing) { await stagePrimalAnimations(candidate); changes.push("Alpha and Omega animations added"); }
           if (contentStatus.ringMissing) { await stageMegaRing(candidate); changes.push(`the Mega Ring added (item ${MEGA_RING_ITEM}; the player needs it to Mega Evolve)`); }
           const gmax = Boolean(gmaxBox?.checked) && contentStatus.gmaxForms < GMAX_MEGAS.length;
           if (contentStatus.universalMissing || gmax) {
@@ -2356,7 +2370,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
         return;
       }
       const itemsWereInstalled = isItemExpansionInstalled(project);
-      const report = await installMegaContent(project, (stage) => install(stage), { gmax: Boolean(gmaxBox?.checked) });
+      const report = await installMegaContent(project, (stage) => install(stage), { gmax: Boolean(gmaxBox?.checked), animation });
       onDirty();
       renderCodeInjectionEditor(project, root, onDirty);
       const skipped = report.skipped;
@@ -2376,6 +2390,7 @@ export function renderCodeInjectionEditor(project: ProjectState, root: HTMLEleme
       const refreshed = megaNote();
       if (refreshed) refreshed.textContent = notes.join(" ");
     } catch (error) {
+      if (picker) picker.disabled = false;
       megaButton.disabled = false;
       megaButton.textContent = previousText;
       if (megaRuntimeButton) megaRuntimeButton.disabled = runtimeInstallWasDisabled;

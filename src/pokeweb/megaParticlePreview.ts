@@ -1,3 +1,5 @@
+import { megaRouteAnimation, type MegaAnimationStyle } from "./megaEvolutionModel";
+import { writeShell } from "./shellLayers";
 import animation from "../assets/data/megaAnimationBW2.json";
 import { requireAnimationAccess } from "./aiFeatureAccess";
 import fracture from "../../runtime/mega-evolution/content/fractures.json";
@@ -10,10 +12,13 @@ import { megaParticleTag, type SplParticlePose } from "./splEmitterSimulator";
 type Controller = {
   memory: WebAssembly.Memory;
   trig_table(): number;
+  resource(): number;
+  shell(count:number, age:number, texture:number, frames:number, length:number, scale:number): number;
   guide(tag: number, count: number, age: number, texture: number, frames: number, length: number, scale: number, rgb: number): number;
 };
 
 export type MegaParticlePreview = {
+  editRevision?: number;
   guide: ReturnType<typeof createMegaGuide>;
   managerOrder: Map<number, number>;
   refresh: number;
@@ -36,8 +41,15 @@ export function createMegaGuide(module: WebAssembly.Module) {
     const anim = resource.texAnim;
     const frames = anim?.textures.slice(0, 4).reduce((word, id, i) => word | (id << (i * 8)), 0) ?? 0;
     const rgb = first.color.reduce((word, channel, i) => word | (Math.round(channel * 31) << (i * 5)), 0);
-    let ptr = controller.guide(tag, particles.length, age, resource.textureIndex, frames, anim?.textureCount ?? 0,
-      Math.round(first.baseScale * 4096), rgb);
+    let ptr: number;
+    if (resource.shell) {
+      const header = new Uint8Array(controller.memory.buffer,controller.resource(),88);
+      writeShell(header,resource.shell);
+      view.setUint16(header.byteOffset+34,rgb,true);
+      ptr=controller.shell(particles.length,age,resource.textureIndex,frames,anim?.textureCount ?? 0,Math.round(first.baseScale*4096));
+    } else {
+      ptr=controller.guide(tag,particles.length,age,resource.textureIndex,frames,anim?.textureCount ?? 0,Math.round(first.baseScale*4096),rgb);
+    }
     if (!ptr) return;
     // Copy the transient wasm32 SPL records immediately. Only the controller
     // owns the scratch space, so two preview instances can scrub independently.
@@ -57,35 +69,46 @@ export function createMegaGuide(module: WebAssembly.Module) {
 }
 
 let sharedGuide: Promise<ReturnType<typeof createMegaGuide>> | undefined;
-async function loadGuide() {
-  const response = await fetch(new URL("../assets/mega/megaParticles.wasm", import.meta.url));
+let shellGuide: typeof sharedGuide;
+async function loadGuide(editable=false) {
+  const response = await fetch(editable ? new URL("../assets/codeinjection/guidedParticles.wasm", import.meta.url)
+    : new URL("../assets/mega/megaParticles.wasm", import.meta.url));
   if (!response.ok) throw new Error(`Mega particle controller unavailable (${response.status}).`);
   return createMegaGuide(await WebAssembly.compile(await response.arrayBuffer()));
 }
 
-export async function prepareMegaPreview(project: ProjectState, preview: MoveAnimationPreview, module?: WebAssembly.Module): Promise<void> {
-  if (preview.moveId === -1) requireAnimationAccess();
-  if (preview.mega || preview.moveId !== -1 || project.session.baseRom !== "BW2") return;
-  if (!preview.timeline.some(event => event.spaId !== undefined && event.resourceId !== undefined &&
-    megaParticleTag(preview.spaArchives.get(event.spaId)?.resources[event.resourceId]) !== undefined)) return;
-  const guide = module ? createMegaGuide(module) : await (sharedGuide ??= loadGuide().catch(error => {
-    sharedGuide = undefined;
-    throw error;
-  }));
-  const config = project.codeInjection?.megaEvolution;
+export async function prepareMegaPreview(project: ProjectState, preview: MoveAnimationPreview, module?: WebAssembly.Module, style?: MegaAnimationStyle): Promise<void> {
+  if (preview.mega || project.session.baseRom !== "BW2") return;
+  const transformation=preview.moveId===-1;
+  const layers=preview.timeline.flatMap(event=>event.spaId!==undefined && event.resourceId!==undefined
+    ? [preview.spaArchives.get(event.spaId)?.resources[event.resourceId]] : []);
+  const editable=layers.some(r=>r?.shell);
+  const original=transformation && layers.some(r=>!r?.shell && megaParticleTag(r)!==undefined);
+  if (!editable && !original) return;
+  requireAnimationAccess();
+  const supplied=module && createMegaGuide(module);
+  const old=original && (supplied || await (sharedGuide ??= loadGuide().catch(error=>{sharedGuide=undefined; throw error;})));
+  const current=editable && (supplied || await (shellGuide ??= loadGuide(true).catch(error=>{shellGuide=undefined; throw error;})));
+  const guide: MegaParticlePreview["guide"] = (tag,r,age,particles)=>{
+    const sample = r.shell ? current : old;
+    if (sample) sample(tag,r,age,particles);
+  };
+  const config = transformation ? project.codeInjection?.megaEvolution : undefined;
   // Clock origin is the first wide-camera frame. The BW2 singles effect
   // starts eight display ticks earlier. The form refresh holds SPL for three.
-  const refresh = Math.max(0, (config?.revealFrame ?? animation.revealFrame) - 8);
+  const revealFrame = style && style !== "mega" ? config?.primalAnimations?.revealFrame : config?.revealFrame;
+  const refresh = Math.max(0, (revealFrame ?? animation.revealFrame) - 8);
   const managerOrder = new Map<number, number>();
   for (const event of preview.timeline) {
     if (event.command === "LoadSPA" && event.spaId !== undefined && !managerOrder.has(event.spaId)) {
       managerOrder.set(event.spaId, managerOrder.size);
     }
   }
-  const mega: MegaParticlePreview = { guide, managerOrder, refresh, refreshDuration: fracture.refreshTicks };
+  const mega: MegaParticlePreview = { guide, editRevision: editable ? 0 : undefined, managerOrder, refresh, refreshDuration: transformation ? fracture.refreshTicks : 0 };
   const env = preview.battleEnvironment;
-  const route = config?.routes.find(r => r.species === env?.userSpeciesId && r.sourceForm === 0);
-  if (env && !route) preview.warnings.push({ message: "No Mega route for this attacker. Showing the base form." });
+  const routes = config?.routes.filter(r => r.species === env?.userSpeciesId && r.sourceForm === 0);
+  const route = routes?.find(r => megaRouteAnimation(r) === style) ?? routes?.[0];
+  if (transformation && env && !route) preview.warnings.push({ message: "No Mega route for this attacker. Showing the base form." });
   if (env && route) {
     try {
       mega.form = loadMoveAnimationActor(project, route.species, env.swappedSides ? "front" : "back", route.targetForm);
@@ -99,7 +122,8 @@ export async function prepareMegaPreview(project: ProjectState, preview: MoveAni
   // The camera barrier can precede the opening shot. In that case the editor
   // puts the first load on tick zero, but the managers still start on tick 17.
   const firstLoad = preview.timeline.find(event => event.command === "LoadSPA");
-  const startup = firstLoad?.frame === 0 ? 17 : 16;
+  const staged = preview.timeline.some(e=>e.command==="AdjustCamera");
+  const startup = !staged && editable ? 0 : firstLoad?.frame === 0 ? 17 : 16;
   const waitDispatch = 2;
   let waits = 0;
   let lastFrame = 0;

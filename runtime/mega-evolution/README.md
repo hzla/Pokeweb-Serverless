@@ -1,10 +1,74 @@
 # Mega Evolution (Black 2 / White 2, Black / White)
 
 A standalone PMC runtime for Mega Evolution, installed from **Code Injection → Major Features/Expansions → Mega Evolution**
-(`src/pokeweb/megaEvolutionModel.ts`). The card is shown only on localhost (`canUseMegaEvolutionInstaller`, the
-same rule as Map Studio); projects that already have it keep working and exporting elsewhere. One DLL per game,
+(`src/pokeweb/megaEvolutionModel.ts`). The card is available locally and with `?okWithAI=true`.
+Projects that already have it keep working and exporting elsewhere. One DLL per game,
 `PokewebMega{W2,B2}.dll` scoped to battle overlay 167 and `PokewebMega{B,W}.dll` scoped to Black / White's battle
 overlay 93: PMC loads it with the battle and drops it afterwards, so its state starts clean in every battle.
+
+## Terastallization in Black 2 and White 2
+
+In US revision 0 projects, open **Code Injection → Major Features/Expansions → Terastallization** with
+`?okWithAI=true` and select **Install Terastallization**. This installs PMC, Item Expansion, the expanded
+animation engine, the Tera Orb and one shard item and animation for each supported type. It shares the
+Mega battle hooks and the Training Items party menu hook. Mega forms and training items are optional.
+The 17 original types are included. Fairy Type Support adds an 18th type. If you enable it later,
+choose **Update Terastallization** to add the Fairy Shard and its animation. The same button restores
+missing animation or shard menu support without reassigning existing items.
+
+Use a new game or convert the save for the exported ROM. Keep an unmodified backup. Test Battle and
+Quick Launch saves include the Tera Orb and two of each shard. For a normal playthrough, distribute
+the items through game events using the IDs under **Shards and item IDs**.
+
+- Select **Fight**, then tap the transformation button or press **START** before choosing a move.
+  A Pokémon eligible for both starts with a gray **MEGA** button. Press once for red **MEGA**,
+  twice for cyan **TERA** and a third time to cancel. A single available option toggles on and off.
+- Each trainer can use Mega Evolution and Terastallization once each on different Pokémon.
+  In doubles and triples, teammates can use both on the same turn in either selection order.
+- In **Trainers**, check **Tera Orb** for the trainer, then **Can Terastallize** on each eligible party
+  member. Both start off. Turning off the Orb preserves the individual permissions and types.
+  **Tera Type** and Showdown `Tera Type: Water` lines set the type independently of permission.
+  The Terastallization card also offers a **Team default** and six **Allowed Pokémon** positions.
+  Settings follow the trainer's original party when reordered. Alternate rosters use the battle slot.
+- Before moves, the AI checks usable attacks against opponents in range using BW2's minimum damage
+  estimate. If no attack predicts a KO and Tera opens one, the AI Terastallizes and selects that move
+  and target. Otherwise, each eligible Pokémon above half HP checks one random active opponent.
+  It qualifies for defensive Tera if at least one of that opponent's STAB types goes from neutral or
+  super effective against its current typing to resisted or ineffective against its Tera Type.
+  The trainer then has one 50% chance per turn to use defensive Tera, regardless of how many teammates
+  qualify. The chosen Pokémon keeps its original move.
+  With neither trigger the AI saves the Orb. The estimate is the game's prediction, so accuracy,
+  damage changes and other actions can still affect the outcome.
+- A new KO takes priority over a defensive choice. A trainer with several equally eligible Pokémon
+  picks one at random. Tera takes priority on that Pokémon, and other teammates can still Mega Evolve.
+- A Pokémon defaults to its primary type. The card supports up to 128 species defaults and 128 trainers,
+  each with a team default and six individual slot settings.
+  A single shard from Medicine sets an individual override. Logical PK5 byte `0x85`, bits 0–4, stores type ID
+  plus one. Zero selects the default. The upper three bits, ability choice at `0x86`, and fame at `0x87` are separate.
+  Other patches or imported Pokémon that use these five bits can conflict.
+- The effect replaces defensive typing, retains original attack bonuses and boosts matching attacks until
+  fainting or battle end. It survives switching. The runtime applies the matching low-power move floor with
+  exclusions for positive priority, multiple hits and variable power. It recognizes an existing move named
+  Tera Blast at installation. The patch includes the 17 BW2 types and detects an already installed Fairy type.
+  Stellar and generation-specific forms are outside this patch.
+- The battle announces which Pokémon is storing energy, then names its new type after the animation.
+  Player messages use the Pokémon's nickname when present. Trainer messages use “The opposing”.
+- Each type uses a native battle animation script and five SPA banks. The camera pulls back for the
+  crystals, pans to the active battler in doubles and triples, and returns to the normal battle view
+  before the HUD reappears. A faceted 4bpp character
+  sheet and moving palette highlight follow the animated parts. The game controls the sprite’s opacity
+  so it can hide particles passing behind it. The script uses BW2 sound effects for the charge, crystals,
+  shatter and burst. The active Pokémon cries once at normal pitch just after the final burst. With Battle Scene off,
+  the sprite gains facets immediately. The effect has no crown. The patch targets local singles,
+  doubles and triples with standard 16-color sprites.
+
+To build the optional DLL variants with the same toolchain, run
+`python3 runtime/mega-evolution/build.py --tera` and `python3 runtime/item-expansion/training/build.py --shards`.
+The battle module builds the two button states from `content/tera-button/tera.4bpp` (two 80×48 images
+in 8×8 tile order, inactive first) and `tera.pal` (16 little-endian RGB555 colors). Selecting a state
+swaps the tile map. The graphics are uploaded on entry or after the game replaces them.
+
+The variants install at the normal battle and party module paths so each hook has a single owner.
 
 ## Credits
 
@@ -20,13 +84,17 @@ identifies, without White2Upgrade's other systems.
 - A route is `{species, trigger, sourceForm, targetForm, moveTrigger}`: the Pokémon in `sourceForm` holding the
   trigger item (or knowing the trigger move) can change into `targetForm`. The Mega form must exist in the personal
   data (Add Form in the Pokémon editor), or the runtime ignores the route.
+- In BW2 runtime 10 and later, [Primal Reversion](#primal-reversion) with a matching Orb activates on entry.
+  It is independent of the Mega Ring and the trainer's Mega Evolution.
 - The player needs the Mega Ring (the key item `ringItem`, 124; the Mega content install adds it) in the bag: without
-  it the MEGA button is not shown and START does nothing. The bag is checked once per battle (`GetBagSave` /
+  it the MEGA option is unavailable. The bag is checked once per battle (`GetBagSave` /
   `BagSave_CheckAmount`; Black / White: `BattleSetupParam.myItem`, `MYITEM_SAVEDATA_HasItem`). The trainers the game
   controls don't need it. `ringItem` 0 turns the check off.
 - One Mega Evolution per trainer per battle (in a Multi Battle each trainer has their own). The player arms it on the
-  move screen with START or the MEGA button on the touch screen (shown only when the Pokémon can Mega Evolve; pink
-  while armed). Every trainer the game controls (opponents and partners, `IsClientNPCTrainer`) Mega Evolves the
+  move screen with START or the MEGA button on the touch screen (shown only when the Pokémon can Mega Evolve, red
+  while armed). MEGA and TERA rise with the blue Back button. Touch and START become active once the button
+  reaches its resting position. Selecting a move or going back slides it down during the button flash.
+  Every trainer the game controls (opponents and partners, `IsClientNPCTrainer`) Mega Evolves the
   first Pokémon that can, on its first turn of fighting (option `autoFoes`, on by default); wild Pokémon never do.
 - The Mega form's ability comes from the same slot (first, second or hidden) as the Pokémon's own ability in its
   base form; a Mega with one ability has it in every slot.
@@ -34,7 +102,7 @@ identifies, without White2Upgrade's other systems.
   in the current order. The remaining actions are then ordered again (`ActionOrder_RecalcAndSort`), so the Megas'
   speed and abilities (Prankster, Gale Wings...) count for the turn they Mega Evolve.
 - The sequence: "reacting" message, ability-change events, the form change (`ChangeForm`, then the client's form
-  change command, which plays the animation), "has Mega Evolved", the new ability, its entry effect.
+  change command, which plays the animation), the Mega form announcement, the new ability, its entry effect.
 - The form lasts until the battle ends: the Mega's form and ability become the Pokémon's base ones, so the native
   resets on switching or fainting keep it. When the battle hands the party back (`BattleMon_WriteToSrc` with
   `keepBaseForm`), the Pokémon gets its own form and ability back. The original ability comes from the runtime's
@@ -48,6 +116,10 @@ identifies, without White2Upgrade's other systems.
 
 | Hook | Kind | Purpose |
 |---|---|---|
+| `ServerControl_AfterSwitchIn` → `ServerEvent_MemberIn` | call | resolve Primal Orbs before the incoming Pokémon's entry ability runs |
+| Switch-out, rotation, fainting, ability loss, gain, suppression and reactivation | call | track the active holders of each Primal weather ability |
+| `ServerControl_ChangeWeather` and `BattleHandler_ChangeWeather` → `ServerControl_ChangeWeatherCheck` | call | block ordinary weather changes during Primal weather |
+| `ServerControl_Fight` → `ServerControl_CheckMoveFailLate` | call | check the resolved move type after PP use and type changes |
 | `BtlServerFlow_RunTurn` → `ActionOrder_Build` | call | a new turn is pending |
 | `ActionOrder_Run` → `ActionOrder_Proc` | call | before the first move: Megas, then re-order |
 | `ChangeForm` | replace | retail, then the Mega's ability, base form and weight (server and client copies) |
@@ -83,13 +155,22 @@ IDs, sound effects, the touch-rectangle format, `BattleMon` / `BtlServerFlow` / 
 Black 2 / White 2's. Overlay 95 (`BTL_ID_IsArceusPlate`, `BTL_ID_IsGenesectDrive`) loads out of BL range, so those two are
 `long_call`s. The Black 2 / White 2 DLLs build byte-identical with the shared source.
 
-## Table (`PWMG`, version 2)
+## Table (`PWMG`, versions 1–4)
 
 Patched by Pokeweb on install, on every route edit and before export:
 `magic, version u16, count u16, msgReacting, msgEvolved, msgWish, animationMove, seArm, seDisarm, revealFrame,
 options, ringItem, universalItem` (u16 each), then 192 routes of `species u16, trigger u16, sourceForm u8, targetForm u8, flags u8 (1: move
 trigger), megaClass u8`. Version 1 (no `ringItem`, routes at +24) is still written for a project whose staged DLL
 predates version 2, until its Update button stages the new DLL.
+
+BW2 runtimes 9–11 use table version 3. The route offset remains +28. Bits 1–2 of the flags encode
+automatic (0), Mega (1), Alpha (2) or Omega (3). Bit 0 still selects a move trigger. Four little-endian
+u16 fields follow the 192 fixed slots at +1564, in order `alphaMove`, `omegaMove`, `primalRevealFrame`
+and a reserved word. The battle retains the matched route so different triggers can share a target form.
+BW2 runtime 12 uses table version 4. The reserved word at +1570 now holds the Primordial Sea
+and Desolate Land ability IDs as two bytes. Two u16 values follow at +1572 and +1574 for the
+post-reveal message triplet and the first standard message. Zero leaves the feature inactive.
+The original Black and White runtimes use table version 2.
 
 ## Universal stones (DLL version 3)
 
@@ -104,8 +185,7 @@ For a new route, the target form’s name determines its class.
 - "-Mega" → 1, "-Mega-X" → 2, "-Mega-Y" → 3, "-Mega-Z" → 4 and "-Mega-G" → 5;
 - or the package's "Mega Charizard X" form.
 
-So Megas added in the Pokémon editor work with the Megites when they are named that way. The table stays version 2:
-a version 2 DLL ignores both fields, and `universalItem` 0 turns them off.
+So Megas added in the Pokémon editor work with the Megites when they are named that way. A version 2 DLL ignores both fields. Setting `universalItem` to 0 turns them off.
 
 ## Double battles (DLL version 4)
 
@@ -154,7 +234,10 @@ You can use an existing item or install Item Expansion separately to create a ne
 
 On the Mega Evolution card, **Battle messages** edits the player, wild and foe variants in Message Text bank
 14 (Black / White) or 18 (Black 2 / White 2). **Add Default Messages** fills unassigned message groups in existing
-installs. The full Mega Pokémon installer keeps assigned dialogue when added to a runtime-only project.
+installs. The Mega result uses `VAR(258, 0)` for the displayed name and `VAR(257, 1)` for the species,
+with a line break before “into Mega”. Both arguments identify the same battler. With both names present,
+the game selects offsets 0, 4 and 6 of a seven-entry group. The editor keeps the three visible variants
+in sync with those entries. Updating the runtime replaces only the original unedited result group.
 
 ## Mega Pokémon (content package)
 
@@ -170,14 +253,18 @@ icons and animation):
 - Mega Stones at their pokebw2 IDs (657-780, Item Expansion): White2Upgrade's item data (no price, no effect),
   names, plurals, articles, a description, White2Upgrade's icons (the Legends Z-A stones use the Mega Ring icon).
 - New forms copy the base Pokémon's sprites and icon. Import replacement GIFs in Animated Sprites.
-- Battle messages (bank 18, player / wild / foe triplets): "reacting to [trainer]'s Mega Ring", "has Mega Evolved",
-  the fervent wish.
-- A shared transformation effect. Black 2 / White 2 use a wide battle camera, a pulsing pink shell, two cracks,
-  a final expansion and a white-to-color reveal. Black / White keep Hibiki's original animation.
+- Player, wild and foe battle messages in bank 18 cover the Mega Ring reaction, the Mega form announcement
+  and the fervent wish.
+- In Black 2 / White 2, choose **Original** (Hibiki) or **Enhanced** (the pink shell) in the Mega Evolution
+  installer. Enhanced is the default for new projects. Select the other preview and apply the change to
+  switch later. Existing projects keep their current animation unless you choose a different one.
+  Black / White use the original animation only.
 - **Moves → Mega Animation** edits the selected script and its particles. **Install Transformation Animation**
-  adds them to a runtime-only project. **Upgrade Mega Animation** stages the BW2 runtime if needed
-  and switches the active effect and its reveal cue together. **Restore Previous Animation** switches them back. The project keeps the previous
-  selection. An exported ROM stores only the active selection. Ordinary updates preserve assigned effects.
+  adds them to a runtime-only project. **Use Original Animation** and **Use Enhanced Animation** switch
+  the standard effect and its reveal timing together. The Primal effects stay assigned. **Update Mega Animation**
+  installs the latest enhanced version for an older project. **Restore Previous Animation** returns to a
+  saved custom effect when available. Only the project retains selection history. An exported ROM stores
+  the active selection.
 - Mega Rayquaza (Dragon Ascent from Move Expansion, which the install adds first when the ROM doesn't have it;
   skipped if Move Expansion can't be installed).
 - One route per Mega.
@@ -224,6 +311,67 @@ install names its forms the same way (`Charizard-Mega-X`). Verified in desmond: 
 Pikachuite (item 781) Mega Evolves with the animation and the "Pikachuite is reacting" message, and changes type,
 ability and stats.
 
+### Primal Reversion
+
+On US Black 2 and White 2 revision 0, **Install Mega Pokémon** includes both Primal effects.
+Existing projects can use **Update Mega Evolution** or **Install Primal Animations** in the
+Pokémon editor or **Moves → Mega Animation**. The latter keeps the current Mega script and reveal
+timing. For projects using the native form change, **Install Mega & Primal Animations** adds all three.
+
+In **Pokémon → Evolutions → Mega Evolution**, Kyogre defaults to Primal Alpha and Groudon to
+Primal Omega. Other species default to Mega Evolution. Change **Animation** on a new or existing
+route to override it. For a first route, the editor suggests Blue Orb or Red Orb if present. Select
+the target form or choose **New form…**, then **Add**. New forms copy the base data and sprites.
+
+BW2 runtime 10 and later automatically transform Pokémon with these held-item routes. For a project with
+the effects already installed, choose **Update Mega Evolution** in Code Injection. In the
+Pokémon editor use **Update Primal Abilities & Text** or, on older builds, **Enable Switch-in
+Reversion**. Existing routes and animation IDs are retained.
+
+| Animation | Species default | Held item |
+|---|---|---|
+| Primal Alpha | Kyogre | Blue Orb (535) |
+| Primal Omega | Groudon | Red Orb (534) |
+
+The editor marks matching routes **On switch-in**. This works for explicitly selected Alpha or
+Omega on other species too. The Orb must match the route. Universal stones cannot substitute.
+Move triggers and other held items keep normal Mega activation, even with a Primal animation.
+
+The game checks both sides on the opening send-out, switches and replacements. The new form's
+ability runs through the normal entry event. No Mega Ring, MEGA button or automatic trainer
+Mega setting is required. Multiple Pokémon can revert in the same battle, before or after
+their trainer's one Mega Evolution. Each keeps its form on return until battle end.
+
+BW2 runtime 12 shows the battler's nickname after the reveal, with “The opposing” on the
+other side. The announcement plays before the weather ability. The installer adds two
+ability names and descriptions at available IDs after the last named ability, up to 255.
+It reuses matching custom names. On the corresponding Primal target form, empty slots
+and copied Drizzle or Drought slots receive the new ability. Other assignments and the
+original forms stay intact. The battle behavior is provided by the Mega runtime.
+
+| Ability | Weather | Damaging moves that fail |
+|---|---|---|
+| Primordial Sea | Heavy rain | Fire |
+| Desolate Land | Extremely harsh sunlight | Water |
+
+The battle uses the native rain and sun effects and display. Ordinary weather moves and
+abilities cannot replace either weather. The other Primal ability can replace it. Cloud Nine
+and Air Lock suspend its effects while keeping the weather locked. When the last active
+holder switches out, faints or loses the ability, its weather ends. Returning holders can
+start it again without replaying Primal Reversion.
+
+Use the selector in **Moves → Mega Animation** to edit each installed effect. The two scripts in
+`src/assets/mega/primalAnimationsBW2.zip` each reference local SPA IDs 744–748. The installer remaps
+each set separately, reuses identical resources and stages the shell-capable Guided Particles DLL.
+Only the chosen script runs. Both Primal effects refresh the sprite at tick 198. Without a Primal
+effect the runtime falls back to the standard Mega animation. Setting its effect ID to 0 disables all three.
+
+Alpha and Omega use BW2 sound effects for the charge, elemental surge, cracks and shatter.
+Each plays the transforming Pokémon's normal cry once during the reveal. For an existing silent
+stock script, select **Primal Alpha** or **Primal Omega**, choose **Add Primal Audio**, then
+**Apply**. Repeat for the other effect. This keeps the current SPA banks and their edits.
+Custom scripts retain their own timing and audio.
+
 ### Transformation assets
 
 The BW2 move script loads five native SPA archives. Perspective particles follow the transforming battler.
@@ -231,7 +379,7 @@ A screen-aligned particle supplies the flash. The script briefly hides the HP ga
 and sprite palettes. The runtime refreshes the sprite under the shell. The crest uses an indexed texture
 animation.
 
-The hybrid BW2 effect requires Mega DLL version 8. During the move the form-change wait hook adjusts
+The hybrid BW2 effect requires Mega DLL version 8 or later. During the move the form-change wait hook adjusts
 live SPL billboards. The word at offset `0x54` of each guided SPA resource header is `0x4D47A100 + kind`.
 Kinds 0–5 use four texture slices per plate. Kind 13 projects 16 groups of eight brush marks on the
 rotating shell. Emit it before both pearl layers so SPL draws the fading marks over the shell. Kind 15
@@ -255,12 +403,17 @@ SPL owns emission, drawing and cleanup. The game uses the stock particle pools a
 The **Mega Animation** editor previews the tagged BW2 effect at 256 × 192 and 60 ticks per second.
 It runs the particle controller from `src/mega_particles.h` as WebAssembly for the effect's single-burst
 emitters. The move simulator supplies the script, SPA resources and ordinary particles, including
-pending editor changes. The attacker uses the first configured route from its base form. If there is
+pending editor changes. The preview prefers a base-form route matching the selected animation. If there is
 no matching route, the preview keeps the base sprite. Swap sides to check the front view.
 
 The preview models the singles camera, VM delays and sprite refresh. Battle lighting, sprite poses,
 translucent polygon ordering and untagged random particles can differ from the game. Check the result
-in a test battle. Ordinary moves and BW1 effects use the existing simulator.
+in a test battle. BW1 effects use the existing simulator.
+
+Open **Mega Animation** to edit the installed BW2 layers. **More → Preview Mega Evolution** stages the complete example.
+The [guided particle editor](../guided-particles/README.md#shell-effects) also supports these effects in ordinary moves.
+It runs the shared geometry in `src/shell_motion.h` through the Guided Particles draw hook.
+Only the Mega battle event swaps the sprite and pauses particle ages for the refresh.
 
 After changing the controller or its tables, run `python3 runtime/mega-evolution/build_preview.py`
 to rebuild `src/assets/mega/megaParticles.wasm`. Use Clang with a WebAssembly target and `wasm-ld`.

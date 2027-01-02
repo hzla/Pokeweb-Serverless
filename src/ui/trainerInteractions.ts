@@ -717,6 +717,8 @@ export function attachTrainerDetail(
           render();
           detail.querySelector<HTMLSelectElement>('[data-trainer-select="battle_type_1"]')?.focus();
         }
+      } else if (target instanceof HTMLInputElement && target.dataset.slotTera) {
+        updateTrainerPokemonField(project, id, selection.slot, target.dataset.slotTera, target.checked ? "1" : "0");
       } else if (target instanceof HTMLSelectElement && target.dataset.slotSelect) {
         updateTrainerPokemonField(project, id, selection.slot, target.dataset.slotSelect, target.value);
         refreshSlotDerived();

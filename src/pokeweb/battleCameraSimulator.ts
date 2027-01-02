@@ -53,7 +53,15 @@ const TARGET_POSE: CameraPose = {
 export function simulateBattleCamera(timeline: MoveAnimationTimelineEvent[], frame: number, swappedSides = false): BattleCameraState {
   const cameraEvents = timeline.filter(isCameraCommand).sort((a, b) => a.frame - b.frame);
   const movement = resolveCameraMovement(cameraEvents, frame, swappedSides);
-  const shake = resolveCameraShake(cameraEvents, frame);
+  // Shake translates the whole view in battle units. Moving only the
+  // eye would rotate the scene and leave the focus point stationary.
+  const [dx, dy] = resolveCameraShake(cameraEvents, frame);
+  const shake: [number, number] = [dx ? -dx / 12 : 0, dy / 8];
+  if (dx || dy) {
+    const delta: [number, number, number] = [dx, dy, 0];
+    return { ...movement, activeCommand: activeCameraCommand(cameraEvents, frame), shake,
+      position: addVec3(movement.position, delta), lookAt: addVec3(movement.lookAt, delta) };
+  }
   return { ...movement, activeCommand: activeCameraCommand(cameraEvents, frame), shake };
 }
 
@@ -66,7 +74,13 @@ export function cameraEventDuration(event: Pick<MoveAnimationTimelineEvent, "com
   if (event.command === "AdjustCamera") return Math.max(1, event.params[7] ?? 1);
   if (event.command === "CameraMoveAngle") return Math.max(1, event.params[3] ?? 1);
   if (event.command === "CameraProjection") return 1;
-  if (event.command === "ShakeScreen") return Math.max(1, (event.params[3] ?? 1) * Math.max(1, event.params[5] ?? 1));
+  if (event.command === "ShakeScreen") {
+    const [direction, , , steps = 1, wait = 0, cycles = 1] = event.params;
+    // The Gen IV adapters use direction 2 and supply the duration directly.
+    if (direction === 2) return Math.max(1, steps * Math.max(1, cycles));
+    const hold = 1 + Math.max(0, wait);
+    return 4 * Math.max(1, steps) * hold * Math.max(1, cycles);
+  }
   return 1;
 }
 
@@ -98,12 +112,23 @@ function resolveCameraShake(events: MoveAnimationTimelineEvent[], frame: number)
     if (event.command !== "ShakeScreen") continue;
     const duration = cameraEventDuration(event);
     const local = frame - event.frame;
-    if (local < 0 || local > duration) continue;
-    const axis = event.params[0] ?? 0;
-    const amplitude = Math.min(0.08, Math.abs(event.params[1] ?? event.params[2] ?? 0) / 4096);
-    const wave = Math.sin(local * Math.PI * 2) * (1 - local / duration) * amplitude;
-    if (axis === 0 || axis === 2) x += wave;
-    if (axis === 1 || axis === 2) y += wave;
+    if (local < 0 || local >= duration) continue;
+    const [axis, amount = 0, offset = 0, frames = 1, wait = 0] = event.params;
+    if (axis === 2) {
+      // Imported dual-axis shakes use independent amplitudes.
+      const sign = local < 1 ? 0 : Math.floor(local) % 2 ? -1 : 1;
+      x += sign * amount / 4096;
+      y += sign * offset / 4096;
+      continue;
+    }
+    // Gen V moves from rest to +amount, through rest to -amount,
+    // then back to rest. Each fixed-point step is held for wait+1 ticks.
+    const steps = Math.max(1, frames);
+    const phase = Math.floor(local / (Math.max(0, wait) + 1)) % (steps * 4);
+    const leg = phase <= steps ? phase : phase <= 3 * steps ? 2 * steps - phase : phase - 4 * steps;
+    const delta = Math.trunc(amount * leg / steps) / 4096;
+    if (axis === 0) y += delta;
+    if (axis === 1) x += delta;
   }
   return [x, y];
 }

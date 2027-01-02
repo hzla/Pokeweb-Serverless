@@ -55,8 +55,11 @@ if (!argv.includes("--keep-dll")) {
   const fresh = new Uint8Array(await readFile(fileURLToPath(new URL(`../../src/assets/codeinjection/${game.fileName}`, import.meta.url))));
   const from = table(old), to = table(fresh);
   const tableVersion = (bytes: Uint8Array, at: number) => new DataView(bytes.buffer, bytes.byteOffset + at).getUint16(4, true);
-  if (tableVersion(old, from) !== tableVersion(fresh, to)) throw new Error("The ROM's DLL has an older table layout");
-  fresh.set(old.subarray(from, from + 28 + MEGA_ROUTE_CAPACITY * 8), to);
+  // The v3 suffix lives beyond the 192 fixed slots. Keep the new DLL's tag/version when upgrading v2.
+  const sourceVersion = tableVersion(old, from);
+  if (sourceVersion < 2 || sourceVersion > tableVersion(fresh, to)) throw new Error("Unsupported Mega table layout");
+  const size = 28 + MEGA_ROUTE_CAPACITY * 8 + (sourceVersion === 3 ? 8 : 0);
+  fresh.set(old.subarray(from + 6, from + size), to + 6);
   // Another DLL patching the new hook sites would break the fix.
   const ranges = game.targets.map((target) => ({ segment: target.segment, start: Number(target.address), end: Number(target.address) + (target.kind === "THUMB_BRANCH_LINK" ? 4 : 12) }));
   for (const module of listCodeInjectionDlls(project)) {

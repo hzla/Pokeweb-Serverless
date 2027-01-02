@@ -552,7 +552,7 @@
   text-align: right;
 }
 
-/* Mega Evolution (Evolutions tab, Black 2 / White 2 on localhost) */
+/* Mega Evolution and Primal Reversion */
 #pokemon-data .pd-mega {
   display: grid;
   gap: 10px;
@@ -575,6 +575,15 @@
   align-items: center;
   gap: 12px;
   padding-left: 8px;
+}
+
+#pokemon-data .pd-mega-table.-styles {
+  container-type: inline-size;
+}
+
+#pokemon-data .pd-mega-table.-styles :is(.pd-mega-headrow, .pd-mega-row) {
+  grid-template-columns: 119px minmax(116px, 1fr) 42px minmax(170px, 1.25fr) minmax(146px, 0.95fr) 82px;
+  gap: 8px;
 }
 
 #pokemon-data .pd-mega-headrow {
@@ -640,6 +649,13 @@
   font-size: 13px;
 }
 
+#pokemon-data .pd-mega-entry {
+  display: block;
+  margin-top: 3px;
+  color: var(--amber);
+  font: 600 12px/1.2 var(--font-cond);
+}
+
 #pokemon-data .pd-mega-reached {
   margin: 0;
   font-size: 14px;
@@ -666,13 +682,30 @@
   display: none;
 }
 
+@container (max-width: 730px) {
+  #pokemon-data .pd-mega-table.-styles .pd-mega-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding-left: 0;
+  }
+
+  #pokemon-data .pd-mega-table.-styles .pd-mega-headrow,
+  #pokemon-data .pd-mega-table.-styles .pd-mega-id {
+    display: none;
+  }
+
+  #pokemon-data .pd-mega-table.-styles .pd-mega-target {
+    grid-column: 1 / -1;
+  }
+}
+
 @media (max-width: 760px) {
   #pokemon-data .pd-mega-headrow {
     display: none;
   }
 
-  #pokemon-data .pd-mega-row {
-    grid-template-columns: 1fr 1fr;
+  #pokemon-data .pd-mega-row,
+  #pokemon-data .pd-mega-table.-styles .pd-mega-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     padding-left: 0;
   }
 

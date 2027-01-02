@@ -1,0 +1,312 @@
+{
+  "W2": {
+    "fileName": "PokewebTrainingItemsW2.dll",
+    "size": 2800,
+    "sha256": "c3c6ccb0c1b01b3b12f542ed87388ea5ff5dede88b2b39a2b031f30f65c582fc",
+    "targets": [
+      {
+        "kind": "THUMB_BRANCH_LINK",
+        "segment": "165",
+        "address": "0x219bd7c"
+      },
+      {
+        "kind": "THUMB_BRANCH_LINK",
+        "segment": "ARM9",
+        "address": "0x201c84e"
+      },
+      {
+        "kind": "THUMB_BRANCH_LINK",
+        "segment": "ARM9",
+        "address": "0x201c90a"
+      }
+    ],
+    "literals": [],
+    "checks": [
+      {
+        "segment": "165",
+        "address": 35241340,
+        "bytes": "fff7c6fa"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33671246,
+        "bytes": "00f083f9"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33671434,
+        "bytes": "00f025f9"
+      },
+      {
+        "segment": "165",
+        "address": 35238668,
+        "bytes": "f8b5a325041cad00"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672024,
+        "bytes": "f8b50c1c6f210022"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672388,
+        "bytes": "10b5021c91880024"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672428,
+        "bytes": "38b5051caa880024"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33681136,
+        "bytes": "3e231b031940490b"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672628,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672556,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672484,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672520,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33674764,
+        "bytes": "10b50a1c041c7021"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33674784,
+        "bytes": "38b5051cfff708fb"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33681224,
+        "bytes": "10b5141cfff7deff"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33588268,
+        "bytes": "70b582b0051c0e1c"
+      },
+      {
+        "segment": "165",
+        "address": 35248012,
+        "bytes": "f8b50f1c5224161c"
+      },
+      {
+        "segment": "165",
+        "address": 35249716,
+        "bytes": "10b55521041c8900"
+      },
+      {
+        "segment": "165",
+        "address": 35249752,
+        "bytes": "70b5a326051cb600"
+      },
+      {
+        "segment": "165",
+        "address": 35256380,
+        "bytes": "10b50c1c20680428"
+      },
+      {
+        "segment": "165",
+        "address": 35248148,
+        "bytes": "0922027315221201"
+      },
+      {
+        "segment": "165",
+        "address": 35254928,
+        "bytes": "f0b583b00c1c0090"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33579604,
+        "bytes": "0021014bc9431847"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33805712,
+        "bytes": "024909683c310870"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33851832,
+        "bytes": "70b5051c0c1c00f0"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33741216,
+        "bytes": "f8b5051ca2200090"
+      }
+    ]
+  },
+  "B2": {
+    "fileName": "PokewebTrainingItemsB2.dll",
+    "size": 2800,
+    "sha256": "868495f312748950b8725aef00e9de880c42d55f0f3c299a45570f4accdf3f49",
+    "targets": [
+      {
+        "kind": "THUMB_BRANCH_LINK",
+        "segment": "165",
+        "address": "0x219bd3c"
+      },
+      {
+        "kind": "THUMB_BRANCH_LINK",
+        "segment": "ARM9",
+        "address": "0x201c822"
+      },
+      {
+        "kind": "THUMB_BRANCH_LINK",
+        "segment": "ARM9",
+        "address": "0x201c8de"
+      }
+    ],
+    "literals": [],
+    "checks": [
+      {
+        "segment": "165",
+        "address": 35241276,
+        "bytes": "fff7c6fa"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33671202,
+        "bytes": "00f083f9"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33671390,
+        "bytes": "00f025f9"
+      },
+      {
+        "segment": "165",
+        "address": 35238604,
+        "bytes": "f8b5a325041cad00"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33671980,
+        "bytes": "f8b50c1c6f210022"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672344,
+        "bytes": "10b5021c91880024"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672384,
+        "bytes": "38b5051caa880024"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33681092,
+        "bytes": "3e231b031940490b"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672584,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672512,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672440,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33672476,
+        "bytes": "70b5051c0c1c161c"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33674720,
+        "bytes": "10b50a1c041c7021"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33674740,
+        "bytes": "38b5051cfff708fb"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33681180,
+        "bytes": "10b5141cfff7deff"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33588268,
+        "bytes": "70b582b0051c0e1c"
+      },
+      {
+        "segment": "165",
+        "address": 35247948,
+        "bytes": "f8b50f1c5224161c"
+      },
+      {
+        "segment": "165",
+        "address": 35249652,
+        "bytes": "10b55521041c8900"
+      },
+      {
+        "segment": "165",
+        "address": 35249688,
+        "bytes": "70b5a326051cb600"
+      },
+      {
+        "segment": "165",
+        "address": 35256316,
+        "bytes": "10b50c1c20680428"
+      },
+      {
+        "segment": "165",
+        "address": 35248084,
+        "bytes": "0922027315221201"
+      },
+      {
+        "segment": "165",
+        "address": 35254864,
+        "bytes": "f0b583b00c1c0090"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33579604,
+        "bytes": "0021014bc9431847"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33805668,
+        "bytes": "024909683c310870"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33851788,
+        "bytes": "70b5051c0c1c00f0"
+      },
+      {
+        "segment": "ARM9",
+        "address": 33741172,
+        "bytes": "f8b5051ca2200090"
+      }
+    ]
+  }
+}

@@ -15,6 +15,7 @@ import * as trainingItemsModel from "../pokeweb/trainingItemsModel";
 import * as pmcModel from "../pokeweb/pmcModel";
 import { FIVE_BOX_PMC_VERSION } from "../pokeweb/pmcFiveBoxRuntime";
 import * as megaEvolutionModel from "../pokeweb/megaEvolutionModel";
+import { saveMegaBattleMessageText, stageMegaRuntimeOnly, upgradeDefaultMegaResult } from "../pokeweb/megaBattleMessages";
 import * as speciesExpansionModel from "../pokeweb/speciesExpansionModel";
 import * as abilityExpansionModel from "../pokeweb/abilityExpansionModel";
 import * as bw2ApFix from "../pokeweb/bw2ApFixModel";
@@ -304,6 +305,28 @@ function renderFixture(version: "W2" | "B2" | "B" | "W", pmcInstalled = false): 
   renderCodeInjectionEditor(project, root as unknown as HTMLElement, () => {});
   return root.innerHTML;
 }
+
+describe("Terastallization patch access", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each(["B2", "W2"] as const)("exposes one gated install in Major Features on %s", version => {
+    vi.stubGlobal("location", { hostname: "example.invalid", search: "" });
+    expect(renderFixture(version)).not.toContain('id="tera-panel"');
+    vi.stubGlobal("location", { hostname: "example.invalid", search: "?okWithAI=true" });
+    const html = renderFixture(version);
+    const category = html.slice(html.indexOf('id="code-injection-panel-major-features"'), html.indexOf('id="code-injection-panel-add-ons"'));
+    expect(category.match(/id="tera-panel"/g)).toHaveLength(1);
+    expect(category).toMatch(/data-apply\s*>Install Terastallization</);
+    expect(category).toContain("Tera Orb + 17 Tera Shards");
+    expect(category).toContain("Expanded animation engine");
+    expect(category).toContain("teraWater.gif");
+    expect(category).toContain("megaEnhanced.gif");
+    expect(category).toContain("megaOriginal.gif");
+    expect(category).toContain('data-mega-choice value="enhanced" checked');
+    expect(category).toContain('data-mega-choice value="original"');
+    expect(renderFixture("W")).not.toContain("data-mega-picker");
+    expect(renderFixture("W")).not.toContain('id="tera-panel"');
+  });
+});
 
 describe("supported ROM labels", () => {
   it.each(["B", "W", "B2", "W2"] as const)("shows each patch's base support on %s", version => {
@@ -725,10 +748,41 @@ describe("code-injection patch categories", () => {
     const html = renderFixture("W2");
     expect(html).not.toContain("<h2>Mega Evolution</h2>");
     expect(html).not.toContain('id="install-mega-btn"');
+    expect(html).not.toContain('data-mega-picker');
     expect(html).toContain("<h2>Added-Form Evolution Support</h2>");
     vi.restoreAllMocks();
     for (const host of ["localhost", "127.0.0.1", "::1", "[::1]"]) expect(megaEvolutionModel.canUseMegaEvolutionInstaller(host)).toBe(true);
     for (const host of ["", "hzla.github.io", "localhost.example"]) expect(megaEvolutionModel.canUseMegaEvolutionInstaller(host)).toBe(false);
+  });
+
+  it("upgrades only the unchanged Mega result and synchronizes the native two-name variants", async () => {
+    vi.spyOn(megaEvolutionModel, "canUseMegaEvolutionInstaller").mockReturnValue(true);
+    const project = makeProject("W2", true);
+    const archive = new NARC();
+    archive.files = Array.from({ length: 19 }, () => new Uint8Array());
+    archive.files[18] = encodeGen5TextBank([
+      ["0_0", "Retail", 0], ["0_1", "VAR(258, 0) has Mega Evolved!", 0],
+      ["0_2", "The wild VAR(258, 0) has Mega Evolved!", 0], ["0_3", "Custom trainer result", 0],
+      ["0_4", "Primal Reversion", 0],
+    ]);
+    project.narcs.message_texts = createNarcStore("message_texts", "a/0/0/2", 1, archive);
+    const dll = Uint8Array.from(readFileSync(new URL("../assets/codeinjection/PokewebMegaW2.dll", import.meta.url)));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(dll));
+    await stageMegaRuntimeOnly(project);
+    megaEvolutionModel.setMegaEvolutionConfig(project, { messages: { reacting: 5, evolved: 1, wish: 15 } });
+    const messages = () => decodeGen5TextBank(project.narcs.message_texts!.rawFiles[18]);
+    const next = messages().length;
+    upgradeDefaultMegaResult(project);
+    expect(project.codeInjection!.megaEvolution!.messages.evolved).toBe(1);
+    expect(messages()[3][1]).toBe("Custom trainer result");
+    saveMegaBattleMessageText(project, new Map([[3, "The foe's VAR(258, 0) has Mega Evolved!"]]));
+    upgradeDefaultMegaResult(project);
+    expect(project.codeInjection!.megaEvolution!.messages.evolved).toBe(next);
+    expect(messages()[next + 6][1]).toContain("into Mega VAR(257, 1)!");
+    saveMegaBattleMessageText(project, new Map([[next + 2, "Opponent"], [next + 1, "Wild"]]));
+    expect(messages()[next + 4][1]).toBe("Wild");
+    expect(messages()[next + 6][1]).toBe("Opponent");
+    expect(messages()[4][1]).toBe("Primal Reversion");
   });
 
   it.each([["W", 14], ["W2", 18]] as const)("installs and edits %s Mega runtime dialogue in bank %d", async (version, bankId) => {
@@ -749,7 +803,7 @@ describe("code-injection patch categories", () => {
     });
     const buttons = Object.fromEntries(["#install-mega-runtime-btn", "#save-mega-messages-btn", "#add-mega-messages-btn"].map((selector) => [selector, button(selector)]));
     const field = {
-      dataset: { megaMessageEntry: "4" }, defaultValue: "VAR(258, 0) has Mega Evolved!",
+      dataset: { megaMessageEntry: "4" }, defaultValue: "VAR(258, 0) has mega evolved\\ninto Mega VAR(257, 1)!",
       value: "VAR(258, 0)\ntransformed!",
     };
     const root = { innerHTML: "",
@@ -767,13 +821,17 @@ describe("code-injection patch categories", () => {
     expect(fetch).toHaveBeenCalledOnce();
     expect(dirty).toHaveBeenCalledOnce();
     expect(project.codeInjection?.megaEvolution).toMatchObject({ routes: [], animationMove: 0,
-      messages: { reacting: 1, evolved: 4, wish: 7 } });
+      messages: { reacting: 1, evolved: 4, wish: 11 } });
     expect(project.codeInjection?.megaEvolution?.content).toBeUndefined();
     expect(project.codeInjection?.megaEvolution?.ringItem ?? 0).toBe(0);
     expect(Object.keys(project.fileSystem?.additions ?? {})).toEqual([`patches/PokewebMega${version}.dll`]);
-    expect(messages()).toHaveLength(10);
+    expect(messages()).toHaveLength(14);
     expect(messages()[0][1]).toBe("Retail battle message");
     expect(messages()[1][1]).not.toContain("Mega Ring");
+    expect(messages()[4][1]).toBe("VAR(258, 0) has mega evolved\\ninto Mega VAR(257, 1)!");
+    expect(messages()[6][1]).toBe("The foe's VAR(258, 0) has mega evolved\\ninto Mega VAR(257, 1)!");
+    expect(messages()[8][1]).toBe(messages()[5][1]);
+    expect(messages()[10][1]).toBe(messages()[6][1]);
     expect(root.innerHTML).toContain(`Battle messages (Bank ${bankId})`);
     expect(root.innerHTML.match(/data-mega-message-entry=/gu)).toHaveLength(9);
     expect(root.innerHTML).toContain("Routes (0) and settings");
@@ -781,15 +839,15 @@ describe("code-injection patch categories", () => {
     expect(root.innerHTML).toContain("Install Mega Pokémon");
     await actions.get("#save-mega-messages-btn")!();
     expect(messages()[4][1]).toBe("VAR(258, 0)\\ntransformed!");
-    expect(messages()[5][1]).toBe("The wild VAR(258, 0) has Mega Evolved!");
+    expect(messages()[5][1]).toBe("The wild VAR(258, 0) has mega evolved\\ninto Mega VAR(257, 1)!");
 
     megaEvolutionModel.setMegaEvolutionConfig(project, { messages: { reacting: 1, evolved: 4, wish: 0 } });
     renderCodeInjectionEditor(project, root as unknown as HTMLElement, dirty);
     expect(root.innerHTML).toContain("Add Default Messages");
     await actions.get("#add-mega-messages-btn")!();
     expect(root.innerHTML).not.toContain("Add Default Messages");
-    expect(project.codeInjection?.megaEvolution?.messages).toEqual({ reacting: 1, evolved: 4, wish: 10 });
-    expect(messages()).toHaveLength(13);
+    expect(project.codeInjection?.megaEvolution?.messages).toEqual({ reacting: 1, evolved: 4, wish: 14 });
+    expect(messages()).toHaveLength(17);
     expect(messages()[4][1]).toBe("VAR(258, 0)\\ntransformed!");
     expect(fetch).toHaveBeenCalledOnce();
   });

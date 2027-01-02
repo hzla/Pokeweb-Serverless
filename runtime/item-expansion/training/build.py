@@ -110,7 +110,7 @@ def call_sites(data, base, target):
             yield base + offset
 
 
-def build(game, rom_path, output):
+def build(game, rom_path, output, shards=False):
     first_gen = len(game) == 1
     inputs = Inputs(game) if first_gen else None
     native = inputs.symbols if inputs else Symbols(game.lower() + "_us")
@@ -141,7 +141,7 @@ def build(game, rom_path, output):
     work.mkdir(parents=True, exist_ok=True)
     (work / "training_profile.h").write_text("".join(
         f"#define {key}_OFFSET {values[not first_gen]}\n" for key, values in FIELDS.items()))
-    source = (HERE / "items.c").read_text()
+    source = ("#define PW_SHARDS 1\n" if shards else "") + (HERE / "items.c").read_text()
     source = "".join(f"#define {name} {symbol}\n" for name, symbol in symbols.items()) + source
     obj = compile_unit(work, "training", source, [work], [])
     dll, dump = link_dll(work, f"PokewebTrainingItems{game}", [obj], list(symbols.values()), LinkedSymbols(aliases),
@@ -155,10 +155,11 @@ def build(game, rom_path, output):
         *[{"segment": segment, "address": addr, "bytes": binaries.read(segment, addr, min(8, size)).hex()}
           for segment, (addr, _, _, size) in aliases.values()],
     ]
-    result["previous"] = [
-        {"version": version, "size": PREVIOUS_SIZE[version], "sha256": hashes[game]}
-        for version, hashes in PREVIOUS.items()
-    ]
+    if not shards:
+        result["previous"] = [
+            {"version": version, "size": PREVIOUS_SIZE[version], "sha256": hashes[game]}
+            for version, hashes in PREVIOUS.items()
+        ]
     return result, dll
 
 
@@ -166,14 +167,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--game", choices=["B", "W", "B2", "W2"], action="append")
     parser.add_argument("--rom", type=Path)
+    parser.add_argument("--shards", action="store_true")
     args = parser.parse_args()
     output = EXPANSION / "build" / "training"
     assets = REPO / "src" / "assets" / "codeinjection"
     manifest = assets / "trainingItemsManifest.json"
+    if args.shards:
+        output /= "shards"
+        args.game = args.game or ["W2","B2"]
+        manifest = assets / "teraShardManifest.json"
     games = json.loads(manifest.read_text()) if manifest.exists() else {}
     for game in args.game or ["B", "W", "B2", "W2"]:
-        games[game], dll = build(game, args.rom, output)
-        (assets / dll.name).write_bytes(dll.read_bytes())
+        games[game], dll = build(game, args.rom, output, args.shards)
+        (assets / (f"PokewebShards{game}.dll" if args.shards else dll.name)).write_bytes(dll.read_bytes())
         print(f"{game}: {dll.stat().st_size} bytes")
     manifest.write_text(json.dumps(games, indent=2) + "\n")
 

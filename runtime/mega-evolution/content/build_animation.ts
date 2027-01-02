@@ -1,4 +1,5 @@
 // Run from the repository root with vite-node. Units below are 30 fps storyboard frames.
+import { openingCamera } from "./opening_camera";
 import fracture from "./fractures.json";
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -18,7 +19,10 @@ type Bank = typeof banks[number];
 const [light, shell, orbit, flash, crest] = banks;
 const white = 0xffffff;
 const pink = 0xff42cc;
-const dark = 0x301047;
+// Keep the contrast between neighbouring facets at the smaller far-side size.
+const plum = [0x260e39, 0x441c63, 0x64308c, 0x8546ad, 0xab68d6];
+const petal = 0xff97e7, blush = 0xffcaff;
+const stepped = (a: number) => a < .2 ? 0 : a < .46 ? .29 : a < .74 ? .57 : 1;
 type Pixel = number | [number, number];
 function paint(bank: Bank, w: number, h: number, sample: (x: number, y: number) => Pixel, format = 1) {
   const rgba = new Uint8ClampedArray(4 * w * h);
@@ -74,11 +78,10 @@ function face(state: number) {
     if (state === 0) {
       const light = .4 * x + .62 * y + .83 * Math.sqrt(1 - r * r);
       if (r > .94) return light < -.1 ? 0xff87ee : 0xffddfa;
-      if (light < -.22) return 0xe359eb;
-      if (light < .04) return 0xff85e8;
-      if (light < .32) return 0xffadef;
-      if (light < .74) return 0xffb5f2;
-      return light < .99 ? 0xffc9f5 : 0xffdbfa;
+      if (light < -.14) return 0xe545c7;
+      if (light < .18) return 0xff65d6;
+      if (light < .64) return petal;
+      return light < .94 ? blush : 0xffe4fd;
     }
     const phase = state - 1;
     // The shaded faces carry only the coloured spill. SPL segments add a
@@ -88,18 +91,17 @@ function face(state: number) {
       const width = (line.stage === 1 ? .056 : .033) * (1 + .31 * (phase - line.stage));
       spill = max(spill, 1 - distance(x, y, line.points) / width);
     }
-    if (spill > .78) return 0xffcbff;
-    if (spill > .49) return 0xff73fb;
-    if (spill > .25) return phase === 1 ? 0xbe5fdb : 0xee36ef;
-    if (spill > .06) return phase === 1 ? 0x9f50bb : 0xac27d6;
+    if (spill > .72) return 0xffdcff;
+    if (spill > .38) return 0xff79e7;
+    if (spill > .12) return phase === 1 ? 0xb654cb : 0xdc26bc;
     const z = Math.sqrt(1 - r * r);
     const top = .27 * x - .77 * y + .49 * z;
     const shade = clamp(top * .65 + .38 - (x < -.6 + .18 * y ? .115 : 0));
-    const light = Math.round(shade * 12);
-    if (r > .944) return y < -.32 ? 0xe8c2ff : x < -.15 ? 0x873596 : 0xd87de5;
+    const light = Math.round(shade * (plum.length - 1));
+    if (r > .944) return y < -.32 ? 0xffcdff : x < -.15 ? 0x98389f : 0xe179df;
     if (hypot((x - .12) * .46, y + .83 + .04 * x) < .063) return 0xc293e9;
     if (x > .32 && x < .76 && abs(y + 1.09 - .55 * x) < .022) return 0xbaffff;
-    return (35 + light * 9) * 65536 + (11 + light * 6) * 256 + (49 + light * 11);
+    return plum[light];
   });
 }
 
@@ -117,14 +119,14 @@ emit(shell, faces[0], fracture.start, pop, R, {
   ...guided(16, 1), texAnim: { textures: faces, textureCount: 4, step: .25, randomizeInit: true, loop: false }
 });
 
-const glow = paint(light, 32, 32, (x, y) => [pink, clamp(1 - hypot(x, y)) ** 1.4], 6);
+const glow = paint(light, 32, 32, (x, y) => [pink, stepped(clamp(1 - hypot(x, y)) ** 1.15)], 6);
 const star = paint(light, 16, 16, (x, y) => {
   const v = abs(x * y) * 12 + .76 * hypot(x, y);
-  return [v < .42 ? white : 0xffb2fc, clamp(1.4 - v)];
+  return [v < .52 ? white : petal, stepped(1.28 - v)];
 }, 6);
-const rim = paint(shell, 64, 64, (x, y) => [pink, clamp(1 - abs(hypot(x, y) - .73) * 4) ** 1.7], 6);
+const rim = paint(shell, 64, 64, (x, y) => [pink, stepped(clamp(1 - abs(hypot(x, y) - .73) * 6) ** 1.25)], 6);
 emit(shell, rim, 35, fracture.start, 1.32 * R, {
-  emitterBasePos: [0, cy, -.12], scaleAnim: pulse, alphaAnim: fade(.38, .89, .38, .3, .36, true)
+  emitterBasePos: [0, cy, -.12], scaleAnim: pulse, alphaAnim: fade(.23, .67, .23, .3, .36, true)
 });
 emit(shell, rim, fracture.start, pop, 1.32 * R, guided(17, 1));
 function spin(initAngle: number, speed: number) {
@@ -187,17 +189,17 @@ const dabs = [0, 1, 2, 3].map(j => paint(shell, 32, 16, (x, y) => {
   const z = y + (j & 1 ? -.16 : .14) * x + .13 * x * x;
   const d = Math.abs(z) + .66 * x * x;
   const split = x < -.26 && z > .17 && z < .3 - .24 * x;
-  const opacity = clamp((1 - d) * 4.4) * clamp((1 - abs(x)) * 5) * (split ? .27 : 1);
-  if (j >= 2) return [j === 2 ? 0xff82df : 0xf47ceb, opacity * .76];
-  if (d > .85) return [0xffcbf6, opacity];
+  const opacity = split ? 0 : stepped(clamp((1 - d) * 4.4) * clamp((1 - abs(x)) * 5));
+  if (j >= 2) return [j === 2 ? pink : 0xed56cc, opacity * .86];
+  if (d > .85) return [blush, opacity];
   if (j === 1 && x > .4 && z < -.19) return [0xfff6fd, opacity];
-  return [d > .69 ? 0xfff1ff : white, opacity];
+  return [d > .69 ? 0xffe4fd : white, opacity];
 }));
 const paintIndex = shell.resources.length;
 emit(shell, dabs[0], 48, 89, .2, {
   ...guided(13, 128), texAnim: { textures: dabs, textureCount: 4, step: .25, randomizeInit: true, loop: false }
 });
-emit(light, star, 21, 90, .04, guided(11, 45));
+emit(light, star, 21, 90, .04, guided(11, 21));
 
 const ground = paint(orbit, 32, 16, (x, y) => {
   const d = abs(y + .1 * x);
@@ -213,18 +215,18 @@ emit(light, star, 14, 55, 1.65, { scaleAnim: scale(.05, .27, 1, .39, .45), alpha
 emit(light, glow, 22, 55, 2.04, { alphaAnim: fade(.1, .88, 0, .72, .85), emitterBasePos: [0, cy, .51] });
 emit(light, star, 0, 63, .17, {
   emissionType: 1, radius: 4.8, initVelPosAmplifier: -.095, airResistance: 1,
-  emitterLifeFrames: 45, emissionIntervalFrames: 2, particleLifeFrames: 42, alphaAnim: fade(0, 1, 0, .14, .6),
+  emitterLifeFrames: 45, emissionIntervalFrames: 4, particleLifeFrames: 42, alphaAnim: fade(0, 1, 0, .14, .6),
   variance: { baseScale: .55, lifeTime: .12, initVel: .1 }, ...spin(.1, .025)
 });
-emit(light, glow, 3, 79, 3.2, { alphaAnim: fade(0, .78, 0, .44, .76) });
+emit(light, glow, 3, 79, 3.2, { alphaAnim: fade(0, .55, 0, .44, .76) });
 function burst(bank: Bank, kind: number, count: number, texture: number, duration: number, aspectRatio = 1) {
   emit(bank, texture, pop, pop + duration / 2, .1, { ...guided(kind, count), aspectRatio });
 }
-// A soft white centre blooms into hot pink at the edges. The orthographic
+// Four bands carry the white centre into hot pink. The orthographic
 // layer covers both platforms even when the transforming battler is far away.
 const wash = paint(flash, 64, 64, (x, y) => {
-  const t = clamp((hypot(x, y) - .24) * 1.84);
-  return 0xff00ff + (Math.round(255 - 152 * t) << 8);
+  const r = hypot(x, y);
+  return r < .33 ? white : r < .48 ? 0xffddff : r < .65 ? 0xffa7ff : 0xff6aff;
 });
 emit(flash, wash, pop - .5, pop + 16, 7.25, { ...guided(33, 1), baseAlpha: 1, alphaAnim: fade(.62, 1, 0, .04, .17) });
 // Leave the middle open. The battle sprite itself supplies pure white
@@ -235,11 +237,11 @@ const halo = paint(light, 64, 64, (x, y) => {
   const falloff = clamp(1 - r);
   const wisps = .76 + .16 * sin(angle * 5 + r * 3) + .08 * sin(angle * 11 - r * 7);
   const a = clamp((r - .16) * 4.4) * falloff ** 1.55 * wisps;
-  return [r < .29 ? 0xffd6ff : r < .46 ? 0xff83fe : r < .61 ? 0xff29ea : 0xd513ed, a];
+  return [r < .29 ? blush : r < .46 ? petal : pink, a < .09 ? 0 : a < .22 ? .13 : .25];
 }, 6);
 const flare = paint(light, 32, 32, (x, y) => {
   const r = hypot(x, y);
-  return [r < .42 ? white : r < .59 ? 0xffd8ff : 0xff5cef, clamp((1 - r) * 1.87) ** 2];
+  return [r < .42 ? white : r < .59 ? 0xffd8ff : 0xff5cef, stepped(clamp((1 - r) * 1.87) ** 2)];
 }, 6);
 const brush = paint(light, 32, 16, (x, y) => {
   const v = y + .13 * x * x - .06 * x;
@@ -259,7 +261,7 @@ const silk = paint(shell, 32, 16, (x, y) => {
   const core = y < 0 ? 0xbaffff : 0xffbcfb;
   return [d < .36 ? white : d < .57 ? core : 0xfe42e8, clamp(1.52 - 1.68 * d) * clamp(3 * (1 - abs(x)))];
 }, 6);
-burst(light, 30, 21, flake, 82);
+burst(light, 30, 14, flake, 72);
 burst(light, 28, 44, brush, 36, 2);
 burst(light, 27, 1, flare, 23);
 burst(light, 31, 1, halo, 114);
@@ -272,7 +274,7 @@ const comet = paint(shell, 32, 32, (x, y) => {
 burst(shell, 34, 2, comet, 124);
 
 emit(light, star, 79, 148, .145, {
-  emissionType: 1, radius: 2.62, emissionIntervalFrames: 4, emitterLifeFrames: 106,
+  emissionType: 1, radius: 2.62, emissionIntervalFrames: 8, emitterLifeFrames: 98,
   particleLifeFrames: 31, initVelPosAmplifier: .013, airResistance: 1, alphaAnim: fade(0, 1, 0, .18, .36), ...spin(0, .035)
 });
 
@@ -311,7 +313,7 @@ const shaft = paint(crest, 64, 16, (x, y) => {
 }, 6);
 const bloom = paint(crest, 32, 32, (x, y) => {
   const r = hypot(x, y);
-  return [r < .22 ? 0xffcbff : r < .52 ? 0xff68ef : 0xfc27ed, clamp(1 - r) ** 1.35];
+  return [r < .22 ? 0xffcbff : r < .52 ? 0xff68ef : 0xfc27ed, stepped(clamp(1 - r) ** 1.35)];
 }, 6);
 const hot = paint(crest, 64, 64, (x, y) => {
   const r = hypot(x, y);
@@ -332,8 +334,8 @@ const glint = paint(crest, 32, 16, (x, y) => {
 }, 6);
 fractureLayer(24, 2, filament);
 fractureLayer(25, 4, glint);
-fractureLayer(21, 12, twinkle);
-fractureLayer(22, 21, splinter);
+fractureLayer(21, 8, twinkle);
+fractureLayer(22, 15, splinter);
 fractureLayer(19, fracture.lines.reduce((n, line) => n + line.points.length - 1, 0), whiteCore, 4);
 fractureLayer(20, 8, shaft, 6);
 fractureLayer(23, 4, bloom);
@@ -342,41 +344,9 @@ fractureLayer(18, 1, hot);
 const dust = paint(crest, 16, 16, (x, y) => {
   const r = hypot(x, y), d = min(r, abs(x * y) * 6 + .5 * r);
   if (d < .27) return white;
-  return [r < .36 ? 0xffedff : r < .58 ? 0xff96f7 : 0xff2acc, clamp(1.27 - 1.45 * r) ** 1.65];
+  return [r < .36 ? white : r < .58 ? petal : pink, stepped(clamp(1.22 - 1.5 * r) ** 1.5)];
 }, 6);
-burst(crest, 29, 76, dust, 156);
-
-// Translate eye and aim together so the projection used by the guided
-// billboards doesn't change. X/Z are the stock BW2 shell anchors in view
-// position order A..F, alternating near and far. Work 17 is the attacker's
-// live view position, which follows switches and shifts in triples.
-function openingCamera(): string[] {
-  const wide = "AdjustCamera DIRECT, 36864, 31130, 86016, 0, 8806, 0, 1, 0, 0";
-  const lines = [wide];
-  // Branch displacements are in bytes from the end of the instruction.
-  const bytes = (params: number) => 2 + 4 * params;
-  const shot = bytes(10) + bytes(1); // AdjustCamera and jump to the common tail
-  let remaining = bytes(10);
-  function addRule(rule: number, anchors: [number, number][]) {
-    for (let i = anchors.length - 1; i >= 0; --i) {
-      const [x, z] = anchors[i];
-      const far = i % 2 === 1;
-      const dx = Math.round((x - (far ? -0.55 : 1.6)) * 4096);
-      const dz = Math.round((z - (far ? -2.25 : 4.7)) * 4096);
-      lines.unshift(
-        `CheckMoveuser SEQUENCE_WORK, NOT_EQUAL, ${i + 2}, ${shot}`,
-        `AdjustCamera INTERPOLATION, ${36864 + dx}, 31130, ${86016 + dz}, ${dx}, 8806, ${dz}, 18, 0, 0`,
-        `CheckMoveUserElse ${remaining}`,
-      );
-      remaining += bytes(4) + shot;
-    }
-    lines.unshift(`CheckMoveuser RULE, NOT_EQUAL, ${rule}, ${anchors.length * (bytes(4) + shot)}`);
-    remaining += bytes(4);
-  }
-  addRule(2, [[-3.71, 7.3125], [4.79, -11.6875], [1.04, 5.0625], [1.028, -8.6875], [5.478, 6.5], [-4.097, -11.6875]]);
-  addRule(1, [[-1.397, 6.6875], [2.715, -10.0625], [2.79, 7.9375], [-1.91, -11.25]]);
-  return lines;
-}
+burst(crest, 29, 32, dust, 120);
 
 const files: Record<string, Uint8Array> = {};
 const script = [
@@ -412,20 +382,28 @@ for (const bank of banks) {
       : `Emit ${bank.id}, ${index}, ATTACKER, NONE, 2px, 0, 0, 1x, 1x, 1x, 1x`);
   }
 }
+// Use the same native shake strengths as the Primal sequence. Each axis
+// returns to rest before the next impulse, including the refresh pause.
 script.push("AudioContainer SUSPEND",
-  // The visibility command sets vanish (1 = hidden). Reassert after the runtime refresh.
+  "ShakeScreen VERTICAL, 320, 0, 2, 1, 6",
   "Wait 12", "ChangeSpriteColor ATTACKER, 0, 11, 2, 31, 6, 22",
   "Wait 32", "ChangeSpriteColor ATTACKER, 9, 16, 2, 31, 29, 31",
-  "Wait 46", "ToggleSpriteVisibility ATTACKER, 1", "Wait 71", sounds[8], "Wait 47", sounds[8],
-  "ToggleSpriteVisibility ATTACKER, 1", "Wait 32",
-  "ChangeSpriteColor ATTACKER, 16, 16, 0, 31, 31, 31", "Wait 22", sounds[9], "Wait 3", "ToggleSpriteVisibility ATTACKER, 0", "Wait 4",
+  // Vanish while the shell closes, then reassert after the runtime refresh.
+  "Wait 46", "ToggleSpriteVisibility ATTACKER, 1", "ShakeScreen HORIZON, 384, 0, 2, 1, 4",
+  "Wait 71", sounds[8], "ShakeScreen VERTICAL, 819, 0, 2, 0, 6",
+  "Wait 47", sounds[8], "ToggleSpriteVisibility ATTACKER, 1", "ShakeScreen VERTICAL, 819, 0, 2, 0, 4",
+  "Wait 32", "ChangeSpriteColor ATTACKER, 16, 16, 0, 31, 31, 31", "ShakeScreen VERTICAL, 819, 0, 2, 0, 3",
+  "Wait 22", sounds[9], "ShakeScreen HORIZON, 1229, 0, 2, 0, 5",
+  "Wait 3", "ToggleSpriteVisibility ATTACKER, 0", "Wait 4",
   "ChangeBackgroundColor 2, 16, 0, 3, 31, 12, 29", "Wait 9",
   "ChangeSpriteColor ATTACKER, 16, 0, 0, 31, 31, 31",
   // Cry pitch adds to the wave playback rate (32768 at unity). Drop about one semitone.
-  "PlayPokemonCry ATTACKER, -1840, 127, 0, 0, NORMAL, 16", "Wait 156",
+  "PlayPokemonCry ATTACKER, -1840, 127, 0, 0, NORMAL, 16",
+  // Split the 156-tick wait, accounting for two ticks of extra VM dispatch.
+  "Wait 16", "ShakeScreen VERTICAL, 320, 0, 3, 0, 10", "Wait 138",
   "MoveCamera INTERPOLATION, INIT, 28, 0, 0", "LetCMDsFinish ALL", "ToggleHUD GAUGE_DRAW_ON, GAUGE_ALL", "TerminateMoveScript");
 files["animation/script.bin"] = compileMoveAnimation({} as ProjectState, 0, script.join("\n"));
 const archive = zipSync(files, { mtime: new Date(2020, 0, 1), level: 9 });
 writeFileSync(folder + "megaAnimationBW2.zip", archive);
-const manifest = { revision: 6, revealFrame: 198, zipSha256: createHash("sha256").update(archive).digest("hex") };
+const manifest = { revision: 8, revealFrame: 198, zipSha256: createHash("sha256").update(archive).digest("hex") };
 writeFileSync("src/assets/data/megaAnimationBW2.json", JSON.stringify(manifest, null, 2) + "\n");

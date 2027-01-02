@@ -20,6 +20,19 @@ function timelineEvent(command: string, frame: number, params: number[], id = `$
 }
 
 describe("move animation timeline audio", () => {
+  it("stages delayed sound effects before the cry without shifting the script clock", () => {
+    const cues = extractMoveAnimationSoundCues([
+      timelineEvent("PlaySound", 17, [1471, 1, 2, 327, 310, 82]),
+      timelineEvent("PlaySound", 17, [1471, 1, 2, 0, -160, 80]),
+      timelineEvent("PlayPokemonCry", 358, [14, 0, 127, 0, 0, 0, 0]),
+    ], 18);
+    expect(cues).toMatchObject([
+      { frame: 17, sequenceId: 1471 },
+      { frame: 344, sequenceId: 1471 },
+      { frame: 358, crySpeciesId: 18, pitch: 0 },
+    ]);
+  });
+
   it("extracts and orders PlaySound cues from the simulated timeline", () => {
     const cues = extractMoveAnimationSoundCues([
       timelineEvent("PlaySound", 18, [1440, 2, 1, 0, -400, 110], "later"),

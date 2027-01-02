@@ -15,6 +15,9 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+#move-anim-data.-solo .ma-detail:has([data-mega-picker]) { overflow: auto; }
+#move-anim-data.-solo .ma-actions { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; }
+
 #move-anim-data [hidden] {
   display: none !important;
 }
@@ -76,6 +79,16 @@
   font-size: 22px;
   font-weight: 600;
   line-height: 1.2;
+}
+
+#move-anim-data .ma-transformation {
+  padding: 4px 8px;
+  background: var(--ink-0);
+  border: 1px solid var(--ink-3);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: 600 18px/1.2 var(--font-cond);
+  cursor: pointer;
 }
 
 #move-anim-data .ma-num {

@@ -1,4 +1,5 @@
 import bw2Animation from "../assets/data/megaAnimationBW2.json";
+import { guidedVersion } from "./guidedParticleRuntime";
 import { requireAnimationAccess } from "./aiFeatureAccess";
 import contentJson from "../assets/data/megaContent.json";
 import { unzipSync } from "fflate";
@@ -10,8 +11,8 @@ import { getItemExpansionStatus, isItemExpansionInstalled, expandedItemArticle, 
 import { writeItemSprite } from "./itemSpriteModel";
 import { stageMegaBattleMessages } from "./megaBattleMessages";
 import { megaFormSuffix, nameMegaForm } from "./megaEditorModel";
-import { UNIVERSAL_STONE_CLASSES, getMegaEvolutionStatus, isMegaEvolutionInstalled, materializeMegaEvolutionTable, megaEvolutionVersion, stageMegaEvolution, type MegaEvolutionConfig, type MegaRoute } from "./megaEvolutionModel";
-import { allocateMoveExpansionParticleAssets, detectMoveExpansionPatch, MOVE_ANIMATION_ARCHIVE_OFFSET } from "./moveExpansionPatch";
+import { installPrimalWeather, UNIVERSAL_STONE_CLASSES, getMegaEvolutionStatus, isMegaEvolutionInstalled, materializeMegaEvolutionTable, megaEvolutionVersion, stageMegaEvolution, type MegaEvolutionConfig, type MegaRoute } from "./megaEvolutionModel";
+import { allocateMoveExpansionParticleAssets, detectMoveExpansionPatch, firstDirectMoveAnimationId, MOVE_ANIMATION_ARCHIVE_OFFSET } from "./moveExpansionPatch";
 import { addPokemonForm } from "./pokemonFormModel";
 import { addFairyTypeSupport, addMoveExpansion, detectFairyTypePatch } from "./romPatchModel";
 import { updatePokemonField } from "./pokemonModel";
@@ -59,6 +60,8 @@ type MegaContent = {
 };
 
 const BW2_ANIMATION_URL = new URL("../assets/mega/megaAnimationBW2.zip", import.meta.url);
+const PRIMAL_URL = new URL("../assets/mega/primalAnimationsBW2.zip", import.meta.url);
+const PRIMAL_HASH = "40271979bd1a4b221d5c58c2399ea98f247e4fed88f072e16ab635b98654265a";
 const CONTENT_ZIP_URL = new URL("../assets/mega/megaContent.zip", import.meta.url);
 export const MEGA_CONTENT = contentJson as unknown as MegaContent;
 export const MEGA_CONTENT_VERSION = 1;
@@ -72,6 +75,7 @@ export type MegaContentStatus = {
   forms: number;
   /** The Mega Pokémon are installed but the transformation animation isn't (installed before it could be). */
   animationMissing: boolean;
+  primalMissing: boolean;
   /** The Mega Pokémon were installed before the Mega Ring was part of the package (set ringItem to 0 to go without). */
   ringMissing: boolean;
   /** The Mega Pokémon were installed before the universal stones (Megite, Megite X, Y, Z, G). */
@@ -99,7 +103,10 @@ export type MegaContentReport = {
   gmax?: string[];
 };
 
+export type MegaAnimationChoice = "enhanced" | "original";
 export type MegaContentOptions = {
+  /** Omit to preserve a selected effect, including a custom one. */
+  animation?: MegaAnimationChoice;
   /** Also install the G-Max Megas (Mega forms for G-Max species with the base form's stats, types and abilities). */
   gmax?: boolean;
 };
@@ -108,6 +115,7 @@ export function getMegaContentStatus(project: ProjectState): MegaContentStatus {
   const supported = Boolean(megaEvolutionVersion(project));
   const installed = Boolean(project.codeInjection?.megaEvolution?.content);
   const status: MegaContentStatus = { supported, installed, ready: false, forms: project.codeInjection?.megaEvolution?.content?.forms.length ?? 0,
+    primalMissing: installed && Boolean(guidedVersion(project)) && !project.codeInjection?.megaEvolution?.primalAnimations,
     animationMissing: installed && !project.codeInjection?.megaEvolution?.animationMove,
     ringMissing: installed && project.codeInjection?.megaEvolution?.ringItem === undefined,
     universalMissing: installed && !project.codeInjection?.megaEvolution?.universalStones,
@@ -468,13 +476,14 @@ const BATTLE_EFFECT_FIRST = 0x231; // effect IDs from here read the battle-effec
  * Move Expansion routes expanded moves through the move command (the runtime's direct call never passes it) and
  * leaves effect IDs from 0x231 alone, so Black / White always use the battle-effect archive. Returns the effect ID.
  */
-function installAnimation(project: ProjectState, files: Record<string, Uint8Array>, remap: (bytes: Uint8Array, map: Map<number, number>) => Uint8Array,
-  viaMoveExpansion: boolean): number {
+export function installAnimation(project: ProjectState, files: Record<string, Uint8Array>, remap: (bytes: Uint8Array, map: Map<number, number>) => Uint8Array,
+  viaMoveExpansion: boolean, source: Pick<MegaContent["animation"], "script" | "particles"> = MEGA_CONTENT.animation): number {
   const particles = project.narcs.move_spas!;
-  const allocation = allocateMoveExpansionParticleAssets(particles, Object.entries(MEGA_CONTENT.animation.particles)
+  const allocation = allocateMoveExpansionParticleAssets(particles, Object.entries(source.particles)
     .map(([id, name]) => ({ sourceParticleId: Number(id), bytes: file(files, name) })));
   for (const id of allocation.addedIds) markDirty(project, "move_spas", id);
-  const script = remap(file(files, MEGA_CONTENT.animation.script), allocation.particleIdMap);
+  if (allocation.addedIds.some(id => id > 0xffff)) throw new Error("No free particle IDs for the transformation.");
+  const script = remap(file(files, source.script), allocation.particleIdMap);
   const sameScript = (existing: Uint8Array) => existing.length === script.length && existing.every((byte, index) => byte === script[index]);
   if (viaMoveExpansion) {
     const animations = project.narcs.move_animations!;
@@ -500,17 +509,19 @@ function installAnimation(project: ProjectState, files: Record<string, Uint8Arra
   return BATTLE_EFFECT_FIRST + member;
 }
 
-async function stageAnimation(project: ProjectState, rom: NintendoDSRom, legacyFiles?: Record<string, Uint8Array>) {
+async function stageAnimation(project: ProjectState, rom: NintendoDSRom, legacyFiles?: Record<string, Uint8Array>, choice: MegaAnimationChoice = "enhanced") {
   const target = project.session.baseRom === "BW" ? "BW" : "BW2";
-  const files = target === "BW2" ? await loadContentFiles(BW2_ANIMATION_URL, bw2Animation.zipSha256)
+  const enhanced = target === "BW2" && choice === "enhanced";
+  const files = enhanced ? await loadContentFiles(BW2_ANIMATION_URL, bw2Animation.zipSha256)
     : legacyFiles ?? await loadContentFiles();
-  const viaMoveExpansion = target === "BW2" && detectMoveExpansionPatch(project) === "patched";
+  const viaMoveExpansion = target === "BW2" && firstDirectMoveAnimationId(project) !== undefined;
   loadCodeInjectionNarcs(project, rom, ["move_spas", viaMoveExpansion ? "move_animations" : "battle_animations"]);
   const { remapMoveAnimationAssets } = await import("./moveAnimationModel");
   const animationMove = installAnimation(project, files, (bytes, map) => remapMoveAnimationAssets(bytes, map, new Map(), target).bytes, viaMoveExpansion);
-  return target === "BW2"
+  return enhanced
     ? { animationMove, revealFrame: bw2Animation.revealFrame, bw2Animation: { effectId: animationMove, revision: bw2Animation.revision } }
-    : { animationMove, revealFrame: MEGA_CONTENT.animation.revealFrame };
+    : { animationMove, revealFrame: MEGA_CONTENT.animation.revealFrame,
+      ...(target === "BW2" ? { originalAnimation: { effectId: animationMove } } : {}) };
 }
 
 function installedAnimation(project: ProjectState) {
@@ -532,9 +543,68 @@ export function hasCurrentMegaAnimation(config: MegaEvolutionConfig) {
   return config.animationMove === config.bw2Animation?.effectId && config.bw2Animation.revision === bw2Animation.revision;
 }
 
+export function megaAnimationChoice(config?: MegaEvolutionConfig): MegaAnimationChoice | undefined {
+  if (!config?.animationMove || hasCurrentMegaAnimation(config)) return "enhanced";
+  if (config.originalAnimation?.effectId === config.animationMove) return "original";
+  // Imported ROMs and older projects may have no editor history. Never infer a bundle from timing alone.
+  return undefined;
+}
+
 async function ensureAnimationRuntime(project: ProjectState) {
   if (project.session.baseRom === "BW2" && getMegaEvolutionStatus(project).updateAvailable) await stageMegaEvolution(project);
   return project.codeInjection!.megaEvolution!;
+}
+
+/** Offer a draft only for a stock silent effect. Keep the project's SPA slots and any edits to the banks. */
+export async function primalAudioDraft(style: "alpha" | "omega", script: string): Promise<string | undefined> {
+  requireAnimationAccess();
+  if (/^Play(?:Sound|PokemonCry) /m.test(script)) return;
+  const { decompileMoveAnimationBytes, getMoveAnimationParticleIds, remapMoveAnimationParticleIds } = await import("./moveAnimationModel");
+  const ids = getMoveAnimationParticleIds(script);
+  if (ids.length !== 5) return;
+  const files = await loadContentFiles(PRIMAL_URL, PRIMAL_HASH);
+  const template = file(files, style === "alpha" ? "Kyogre/animation.bin" : "Groudon/animation.bin");
+  const banks = new Map(ids.map((id, index) => [744 + index, id]));
+  const draft = decompileMoveAnimationBytes(remapMoveAnimationParticleIds(template, banks).bytes);
+  // The sounds share one audio container. The cry takes one tick from the final hold.
+  const silent = draft.replace(/^PlaySound .*\n/gm, "")
+    .replace(/^PlayPokemonCry .*\nWait (\d+)$/m, (_, ticks) => `Wait ${Number(ticks) + 1}`);
+  return silent === script ? draft : undefined;
+}
+
+/** Stage the pair once. Each script has its own local SPA IDs, so remap the two banks independently.
+ * Keep a custom Mega script and its reveal timing intact. Runtime-only projects also need a default effect. */
+export async function stagePrimalAnimations(project: ProjectState) {
+  const { rom } = installedAnimation(project);
+  if (!guidedVersion(project)) throw new Error("Primal Reversion requires US Black 2 or White 2 revision 0.");
+  let config = await ensureAnimationRuntime(project);
+  if (!config.animationMove) {
+    config = { ...config, ...await stageAnimation(project, rom) };
+    project.codeInjection!.megaEvolution = config;
+    materializeMegaEvolutionTable(project);
+  }
+  const { stageMoveSpaRuntime } = await import("./moveSpaModel");
+  await stageMoveSpaRuntime(project, true);
+  installPrimalWeather(project);
+  if (config.primalAnimations) {
+    materializeMegaEvolutionTable(project);
+    return config.primalAnimations;
+  }
+  const files = await loadContentFiles(PRIMAL_URL, PRIMAL_HASH);
+  const expanded = firstDirectMoveAnimationId(project) !== undefined;
+  loadCodeInjectionNarcs(project, rom, ["move_spas", expanded ? "move_animations" : "battle_animations"]);
+  const { remapMoveAnimationAssets } = await import("./moveAnimationModel");
+  const install = (folder: "Kyogre" | "Groudon") => installAnimation(project, files,
+    (bytes, map) => remapMoveAnimationAssets(bytes, map, new Map(), "BW2").bytes, expanded, {
+      script: `${folder}/animation.bin`,
+      particles: Object.fromEntries([744, 745, 746, 747, 748].map(id => [id, `${folder}/spa_${id}.spa`])),
+    });
+  const primalAnimations = { alpha: install("Kyogre"), omega: install("Groudon"), revealFrame: 198 };
+  project.codeInjection!.megaEvolution = { ...config, primalAnimations };
+  materializeMegaEvolutionTable(project);
+  recordGenericChange(project, "code_injection", "Installed Alpha and Omega Primal Reversion animations.", "Mega Evolution",
+    { key: "code-injection:primal-animations" });
+  return primalAnimations;
 }
 
 /** Ordinary patch updates may fill an empty slot, but must never replace an existing effect. */
@@ -545,29 +615,56 @@ export async function stageMegaAnimation(project: ProjectState): Promise<number>
   return selectAnimation(project, { ...runtime, ...await stageAnimation(project, rom) }, "Installed Mega Evolution animation.");
 }
 
+/** The original BW2 script lives in the content bundle. Keep BW2 commands and use the same archive
+ * routing as the enhanced effect. Switching never rewrites the outgoing script or its particles. */
+export async function stageOriginalMegaAnimation(project: ProjectState): Promise<number> {
+  const { config, rom } = installedAnimation(project);
+  if (project.session.baseRom !== "BW2") throw new Error("Black and White already use the original animation.");
+  if (megaAnimationChoice(config) === "original") return config.animationMove;
+  const runtime = await ensureAnimationRuntime(project);
+  const { animationMove, revealFrame } = await stageAnimation(project, rom, undefined, "original");
+  const previous = runtime.animationMove && (runtime.animationMove !== animationMove || runtime.revealFrame !== revealFrame)
+    ? { animationMove: runtime.animationMove, revealFrame: runtime.revealFrame } : undefined;
+  return selectAnimation(project, { ...runtime, animationMove, revealFrame, originalAnimation: { effectId: animationMove, previous } },
+    "Selected Hibiki's original Mega Evolution animation.");
+}
+
 /** Run through installCodeInjectionPatch so allocation, remapping and both runtime fields commit together. */
 export async function stageMegaAnimationUpgrade(project: ProjectState): Promise<number> {
   const { config, rom } = installedAnimation(project);
   if (project.session.baseRom !== "BW2" || !config.animationMove) throw new Error("Select an existing BW2 Mega animation first.");
   const runtime = await ensureAnimationRuntime(project);
   if (hasCurrentMegaAnimation(runtime)) return runtime.animationMove;
+  const saved = runtime.originalAnimation?.effectId === runtime.animationMove ? runtime.originalAnimation.previous : undefined;
+  if (saved && hasCurrentMegaAnimation({ ...runtime, ...saved })) return stageRestoreMegaAnimation(project);
   const { animationMove, revealFrame } = await stageAnimation(project, rom);
-  const previous = config.animationMove === animationMove && config.revealFrame === revealFrame
-    ? undefined : { animationMove: config.animationMove, revealFrame: config.revealFrame };
+  const outgoing = saved ?? config;
+  const previous = outgoing.animationMove === animationMove && outgoing.revealFrame === revealFrame
+    ? undefined : { animationMove: outgoing.animationMove, revealFrame: outgoing.revealFrame };
   return selectAnimation(project, { ...runtime, animationMove, revealFrame, bw2Animation: { effectId: animationMove, revision: bw2Animation.revision, previous } },
     "Selected the BW2 Mega Evolution animation.");
 }
 
 export async function stageRestoreMegaAnimation(project: ProjectState): Promise<number> {
   const { config, rom } = installedAnimation(project);
-  const previous = config.bw2Animation?.previous;
-  if (project.session.baseRom !== "BW2" || !previous || config.animationMove !== config.bw2Animation?.effectId)
+  const original = config.animationMove === config.originalAnimation?.effectId;
+  const active = original ? config.originalAnimation : config.bw2Animation;
+  const previous = active?.previous;
+  if (project.session.baseRom !== "BW2" || !previous || config.animationMove !== active.effectId)
     throw new Error("No previous Mega animation is available.");
   const { megaAnimationScriptSlot, getMegaAnimationTargetInfo } = await import("./moveAnimationModel");
   loadCodeInjectionNarcs(project, rom, ["move_animations"]);
   loadCodeInjectionNarcs(project, rom, [megaAnimationScriptSlot(project, previous.animationMove).storeName]);
   if (!getMegaAnimationTargetInfo(project, previous.animationMove)) throw new Error("The previous animation is missing.");
-  return selectAnimation(project, { ...config, ...previous, bw2Animation: undefined }, "Restored the previous Mega Evolution animation.");
+  const history = original ? { originalAnimation: undefined } : { bw2Animation: undefined };
+  return selectAnimation(project, { ...config, ...previous, ...history }, "Restored the previous Mega Evolution animation.");
+}
+
+export async function stageMegaAnimationChoice(project: ProjectState, choice?: MegaAnimationChoice) {
+  if (choice === "original") return stageOriginalMegaAnimation(project);
+  if (choice === "enhanced" && project.session.baseRom === "BW2" && project.codeInjection?.megaEvolution?.animationMove)
+    return stageMegaAnimationUpgrade(project);
+  return stageMegaAnimation(project);
 }
 
 /** Adds the Mega Ring to a project whose Mega Pokémon predate it, and makes Mega Evolution need it. */
@@ -660,7 +757,7 @@ export async function stageMegaContent(project: ProjectState, options: MegaConte
   stageMegaBattleMessages(project, true);
   const config = project.codeInjection!.megaEvolution!;
   // A runtime-only installation may already point at a custom transformation.
-  const animation = config.animationMove ? undefined : await stageAnimation(project, rom, files);
+  const animation = config.animationMove ? undefined : await stageAnimation(project, rom, files, options.animation);
   report.animation = Boolean(config.animationMove || animation);
   project.codeInjection!.megaEvolution = {
     ...config,
@@ -670,6 +767,8 @@ export async function stageMegaContent(project: ProjectState, options: MegaConte
     ringItem: MEGA_RING_ITEM,
     content: { version: MEGA_CONTENT_VERSION, forms: formsInstalled, stones: stones.map((stone) => stone.id) },
   };
+  if (config.animationMove && options.animation) await stageMegaAnimationChoice(project, options.animation);
+  if (guidedVersion(project)) await stagePrimalAnimations(project);
   const extras = await stageMegaExtras(project, options);
   report.universalStones = extras.universalStones;
   report.gmax = extras.gmax.map((form) => form.name);

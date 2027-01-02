@@ -73,8 +73,12 @@ typedef union { u32 raw; } BattleAction;
 #define CORE_MON(c) (*(BattleMon **)((u8 *)(c) + 0xbc))
 #ifdef PW_BW1
 #define CORE_SCU(c) (*(void **)((u8 *)(c) + 0x17c))
+#define CORE_SCD(c) (*(u8 **)((u8 *)(c) + 0x180))
+#define SCD_INPUT(scd) (*(u8 **)((scd) + 0xb0))
 #else
 #define CORE_SCU(c) (*(void **)((u8 *)(c) + 0x1c0))
+#define CORE_SCD(c) (*(u8 **)((u8 *)(c) + 0x1c4))
+#define SCD_INPUT(scd) (*(u8 **)((scd) + 0xbc))
 #endif
 
 #define PKM_PARAM_PID 0x0
@@ -133,6 +137,7 @@ void ServerDisplay_SetMessage(BtlServerFlow *flow, u16 message, u32 count, const
 void BtlServerCmdQueue_Put(void *queue, u32 event, ...);
 u32 PushState(void *state, u32 command);
 void PopState(void *state, u32 value, u32 command);
+void ServerEvent_MemberIn(BtlServerFlow *flow, BattleMon *mon);
 void ServerEvent_ChangeAbilityBefore(BtlServerFlow *flow, u8 monId, u16 oldAbility, u16 newAbility);
 void ServerEvent_ChangeAbilityAfter(BtlServerFlow *flow, u8 monId);
 void AbilityEvent_RemoveItem(BattleMon *mon);
@@ -163,7 +168,16 @@ BOOL BagSave_CheckAmount(void *bag, u32 item, u32 count, u32 heapId);
 
 // The install-time table (patched by Pokeweb; tag "PWMG")
 #define PW_MEGA_MAGIC 0x474d5750u
-#define PW_MEGA_VERSION 2 // 2: ringItem
+#ifdef PW_BW1
+#define PW_MEGA_VERSION 2
+#else
+#define PW_MEGA_VERSION 4
+#define ITEM_RED_ORB 534
+#define ITEM_BLUE_ORB 535
+#define PW_MEGA_STYLE_MASK 6
+#define PW_MEGA_STYLE_ALPHA 4
+#define PW_MEGA_STYLE_OMEGA 6
+#endif
 #define PW_MEGA_MAX_ROUTES 192
 #define PW_MEGA_ROUTE_MOVE 1 // trigger is a move the Pokémon knows (Mega Rayquaza), not a held item
 
@@ -181,7 +195,7 @@ typedef struct {
     u16 version;
     u16 count;
     u16 msgReacting;   // std battle message: PKNICK(0)'s ITEM(1) is reacting to TRNAME(2)'s Mega Ring
-    u16 msgEvolved;    // PKNICK(0) has Mega Evolved
+    u16 msgEvolved;    // PKNICK(0) has mega evolved into Mega SPECIES(1)
     u16 msgWish;       // TRNAME(1)'s fervent wish has reached PKNICK(0) (move-triggered routes)
     u16 animationMove; // battle animation for the transformation, as BtlvScu_StartMoveEffect takes it; 0 = native
     u16 seArm;
@@ -191,6 +205,12 @@ typedef struct {
     u16 ringItem;      // the key item the player needs in the bag to Mega Evolve (the Mega Ring); 0: none needed
     u16 universalItem; // the first of the universal stones, in class order (Megite, X, Y, Z, G); 0: none
     PwMegaRoute routes[PW_MEGA_MAX_ROUTES];
+#ifndef PW_BW1
+    // Preserve the route offsets used by v2. Both Primal scripts refresh at the same tick.
+    u16 alphaMove, omegaMove, primalRevealFrame;
+    u8 primordialSea, desolateLand;
+    u16 msgPrimal, msgWeather;
+#endif
 } PwMegaConfig;
 
 #define PW_MEGA_OPTION_AUTO_FOES 1

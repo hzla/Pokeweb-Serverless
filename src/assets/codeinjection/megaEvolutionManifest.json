@@ -1,11 +1,11 @@
 {
-  "version": 4,
+  "version": 6,
   "tableTag": "PWMG",
   "games": {
     "W2": {
       "fileName": "PokewebMegaW2.dll",
-      "size": 23776,
-      "sha256": "94e1f4dfa84d1cf167718c8745ef5f99cab68bed60eea8739edb7475b266874e",
+      "size": 26640,
+      "sha256": "1eedeba455869d117d97e248c642a16a8d6ffe01b9b4ae2d6aa341bd936a110b",
       "targets": [
         {
           "kind": "THUMB_BRANCH",
@@ -45,6 +45,61 @@
         {
           "kind": "THUMB_BRANCH_LINK",
           "segment": "167",
+          "address": "0x219ff2e"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1596"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a16c2"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1920"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1c92"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a67b8"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a7660"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a8cf0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab6c0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab6ee"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ad488"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
           "address": "0x21b3cce"
         },
         {
@@ -54,13 +109,13 @@
         }
       ],
       "literals": [],
-      "tableOffset": 18436,
-      "runtimeVersion": 8
+      "tableOffset": 19888,
+      "runtimeVersion": 13
     },
     "B2": {
       "fileName": "PokewebMegaB2.dll",
-      "size": 23776,
-      "sha256": "64222adf03d93adf00f9dbff7d6de1b8df562e52c0508b69ee6f62e2d2134df6",
+      "size": 26640,
+      "sha256": "8d5456cedfd6be3c6200ae007611a20f85680d4eb2beda6f6f8ccbb99fcafac6",
       "targets": [
         {
           "kind": "THUMB_BRANCH",
@@ -100,6 +155,61 @@
         {
           "kind": "THUMB_BRANCH_LINK",
           "segment": "167",
+          "address": "0x219feee"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1556"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1682"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a18e0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a1c52"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a6778"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a7620"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21a8cb0"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab680"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ab6ae"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
+          "address": "0x21ad448"
+        },
+        {
+          "kind": "THUMB_BRANCH_LINK",
+          "segment": "167",
           "address": "0x21b3c8e"
         },
         {
@@ -109,13 +219,13 @@
         }
       ],
       "literals": [],
-      "tableOffset": 18436,
-      "runtimeVersion": 8
+      "tableOffset": 19888,
+      "runtimeVersion": 13
     },
     "B": {
       "fileName": "PokewebMegaB.dll",
-      "size": 11808,
-      "sha256": "733ade70bf46c293a405a939dac38236c8f28ad306a91aa9e2b1ab6e751941c7",
+      "size": 12144,
+      "sha256": "4ed24dd4b6f1be748b09c013a7978242e91d06088979762c2034a75138ff8be3",
       "targets": [
         {
           "kind": "THUMB_BRANCH",
@@ -164,12 +274,12 @@
         }
       ],
       "literals": [],
-      "tableOffset": 7476
+      "tableOffset": 7636
     },
     "W": {
       "fileName": "PokewebMegaW.dll",
-      "size": 11808,
-      "sha256": "4bc5797bb54a6e892923c3951335b5eb90f2d72dfc2dc203c36e1f0990372f9a",
+      "size": 12144,
+      "sha256": "850cc346af484774767f12a51702417ee359e2153b50bb76add50dc4ffc0b3c5",
       "targets": [
         {
           "kind": "THUMB_BRANCH",
@@ -218,7 +328,7 @@
         }
       ],
       "literals": [],
-      "tableOffset": 7476
+      "tableOffset": 7636
     }
   }
 }

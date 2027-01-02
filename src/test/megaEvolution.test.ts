@@ -29,17 +29,16 @@ const config: MegaEvolutionConfig = {
 
 describe("Mega Evolution runtime", () => {
   for (const game of ["W2", "B2", "B", "W"] as const) {
-    // Black 2 / White 2 hook four call sites (turn build, action proc, move and target select); Black / White also
-    // the form change's two (its own are short thunks).
+    // Four shared call sites plus BW2's entry and weather events or BW1's two form-change calls.
     const overlay = game.endsWith("2") ? "167" : "93";
-    const callSites = game.endsWith("2") ? 4 : 6;
+    const callSites = game.endsWith("2") ? 15 : 6;
     it(`${game}: hooks only battle overlay ${overlay} and carries one route table`, () => {
       const rpm = parseRpm(dll(game), { allowedMagics: ["DLXF"] });
       const modules = new Set(rpm.relocations.map((relocation) => relocation.target.module).filter((module) => module !== "base"));
       expect([...modules]).toEqual([overlay]);
       expect(rpm.metadata.PMCGameID).toBe(game);
       const targets = manifest.games[game].targets;
-      expect(targets).toHaveLength(9);
+      expect(targets).toHaveLength(game.endsWith("2") ? 20 : 9);
       expect(targets.filter((target) => target.kind === "THUMB_BRANCH_LINK")).toHaveLength(callSites);
     });
 
@@ -49,7 +48,7 @@ describe("Mega Evolution runtime", () => {
       const at = manifest.games[game].tableOffset;
       const view = new DataView(out.buffer, out.byteOffset + at, 28 + MEGA_ROUTE_CAPACITY * 8);
       expect(view.getUint32(0, true)).toBe(0x474d5750);
-      expect(view.getUint16(4, true)).toBe(2); // version 2: the ring item, routes at +28
+      expect(view.getUint16(4, true)).toBe(game.endsWith("2") ? 4 : 2); // v4 preserves route offsets
       expect(view.getUint16(24, true)).toBe(124);
       expect(view.getUint16(6, true)).toBe(3);
       expect([view.getUint16(8, true), view.getUint16(10, true), view.getUint16(12, true), view.getUint16(14, true)]).toEqual([1153, 1156, 1451, 737]);
@@ -72,6 +71,17 @@ describe("Mega Evolution runtime", () => {
       expect(read(undefined)).toEqual([0, 0, 0, 0]); // no universal stones: no classes
     });
 
+    it(`${game}: still writes a version 2 table without using the following bytes`, () => {
+      const source = dll(game);
+      const at = manifest.games[game].tableOffset;
+      const view = new DataView(source.buffer, source.byteOffset + at);
+      view.setUint16(4, 2, true);
+      const end = at + 28 + MEGA_ROUTE_CAPACITY * 8;
+      source.fill(0xab, end, end + 8);
+      expect(writeMegaEvolutionTable(source, config).slice(end)).toEqual(source.slice(end));
+      expect(() => writeMegaEvolutionTable(source, { ...config, primalAnimations: { alpha: 620, omega: 621, revealFrame: 198 } })).toThrow(/Update/);
+    });
+
     it(`${game}: still writes a version 1 table (a DLL staged before the Mega Ring) with routes at +24`, () => {
       const source = dll(game).slice();
       const at = manifest.games[game].tableOffset;
@@ -80,6 +90,22 @@ describe("Mega Evolution runtime", () => {
       expect([view.getUint16(24 + 8, true), view.getUint16(26 + 8, true)]).toEqual([6, 661]);
     });
   }
+
+  it("keeps a v3 ROM's Primal scripts editable until its runtime is upgraded", () => {
+    const legacy = dll("W2");
+    const at = manifest.games.W2.tableOffset;
+    new DataView(legacy.buffer, legacy.byteOffset + at).setUint16(4, 3, true);
+    const end = at + 28 + MEGA_ROUTE_CAPACITY * 8 + 8;
+    legacy.fill(0x5a, end, end + 4);
+    const primalAnimations = { alpha: 677, omega: 678, revealFrame: 198 };
+    const written = writeMegaEvolutionTable(legacy, { ...config, primalAnimations });
+    expect(written.slice(end)).toEqual(legacy.slice(end));
+    const primalWeather = { primordialSea: 180, desolateLand: 181, announcement: 1244, messages: 201 };
+    expect(() => writeMegaEvolutionTable(legacy, { ...config, primalWeather })).toThrow(/Update/);
+    for (const invalid of [{ primordialSea: 2 }, { desolateLand: 256 }, { desolateLand: 180 }, { messages: 65535 }]) {
+      expect(() => writeMegaEvolutionTable(dll("W2"), { ...config, primalWeather: { ...primalWeather, ...invalid } })).toThrow(/Invalid Primal/);
+    }
+  });
 
   it("Black and White hook the same battle code at their own addresses", () => {
     const kinds = (game: "B" | "W") => manifest.games[game].targets.map((target) => `${target.kind} ${target.segment}`);
@@ -104,7 +130,9 @@ it("opens and edits an existing ROM's Mega table and preserves its other routes 
     species: i + 1, trigger: 639, sourceForm: 0, targetForm: 1, megaClass: i % 6,
   }));
   const original = { ...config, version: manifest.games.B2.runtimeVersion, universalStones: 740,
-    routes: [...routes, { species: 647, trigger: 548, sourceForm: 0, targetForm: 1, moveTrigger: true, megaClass: 0 }] };
+    primalWeather: { primordialSea: 191, desolateLand: 202, announcement: 1253, messages: 217 },
+    primalAnimations: { alpha: 1116, omega: 1117, revealFrame: 198 },
+    routes: [...routes, { species: 647, trigger: 548, sourceForm: 0, targetForm: 1, moveTrigger: true, megaClass: 0, animation: "alpha" as const }] };
   const path = "patches/PokewebMegaB2.dll";
   const bytes = writeMegaEvolutionTable(dll("B2"), original);
   const rom = new NintendoDSRom(makePaddedRom("IREO"));

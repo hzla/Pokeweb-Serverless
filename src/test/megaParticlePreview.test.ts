@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { unzipSync } from "fflate";
 import { describe, expect, it } from "vitest";
+import { cameraEventDuration, simulateBattleCamera } from "../pokeweb/battleCameraSimulator";
 import { simulateGen5BattleSprites } from "../pokeweb/gen5BattleSpriteSimulator";
 import { prepareMegaPreview } from "../pokeweb/megaParticlePreview";
 import type { MoveAnimationBattleEnvironment } from "../pokeweb/moveAnimationBattleEnvironment";
@@ -45,6 +46,30 @@ describe("BW2 Mega particle preview", () => {
       }
     }
     expect(shots.size).toBe(10);
+  });
+
+  it("shakes the wide shot through the reveal and settles before the original camera return", async () => {
+    const preview = await fixture();
+    await prepareMegaPreview(project, preview, module);
+    const shakes = preview.timeline.filter(event => event.command === "ShakeScreen");
+    expect(shakes.map(({ frame, params: [axis, amplitude] }) => [frame, axis, amplitude])).toEqual([
+      [17, 0, 320], [113, 1, 384], [186, 0, 819], [238, 0, 819],
+      [272, 0, 819], [296, 1, 1229], [336, 0, 320],
+    ]);
+    const reset = preview.timeline.find(event => event.command === "MoveCamera")!;
+    expect(reset.frame).toBe(476);
+    expect(preview.frameCount).toBe(505);
+    for (const [index, event] of shakes.entries()) {
+      const next = shakes[index + 1] ?? reset;
+      expect(event.frame + cameraEventDuration(event)).toBeLessThanOrEqual(next.frame);
+      const pose = simulateBattleCamera(preview.timeline, event.frame + 2);
+      const rest = simulateBattleCamera(preview.timeline, event.frame);
+      expect(pose.position).not.toEqual(rest.position);
+      for (let axis = 0; axis < 3; axis++) {
+        expect(pose.position[axis] - pose.lookAt[axis]).toBeCloseTo(rest.position[axis] - rest.lookAt[axis]);
+      }
+    }
+    expect(simulateBattleCamera(preview.timeline, reset.frame - 1).shake).toEqual([0, 0]);
   });
 
   it("ignores ordinary moves, BW1 and untagged legacy effects", async () => {

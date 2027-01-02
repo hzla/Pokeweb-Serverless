@@ -46,7 +46,9 @@ export function extractMoveAnimationSoundCues(timeline: MoveAnimationTimelineEve
   for (const event of timeline) {
     if (event.command === "PlaySound") cues.push({
       id: event.id,
-      frame: event.frame,
+      // The VM schedules each sound relative to dispatch, including
+      // multiple sounds dispatched together inside AudioContainer.
+      frame: event.frame + Math.max(0, event.params[3] ?? 0),
       sequenceId: event.params[0] ?? 0,
       player: event.params[1] ?? 5,
       pan: event.params[2] ?? 0,

@@ -50,8 +50,8 @@ export function createOrbitGuide(module: WebAssembly.Module) {
 
 // Columns of the game's world-to-view rotation, in Nitro's 20.12 format.
 export function orbitViewRotation(preview: MoveAnimationPreview, frame: number): number[] {
-  const { position, lookAt, shake } = simulateBattleCamera(preview.timeline, frame, preview.battleEnvironment?.swappedSides);
-  const x = position[0] + shake[0]*12 - lookAt[0], y = position[1] + shake[1]*8 - lookAt[1], z = position[2] - lookAt[2];
+  const { position, lookAt } = simulateBattleCamera(preview.timeline, frame, preview.battleEnvironment?.swappedSides);
+  const x = position[0] - lookAt[0], y = position[1] - lookAt[1], z = position[2] - lookAt[2];
   const h = Math.hypot(x, z) || 1, d = Math.hypot(x, y, z) || 1;
   const r = [z/h, -x*y/(h*d), x/d, 0, h/d, y/d, -x/h, -y*z/(h*d), z/d];
   for (let i = 0; i < 3; i++) r.push(-r[i]*(x+lookAt[0]) - r[i+3]*(y+lookAt[1]) - r[i+6]*(z+lookAt[2]));

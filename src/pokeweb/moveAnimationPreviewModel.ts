@@ -1,4 +1,4 @@
-import type { MegaParticlePreview } from "./megaParticlePreview";
+import { prepareMegaPreview, type MegaParticlePreview } from "./megaParticlePreview";
 import { prepareOrbitPreview, type OrbitGuide } from "./guidedParticlePreview";
 import { getRomFileBytes } from "./fileSystemModel";
 import { moveBackgroundArchivePath } from "./moveExpansionPatch";
@@ -361,7 +361,9 @@ export async function buildMoveAnimationPreview(
   if (!rootLabel) throw new Error("Animation script has no previewable script label");
   const root = parsed.scripts.get(rootLabel) ?? [];
   // The editor's scene has one battler per side. Resolve that path before both passes.
-  const commands = moveId === -1 && project.session.baseRom === "BW2" ? selectMegaCameraCommands(root, 0, 0) : root;
+  const hasWideBranch = root.some(c=>c.name==="CheckMoveuser" && c.params[0]===39) &&
+    root.some(c=>c.name==="AdjustCamera") && root.some(c=>c.name==="CheckMoveUserElse");
+  const commands = (moveId === -1 || hasWideBranch) && project.session.baseRom === "BW2" ? selectMegaCameraCommands(root, 0, 0) : root;
 
   const discoveryTimeline: MoveAnimationTimelineEvent[] = [];
   const loadEvents = new Set<number>();
@@ -414,6 +416,7 @@ export async function buildMoveAnimationPreview(
     frameCount: Math.max(60, spriteIdleFrame, ...timeline.map((event) => event.frame + eventDuration(event))),
   };
   await prepareOrbitPreview(preview);
+  if (moveId!==-1) await prepareMegaPreview(project,preview);
   return preview;
 }
 
@@ -636,7 +639,7 @@ function expandScript(
       const archive = spaArchives.get(spaId);
       const resource = archive?.resources[resourceId] ?? archive?.resources[0];
       if (resource) event.taskDuration = splEmitterDurationFrames(event, resource);
-      if (resource?.tide?.layer === 7) {
+      if (resource?.tide?.clock) {
         formation = true;
         // Emission is shown on a common clock, but the camera was already
         // active while the game loaded and dispatched this bank.
