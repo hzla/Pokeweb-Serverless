@@ -39,7 +39,8 @@ compact={}
 shadow_tag='--shadow-tag' in sys.argv
 move_flag_conditions='--move-flag-conditions' in sys.argv
 traps='--traps' in sys.argv
-editable_stat_abilities='--editable-stat-abilities' in sys.argv
+field_forms='--field-forms' in sys.argv
+editable_stat_abilities='--editable-stat-abilities' in sys.argv or field_forms
 custom_setters='--custom-field-setters' in sys.argv or shadow_tag or move_flag_conditions or editable_stat_abilities
 stat_stage_conditions='--stat-stage-conditions-only' in sys.argv or custom_setters or traps
 effect_conditions='--effect-conditions-only' in sys.argv or stat_stage_conditions
@@ -65,6 +66,8 @@ if traps:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeTraps.json'
 if editable_stat_abilities:
     native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeEditableStatAbilities.json'
+if field_forms:
+    native_flags_path=ROOT/'src/assets/data/abilityRuleRuntimeFieldForms.json'
 if effect_conditions and os.environ.get('ABILITY_EFFECT_CONDITION_OUTPUT'):
     native_flags_path=Path(os.environ['ABILITY_EFFECT_CONDITION_OUTPUT']).resolve()
 compact_mode='--compact-only' in sys.argv or native_flags
@@ -73,6 +76,9 @@ variants=[(suffix,defines,asset,fast,slots) for suffix,defines,asset,fast in var
 if field_conditions:
     variants += [(suffix,defines,asset+'-form',fast,slots) for suffix,defines,asset,fast,slots in variants if '-DABILITY_RECIPES' in defines]
 for suffix,defines,asset,fast,slots in variants:
+    if field_forms:
+        if not asset.endswith('-form'): continue
+        defines=defines+['-DABILITY_FIELD_FORMS']
     if editable_stat_abilities:
         defines=defines+['-DABILITY_EDITABLE_STAT_ABILITIES']
         if '-DABILITY_LIBRARY' in defines: defines+=['-DABILITY_MOVE_FLAG_CONDITIONS']

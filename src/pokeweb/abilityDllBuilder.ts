@@ -1,4 +1,5 @@
 import {isCustomField,linkCustomFieldReader} from "./customFieldReader";
+import { isBattleWeatherField } from "./battleFieldEffects";
 import { writeU16, writeU32 } from "../nds/binary";
 import { needsAbilityActionRuntime } from "./abilityActionEffects";
 import {
@@ -10,7 +11,7 @@ import { encodeMoveClassOverrides, mergedMoveClassData, validateMoveClassOverrid
 import { vanillaMoveFlagIndex } from "./abilityMoveFilters";
 import { flowerGiftStatMask, nativeAbilityProfile } from "./abilityNativeRuntime";
 import { encodeAbilityExecutableRules, encodeSavedAbilityRecipes } from "./abilityRecipeEncoding";
-import { recipeAbilityEffect } from "./abilityRecipeEffects";
+import { recipeAbilityEffect, recipeAbilityParameter } from "./abilityRecipeEffects";
 import { abilityWorkSlots, optimizeAbilityRule } from "./abilityRecipeOptimization";
 import { referencedAbilityCustomFlags, validateAbilityRule, type AbilityRuleSet } from "./abilityRules";
 import {
@@ -58,6 +59,7 @@ type AbilityModuleOptions = {
     formConversion?: boolean;
     zenModeMessages?: boolean;
     fieldConditions?: boolean;
+    fieldForms?: boolean;
     effectConditions?: boolean;
     statStageConditions?: boolean;
     alignRuleRecords?: boolean;
@@ -117,6 +119,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     formConversion = true,
     zenModeMessages = true,
     fieldConditions = true,
+    fieldForms = true,
     effectConditions = true,
     statStageConditions = effectConditions,
     alignRuleRecords = statStageConditions,
@@ -150,13 +153,24 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
                 throw Error(`Move ${node.value} is outside this ROM’s move table.`);
         }
     }
+    const formFields: number[] = [];
     for (const rule of entries.values()) {
         collectConditionKinds(rule.conditions);
-        for (const effect of rule.effects) if (effect.conditions) {
-            usesLocalConditions = true;
-            collectConditionKinds(effect.conditions);
+        for (const effect of rule.effects) {
+            if (effect.conditions) {
+                usesLocalConditions = true;
+                collectConditionKinds(effect.conditions);
+            }
+            if (effect.kind === "abilityRecipe:fieldForm") {
+                const field = recipeAbilityParameter(effect, "condition");
+                formFields.push(field);
+                if (isCustomField(field)) customFieldIds.add(field);
+            }
         }
     }
+    const usesFieldForms = formFields.length > 0;
+    if (usesFieldForms && (!fieldForms || !effectConditions || !compactExecution))
+        throw Error("Field-triggered form changes require the current ability runtime.");
     const usesKnownMoves = conditionKinds.has("knowsMove");
     const usesStatStageConditions = conditionKinds.has("statStage");
     const usesMoveFlagConditions = conditionKinds.has("moveFlag");
@@ -167,7 +181,8 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     const usesEffectConditions = usesLocalConditions || usesConditionSubjects || usesKnownMoves || usesStatStageConditions;
     if (effectConditions && !fieldConditions || usesEffectConditions && !effectConditions)
         throw Error("Effect and opponent conditions require the current ability runtime.");
-    const hasFieldCondition = conditionKinds.has("fieldEffect"), hasSideCondition = conditionKinds.has("sideEffect");
+    const hasFieldCondition = conditionKinds.has("fieldEffect") || formFields.some(field => !isBattleWeatherField(field));
+    const hasSideCondition = conditionKinds.has("sideEffect");
     const usesFieldConditions = hasFieldCondition || hasSideCondition;
     if (fieldConditions && !zenModeMessages || usesFieldConditions && !fieldConditions)
         throw Error("Battlefield activation conditions require the current ability runtime.");
@@ -207,8 +222,9 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     const effects = formConversion ? [...entries.values()].flatMap(rule => rule.effects) : [];
     const zenMode = effects.some(e => e.kind === "abilityRecipe:zenMode");
     const convertType = effects.some(e => e.kind === "abilityRecipe:convertType");
-    const useFormConversion = zenMode || convertType;
-    const useZenModeMessages = zenModeMessages && zenMode;
+    const changesForm = zenMode || usesFieldForms;
+    const useFormConversion = changesForm || convertType;
+    const useZenModeMessages = zenModeMessages && changesForm;
     const shadowTag = clientHooks && trapConditions && [...entries].some(([id, rule]) => editsShadowTag(id, rule));
     const traps = clientHooks && (shadowTag || [...entries.values()].some(r => r.effects.some(e => e.kind === "nativeAbility:42")));
     const weatherGuard = [...entries.values()].some(r => r.effects.some(e => e.kind === "abilityRecipe:weatherGuard"));
@@ -219,6 +235,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
         setsCustomFields: setterIds.length > 0,
         actions, scoped, weatherGuard, traps, shadowTag, leanTraps, recipes, library, priority,
         needsFormConversion: useFormConversion, needsZenModeMessages: useZenModeMessages,
+        needsFieldForms: usesFieldForms,
         needsFieldConditions: usesFieldConditions, needsEffectConditions: usesEffectConditions,
         needsStatStageConditions: usesStatStageConditions,
         needsMoveFlagConditions: usesMoveFlagConditions,
@@ -233,7 +250,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     // appended sections and relocations retain their original indexes.
     linkAbilityRuntimeHooks(rpm, c, entries, {
         previewHook, popupGroups, library, priority, recipes, allowItemMoveParamHook: skipItemMoveParam,
-        battleMessages, zenMode, convertType, statSource, hasFieldCondition, hasSideCondition,
+        battleMessages, changesForm, convertType, statSource, hasFieldCondition, hasSideCondition,
         environment, strikes, protectionBypass: protect, weatherMoves, statusExtensions, scoped,
         usesKnownMoves, usesConditionSubjects, usesStatStageConditions,
         hasEditedFlowerGift,
@@ -283,6 +300,7 @@ export function buildAbilityDll(c: AbilityRuntimeContext, entries: ReadonlyMap<n
     if(formConversion)rpm.metadata.PokewebAbilityFormConversion=1;
     if(zenModeMessages)rpm.metadata.PokewebAbilityZenModeMessages=1;
     if(fieldConditions)rpm.metadata.PokewebAbilityFieldConditions=1;
+    if(usesFieldForms)rpm.metadata.PokewebAbilityFieldForms=1;
     if(effectConditions)rpm.metadata.PokewebAbilityEffectConditions=1;
     if (statStageConditions) rpm.metadata.PokewebAbilityStatStageConditions = 1;
     if (alignRuleRecords) rpm.metadata.PokewebAbilityAlignedRules = 1;

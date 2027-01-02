@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import white from "../assets/data/abilityBindingsW1.json";
 import black from "../assets/data/abilityBindingsB1.json";
+import bw2 from "../assets/data/abilityBindings.json";
 import { ABILITY_IMPORT_LIBRARY } from "../pokeweb/abilityLibrary";
-import { NATIVE_ABILITY_PROFILES, type NativeAbilityProfile } from "../pokeweb/abilityNativeRuntime";
+import type { NativeAbilityProfile } from "../pokeweb/abilityNativeRuntime";
 import { ABILITY_EFFECTS_DLL_PATH, buildAbilityRuleModule, hydrateAbilityEffectsSource, inspectAbilityEffects, supportsAbilityEditor } from "../pokeweb/abilityEffectsModel";
 import { validateAbilityRule, type AbilityRuleEffect } from "../pokeweb/abilityRules";
 import { NintendoDSRom } from "../nds/rom";
@@ -14,7 +15,7 @@ describe("White 1 ability profiles", () => {
     expect(white.game).toBe("W"); expect(white.profiles).toHaveLength(157);
     expect(white.functions).not.toEqual(black.functions);
     for (const profile of white.profiles) {
-      const original = NATIVE_ABILITY_PROFILES.find(p => p.id === profile.id)!;
+      const original = bw2.profiles.find(p => p.id === profile.id)!;
       expect(profile.events.map(e => e.event)).toEqual(original.events.map(e => e.event));
       expect((profile.parameters ?? []).map(({ sites, ...parameter }) => parameter)).toEqual((original.parameters ?? []).map(({ sites, ...parameter }) => parameter));
     }

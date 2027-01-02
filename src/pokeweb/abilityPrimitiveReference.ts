@@ -33,6 +33,7 @@ export const ABILITY_PRIMITIVE_DESCRIPTIONS: Readonly<Record<string, string>> = 
   "abilityRecipe:abilityStatGuard": "Block the holder’s stat drops caused by other Pokémon’s abilities, without raising a stat. Move and item effects still work.",
   "abilityRecipe:statGuard": "Prevent selected stat drops for the holder or allies, optionally restricted by their type.",
   "abilityRecipe:zenMode": "Change between two forms of the selected species at the end of the turn, based on the holder’s HP.",
+  "abilityRecipe:fieldForm": "Change the selected species’ form while a global field condition is active. The first matching effect takes priority.",
   "abilityRecipe:allyPower": "Multiply matching allies’ move power, optionally including the holder.",
   "abilityRecipe:stageOperation": "Copy an ally’s stat stages to the holder, or reset allies’ stages, on entry.",
   "abilityRecipe:clearScreens": "Remove Reflect and Light Screen from the chosen sides on entry.",

@@ -12,6 +12,7 @@ import { typeNamesForProject } from "../pokeweb/constants";
 import { ITEM_RULE_PRESETS, itemRulePreset } from "../pokeweb/itemRulePresets";
 import { getItemRecord, getMoveCount } from "../pokeweb/moveItemModel";
 import { escapeHtml } from "./dom";
+import { BATTLE_WEATHER_FIELDS } from "../pokeweb/battleFieldEffects";
 import { libraryAbilityEffect } from "../pokeweb/abilityLibraryEffects";
 import { MOVE_FLAG_CONDITION_LABELS } from "../pokeweb/abilityMoveFilters";
 import { appendItemRuleTemplate } from "../pokeweb/appendRuleTemplate";
@@ -102,6 +103,13 @@ function effectFields(effect: ItemRuleEffect, index: number, types: string[], cl
         continue;
       }
       if ((effect.parameters?.condition??1)>=16) continue;
+    }
+    if (effect.kind === "abilityRecipe:fieldForm" && control.key === "condition") {
+      const selected = effect.parameters?.condition ?? control.original;
+      const choices = { ...fieldsById, ...BATTLE_WEATHER_FIELDS } as Record<number, string>;
+      choices[selected] ??= `Missing field ${selected}`;
+      fields += `<label>Field condition<select data-rule-native-parameter="condition">${Object.entries(choices).map(([id, label]) => option(Number(id), climate(label), selected)).join("")}</select></label>`;
+      continue;
     }
     if(control.when){const current=effect.parameters?.[control.when.key]??library?.parameters.find(p=>p.key===control.when!.key)?.original;if(Array.isArray(control.when.value)?!control.when.value.includes(current!):current!==control.when.value)continue;}
     if(control.hidden){fields+=`<input type="hidden" data-rule-native-parameter="${control.key}" value="${effect.parameters?.[control.key]??control.original}">`;continue;}

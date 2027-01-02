@@ -2,6 +2,7 @@ import type { AbilityRuleSet } from "./abilityRules";
 import { flowerGiftStatMask, nativeAbilityEvents, type NativeAbilityProfile } from "./abilityNativeRuntime";
 import { recipeAbilityEffect, recipeAbilityParameter } from "./abilityRecipeEffects";
 import { libraryAbilityEffect } from "./abilityLibraryEffects";
+import { isBattleWeatherField } from "./battleFieldEffects";
 
 /** Native event subscriptions, including state observers that run before conditions. */
 export function abilityRuleEvents(rule: AbilityRuleSet, profiles: NativeAbilityProfile[], battleMessages = true, formConversion = false, clientShadowTag = false): number[] {
@@ -30,6 +31,10 @@ export function abilityRuleEvents(rule: AbilityRuleSet, profiles: NativeAbilityP
       switch (recipe.code) {
         case 135: add(0x28); if (!formConversion) add(0x38); break;
         case 178: add(0x55, 0x6a, 0x78, 0x89); break;
+        case 179:
+          add(0x54, 0x55, 0x57, 0x6a, 0x78, 0x89, 0x8a, 0xa4);
+          if (isBattleWeatherField(p("condition"))) add(0x79, 0x7e);
+          break;
         case 136: case 167:
           switch (p("activation")) {
             case 0: add(0x55, 0x8a); break;

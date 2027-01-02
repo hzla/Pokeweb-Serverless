@@ -6,7 +6,7 @@ import {
     CURRENT_ABILITY_RUNTIME_VERSION, inspectAbilityEffects, inspectCustomMoveFlags, inspectMoveDllFlags,
     installedAbilityRuntimeVersion, invalidateAbilityVerification, readVerifiedAbilityRules, rememberBuiltAbilityFlagUpdate,
 } from "./abilityRecipeReader";
-import { recipeAbilityEffect } from "./abilityRecipeEffects";
+import { recipeAbilityEffect, recipeAbilityParameter } from "./abilityRecipeEffects";
 import { abilityExecutionSignature } from "./abilityRecipeOptimization";
 import { nativeAbilityProfile } from "./abilityNativeRuntime";
 import { EMPTY_ABILITY_RULE, validateAbilityRule, type AbilityRuleSet } from "./abilityRules";
@@ -19,10 +19,12 @@ import { defaultMoveDllFlags, moveDllFlags } from "./abilityMoveClasses";
 import { setAbilityName, normalizeAbilityDescription, updateAbilityDescription } from "./abilityTextModel";
 import { installCodeInjectionPatch, stageInstalledCodeInjectionDlls, withProjectMutationLock } from "./codeInjectionInstall";
 import { customMoveFlagName, emptyCustomMoveFlags, MAX_CUSTOM_MOVE_FLAGS, validateCustomMoveFlags, type CustomMoveFlagRegistry } from "./customMoveFlags";
+import { isCustomField } from "./customFieldReader";
 import { ensureFileSystemState, setRomFileReplacement } from "./fileSystemModel";
 import { prepareItemMoveParamForAbility } from "./itemEffectsModel";
 import { getPmcInstallStatus, listCodeInjectionDlls, stageCodeInjectionDll } from "./pmcModel";
-import type { ProjectState } from "./projectStore";
+import { decodeRecord, type ProjectState } from "./projectStore";
+import { isPokemonPersonalRecord } from "./pokemonModel";
 import { detectSpecifyTrainerNaturesPatch, specifyTrainerNatures } from "./romPatchModel";
 import { parseRpm, writeRpm, type RpmModule } from "./rpm";
 
@@ -154,7 +156,20 @@ export async function configureAbilityRuleSets(project: ProjectState, edits: rea
         // The legacy inline helper shares memory with the live DLL loader.
         // Preserve the installed feature through its verified PMC migration.
         if (detectSpecifyTrainerNaturesPatch(staged) === "legacy") await specifyTrainerNatures(staged);
-        const {prepareCustomFieldSetters} = await import("./fieldRecipeModel");
+        const {prepareCustomFieldSetters, readFieldRecipes} = await import("./fieldRecipeModel");
+        const fieldForms = checked.flatMap(edit => edit.rules.effects.filter(effect => effect.kind === "abilityRecipe:fieldForm"));
+        const customFields = fieldForms.map(effect => recipeAbilityParameter(effect, "condition")).filter(isCustomField);
+        if (customFields.length) {
+            const available = new Set(readFieldRecipes(staged).map(field => field.id));
+            if (customFields.some(id => !available.has(id))) throw Error("Choose a custom field already saved in this ROM.");
+        }
+        if (staged.narcs.personal) for (const effect of fieldForms) {
+            const species = recipeAbilityParameter(effect, "species");
+            if (!isPokemonPersonalRecord(staged, species)) throw Error(`Pokémon #${species} is missing from this ROM.`);
+            const count = Math.max(1, decodeRecord(staged, "personal", species).raw?.num_forms ?? 1);
+            if (["sourceForm", "targetForm"].some(key => recipeAbilityParameter(effect, key) >= count))
+                throw Error(`Choose existing forms for Pokémon #${species}.`);
+        }
         prepareCustomFieldSetters(staged,"abilities",checked.map(e=>({id:e.abilityId,fields:e.rules.effects.filter(effect=>effect.kind==="abilityRecipe:fieldEntry").map(effect=>effect.parameters?.condition??1).filter(id=>id>=16)})));
         const stagedContext=getAbilityRuntimeContext(staged),stagedItem:{present:boolean;module?:RpmModule;address?:number}=stagedContext.files.has("patches/ItemEffects.dll")?prepareItemMoveParamForAbility(staged,needsProvider):{present:false};
         const stagedChain=needsProvider&&stagedItem.present;

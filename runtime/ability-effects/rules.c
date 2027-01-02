@@ -403,6 +403,9 @@ static void abilityNotice(void*f,u8 owner,u32 slot,u8 subject,u32 argument){
 #ifdef ABILITY_ACTIONS
 #include "actions.c"
 #endif
+#ifdef ABILITY_FIELD_FORMS
+#include "field_forms.c"
+#endif
 static void healing(void*item,void*f,u8 owner,const volatile u8*r,u32 event
 #ifdef ABILITY_EFFECT_CONDITIONS
 ,ConditionContext*conditions
@@ -441,6 +444,9 @@ static void dispatch(void*item,void*f,u8 owner,u32*w,u32 event){
  if(!r||r[0]>ABILITY_EFFECT_SLOTS||owner>=32)return;
  ConditionContext conditions;conditionContext(&conditions,f,MON(f,owner),owner,event,CONDITION_AUTO_FOE);
  if(!conditionTree(r,&conditions.evaluator)){
+#ifdef ABILITY_FIELD_FORMS
+   fieldForms(r,&conditions,event,0);
+#endif
 #ifdef ABILITY_FORM_CONVERSION
    if(event==0x55||event==0x78||event==0x6a||event==0x89){
     const volatile u8*z=effects(r);
@@ -486,6 +492,9 @@ static void dispatch(void*item,void*f,u8 owner,u32*w,u32 event){
  e[15]?e[15]:5)!=7-(*(u32*)((u8*)item+0x14)>>24))continue;
 #endif
   u32 kind=e[0],v=half(e+2),yes=0;if(bypassed(item,f,event,e))continue;
+#ifdef ABILITY_FIELD_FORMS
+  if(kind==FIELD_FORM)continue;
+#endif
 #ifdef ABILITY_EFFECT_CONDITIONS
   /* Healing collapses eligible rows into one native work item below. */
   if((kind<7||kind>9)&&!eligibleEffect(r,e,&conditions,event)){
@@ -571,6 +580,9 @@ static void dispatch(void*item,void*f,u8 owner,u32*w,u32 event){
  );
 #ifdef ABILITY_POPUP_GROUPS
  closePopupGroup(&group);popupGroup=group.previous;
+#endif
+#ifdef ABILITY_FIELD_FORMS
+ fieldForms(r,&conditions,event,1);
 #endif
 }
 #define E(n) PUBLIC void AbilityEvent_##n(void*i,void*f,u8 m,u32*w){dispatch(i,f,m,w,0x##n);}

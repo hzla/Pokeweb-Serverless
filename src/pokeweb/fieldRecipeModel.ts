@@ -3,7 +3,7 @@ import legacyRuntime from "../assets/data/fieldRecipeRuntimeV1.json";
 import { equalBytes, readU32, writeU16, writeU32 } from "../nds/binary";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
-import { BATTLE_FIELD_EFFECTS } from "./battleFieldEffects";
+import { BATTLE_FIELD_EFFECTS, BATTLE_WEATHER_FIELDS } from "./battleFieldEffects";
 import { battleBranchTarget } from "./battleRuntimeBindings";
 import { installCodeInjectionPatch, uninstallCodeInjectionPatch, loadCodeInjectionNarcs } from "./codeInjectionInstall";
 import { typeNamesForProject } from "./constants";
@@ -17,7 +17,7 @@ import { parseRpm, writeRpm, type RpmModule } from "./rpm";
 import { addTextEntries, commitTextBank, getTextBank, parseTextEntryId } from "./textModel";
 import { trainerCustomFieldReferences } from "./trainerFieldConditionsModel";
 const path = "patches/FieldRecipes.dll";
-export const nativeFieldNames: Record<number, string> = { ...BATTLE_FIELD_EFFECTS, 9: "Sun", 10: "Rain", 11: "Hail", 12: "Sandstorm" };
+export const nativeFieldNames: Record<number, string> = { ...BATTLE_FIELD_EFFECTS, ...BATTLE_WEATHER_FIELDS };
 export const actions = ["Move-type damage multiplier", "Attacker-type damage multiplier", "End-of-turn damage", "End-of-turn healing", "Move type never misses", "Stat boost by Pokémon type"] as const;
 export const fieldStats = ["Attack", "Defense", "Special Attack", "Special Defense", "Speed"] as const;
 export interface FieldRule {

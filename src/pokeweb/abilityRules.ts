@@ -44,7 +44,12 @@ export function validateAbilityRule(input: AbilityRuleSet): AbilityRuleSet {
             const parameters:Record<string,number>={};
             if(effect.parameters!==undefined){
                 if(!effect.parameters||typeof effect.parameters!=="object"||Array.isArray(effect.parameters))throw new Error("Invalid library ability parameters.");
-                for(const[key,value]of Object.entries(effect.parameters).sort(([a],[b])=>a.localeCompare(b))){const p=library.parameters.find(p=>p.key===key);if(!p||!Number.isFinite(value)||value<p.min||value>p.max||Math.abs(value/p.step-Math.round(value/p.step))>1e-7||p.choices&&!p.choices.includes(value)&&!(library.code===168&&key==="condition"&&value>=16&&value<80)&&!(key==="moveClass"&&customMoveFlagId(value)!==undefined))throw new Error(`Invalid library ability parameter: ${key}`);parameters[key]=value;}
+                for(const[key,value]of Object.entries(effect.parameters).sort(([a],[b])=>a.localeCompare(b))){
+                    const p=library.parameters.find(p=>p.key===key);
+                    const customField=(library.code===168||library.code===179)&&key==="condition"&&value>=16&&value<80;
+                    if(!p||!Number.isFinite(value)||value<p.min||value>p.max||Math.abs(value/p.step-Math.round(value/p.step))>1e-7||p.choices&&!p.choices.includes(value)&&!customField&&!(key==="moveClass"&&customMoveFlagId(value)!==undefined))throw new Error(`Invalid library ability parameter: ${key}`);
+                    parameters[key]=value;
+                }
             }
             if(parameters.types!==undefined&&(parameters.moveClass??0)!==9)throw Error("Type sets require the move-type filter.");
             if(library.code===167){
@@ -52,7 +57,7 @@ export function validateAbilityRule(input: AbilityRuleSet): AbilityRuleSet {
                 let order=parameters.statOrder??0;const seen=new Set<number>();
                 for(let n=0;n<7;n++,order>>>=3){const stat=order&7;if(stat&&seen.has(stat))throw Error("Duplicate stat in grouped order.");if(stat)seen.add(stat);}
             }
-            if(library.code===178&&(parameters.sourceForm??0)===(parameters.targetForm??1))throw Error("Choose different starting and target forms.");
+            if((library.code===178||library.code===179)&&(parameters.sourceForm??0)===(parameters.targetForm??1))throw Error("Choose different starting and target forms.");
             if(library.code===175&&(parameters.minTurns??2)>(parameters.maxTurns??5))throw Error("Minimum duration must not exceed maximum duration.");
             if(library.code===144&&(parameters.format??0)===1&&(!Number.isInteger(effect.value)||effect.value<1))throw new Error("Choose a positive whole healing divisor.");
             return {...local,kind:effect.kind,value:effect.value,bypassable:effect.bypassable??library.bypassable,...(Object.keys(parameters).length?{parameters}:{})};
@@ -146,7 +151,15 @@ export function encodeAbilityRules(entries: ReadonlyMap<number, AbilityRuleSet>,
             const recipe=recipeAbilityEffect(e.kind);
             if(recipe){
                 const row=Array(16).fill(0),value=Math.round(e.value*recipe.scale);row[0]=recipe.code;row[2]=value&255;row[3]=value>>>8&255;row[7]=Number(e.bypassable);
-                if(recipe.code===178){const species=recipeAbilityParameter(e,"species");row[1]=species&255;row[4]=species>>>8;row[5]=recipeAbilityParameter(e,"sourceForm");row[6]=recipeAbilityParameter(e,"targetForm");bytes.push(...row);continue;}
+                if(recipe.code===178||recipe.code===179){
+                    const species=recipeAbilityParameter(e,"species");
+                    row[1]=species&255;
+                    row[4]=species>>>8;
+                    row[5]=recipeAbilityParameter(e,"sourceForm");
+                    row[6]=recipeAbilityParameter(e,"targetForm");
+                    if(recipe.code===179)row[8]=recipeAbilityParameter(e,"condition");
+                    bytes.push(...row);continue;
+                }
                 if(recipe.code===166){const p=(key:string)=>recipeAbilityParameter(e,key),mask=p("conditionMask");row[1]=mask&255;row[4]=mask>>>8;row[5]=p("scope");row[6]=p("protectedType");row[8]=p("cure");row[9]=p("excludeSelf");bytes.push(...row);continue;}
                 if(recipe.code===167){
                     const p=(key:string)=>recipeAbilityParameter(e,key);let stages=0;ABILITY_GROUP_STAGE_KEYS.forEach((key,index)=>stages|=(p(key)&15)<<(index*4));

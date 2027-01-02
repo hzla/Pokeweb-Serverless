@@ -64,6 +64,26 @@ describe("filtered ability dispatch", () => {
     project.fileSystem = { additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(dll, { ident: "DLXF" }) }, replacements: {} };
     expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules: entries });
   });
+  it.each(["BW1", "BW2"])("links and reopens field forms with native and custom conditions in %s", game => {
+    const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
+    const context = getAbilityRuntimeContext(project);
+    const fieldForm = (condition: number, targetForm = 2): AbilityRuleEffect => ({
+      kind: "abilityRecipe:fieldForm", value: 1, parameters: { species: 479, condition, targetForm },
+    });
+    expect(events(fieldForm(2))).toContain(0xa4);
+    expect(events(fieldForm(12))).toContain(0x7e);
+    expect(() => rule(fieldForm(13))).toThrow("Invalid library ability parameter: condition");
+    expect(() => rule(fieldForm(2, 0))).toThrow("Choose different starting and target forms.");
+
+    const entries = new Map([[165, rule(fieldForm(2), fieldForm(16, 3), fieldForm(12, 1))]]);
+    const dll = buildAbilityDll(context, entries);
+    expect(dll.metadata).toMatchObject({ PokewebAbilityFieldForms: 1, PokewebCustomFieldIds: "[16]" });
+    const formApi = dll.symbols.find(symbol => symbol.name === "AbilityFormConversionApi")!.address;
+    const personal = context.resolver.resolve(game === "BW1" ? "BW1_POKE_TOOL_GetPersonalParam" : "PML_PersonalGetParamSingle");
+    expect(readU32(dll.code, formApi + 4)).toBe(personal.address | 1);
+    project.fileSystem = { additions: { [ABILITY_EFFECTS_DLL_PATH]: writeRpm(dll, { ident: "DLXF" }) }, replacements: {} };
+    expect(inspectAbilityEffects(project)).toMatchObject({ editable: true, rules: entries });
+  });
   it.each(["BW1", "BW2"])("links and reopens Flower Gift stat routing and the three counter responses in %s", game => {
     const { project } = game === "BW1" ? makeBw1AbilityProject("B") : makeItemEffectsProject(0, 0, true, true);
     const context = getAbilityRuntimeContext(project);

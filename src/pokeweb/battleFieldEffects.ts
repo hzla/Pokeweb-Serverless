@@ -5,6 +5,13 @@ export const BATTLE_FIELD_EFFECTS: Readonly<Record<number, string>> = {
   6: "Wonder Room", 7: "Magic Room",
 };
 
+// Field editor weather IDs are the native weather value plus eight.
+export const BATTLE_WEATHER_FIELDS = { 9: "Sun", 10: "Rain", 11: "Hail", 12: "Sandstorm" } as const;
+
+export function isBattleWeatherField(id: number): boolean {
+  return Object.hasOwn(BATTLE_WEATHER_FIELDS, id);
+}
+
 export const BATTLE_SIDE_EFFECTS: Readonly<Record<number, string>> = {
   0: "Reflect", 1: "Light Screen", 2: "Safeguard", 3: "Mist", 4: "Tailwind",
   5: "Lucky Chant", 6: "Spikes", 7: "Toxic Spikes", 8: "Stealth Rock",

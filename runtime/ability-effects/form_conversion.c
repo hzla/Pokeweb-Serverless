@@ -25,6 +25,51 @@ PUBLIC u16 AbilityRecipePower(void *flow, void *attacker, void *defender, const 
     return result;
 }
 
+static u32 abilityFormCount(u32 species) {
+    return ((u32 (*)(u16,u16,u32))(uintptr_t)AbilityFormConversionApi[1])(species,0,32);
+}
+
+static u32 changeAbilityForm(void *flow, u8 owner, void *mon, u32 destination, u32 ended, u32 showPopup) {
+    // The native command mutates the backing party record to load the form's
+    // stats. Keep its original ability so leaving battle cannot carry over
+    // an ability from the temporary form.
+    void *party = *(void **)mon;
+    u32 (*getParty)(void *, u32, void *) = (void *)(uintptr_t)AbilityFormConversionApi[2];
+    void (*setParty)(void *, u32, u32) = (void *)(uintptr_t)AbilityFormConversionApi[3];
+    u32 partyAbility = getParty(party,10,0);
+    u16 *battleAbility = (u16 *)((u8 *)mon + 0x13c);
+    u16 currentAbility = *battleAbility;
+    u8 *formFlags = (u8 *)mon + 0x1b;
+    u8 baseForm = *formFlags & 31;
+    u8 *command = PUSH(flow,0x39,owner);
+    if (!command) return 0;
+    if (showPopup) command[2] |= 0x80; // Native form-change ability popup.
+    command[4] = owner;
+    command[5] = destination;
+    u16 message = ended ? 0xba : 0xb9;
+    u32 argument = owner;
+#ifdef ABILITY_ZEN_MODE_MESSAGES
+    u16 custom = AbilityPresentationMessages[34];
+    if (custom) {
+        message = custom + ended;
+        argument = currentAbility;
+    }
+#endif
+    FN(11,void(*)(void*,u8,u16))(command + 8,1,message);
+    FN(12,void(*)(void*,u32))(command + 8,argument);
+    POP(flow,command);
+    if (STAT(mon,0x13) == destination) {
+#if defined(ABILITY_FORM_CONVERSION_TEST) && defined(ABILITY_ZEN_MODE_MESSAGES)
+        formConversionLog(0xfa,owner,0,0,message,destination,argument);
+#endif
+        setParty(party,10,partyAbility);
+        *battleAbility = currentAbility;
+        *formFlags = (*formFlags & ~31) | baseForm;
+        return 1;
+    }
+    return 0;
+}
+
 static void zenMode(void *flow, u8 owner, const volatile u8 *effect, u32 event, u32 *work, u32 activeRule) {
     if (event != 0x55 && event != 0x78 && event != 0x6a && event != 0x89) return;
     if (event != 0x78 && VALUE(2) != owner) return;
@@ -38,48 +83,13 @@ static void zenMode(void *flow, u8 owner, const volatile u8 *effect, u32 event, 
     u32 destination;
     if (event == 0x78 && activeRule && form == source
         && STAT(mon,13) * 100 <= STAT(mon,14) * half(effect + 2)) {
-        u32 count = ((u32 (*)(u16,u16,u32))(uintptr_t)AbilityFormConversionApi[1])(species,0,32);
+        u32 count = abilityFormCount(species);
         if (target >= count || source >= count) return;
         destination = target;
     } else if (work[0] && form == target && (event != 0x78 || !activeRule
         || STAT(mon,13) * 100 > STAT(mon,14) * half(effect + 2))) {
         destination = source;
     } else return;
-
-    // The native command mutates the backing party record to load the form's
-    // stats. Keep its original ability so leaving battle cannot carry over
-    // an ability from the temporary form.
-    void *party = *(void **)mon;
-    u32 (*getParty)(void *, u32, void *) = (void *)(uintptr_t)AbilityFormConversionApi[2];
-    void (*setParty)(void *, u32, u32) = (void *)(uintptr_t)AbilityFormConversionApi[3];
-    u32 partyAbility = getParty(party,10,0);
-    u16 *battleAbility = (u16 *)((u8 *)mon + 0x13c);
-    u16 currentAbility = *battleAbility;
-    u8 *formFlags = (u8 *)mon + 0x1b;
-    u8 baseForm = *formFlags & 31;
-    u8 *command = PUSH(flow,0x39,owner);
-    if (event == 0x78) command[2] |= 0x80; // Native form-change ability popup.
-    command[4] = owner;
-    command[5] = destination;
-    u16 message = destination == target ? 0xb9 : 0xba;
-    u32 argument = owner;
-#ifdef ABILITY_ZEN_MODE_MESSAGES
-    u16 custom = AbilityPresentationMessages[34];
-    if (custom) {
-        message = custom + (destination == source);
-        argument = currentAbility;
-    }
-#endif
-    FN(11,void(*)(void*,u8,u16))(command + 8,1,message);
-    FN(12,void(*)(void*,u32))(command + 8,argument);
-    POP(flow,command);
-    if (STAT(mon,0x13) == destination) {
-#if defined(ABILITY_FORM_CONVERSION_TEST) && defined(ABILITY_ZEN_MODE_MESSAGES)
-        formConversionLog(0xfa,owner,0,0,message,destination,argument);
-#endif
+    if (changeAbilityForm(flow,owner,mon,destination,destination == source,event == 0x78))
         work[0] = destination == target;
-        setParty(party,10,partyAbility);
-        *battleAbility = currentAbility;
-        *formFlags = (*formFlags & ~31) | baseForm;
-    }
 }

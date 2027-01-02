@@ -1,6 +1,6 @@
 import {describe,it,expect} from "vitest";
 import bindings from "../assets/data/abilityBindingsB1.json";
-import {NATIVE_ABILITY_PROFILES} from "../pokeweb/abilityNativeRuntime";
+import bw2 from "../assets/data/abilityBindings.json";
 import {ABILITY_IMPORT_LIBRARY} from "../pokeweb/abilityLibrary";
 import {hydrateAbilityEffectsSource,buildAbilityRuleModule,inspectAbilityEffects,ABILITY_EFFECTS_DLL_PATH,supportsAbilityEditor} from "../pokeweb/abilityEffectsModel";
 import {validateAbilityRule,EMPTY_ABILITY_RULE} from "../pokeweb/abilityRules";
@@ -11,7 +11,7 @@ import {makeBlackAbilityProject} from "./fixtures/blackAbilityProject";
 describe("Black 1 ability profiles",()=>{
  it("exposes the same logical controls using separately checked BW1 operands",()=>{
   expect(bindings.profiles.length).toBe(157);
-  for(const p of bindings.profiles){const old=NATIVE_ABILITY_PROFILES.find(o=>o.id===p.id)!;expect(p.events.map(e=>e.event)).toEqual(old.events.map(e=>e.event));
+  for(const p of bindings.profiles){const old=bw2.profiles.find(o=>o.id===p.id)!;expect(p.events.map(e=>e.event)).toEqual(old.events.map(e=>e.event));
    expect((p.parameters??[]).map(({sites,...c})=>c)).toEqual((old.parameters??[]).map(({sites,...c})=>c));
    for(const c of p.parameters??[])for(const site of c.sites)expect(bindings.functions[site.handler as keyof typeof bindings.functions]).toBeDefined();
   }

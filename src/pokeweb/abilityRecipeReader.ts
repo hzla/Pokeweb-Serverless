@@ -59,6 +59,9 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
     if (metadata.PokewebAbilityFieldConditions !== undefined && metadata.PokewebAbilityFieldConditions !== 1)
         throw Error("Unrecognized ability field condition runtime.");
     const fieldConditions = metadata.PokewebAbilityFieldConditions === 1;
+    if (metadata.PokewebAbilityFieldForms !== undefined && metadata.PokewebAbilityFieldForms !== 1)
+        throw Error("Unrecognized ability field form runtime.");
+    const fieldForms = metadata.PokewebAbilityFieldForms === 1;
     if (metadata.PokewebAbilityEffectConditions !== undefined && metadata.PokewebAbilityEffectConditions !== 1)
         throw Error("Unrecognized ability effect-condition runtime.");
     const effectConditions = metadata.PokewebAbilityEffectConditions === 1;
@@ -131,6 +134,7 @@ export function readVerifiedAbilityRules(c: AbilityRuntimeContext, { verifyItemP
         formConversion,
         zenModeMessages,
         fieldConditions,
+        fieldForms,
         effectConditions,
         statStageConditions,
         alignRuleRecords,

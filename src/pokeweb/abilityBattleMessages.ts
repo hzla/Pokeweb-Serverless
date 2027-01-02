@@ -52,10 +52,10 @@ export function ensureAbilityBlockMessages(project: ProjectState, rules: Readonl
 }
 export function ensureAbilityPresentationMessages(project: ProjectState, rules: ReadonlyMap<number, AbilityRuleSet>): number[] | undefined {
   const effects = [...rules.values()].flatMap(rule => rule.effects);
-  const zen = effects.some(effect => effect.kind === "abilityRecipe:zenMode");
+  const changesForm = effects.some(effect => effect.kind === "abilityRecipe:zenMode" || effect.kind === "abilityRecipe:fieldForm");
   const existingNotices = effects.some(effect => noticeKinds.has(effect.kind));
   // BW2 uses a different standard message bank during Pokéstar battles.
-  const zenMessage = zen ? ensureBattleMessages(project, ABILITY_ZEN_MODE_MESSAGES, project.session.baseRom === "BW" ? [15] : [19, 17]) : undefined;
+  const zenMessage = changesForm ? ensureBattleMessages(project, ABILITY_ZEN_MODE_MESSAGES, project.session.baseRom === "BW" ? [15] : [19, 17]) : undefined;
   if (!existingNotices) return zenMessage === undefined ? undefined : [...Array<number>(34).fill(0), zenMessage];
   const triplet = (message: string) => ensureBattleMessages(project, [message, message.replace("VAR(258, 0)", "The wild VAR(258, 0)"), message.replace("VAR(258, 0)", "The foe's VAR(258, 0)")]);
   const auraTypes = new Set([...rules.values()].flatMap(rule => rule.effects.filter(effect => effect.kind === "abilityRecipe:fieldPower").map(effect => effect.parameters?.type ?? 16)));

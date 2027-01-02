@@ -51,6 +51,7 @@ type RuntimeTemplateOptions = {
     needsFormConversion: boolean;
     needsZenModeMessages: boolean;
     needsFieldConditions: boolean;
+    needsFieldForms: boolean;
     needsEffectConditions: boolean;
     setsCustomFields?: boolean;
     needsStatStageConditions: boolean;
@@ -129,6 +130,12 @@ function pickCompactTemplate(name: TemplateName, options: RuntimeTemplateOptions
     // The compact builds are variants of the templates in the stat-source pack.
     if (!loadTemplate<LegacyPack>("abilityRuleRuntimeStatSource.json")[name]) return undefined;
     const { workSlots, needsEffectConditions, needsFieldConditions, needsFormConversion, needsStatStageConditions } = options;
+    if (options.needsFieldForms) {
+        const packed = loadTemplate<CompactPack<string>>("abilityRuleRuntimeFieldForms.json")[
+            `${name}-form`
+        ]?.[workSlots];
+        return packed ? unpackTemplate(packed) as TemplateJson : undefined;
+    }
     if (options.needsEditableStatAbilities) {
         const key = needsFormConversion ? `${name}-form` as const : name;
         const packed = loadTemplate<CompactPack<string>>("abilityRuleRuntimeEditableStatAbilities.json")[key]?.[workSlots];

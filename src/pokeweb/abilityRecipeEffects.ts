@@ -4,7 +4,7 @@ import type {ItemRuleEffectDefinition,ItemRuleEffect} from "./itemRules";
 import {SCOPED_ABILITY_EFFECTS} from "./abilityScopedEffects";
 import {ACTION_ABILITY_EFFECTS} from "./abilityActionEffects";
 import { VANILLA_MOVE_FILTER_LABELS, VANILLA_MOVE_FILTER_MAX } from "./abilityMoveFilters";
-import { BATTLE_FIELD_EFFECTS, BATTLE_SIDE_EFFECTS } from "./battleFieldEffects";
+import { BATTLE_FIELD_EFFECTS, BATTLE_SIDE_EFFECTS, BATTLE_WEATHER_FIELDS } from "./battleFieldEffects";
 const p=(key:string,label:string,original:number,min:number,max:number,labels?:Record<number,string>,kind:NativeAbilityParameter["kind"]="number"):NativeAbilityParameter=>({key,label,original,min,max,step:1,kind,sites:[],...(labels?{labels,choices:Object.keys(labels).map(Number)}:{})});
 const stat=(highest=false)=>p("stat","Stat",1,1,highest?8:7,highest?{1:"Attack",2:"Defense",3:"Sp. Atk",4:"Sp. Def",5:"Speed",6:"Accuracy",7:"Evasion",8:"Highest raw stat"}:undefined,"stat");
 const scope=p("scope","Targets",0,0,4,{0:"Holder",1:"Allies",2:"Opponents",3:"All other Pokémon",4:"Attacker"});
@@ -67,6 +67,10 @@ export const RECIPE_ABILITY_EFFECTS:RecipeAbilityEffect[]=[
  effect("statusTypeBypass",176,"Bypass type-based status immunity",1,1,1,1,"",1,[p("condition","Status",5,1,5,{1:"Paralysis",2:"Sleep",3:"Freeze",4:"Burn",5:"Poison / bad poison"}),p("type","Immune type",3,0,17,undefined,"type"),p("secondType","Second immune type",8,0,18,undefined,"type")]),
  effect("windCharge",177,"Charge the next move after a matching hit",2,.125,8,.001,"× power",4096,[{...move,original:13,choices:move.choices!.filter(v=>v!==9&&v!==10)},p("type","Boosted move type",12,0,17,undefined,"type"),p("tailwind","Activate when Tailwind starts",1,0,1,{0:"No",1:"Yes"})]),
  effect("zenMode",178,"Change form at an HP threshold",50,1,100,1,"% HP or less",1,[p("species","Species ID",555,1,1023),p("sourceForm","Starting form",0,0,31),p("targetForm","Target form",1,0,31)]),
+ {...effect("fieldForm",179,"Change form in a field condition",1,1,1,1,"",1,[
+  p("species","Species ID",351,1,65535),p("sourceForm","Starting form",0,0,31),p("targetForm","Target form",1,0,31),
+  p("condition","Field condition",12,1,79,{...BATTLE_FIELD_EFFECTS,...BATTLE_WEATHER_FIELDS}),
+ ]),fixedBypass:true},
  ...SCOPED_ABILITY_EFFECTS,
  ...ACTION_ABILITY_EFFECTS,
 ];

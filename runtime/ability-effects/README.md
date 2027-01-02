@@ -64,6 +64,15 @@ It reverts above the threshold, when the conditions stop matching, or when
 the ability is suppressed or lost. Both form-change messages use the ability’s
 current name.
 
+Import **Field Form** or add **Change form in a field condition** to change
+between existing forms of a species. Choose the species ID, starting form,
+target form, and a global condition. The list includes weather, native fields
+such as Gravity and Trick Room, and fields saved in the Field conditions editor.
+Add another card for each mapping. If several cards match, the first takes
+priority. The holder returns to its starting form when none match or it loses
+the ability. The transition uses the native form change and ability popup.
+Build the runtime pack with `python3 runtime/ability-effects/build.py --field-forms`.
+
 **Set a field condition on entry** starts Trick Room, Gravity, Water Sport,
 Mud Sport, Wonder Room or Magic Room on entry/ability gain. Choose 1–63 turns
 or 0 for permanent; an active condition can be left unchanged or toggled off.

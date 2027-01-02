@@ -143,7 +143,7 @@ type AbilityHookOptions = {
     recipes: boolean;
     allowItemMoveParamHook: boolean;
     battleMessages: boolean;
-    zenMode: boolean;
+    changesForm: boolean;
     convertType: boolean;
     statSource: boolean;
     hasFieldCondition: boolean;
@@ -209,7 +209,7 @@ function linkCopiedHook(rpm: RpmModule, context: AbilityRuntimeContext, {
 
 /** Fill service pointers and attach the hooks required by this runtime. */
 export function linkAbilityRuntimeHooks(rpm: RpmModule, context: AbilityRuntimeContext, entries: ReadonlyMap<number, AbilityRuleSet>, {
-    previewHook, popupGroups, library, priority, recipes, allowItemMoveParamHook, battleMessages, zenMode,
+    previewHook, popupGroups, library, priority, recipes, allowItemMoveParamHook, battleMessages, changesForm,
     convertType, statSource, hasFieldCondition, hasSideCondition, environment, strikes, protectionBypass,
     weatherMoves, statusExtensions, scoped, usesKnownMoves, usesConditionSubjects, usesStatStageConditions, hasEditedFlowerGift,
 }: AbilityHookOptions): void {
@@ -292,10 +292,10 @@ export function linkAbilityRuntimeHooks(rpm: RpmModule, context: AbilityRuntimeC
             });
         }
     }
-    if (zenMode || convertType) {
+    if (changesForm || convertType) {
         const formApi = named("AbilityFormConversionApi").address;
         const isBw1 = context.project.session.baseRom === "BW";
-        if (zenMode) {
+        if (changesForm) {
             const names = isBw1
                 ? ["BW1_POKE_TOOL_GetPersonalParam", "BW1_POKE_TOOL_GetPartyValue", "BW1_POKE_TOOL_SetPartyValue"]
                 : ["PML_PersonalGetParamSingle", "PokeParty_GetParam", "PokeParty_SetParam"];
