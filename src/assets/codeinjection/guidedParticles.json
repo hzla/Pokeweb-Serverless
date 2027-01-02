@@ -2,15 +2,17 @@
   "W2": {
     "idCode": "IRDO",
     "fileName": "GuidedParticlesW2.dll",
-    "sha256": "df23ff6b9390778efda6767cd66df9f2f8bf9c6783fb6afd6421ee05eb183747",
+    "sha256": "a7eb99950a1edea668d29a3f1daf3716a35793ada622055d693a6ebdd6be955d",
     "site": 33882088,
-    "bytes": "00f030ee"
+    "bytes": "00f030ee",
+    "shellSha256": "0d9f1954cc0c940082ef4f3fa27d063fe441f8a7c44731903bfe24f04bb4762f"
   },
   "B2": {
     "idCode": "IREO",
     "fileName": "GuidedParticlesB2.dll",
-    "sha256": "aca0dda8a5654995e69ebe74d7c6266a7587c64e920c000d0229be1216e5f243",
+    "sha256": "d5b6e1af7c59c045fbba36dcf3d8873114c5f4fd0331e16322577ed0e315ffe0",
     "site": 33882044,
-    "bytes": "00f030ee"
+    "bytes": "00f030ee",
+    "shellSha256": "8fb87851e26a3a178821a711f259bf61a4ed177ebb0e4a43deef558f06a2a81d"
   }
 }

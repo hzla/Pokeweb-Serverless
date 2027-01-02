@@ -1,5 +1,7 @@
+import { readShell, writeShell, isShellTag, type ShellLayer } from "./shellLayers";
 import { concatBytes, pad4, readAscii, readU16, readU32, writeU16, writeU32 } from "../nds/binary";
-import { ORBIT_TAG, TIDE_TAG, TIDE_LAYERS, readOrbit, writeOrbit, readTide, writeTide, type Orbit, type Tide } from "./guidedParticles";
+import { ORBIT_TAG, readOrbit, writeOrbit, readTide, writeTide, type Orbit, type Tide } from "./guidedParticles";
+import { isLayerTag, TIDE_TAG, LEGACY_LAYERS } from "./particleLayers";
 
 const SPA_MAGIC = 0x53504120;
 const SPT_MAGIC = 0x53505420;
@@ -169,6 +171,7 @@ export type SpaResource = {
   behaviors: SpaBehavior[];
   orbit?: Orbit;
   tide?: Tide;
+  shell?: ShellLayer;
   rawHeader?: Uint8Array;
 };
 
@@ -260,13 +263,13 @@ function rewriteSharedTextureReference(texture: SpaTexture, sharedTexId: number)
 }
 
 /** Raw copies can include opaque members. Inspect only complete emitter headers. */
-export function hasExperimentalSpaTags(bytes: Uint8Array): boolean {
+export function hasExperimentalSpaTags(bytes: Uint8Array, legacyOnly = false): boolean {
   if (bytes.length < 32 || readU32(bytes, 0) !== SPA_MAGIC) return false;
   const count = readU16(bytes, 8);
   let cursor = 32;
   for (let i = 0; i < count && cursor + RESOURCE_HEADER_SIZE <= bytes.length; ++i) {
     const tag = readU32(bytes, cursor + 84);
-    if (tag === ORBIT_TAG || (tag >= TIDE_TAG && tag < TIDE_TAG + TIDE_LAYERS.length) ||
+    if (legacyOnly ? (tag >= TIDE_TAG && tag < TIDE_TAG + LEGACY_LAYERS) : tag === ORBIT_TAG || isLayerTag(tag) || isShellTag(tag) ||
       (tag >= 0x4d47a100 && tag <= 0x4d47a100 + 34)) return true;
     cursor += RESOURCE_HEADER_SIZE + optionalResourceBytes(readU32(bytes, cursor));
   }
@@ -348,6 +351,7 @@ export function parseSpaArchive(bytes: Uint8Array): SpaArchive {
       hideParent: (flags & (1 << 22)) !== 0,
       randomizeLoopedAnim: (flags & (1 << 20)) !== 0,
       behaviors: [],
+      shell: readShell(bytes.subarray(cursor, cursor + RESOURCE_HEADER_SIZE)),
       tide: readTide(bytes.subarray(cursor, cursor + RESOURCE_HEADER_SIZE)),
       orbit: readOrbit(bytes.subarray(cursor, cursor + RESOURCE_HEADER_SIZE)),
       rawHeader: bytes.slice(cursor, cursor + RESOURCE_HEADER_SIZE),
@@ -526,7 +530,8 @@ function serializeResource(resource: SpaResource): Uint8Array {
   writeU32(out, 76, (originalMisc2 & ~0x1f) | (resource.flipTextureS ? 0x01 : 0) | (resource.flipTextureT ? 0x02 : 0) | (clampInt(resource.offsetPos, 0, 7) << 2));
   writeFx16(out, 80, resource.polygonX);
   writeFx16(out, 82, resource.polygonY);
-  if (resource.tide) writeTide(out, resource.tide);
+  if (resource.shell) writeShell(out, resource.shell);
+  else if (resource.tide) writeTide(out, resource.tide);
   else writeOrbit(out, resource.orbit);
 
   return concatBytes([out, ...serializeOptionalBlocks(resource)]);

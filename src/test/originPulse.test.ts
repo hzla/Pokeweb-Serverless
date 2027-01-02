@@ -7,7 +7,8 @@ import { buildMoveAnimationPreview } from "../pokeweb/moveAnimationPreviewModel"
 import { getGen5BattleSpaWorkspaceBytes, parseSpaArchive, serializeSpaArchive } from "../pokeweb/nitroSpa";
 import { loadOriginPulse, ORIGIN_PULSE_DURATION, originPulseScript, syncFormation, upgradeOriginPulseTiming } from "../pokeweb/originPulsePreset";
 import type { ProjectState } from "../pokeweb/projectStore";
-import { simulateSplPreview } from "../pokeweb/splEmitterSimulator";
+import { createOrbitGuide } from "../pokeweb/guidedParticlePreview";
+import { simulateSplPreview, type SplParticlePose } from "../pokeweb/splEmitterSimulator";
 
 const read = (name: string) => new Uint8Array(readFileSync(new URL("../assets/codeinjection/" + name, import.meta.url)));
 const bytes = read("originPulse.spa");
@@ -27,6 +28,39 @@ describe("Origin Pulse", () => {
     expect(bank.resources.every(r => r.selfMaintaining && r.emitterLifeFrames === 1 && r.emissionCount <= 48)).toBe(true);
     expect(getGen5BattleSpaWorkspaceBytes(bytes)).toBeLessThanOrEqual(0x4800);
     expect(serializeSpaArchive(bank)).toEqual(bytes);
+  });
+
+  it("keeps both vortex discs on the same camera rays when clearing the floor", () => {
+    const bank = parseSpaArchive(bytes);
+    const disc = bank.resources[0].tide!;
+    expect(disc).toMatchObject({ foreground: 1, after: 0, keyA: 196 });
+    expect(bank.resources.slice(1).every(r => r.tide?.foreground === 0)).toBe(true);
+    const guide = createOrbitGuide(new WebAssembly.Module(read("guidedParticles.wasm")));
+    const sample = (foreground: number) => {
+      const poses = [{}, {}] as SplParticlePose[];
+      const view = [4096,0,0, 0,4096,0, 0,0,4096, -4096,8192,-73728];
+      expect(guide({ ...disc, foreground, keyB: 0 }, 1, 97, 184, view, poses, [0,0,0], [7,2,-8])).toBe(true);
+      return poses;
+    };
+    const floor = sample(0), front = sample(1);
+    for (const [i, p] of front.entries()) {
+      expect(p.baseScale).toBeGreaterThan(0);
+      const radius = i ? Math.floor(disc.keyA * 3/8) : disc.keyA;
+      expect(p.baseScale).toBeCloseTo(radius / 16 * 3/8, 3);
+      expect(p.rotation).toBe(floor[i].rotation);
+      expect(p.baseAlpha).toBe(floor[i].baseAlpha);
+      for (const [axis, offset] of [-1, 2, -18].entries())
+        expect(p.position[axis] + offset).toBeCloseTo((floor[i].position[axis] + offset) * 3/8, 3);
+    }
+  });
+
+  it("only upgrades the unmodified battlefield preset to the full-screen vortex", () => {
+    const bank = parseSpaArchive(bytes);
+    Object.assign(bank.resources[0].tide!, { keyA: 168, foreground: 0 });
+    bank.resources[0].baseAlpha = 29/31;
+    expect(serializeSpaArchive(upgradeOriginPulseTiming(bank))).toEqual(bytes);
+    bank.resources[5].tide!.size = 80;
+    expect(upgradeOriginPulseTiming(bank)).toBe(bank);
   });
 
   it("recycles beam slots for foam and keeps the dome clock active until cleanup", () => {

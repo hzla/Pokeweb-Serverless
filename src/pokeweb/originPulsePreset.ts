@@ -1,13 +1,10 @@
-import { TIDE_LAYERS, type Tide } from "./guidedParticles";
+import { layerStyle, styles } from "./particleLayers";
+import { TIDE_LAYERS } from "./guidedParticles";
 import { requireAnimationAccess } from "./aiFeatureAccess";
-import { parseSpaArchive, type SpaArchive } from "./nitroSpa";
+import { sha256Hex } from "../nds/sha256";
+import { parseSpaArchive, serializeSpaArchive, type SpaArchive } from "./nitroSpa";
 
-export function syncFormation(archive: SpaArchive, source: Tide, field: string) {
-  if (field !== "radius" && field !== "arc" && field !== "turns") return;
-  for (const { tide } of archive.resources) {
-    if (tide && (tide.layer < 7) === (source.layer < 7)) tide[field] = source[field];
-  }
-}
+export { syncFormation } from "./particleComposer";
 
 export const ORIGIN_PULSE_DURATION = 366;
 
@@ -25,8 +22,20 @@ export function originPulseTiming(layer: number) {
   return { startDelayFrames: start, particleLifeFrames: end - start };
 }
 
+// Match the entire shipped bank. An authored placement, brush or timing must survive upgrades.
+export function isStockBattlefieldPulse(bytes: Uint8Array) {
+  return bytes.length === 37080 && sha256Hex(bytes) === "42e8ac0346bb75b21d4218ea7b3042baf678ee489102211b223ac40aa06314dc";
+}
+
 /** Only retime a complete legacy preset with its original all-at-once schedule. */
 export function upgradeOriginPulseTiming(archive: SpaArchive): SpaArchive {
+  const disc = archive.resources[0];
+  if (disc?.tide?.layer === 0 && !disc.tide.foreground && disc.tide.keyA === 168 &&
+      isStockBattlefieldPulse(serializeSpaArchive(archive))) {
+    const { foreground, keyA } = layerStyle(0);
+    const updated = { ...disc, baseAlpha: styles[0][8] / 31, tide: { ...disc.tide, foreground, keyA } };
+    return { ...archive, resources: [updated, ...archive.resources.slice(1)] };
+  }
   if (archive.resources.length !== TIDE_LAYERS.length || !archive.resources.every((r, i) =>
     r.tide?.layer === i && !r.selfMaintaining && r.emitterLifeFrames === 1 &&
     r.particleLifeFrames === ORIGIN_PULSE_DURATION && r.startDelayFrames === 0)) return archive;

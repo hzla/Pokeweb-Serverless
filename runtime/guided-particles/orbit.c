@@ -8,14 +8,18 @@ typedef struct Particle {
     struct Particle *next, *prev;
     Vec position, velocity;
     u16 angle, spin, life, age, loopFactor, lifeFactor;
-    u8 texture, offset;
+    union { u8 texture, tex; };
+    u8 offset;
     u16 alphaAndId;
     s32 scale;
     short stretch;
-    u16 color;
+    union { u16 color, rgb; };
 } Particle;
 typedef struct {
-    u8 prefix[58], start, end, middle[17];
+    u8 prefix[20];
+    u16 begin, until, fire, stop, keyA, keyB;
+    u8 rise, fade, native[18], sites, segments, travel, stagger, inner, outer;
+    u8 start, end, middle[13], sweep, order, flags[2];
     signed char tilt, turns;
     u8 widthEase, polygon[4];
     u32 tag;
@@ -26,15 +30,21 @@ typedef struct Emitter {
     u32 count;
     Particle *last;
     u32 children[3];
-    struct { const Header *header; } *resource;
+    struct { const Header *header; void *scale, *color, *alpha; const u8 *textureAnim; } *resource;
     u32 flags;
     Vec origin;
 } Emitter;
 typedef struct { void *alloc; Emitter *active; } Manager;
 
 _Static_assert(__builtin_offsetof(Emitter, resource) == 32, "SPL emitter layout");
+_Static_assert(__builtin_offsetof(Header, begin) == 20, "SPL point shape");
+_Static_assert(__builtin_offsetof(Header, sites) == 52, "SPL spin fields");
+_Static_assert(__builtin_offsetof(Header, sweep) == 73, "SPL directional scale");
 _Static_assert(__builtin_offsetof(Header, tag) == 84, "SPL header layout");
 _Static_assert(__builtin_offsetof(Particle, stretch) == 52, "SPL particle layout");
+#ifdef GUIDED_BASE_ONLY
+#include "particle_constants.h"
+#endif
 #include "tables.h"
 #define ORBIT_V1 0x4f475001u
 #define COUNT 48
@@ -44,6 +54,10 @@ static short trig[8192];
 #define TRIG trig
 #else
 #include "addresses.h"
+#endif
+
+#ifndef GUIDED_BASE_ONLY
+#include "shell.h"
 #endif
 
 static inline s32 mul(s32 a, s32 b) { return (a * b) >> 12; }
@@ -94,7 +108,7 @@ static void orbit(const Header *h, Particle *p, const s32 *m) {
     }
 }
 
-#include "tide.h"
+#include "motion.h"
 _Static_assert(__builtin_offsetof(Emitter, origin) == 40, "SPL origin");
 #ifdef __wasm__
 static Header header;
@@ -115,17 +129,30 @@ Particle *guide(int age, int life) {
     return particles;
 }
 Particle *formation(int age, int life, int count, int x, int y, int z, int tx, int ty, int tz) {
-    if (header.tag - TIDE_V1 >= LAYER_COUNT || age < 1 || age > life || life < 2 || life > 65535) return 0;
+    if (!guided(&header) || age < 1 || age > life || life < 2 || life > 65535) return 0;
     prepare(age,life);
-    tide(&header,particles,matrix,(Vec){x,y,z},(Vec){tx,ty,tz},count,age);
+    animate(&header,particles,matrix,(Vec){x,y,z},(Vec){tx,ty,tz},count,age);
     return particles;
+}
+// WASM-only temporary list. Game particles are allocated by SPL.
+Particle *shell(int count, int age, int texture, u32 frames, int length, int scale) {
+    static Particle list[200];
+    if (!shell_kind(&header) || count < 1 || count > 200 || age < 1 || age > 65535) return 0;
+    u8 anim[9];
+    for (int i=0; i<4; ++i) anim[i] = frames >> (8*i);
+    anim[8] = length;
+    for (int i=0; i<count; ++i) {
+        list[i] = (Particle){ .next = i+1<count ? list+i+1 : NULL, .age=age, .tex=texture, .scale=scale };
+    }
+    shell_list(&header,list,length ? anim : NULL);
+    return list;
 }
 #else
 void DRAW_HOOK(Manager *manager, const s32 *matrix) {
-    // The defender dome provides the live endpoint in this SPL manager.
+    // The linked group borrows the designated anchor's live position and age.
     Emitter *endpoint = 0;
     for (Emitter *e = manager->active; e; e = e->next) {
-        if (e->resource && e->resource->header && e->resource->header->tag == TIDE_V1+DOME) {
+        if (e->resource && guided(e->resource->header) && (e->resource->header->tag & 16)) {
             endpoint = e;
             break;
         }
@@ -134,8 +161,11 @@ void DRAW_HOOK(Manager *manager, const s32 *matrix) {
         if (!e->first || !e->resource) continue;
         const Header *h = e->resource->header;
         if (h && h->tag == ORBIT_V1) orbit(h, e->first, matrix);
-        else if (h && h->tag - TIDE_V1 < LAYER_COUNT)
-            tide(h,e->first,matrix,e->origin,endpoint ? endpoint->origin : e->origin,e->count,
+#ifndef GUIDED_BASE_ONLY
+        else if (shell_kind(h)) shell_list(h, e->first, e->resource->textureAnim);
+#endif
+        else if (guided(h))
+            animate(h,e->first,matrix,e->origin,endpoint ? endpoint->origin : e->origin,e->count,
                  endpoint && endpoint->first ? endpoint->first->age : 0);
     }
     ((void (*)(Manager *, const s32 *))DRAW)(manager, matrix);

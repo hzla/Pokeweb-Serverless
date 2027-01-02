@@ -8,7 +8,7 @@ export function megaParticleTag(resource?: SpaResource): number | undefined {
 }
 
 export function isExperimentalEmitter(resource?: SpaResource): boolean {
-  return Boolean(resource?.orbit || resource?.tide || megaParticleTag(resource) !== undefined);
+  return Boolean(resource?.orbit || resource?.shell || resource?.tide || megaParticleTag(resource) !== undefined);
 }
 
 export function checkParticleArchiveAccess(archive: SpaArchive): void {
@@ -69,7 +69,7 @@ function validateOrbit({ start, end, tilt, turns, width, ease }: Orbit) {
 /** Normalize one burst of SPL billboards. Texture, tint, delay and index stay native. */
 export function createOrbitEmitter(source: SpaResource): SpaResource {
   return {
-    ...source, orbit: { ...DEFAULT_ORBIT }, rawHeader: new Uint8Array(88), flags: 0,
+    ...source, shell: undefined, orbit: { ...DEFAULT_ORBIT }, rawHeader: new Uint8Array(88), flags: 0,
     emissionType: 0, drawType: 0, emissionAxis: 0, emissionCount: ORBIT_COUNT, emissionIntervalFrames: 1,
     emitterLifeFrames: 1, particleLifeFrames: 56, emitterBasePos: [0, 2.5, 0],
     radius: 0, length: 0, axis: [0, 1, 0], initVelPosAmplifier: 0, initVelAxisAmplifier: 0,
@@ -84,36 +84,4 @@ export function createOrbitEmitter(source: SpaResource): SpaResource {
   };
 }
 
-// Layer order is the on-disk ABI shared with tide.h. The size is expressed
-// as a multiple of the authored brush size (64 = 1x).
-export const TIDE_LAYERS = ["Whirlpool", "Gate", "Ignition", "Orbs", "Filaments", "Jets", "Glimmers",
-  "Dome", "Foam", "Spray", "Ripples", "Flash", "Impact bubbles"] as const;
-export const TIDE_TAG = 0x4f475100;
-export type Tide = {
-  kind: "tide";
-  layer: number;
-  radius: number;
-  size: number;
-  arc: number;
-  turns: number;
-  phase: number;
-};
-export function readTide(header: Uint8Array): Tide | undefined {
-  if (header.length < 88) return;
-  const layer = readU32(header, 84) - TIDE_TAG;
-  if (layer < 0 || layer >= TIDE_LAYERS.length) return;
-  return { kind: "tide", layer, radius: header[58], size: header[59], arc: header[77] << 24 >> 24,
-    turns: (header[78] << 24 >> 24) / 4, phase: header[79] };
-}
-export function writeTide(header: Uint8Array, t: Tide) {
-  if (!Number.isInteger(t.layer) || !TIDE_LAYERS[t.layer] ||
-      ![t.radius,t.size,t.phase].every(x => Number.isInteger(x) && x >= 0 && x < 256) ||
-      ![t.arc,t.turns*4].every(x => Number.isInteger(x) && x >= -128 && x <= 127))
-    throw new Error("Invalid water formation settings.");
-  header[58] = t.radius;
-  header[59] = t.size;
-  header[77] = t.arc;
-  header[78] = t.turns*4;
-  header[79] = t.phase;
-  writeU32(header, 84, TIDE_TAG + t.layer);
-}
+export { TIDE_LAYERS, TIDE_TAG, readTide, writeTide, type Tide } from "./particleLayers";

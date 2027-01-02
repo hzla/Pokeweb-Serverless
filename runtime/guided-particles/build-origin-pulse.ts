@@ -1,7 +1,7 @@
 // Run with vite-node. Draw indexed particle brushes directly at DS texture resolution.
 import { readFileSync, writeFileSync } from "node:fs";
-import { createOrbitEmitter, TIDE_LAYERS } from "../../src/pokeweb/guidedParticles";
-import { originPulseTiming } from "../../src/pokeweb/originPulsePreset";
+import { TIDE_LAYERS } from "../../src/pokeweb/guidedParticles";
+import { addLayer, blankParticleBank } from "../../src/pokeweb/particleComposer";
 import { getGen5BattleSpaWorkspaceBytes, parseSpaArchive, serializeSpaArchive, type SpaTexture } from "../../src/pokeweb/nitroSpa";
 
 const dir = "src/assets/codeinjection/";
@@ -97,26 +97,12 @@ const jet = brush(64,32,(x,y)=>{
   const alpha=clamp(body+.42*mist+.42*froth)*clamp((1-dist)*10)*front*back;
   return [3.35+2.5*body+1.75*core+1.75*froth+.5*flow,alpha];
 });
-// texture, particle count, nominal radius, brush scale, opacity (0..31)
-const layers = [
-  [basin,2,33,64,29], [gate,2,33,64,29], [flare,2,33,64,31], [orb,7,33,64,31],
-  [filament,35,33,64,26], [jet,42,33,64,31], [star,13,33,64,31],
-  [globe,1,43,64,30], [foam,36,43,64,31], [spray,27,43,64,31],
-  [ripple,7,43,64,25], [flare,2,43,64,31], [contact,7,43,64,31],
-];
-const resources=layers.map(([textureIndex,emissionCount,radius,size,alpha], index)=>{
-  const r=createOrbitEmitter(template);
-  delete r.orbit;
-  r.tide={kind:"tide",layer:index,radius,size,arc:0,turns:1.25,phase:0};
-  if (index>=7) r.emitterBasePos=[0,1.85,0];
-  r.index=index;
-  r.textureIndex=textureIndex;
-  r.baseAlpha=alpha/31;
-  r.emissionCount=emissionCount;
-  Object.assign(r,originPulseTiming(index));
-  return r;
-});
-const bytes=serializeSpaArchive({...bank,textures,resources});
-if (getGen5BattleSpaWorkspaceBytes(bytes)>0x4800 || resources.length!==TIDE_LAYERS.length ||
-    resources.reduce((n,r)=>n+r.emissionCount,0)>200) throw Error("Origin Pulse exceeds the native particle budget.");
+// Standalone brush library. No guided emitters or move script are required.
+const libraryBytes = serializeSpaArchive({...bank,textures,resources:[{...template,orbit:undefined,textureIndex:0}]});
+writeFileSync(dir+"guidedBrushes.spa",libraryBytes);
+const library = parseSpaArchive(libraryBytes);
+const preset = blankParticleBank(library);
+for (let layer=0; layer<TIDE_LAYERS.length; ++layer) addLayer(preset,library,layer);
+const bytes = serializeSpaArchive(preset);
+if (getGen5BattleSpaWorkspaceBytes(bytes)>0x4800) throw Error("Origin Pulse exceeds the native particle budget.");
 writeFileSync(dir+"originPulse.spa",bytes);

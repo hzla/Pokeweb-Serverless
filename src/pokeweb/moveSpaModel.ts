@@ -1,3 +1,4 @@
+import { validateShell } from "./shellLayers";
 import { NARC } from "../nds/narc";
 import { NintendoDSRom } from "../nds/rom";
 import { recordGenericChange } from "./actionChangelog";
@@ -6,7 +7,8 @@ import { loadActiveRomBytes } from "./persistence";
 import { getGen5BattleSpaWorkspaceBytes, hasExperimentalSpaTags, parseSpaArchive, serializeSpaArchive, type SpaArchive } from "./nitroSpa";
 import { installCodeInjectionPatch } from "./codeInjectionInstall";
 import { stageGuidedParticles } from "./guidedParticleRuntime";
-import { upgradeOriginPulseTiming } from "./originPulsePreset";
+import { isStockBattlefieldPulse, upgradeOriginPulseTiming } from "./originPulsePreset";
+import { validateLayers } from "./particleComposer";
 import { checkParticleArchiveAccess } from "./guidedParticles";
 import { requireAnimationAccess } from "./aiFeatureAccess";
 import { createNarcStore, markDirty, type NarcStore, type ProjectState } from "./projectStore";
@@ -27,33 +29,63 @@ export async function ensureMoveSpaStore(project: ProjectState): Promise<NarcSto
   return store;
 }
 
-export async function updateMoveSpaArchive(project: ProjectState, spaId: number, archive: SpaArchive, createOnly = false): Promise<Uint8Array> {
-  checkParticleArchiveAccess(archive);
-  const bytes = serializeSpaArchive(upgradeOriginPulseTiming(archive));
-  const reparsed = parseSpaArchive(bytes);
-  const write = async (target: ProjectState) => {
-    const store = await ensureMoveSpaStore(target);
-    if (createOnly && spaId < store.rawFiles.length) throw new Error("This SPA slot is now in use. Revert and reopen the preset.");
-    ensureMoveSpaSlot(store, spaId);
-    store.rawFiles[spaId] = bytes;
-    store.records.delete(spaId);
-    markDirty(target, "move_spas", spaId);
+/** Also used by bundled effects inside their existing install transaction. */
+export async function stageMoveSpaRuntime(project: ProjectState, shell: boolean, replacing = new Set<number>()) {
+  if (!await stageGuidedParticles(project, shell)) return;
+  const store = await ensureMoveSpaStore(project);
+  for (const [id, raw] of store.rawFiles.entries()) {
+    if (replacing.has(id) || !raw || (!hasExperimentalSpaTags(raw, true) && !isStockBattlefieldPulse(raw))) continue;
+    const migrated = upgradeOriginPulseTiming(parseSpaArchive(raw));
+    validateLayers(migrated);
+    store.rawFiles[id] = serializeSpaArchive(migrated);
+    store.records.delete(id);
+    markDirty(project, "move_spas", id);
+  }
+}
+
+export type SpaChange = { id: number; archive: SpaArchive; createOnly?: boolean };
+
+export async function updateMoveSpaArchive(project: ProjectState, id: number, archive: SpaArchive, createOnly = false): Promise<Uint8Array> {
+  return (await updateMoveSpaArchives(project,[{id,archive,createOnly}]))[0];
+}
+
+// Preflight the entire group. A five-bank composition and its runtime must be
+// installed in one transaction, including conversion of existing guided banks.
+export async function updateMoveSpaArchives(project: ProjectState, changes: SpaChange[]) {
+  const ids = new Set(changes.map(c=>c.id));
+  if (ids.size!==changes.length) throw new Error("Duplicate particle file.");
+  const prepared = changes.map(({id,archive,createOnly})=>{
+    if (!Number.isInteger(id) || id<0 || id>65535) throw new Error("Invalid SPA ID.");
+    checkParticleArchiveAccess(archive);
+    validateLayers(archive);
+    validateShell(archive);
+    const bytes=serializeSpaArchive(upgradeOriginPulseTiming(archive));
+    const reparsed=parseSpaArchive(bytes);
+    const guided=reparsed.resources.some(r=>r.orbit || r.tide || r.shell);
+    if (guided && getGen5BattleSpaWorkspaceBytes(bytes)>0x4800) throw new Error("This SPA exceeds BW2's battle particle memory limit.");
+    return {id,archive,createOnly,bytes,reparsed,guided};
+  });
+  const write=async (target: ProjectState) => {
+    const store=await ensureMoveSpaStore(target);
+    if (prepared.some(c=>c.createOnly && c.id<store.rawFiles.length)) throw new Error("This SPA slot is now in use. Revert and reopen the preset.");
+    const put=(id:number,bytes:Uint8Array)=>{
+      ensureMoveSpaSlot(store,id);
+      store.rawFiles[id]=bytes;
+      store.records.delete(id);
+      markDirty(target,"move_spas",id);
+    };
+    for (const {id,bytes} of prepared) put(id,bytes);
   };
-  if (reparsed.resources.some(r => r.orbit || r.tide)) {
-    if (getGen5BattleSpaWorkspaceBytes(bytes) > 18432) throw new Error("This SPA exceeds BW2's battle particle memory limit.");
+  if (prepared.some(c=>c.guided)) {
+    const shell=prepared.some(c=>c.reparsed.resources.some(r=>r.shell));
     await installCodeInjectionPatch(project, async staged => {
-      await stageGuidedParticles(staged);
+      await stageMoveSpaRuntime(staged, shell, ids);
       await write(staged);
     });
   } else await write(project);
-  archive.rawHeader = reparsed.rawHeader;
-  archive.resourceCount = reparsed.resourceCount;
-  archive.textureCount = reparsed.textureCount;
-  archive.resources = reparsed.resources;
-  archive.textures = reparsed.textures;
-  archive.warnings = reparsed.warnings;
-  invalidateMoveSpaArchiveCache(project, spaId);
-  return bytes;
+  for (const {archive,reparsed} of prepared) Object.assign(archive,reparsed);
+  invalidateMoveSpaArchiveCache(project);
+  return prepared.map(c=>c.bytes);
 }
 
 export async function copyMoveSpaArchive(project: ProjectState, targetSpaId: number, sourceSpaId: number): Promise<Uint8Array> {

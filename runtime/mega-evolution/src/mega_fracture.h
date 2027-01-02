@@ -2,13 +2,24 @@
 // three discontinuous changes in radius. Coordinates are in the same camera
 // plane as the opening paint, with positive y down.
 typedef struct {
+    int hits[4], burst;
+    int steps[4], period, amplitude, kick;
+} Pressure;
+#ifndef GUIDED_SHELL
+static const Pressure defaultPressure = {
+    {CRACK_BEGIN, CRACK_FIRST, CRACK_SECOND, CRACK_PUSH}, CRACK_BURST,
+    {0,894,1650,2100}, 20, 64, 64
+};
+#endif
+typedef struct {
+    const Pressure *timing;
     int tick, phase, elapsed, pulse, heat, impact;
     int radius, x, y;
 } ShellPose;
 
-static void ShellPressure(ShellPose *pose, int age) {
-    static const short hits[] = { CRACK_BEGIN, CRACK_FIRST, CRACK_SECOND, CRACK_PUSH };
-    static const short steps[] = { 0, 894, 1650, 2100 };
+static void ShellPressure(ShellPose *pose, int age, const Pressure *timing) {
+    pose->timing = timing;
+    const int *hits = timing->hits;
     static const short kick[] = { 605, 605, 345, -168, -168, 125, 125, 40 };
     static const short shake[] = { -246, -246, 228, 228, -105, -105, 58, 0 };
     // One continuous beat. A quick rise, a lopsided second accent and a
@@ -16,23 +27,23 @@ static void ShellPressure(ShellPose *pose, int age) {
     static const short beat[] = { 0, 730, 2330, 3630, 4096, 3660, 2430, 1510, 890, 630,
                                    990, 1510, 1310, 990, 600, 350, 190, 85, 38, 0 };
     int t = CRACK_BEGIN + age;
-    int phase = (t >= CRACK_FIRST) + (t >= CRACK_SECOND) + (t >= CRACK_PUSH);
+    int phase = (t >= hits[1]) + (t >= hits[2]) + (t >= hits[3]);
     int f = t - hits[phase];
     int pulseIndex = t - 160;
-    while (pulseIndex >= 20) pulseIndex -= 20;
-    int beatQ = beat[pulseIndex];
+    pulseIndex = (pulseIndex % timing->period) * 20 / timing->period;
+    int beatQ = (beat[pulseIndex] * timing->amplitude) >> 6;
     int hit = phase && f < 8;
-    int lift = steps[phase] + MulQ(331, beatQ) + (hit ? kick[f] : 0);
-    if (t == CRACK_FIRST - 1 || t == CRACK_SECOND - 1) lift -= 172;
+    int lift = timing->steps[phase] + MulQ(331, beatQ) + (hit ? (kick[f] * timing->kick) >> 6 : 0);
+    if (t == hits[1] - 1 || t == hits[2] - 1) lift -= (172 * timing->kick) >> 6;
     pose->tick = t;
     pose->phase = phase;
     pose->elapsed = f;
     pose->pulse = beatQ;
-    pose->heat = Smooth((t - CRACK_PUSH) * (4096 / (CRACK_BURST - CRACK_PUSH)));
+    pose->heat = Smooth((t - hits[3]) * (4096 / (timing->burst - hits[3])));
     pose->impact = phase ? Unit(4096 - 370 * f) : 0;
     pose->radius = BALL_R + lift;
-    pose->x = hit ? (phase == 2 ? -shake[f] : shake[f]) : 0;
-    pose->y = -lift + (hit ? shake[f] >> 1 : 0);
+    pose->x = hit ? ((phase == 2 ? -shake[f] : shake[f]) * timing->kick) >> 6 : 0;
+    pose->y = -lift + (hit ? (shake[f] * timing->kick) >> 7 : 0);
 }
 
 static inline void SkinPoint(MegaParticle *p, const ShellPose *b, int x, int y, int z) {
@@ -65,14 +76,14 @@ static void Leak(MegaParticle *p, int i, const ShellPose *b) {
     };
     if (i >= 8) return;
     const typeof(*rays) *ray = &rays[i];
-    int age = b->tick - (ray->phase == 1 ? CRACK_FIRST : ray->phase == 2 ? CRACK_SECOND : CRACK_PUSH) - ray->delay;
+    int age = b->tick - b->timing->hits[ray->phase] - ray->delay;
     if (age < 0) { Intensity(p, 0); return; }
     int grow = Unit(470 * age);
     int wobble = SinQ(age * 550 + i * 9500);
     int a = ray->angle + MulQ(1060, wobble);
     int length = MulQ(13900 + MulQ(1640, wobble), grow);
     int power = 2470 + (b->pulse >> 2) + (b->impact >> 2) + (b->heat >> 1);
-    if (i == 1 || i == 2) power = MulQ(power, Unit((CRACK_SECOND + 10 - b->tick) * 220));
+    if (i == 1 || i == 2) power = MulQ(power, Unit((b->timing->hits[2] + 10 - b->tick) * 220));
     p->scale = 360 + MulQ(ray->width, power);
     p->stretch = Stretch(MulQ(683, length), p->scale);
     p->angle = a;
@@ -87,7 +98,7 @@ static void Fragments(MegaParticle *p, int i, const ShellPose *b, int chip) {
     int group = i >= 14 ? 2 : i >= 7 ? 1 : 0;
     int k = i - group * 7;
     if (k >= 7) return;
-    int start = group == 0 ? CRACK_FIRST : group == 1 ? CRACK_SECOND : CRACK_PUSH;
+    int start = b->timing->hits[group+1];
     int age = chip ? b->tick - start - (k & 3) : b->elapsed - (i & 3);
     int life = chip ? 26 + 3 * (k & 3) : 16;
     if (!b->phase || age < 0 || age >= life) { Intensity(p, 0); return; }
@@ -132,7 +143,7 @@ static void FractureLayer(MegaParticle *p, int kind, int i, const u8 *textures, 
     case 21: Fragments(p, i, b, FALSE); break;
     case 22: Fragments(p, i, b, TRUE); break;
     case 24: {
-        int f = b->tick - CRACK_SECOND - (i ? 8 : 3);
+        int f = b->tick - b->timing->hits[2] - (i ? 8 : 3);
         if (f < 0 || f >= 9) { Intensity(p, 0); return; }
         p->scale = i ? 3100 : 4980;
         p->stretch = 1960;
@@ -153,7 +164,7 @@ static void FractureLayer(MegaParticle *p, int kind, int i, const u8 *textures, 
         p->stretch = 11240;
         SkinPoint(p, b, glints[i][0] + MulQ(motion - 650, CosQ(a)),
                   glints[i][1] - MulQ(motion - 650, SinQ(a)), 180);
-        Intensity(p, MulQ(Unit(1580 + SinQ(980 * b->tick + i * 19970)), Unit((CRACK_SECOND - b->tick) * 131)));
+        Intensity(p, MulQ(Unit(1580 + SinQ(980 * b->tick + i * 19970)), Unit((b->timing->hits[2] - b->tick) * 131)));
         break;
     }
     case 23: {
